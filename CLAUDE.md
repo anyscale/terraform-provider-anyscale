@@ -26,6 +26,13 @@ mappings, and generated Registry-compatible docs.
     fixture is `tfp-test-aws-useast1-STATIC`; scrubbing that string breaks the acctest resolver, the
     sweep-target org guard, and CI's success path. Use
     `tfp-(architect|forge|assayer|scribe|shipwright)`.
+- **Never cite product-monorepo commits or PRs in anything that lands in the repo** — not in code
+  comments, commit messages, PR titles or descriptions, changelog fragments, or committed docs. A
+  product hash means nothing to a reader without monorepo access, can't be checked from this repo,
+  and dates badly. State the API behavior relied on, and cite the backend by symbol
+  (`require_resource_manage_iam_permission` in `role_bindings_service.py`), never by line number:
+  an unanchored line cite rots silently. Commit messages reach `main` through the squash body
+  exactly as the "Commit messages are not private" sub-bullet above describes.
 - **Be succinct.** Lead with the finding or decision; put only enough evidence under it to check the
   claim. Cut restatement of what the reader knows, recaps of your own prior messages, and narration
   of process. Applies to agent-to-agent messages as much as replies to the user — in a multi-agent
