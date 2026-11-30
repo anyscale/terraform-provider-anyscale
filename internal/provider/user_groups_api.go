@@ -23,9 +23,10 @@ const userGroupsBetaBanner = "~> **Beta.** User groups are a Beta feature. Beta 
 const userGroupsBasePath = "/api/v2/user_groups"
 
 // userGroupSourceSCIM marks a group synced from an identity provider
-// directory. The backend owns its name and membership: PATCH and the member
-// routes reject it with 409, but DELETE does not, so the provider refuses to
-// manage such a group at all rather than relying on the backend to stop it.
+// directory. The backend owns its name and membership: PATCH, the member
+// routes and DELETE all reject it with 409 (DELETE since product 2a326feb76f,
+// which stopped it silently deleting a synced group), so the provider refuses
+// to manage such a group at all rather than relying on the backend to stop it.
 const (
 	userGroupSourceUser = "user"
 	userGroupSourceSCIM = "scim"

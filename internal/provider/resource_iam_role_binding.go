@@ -438,6 +438,24 @@ func (r *IAMRoleBindingResource) writePolicy(ctx context.Context, plan *RoleBind
 	policy, index := grants.wire()
 	result, err := applyRoleBindingPolicy(ctx, r.client, scopeType, scopeID, policy, false)
 	if err != nil {
+		if isRoleBindingsDisabled(err) {
+			// A 404 from a scope-naming write can also be a scope that is
+			// gone; the scope read-back settles it. Gone means nothing can
+			// be applied and no state is saved; live keeps the feature-off
+			// and principal handling in addPolicyWriteError.
+			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, scopeType, scopeID)
+			switch {
+			case gone:
+				AddConfigError(diags, "Role Binding Scope Not Found",
+					fmt.Sprintf("The Anyscale API reported the %s %q as not found, so the role binding policy could not be applied: %s "+
+						"The scope was deleted outside Terraform, never existed, or is in another organization. "+
+						"Fix the configuration, or re-run the plan once the scope exists.", scopeType, scopeID, extractAPIErrorDetail(scopeErr)))
+				return false, false
+			case scopeErr != nil:
+				AddAPIError(diags, "read "+scopeType+" after a 404 applying its role binding policy", scopeErr)
+				return false, false
+			}
+		}
 		addPolicyWriteError(ctx, r.client, diags, op, scopeType, scopeID, index, err, "")
 		return false, false
 	}
@@ -548,7 +566,22 @@ func (r *IAMRoleBindingResource) Read(ctx context.Context, req resource.ReadRequ
 				addPolicyNotReadableError(&resp.Diagnostics, scopeType, scopeID, err, policyKeptReadOutcome)
 			}
 		case isRoleBindingsDisabled(err):
-			policyNotFound(ctx, r.client, &resp.Diagnostics, "read role binding policy", err, policyKeptReadOutcome)
+			// A 404 from a scope-naming route can also be a scope that is
+			// gone: the backend answers it for a deleted, never-existed or
+			// other-organization scope (product 85705850fc5), so the same
+			// read-back the 403 branch uses settles it. Live scope, or no
+			// read of its own, keeps the feature-off handling below.
+			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, scopeType, scopeID)
+			switch {
+			case gone:
+				addForbiddenTreatedAsDeletedWarning(&resp.Diagnostics, scopeKind(scopeType), scopeID, scopeErr)
+				tflog.Warn(ctx, "Role binding policy scope is gone, removing from state", map[string]any{"scope": roleBindingPolicyID(scopeType, scopeID)})
+				resp.State.RemoveResource(ctx)
+			case scopeErr != nil:
+				AddAPIError(&resp.Diagnostics, "read "+scopeType+" after a 404 on its role binding policy", scopeErr)
+			default:
+				policyNotFound(ctx, r.client, &resp.Diagnostics, "read role binding policy", err, policyKeptReadOutcome)
+			}
 		default:
 			AddAPIError(&resp.Diagnostics, "read role binding policy", err)
 		}
@@ -587,7 +620,19 @@ func (r *IAMRoleBindingResource) Delete(ctx context.Context, req resource.Delete
 				addPolicyNotReadableError(&resp.Diagnostics, scopeType, scopeID, err, policyKeptDestroyOutcome)
 			}
 		case isRoleBindingsDisabled(err):
-			policyNotFound(ctx, r.client, &resp.Diagnostics, "read role binding policy for destroy", err, policyKeptDestroyOutcome)
+			// As in Read: a 404 here can be a scope that is gone rather than
+			// the feature off, and the scope read-back settles which. Gone
+			// finishes the destroy with the warning, as the 403 branch does.
+			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, scopeType, scopeID)
+			switch {
+			case gone:
+				addForbiddenTreatedAsDeletedOnDestroyWarning(&resp.Diagnostics, scopeKind(scopeType), scopeID, scopeErr)
+				tflog.Warn(ctx, "Role binding policy scope is gone, nothing to revoke", map[string]any{"scope": roleBindingPolicyID(scopeType, scopeID)})
+			case scopeErr != nil:
+				AddAPIError(&resp.Diagnostics, "read "+scopeType+" after a 404 on its role binding policy for destroy", scopeErr)
+			default:
+				policyNotFound(ctx, r.client, &resp.Diagnostics, "read role binding policy for destroy", err, policyKeptDestroyOutcome)
+			}
 		default:
 			AddAPIError(&resp.Diagnostics, "read role binding policy for destroy", err)
 		}
