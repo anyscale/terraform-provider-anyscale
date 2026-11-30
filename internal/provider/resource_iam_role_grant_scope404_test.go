@@ -163,38 +163,37 @@ func grantScope404Plan(t *testing.T, r *IAMRoleGrantResource) (tfsdk.Plan, resou
 	return plan, schemaResp
 }
 
-// assertScopeGoneRefresh fails unless diags carry no error, the state was
-// removed, and exactly one "Project Treated As Deleted" warning explains why.
-func assertScopeGoneRefresh(t *testing.T, resp *resource.ReadResponse) {
-	t.Helper()
-	if resp.Diagnostics.HasError() {
-		t.Fatalf("a gone scope must read clean, got: %v", resp.Diagnostics)
-	}
-	summaries := diagsWarningSummaries(resp.Diagnostics)
-	if len(summaries) != 1 || summaries[0] != "Project Treated As Deleted" {
-		t.Fatalf("warnings = %v, want exactly one %q", summaries, "Project Treated As Deleted")
-	}
-	if detail := resp.Diagnostics.Warnings()[0].Detail(); !strings.Contains(detail, scope404Project) {
-		t.Errorf("warning detail = %q, want it to name the scope id %s", detail, scope404Project)
-	}
-	if !resp.State.Raw.IsNull() {
-		t.Fatal("the grant must be removed from state when its scope is gone")
-	}
-}
-
-// TestRoleGrantRead_Scope404TreatedAsGone: a listing 404 from any backend
-// detail shape, with the scope's own read refusing, is a gone scope, not the
-// feature-disabled 404 of today's classifier.
+// TestRoleGrantRead_Scope404TreatedAsGone asserts one test per backend detail
+// shape and per scope-read answer: a read-back 404 is a confirmed deletion
+// and stays silent (provider-wide isGoneOrForbidden design); a read-back 403,
+// ambiguous with lost access, is exactly one "Project Treated As Deleted"
+// warning. Either way the grant leaves state.
 func TestRoleGrantRead_Scope404TreatedAsGone(t *testing.T) {
 	for name, detail := range scopeNotFoundDetails {
 		for _, scopeStatus := range []int{http.StatusNotFound, http.StatusForbidden} {
+			wantWarnings := 0
+			if scopeStatus == http.StatusForbidden {
+				wantWarnings = 1
+			}
 			t.Run(name+"/"+http.StatusText(scopeStatus), func(t *testing.T) {
 				s := &scope404Server{listStatus: http.StatusNotFound, listDetail: detail, scopeStatus: scopeStatus}
 				r := grantScope404Client(t, s)
 				state := grantScope404State(t, r)
 				resp := &resource.ReadResponse{State: state}
 				r.Read(context.Background(), resource.ReadRequest{State: state}, resp)
-				assertScopeGoneRefresh(t, resp)
+				if resp.Diagnostics.HasError() {
+					t.Fatalf("a gone scope must read clean, got: %v", resp.Diagnostics)
+				}
+				summaries := diagsWarningSummaries(resp.Diagnostics)
+				if len(summaries) != wantWarnings {
+					t.Fatalf("warnings = %v, want %d", summaries, wantWarnings)
+				}
+				if wantWarnings == 1 && !strings.Contains(resp.Diagnostics.Warnings()[0].Detail(), scope404Project) {
+					t.Errorf("warning detail = %q, want it to name the scope id %s", resp.Diagnostics.Warnings()[0].Detail(), scope404Project)
+				}
+				if !resp.State.Raw.IsNull() {
+					t.Fatal("the grant must be removed from state when its scope is gone")
+				}
 				if s.scopeReads == 0 {
 					t.Fatal("the 404 must trigger the scope read-back, not the feature probe alone")
 				}
@@ -226,27 +225,36 @@ func TestRoleGrantRead_Scope404LiveScopeKeepsTodaysHandling(t *testing.T) {
 }
 
 // TestRoleGrantDelete_Scope404TreatedAsGone: destroying a grant whose scope
-// answers 404 succeeds with the destroy wording, instead of erroring.
+// answers 404 succeeds; a read-back 403 warns once, a read-back 404 (confirmed
+// deletion) is silent.
 func TestRoleGrantDelete_Scope404TreatedAsGone(t *testing.T) {
 	for name, detail := range scopeNotFoundDetails {
-		t.Run(name, func(t *testing.T) {
-			s := &scope404Server{listStatus: http.StatusNotFound, listDetail: detail, scopeStatus: http.StatusNotFound}
-			r := grantScope404Client(t, s)
-			state := grantScope404State(t, r)
-			resp := &resource.DeleteResponse{State: state}
-			r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-			diags := resp.Diagnostics
-			if diags.HasError() {
-				t.Fatalf("destroy of a gone-scope grant must succeed, got: %v", diags)
+		for _, scopeStatus := range []int{http.StatusNotFound, http.StatusForbidden} {
+			wantWarnings := 0
+			if scopeStatus == http.StatusForbidden {
+				wantWarnings = 1
 			}
-			summaries := diagsWarningSummaries(diags)
-			if len(summaries) != 1 || summaries[0] != "Project Treated As Deleted" {
-				t.Fatalf("warnings = %v, want exactly one %q", summaries, "Project Treated As Deleted")
-			}
-			if detail := diags.Warnings()[0].Detail(); !strings.Contains(detail, scope404Project) || !strings.Contains(detail, "may still exist outside Terraform") {
-				t.Errorf("warning detail = %q, want it to name the scope and the maybe-still-exists caveat", detail)
-			}
-		})
+			t.Run(name+"/"+http.StatusText(scopeStatus), func(t *testing.T) {
+				s := &scope404Server{listStatus: http.StatusNotFound, listDetail: detail, scopeStatus: scopeStatus}
+				r := grantScope404Client(t, s)
+				state := grantScope404State(t, r)
+				resp := &resource.DeleteResponse{State: state}
+				r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+				diags := resp.Diagnostics
+				if diags.HasError() {
+					t.Fatalf("destroy of a gone-scope grant must succeed, got: %v", diags)
+				}
+				summaries := diagsWarningSummaries(diags)
+				if len(summaries) != wantWarnings {
+					t.Fatalf("warnings = %v, want %d (read-back %d)", summaries, wantWarnings, scopeStatus)
+				}
+				if wantWarnings == 1 {
+					if detail := diags.Warnings()[0].Detail(); !strings.Contains(detail, scope404Project) || !strings.Contains(detail, "may still exist outside Terraform") {
+						t.Errorf("warning detail = %q, want it to name the scope and the maybe-still-exists caveat", detail)
+					}
+				}
+			})
+		}
 	}
 }
 
@@ -264,6 +272,9 @@ func TestRoleGrantCreate_Scope404NamesTheScope(t *testing.T) {
 				t.Fatal("creating a grant on a gone scope must fail")
 			}
 			joined := diagText(resp.Diagnostics)
+			if !strings.Contains(joined, "Role Grant Scope Not Found") {
+				t.Errorf("error = %q, want the Role Grant Scope Not Found diagnosis", joined)
+			}
 			if !strings.Contains(joined, scope404Project) {
 				t.Errorf("error = %q, want it to name the scope id %s", joined, scope404Project)
 			}

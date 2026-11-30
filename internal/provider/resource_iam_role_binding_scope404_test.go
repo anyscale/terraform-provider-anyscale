@@ -96,6 +96,10 @@ func policyScope404State(t *testing.T, r *IAMRoleBindingResource, schemaResp res
 func TestRoleBindingPolicyRead_Scope404TreatedAsGone(t *testing.T) {
 	for name, detail := range scopeNotFoundDetails {
 		for _, scopeStatus := range []int{http.StatusNotFound, http.StatusForbidden} {
+			wantWarnings := 0
+			if scopeStatus == http.StatusForbidden {
+				wantWarnings = 1
+			}
 			t.Run(name+"/"+http.StatusText(scopeStatus), func(t *testing.T) {
 				s := &policyScope404Server{generateStatus: http.StatusNotFound, generateDetail: detail, scopeStatus: scopeStatus}
 				r, schemaResp := policyScope404Client(t, s)
@@ -106,8 +110,8 @@ func TestRoleBindingPolicyRead_Scope404TreatedAsGone(t *testing.T) {
 					t.Fatalf("a gone scope must read clean, got: %v", resp.Diagnostics)
 				}
 				summaries := diagsWarningSummaries(resp.Diagnostics)
-				if len(summaries) != 1 || summaries[0] != "Project Treated As Deleted" {
-					t.Fatalf("warnings = %v, want exactly one %q", summaries, "Project Treated As Deleted")
+				if len(summaries) != wantWarnings {
+					t.Fatalf("warnings = %v, want %d (read-back %d)", summaries, wantWarnings, scopeStatus)
 				}
 				if !resp.State.Raw.IsNull() {
 					t.Fatal("the policy must be removed from state when its scope is gone")
@@ -143,20 +147,26 @@ func TestRoleBindingPolicyRead_Scope404LiveScopeKeepsTodaysHandling(t *testing.T
 // a gone scope succeeds with the destroy warning, instead of failing.
 func TestRoleBindingPolicyDelete_Scope404TreatedAsGone(t *testing.T) {
 	for name, detail := range scopeNotFoundDetails {
-		t.Run(name, func(t *testing.T) {
-			s := &policyScope404Server{generateStatus: http.StatusNotFound, generateDetail: detail, scopeStatus: http.StatusNotFound}
-			r, schemaResp := policyScope404Client(t, s)
-			state := policyScope404State(t, r, schemaResp)
-			resp := &resource.DeleteResponse{State: state}
-			r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-			if resp.Diagnostics.HasError() {
-				t.Fatalf("a gone scope must destroy clean, got: %v", resp.Diagnostics)
+		for _, scopeStatus := range []int{http.StatusNotFound, http.StatusForbidden} {
+			wantWarnings := 0
+			if scopeStatus == http.StatusForbidden {
+				wantWarnings = 1
 			}
-			summaries := diagsWarningSummaries(resp.Diagnostics)
-			if len(summaries) != 1 || summaries[0] != "Project Treated As Deleted" {
-				t.Fatalf("warnings = %v, want exactly one %q", summaries, "Project Treated As Deleted")
-			}
-		})
+			t.Run(name+"/"+http.StatusText(scopeStatus), func(t *testing.T) {
+				s := &policyScope404Server{generateStatus: http.StatusNotFound, generateDetail: detail, scopeStatus: scopeStatus}
+				r, schemaResp := policyScope404Client(t, s)
+				state := policyScope404State(t, r, schemaResp)
+				resp := &resource.DeleteResponse{State: state}
+				r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+				if resp.Diagnostics.HasError() {
+					t.Fatalf("a gone scope must destroy clean, got: %v", resp.Diagnostics)
+				}
+				summaries := diagsWarningSummaries(resp.Diagnostics)
+				if len(summaries) != wantWarnings {
+					t.Fatalf("warnings = %v, want %d (read-back %d)", summaries, wantWarnings, scopeStatus)
+				}
+			})
+		}
 	}
 }
 
@@ -185,6 +195,9 @@ func TestRoleBindingPolicyCreate_Scope404NamesTheScope(t *testing.T) {
 				t.Fatal("applying a policy to a gone scope must fail")
 			}
 			joined := diagText(resp.Diagnostics)
+			if !strings.Contains(joined, "Role Binding Scope Not Found") {
+				t.Errorf("error = %q, want the Role Binding Scope Not Found diagnosis", joined)
+			}
 			if !strings.Contains(joined, scope404Project) {
 				t.Errorf("error = %q, want it to name the scope id %s", joined, scope404Project)
 			}

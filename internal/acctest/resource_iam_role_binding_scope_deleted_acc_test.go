@@ -1,10 +1,8 @@
 package acctest
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"testing"
 	"time"
 
@@ -13,90 +11,39 @@ import (
 )
 
 // Real-API coverage for the deleted-scope contract of anyscale_iam_role_grant
-// and anyscale_iam_role_binding: when the project they are scoped to is
-// deleted out of band, the next plan removes both from state without an
-// error, and destroy is clean. Product 85705850fc5 changes the role-bindings
-// routes' resource check from a 403 "You do not manage IAM" to a 404
-// "<Type> with ID <id> not found." As of 2026-11-30 production still answers
-// the 403, so this test exercises the 403 read-back path today and the 404
-// classifier unchanged once production deploys the new shape (Gate 1 log;
-// re-run after rollout).
+// and anyscale_iam_role_binding. Product 85705850fc5 changes the role-bindings
+// resource check from a 403 "You do not manage IAM" to a 404 "<Type> with ID
+// <id> not found." for a scope that never existed, was deleted or is another
+// organization's; as of 2026-11-30 production still answers the 403 (Gate 1
+// probe, converted test org), so each test exercises the live 403 read-back
+// today and the 404 classifier unchanged once production deploys - re-run
+// after rollout.
 //
-//	TF_ACC=1 go test ./internal/acctest/ -run '^TestAccIAMRoleBindingScopeResources_DeletedOutOfBand$' -v
+// Each test stands on its own project because the policy resource is
+// authoritative over a project's bindings: declaring a grant and a policy on
+// ONE project makes each revoke what the other grants. The project is created
+// and deleted out of band - the config references its ID directly - so the
+// only resources Terraform manages are the ones under test, and the
+// end-of-test destroy runs against the gone scope instead of a project the
+// test just recreated. The helper's own cleanup tolerates the project being
+// gone already; the sweeper is the backstop.
+//
+//	TF_ACC=1 go test ./internal/acctest/ -run 'ScopeDeletedOutOfBand' -v
 
-func testAccRoleScopeResourcesConfig(projectName, groupName, roleName, cloudID string) string {
-	return fmt.Sprintf(`
-resource "anyscale_project" "test" {
-  name        = %q
-  cloud_id    = %q
-  description = "Deleted out of band by the scope-deleted acceptance test"
-}
-
-resource "anyscale_iam_user_group" "test" {
-  name = %q
-}
-
-data "anyscale_iam_role" "test" {
-  name = %q
-}
-
-resource "anyscale_iam_role_grant" "test" {
-  user_group_id = anyscale_iam_user_group.test.id
-  role_id       = data.anyscale_iam_role.test.id
-  project_id    = anyscale_project.test.id
-}
-
-resource "anyscale_iam_role_binding" "test" {
-  project_id = anyscale_project.test.id
-
-  roles = {
-    (data.anyscale_iam_role.test.id) = {
-      user_group_ids = [anyscale_iam_user_group.test.id]
-    }
-  }
-}
-`, projectName, cloudID, groupName, roleName)
-}
-
-// deleteTestProjectByName finds the project by name under the fixture cloud
-// and deletes it out of band, retrying the age-gated 403 a newly created
-// project can answer.
-func deleteTestProjectByName(t *testing.T, cloudID, projectName string) {
+// deleteProjectOutOfBand deletes the project by ID, retrying the age-gated
+// 403 a just-created project can answer.
+func deleteProjectOutOfBand(t *testing.T, projectID string) {
 	t.Helper()
-	params := url.Values{"parent_cloud_id": {cloudID}, "count": {"50"}}
-	path := "/api/v2/projects?" + params.Encode()
-	status, body := userGroupAPI(t, "GET", path, nil)
-	if status != http.StatusOK {
-		t.Fatalf("list projects: status %d: %s", status, truncateBody(string(body), 256))
-	}
-	resp := struct {
-		Results []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"results"`
-	}{}
-	if err := json.Unmarshal(body, &resp); err != nil {
-		t.Fatalf("parse projects: %v", err)
-	}
-	projectID := ""
-	for _, p := range resp.Results {
-		if p.Name == projectName {
-			projectID = p.ID
-			break
-		}
-	}
-	if projectID == "" {
-		t.Fatalf("project %q was not found under cloud %s", projectName, cloudID)
-	}
-	for attempt := 0; ; attempt++ {
+	for attempt := 1; ; attempt++ {
 		status, body := userGroupAPI(t, "DELETE", "/api/v2/projects/"+projectID, nil)
 		switch {
 		case status == http.StatusNoContent, status == http.StatusOK:
-			t.Logf("deleted project %s out of band after %d attempt(s)", projectID, attempt+1)
+			t.Logf("deleted project %s out of band after %d attempt(s)", projectID, attempt)
 			return
 		case status == http.StatusForbidden && attempt < 12:
-			// A just-created project can refuse for a short, age-gated
-			// window. Try again rather than failing the run.
+			// Same cadence as DeleteProjectWithRetry: a delete issued
+			// shortly after create can 403 until the owner grant
+			// propagates. Wait and try again rather than failing.
 			time.Sleep(10 * time.Second)
 		default:
 			t.Fatalf("delete project %s out of band: status %d: %s", projectID, status, truncateBody(string(body), 256))
@@ -104,41 +51,126 @@ func deleteTestProjectByName(t *testing.T, cloudID, projectName string) {
 	}
 }
 
-// TestAccIAMRoleBindingScopeResources_DeletedOutOfBand creates a project, a
-// user group, an anyscale_iam_role_grant and an anyscale_iam_role_binding on
-// it, deletes the project out of band, and asserts the next plan removes the
-// grant and the policy from state without an error, then destroys cleanly.
-func TestAccIAMRoleBindingScopeResources_DeletedOutOfBand(t *testing.T) {
+// TestAccIAMRoleGrantResource_ScopeDeletedOutOfBand grants a role to a fresh
+// group on an out-of-band project, deletes the project behind Terraform's
+// back, and expects the next plan to show only a create (the refresh dropped
+// the grant from state without an error). The case destroy then runs against
+// the gone scope and must succeed.
+func TestAccIAMRoleGrantResource_ScopeDeletedOutOfBand(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	skipUnlessTestOrgMode(t, testOrgModeConverted, "role binding writes answer 409 until the organization converts")
 	PreCheck(t)
 	skipIfRoleBindingsDisabled(t)
 
-	cloudID := GetTestCloudID(t)
+	projectID, _, err := CreateEphemeralTestProjectForCloud(t, GetTestCloudID(t))
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	groupID := createUserGroupOutOfBand(t, UniqueName(t, "rb"))
 	roleName := firstBuiltInRoleName(t)
-	projectName := UniqueName(t, "scope")
-	groupName := UniqueName(t, "rb")
+
+	cfg := fmt.Sprintf(`
+data "anyscale_iam_role" "test" {
+  name = %q
+}
+
+resource "anyscale_iam_role_grant" "test" {
+  user_group_id = %q
+  role_id       = data.anyscale_iam_role.test.id
+  project_id    = %q
+}
+`, roleName, groupID, projectID)
 
 	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { PreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		ErrorCheck:               orgModeErrorCheck(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccRoleScopeResourcesConfig(projectName, groupName, roleName, cloudID),
+				Config: cfg,
 			},
 			{
-				// Delete the project behind Terraform's back. The next
-				// plan refreshes, sees the gone scope, and removes the
-				// grant and the policy from state - the project comes
-				// back as a create, whatever remains of this step's
-				// apply recreates, and the destroy at the end is clean.
-				PreConfig: func() {
-					deleteTestProjectByName(t, cloudID, projectName)
-				},
-				Config: testAccRoleScopeResourcesConfig(projectName, groupName, roleName, cloudID),
+				// Delete the project behind Terraform's back, then PLAN
+				// ONLY: the refresh must drop the grant from state with
+				// no error, so the plan shows a create, nothing else.
+				PreConfig: func() { deleteProjectOutOfBand(t, projectID) },
+				Config:    cfg,
+				PlanOnly:  true,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction("anyscale_project.test", plancheck.ResourceActionCreate),
+					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("anyscale_iam_role_grant.test", plancheck.ResourceActionCreate),
+					},
+				},
+			},
+		},
+	})
+}
+
+// TestAccIAMRoleBindingResource_ScopeDeletedOutOfBand declares a policy on an
+// out-of-band project - naming the caller's own owner binding, which the
+// policy otherwise revokes, plus a group binding on a different role -
+// deletes the project behind Terraform's back, and expects the next plan to
+// show only a create. The case destroy then runs against the gone scope and
+// must succeed.
+func TestAccIAMRoleBindingResource_ScopeDeletedOutOfBand(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	skipUnlessTestOrgMode(t, testOrgModeConverted, "role binding writes answer 409 until the organization converts")
+	PreCheck(t)
+	skipIfRoleBindingsDisabled(t)
+
+	projectID, _, err := CreateEphemeralTestProjectForCloud(t, GetTestCloudID(t))
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	groupID := createUserGroupOutOfBand(t, UniqueName(t, "rbp"))
+	callerID := realCallerUserID(t)
+
+	// The project's creator holds a direct owner binding on it; the policy
+	// must name it, so the test reads which role that is.
+	ownerRole := ""
+	for _, r := range realPolicy(t, "project", projectID).Roles {
+		for _, p := range r.Principals {
+			if p.PrincipalType == "user" && p.PrincipalID == callerID {
+				ownerRole = r.RoleID
+			}
+		}
+	}
+	if ownerRole == "" {
+		t.Fatalf("the caller %s holds no direct binding on the project it created, %s", callerID, projectID)
+	}
+	groupRole := realOtherBuiltInRole(t, ownerRole)
+
+	cfg := fmt.Sprintf(`
+resource "anyscale_iam_role_binding" "test" {
+  project_id = %q
+  roles = {
+    %q = {
+      user_ids = [%q]
+    }
+    %q = {
+      user_group_ids = [%q]
+    }
+  }
+}
+`, projectID, ownerRole, callerID, groupRole, groupID)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { PreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		ErrorCheck:               orgModeErrorCheck(t),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+			},
+			{
+				// Delete the project behind Terraform's back, then PLAN
+				// ONLY: the refresh must drop the policy from state with
+				// no error, so the plan shows a create, nothing else.
+				PreConfig: func() { deleteProjectOutOfBand(t, projectID) },
+				Config:    cfg,
+				PlanOnly:  true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("anyscale_iam_role_binding.test", plancheck.ResourceActionCreate),
 					},
 				},
