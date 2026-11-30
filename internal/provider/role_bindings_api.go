@@ -118,15 +118,16 @@ const (
 // roleBindingDuplicateSubstring is the detail substring of create's 409 when
 // the principal already holds the role on the resource. The full detail is
 // "The principal already holds this role on this resource."
-// (backend/server/api/product/services/role_bindings_service.py:891-895 at
-// product 3b1f86a). It is the only 409 that means the binding exists; create
+// (the duplicate check in the backend's role_bindings_service.py). It is
+// the only 409 that means the binding exists; create
 // also answers 409 for an unconverted organization, an archived role, a
 // lockout and a concurrent revoke.
 const roleBindingDuplicateSubstring = "already holds this role"
 
 // roleBindingArchivedRoleSubstring is the detail substring of create's 409 for
 // an archived role. The full detail is "This role is archived and cannot be
-// newly assigned." (role_bindings_service.py:1166-1170 at product 3b1f86a).
+// newly assigned." (require_assignable_role in the backend's
+// role_bindings_service.py).
 const roleBindingArchivedRoleSubstring = "is archived and cannot be newly assigned"
 
 // The organization admin group's role bindings are platform-owned, and the
@@ -139,11 +140,11 @@ const roleBindingArchivedRoleSubstring = "is archived and cannot be newly assign
 //
 // Removal, on role-grant Delete and on a policy apply whose roles omit the
 // binding: "The organization admin group's role bindings cannot be removed."
-// (backend/server/api/base/resources/converted_organizations.py:501 at
-// product 5c6ce328ab8). Adding a role to the group, on a create whose
+// (refuse_organization_lockout in the backend's
+// converted_organizations.py). Adding a role to the group, on a create whose
 // principal names it: "The organization admin group holds only the roles the
 // platform binds it to." (backend/server/api/product/services/
-// role_bindings_service.py:~1784 at product 5c6ce328ab8).
+// role_bindings_service.py, refuses: check_bindings).
 const (
 	roleBindingAdminGroupRemovalSubstring   = "admin group's role bindings cannot be removed"
 	roleBindingAdminGroupExtraRoleSubstring = "holds only the roles the platform binds it to"
@@ -217,14 +218,13 @@ func addRoleBindingAdminGroupPolicyRemovalError(diags *diag.Diagnostics, err err
 // roleBindingSelfGrantSubstring is the detail substring of create's 403 when
 // the caller names itself as the user principal. The full detail is "You
 // cannot assign a role to yourself directly. Assign it to a user group you
-// belong to." (backend/server/api/product/services/role_bindings_service.py:1129-1135
-// at product 3b1f86a).
+// belong to." (check_bindings in the backend's role_bindings_service.py).
 const roleBindingSelfGrantSubstring = "cannot assign a role to yourself directly"
 
 // roleBindingSelfRevokeSubstring is the detail substring of delete's 403 when
 // the caller revokes its own direct binding. The full detail is "You cannot
-// revoke your own role binding." (role_bindings_service.py:1151-1157 at
-// product 3b1f86a).
+// revoke your own role binding." (check_revocation in the backend's
+// role_bindings_service.py).
 const roleBindingSelfRevokeSubstring = "cannot revoke your own role binding"
 
 func roleBindingPath(roleBindingID string) string {

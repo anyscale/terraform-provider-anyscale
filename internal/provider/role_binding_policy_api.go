@@ -155,8 +155,8 @@ func roleBindingPolicyScopeReadPath(scopeType, scopeID string) string {
 // roleBindingScopeGoneAfterForbidden reads the scope after a role-binding
 // route refused to act on it. It settles the manage-IAM 403, which the API
 // gives alike for a deleted scope and for one the caller lost IAM on, and
-// the scope-404, which once the backend of product 85705850fc5 is live
-// answers for a deleted, never-existed or other-organization scope. It
+// the scope-404, which the resource check's 403-to-404 change answers
+// for a deleted, never-existed or other-organization scope once it is live. It
 // reports gone=true with the scope's own error when that read is also 403 or
 // 404; gone=false with a nil error when the scope still reads, which means
 // the caller lost IAM on it. An organization has no read of its own and is

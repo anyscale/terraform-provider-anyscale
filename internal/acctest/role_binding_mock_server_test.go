@@ -125,8 +125,9 @@ const roleBindingMockCaller = "usr_mockcaller0000000000000000"
 // self-grant and self-revoke refusals.
 const (
 	roleBindingMockNotConvertedDetail = "Switch this organization to role bindings to change role bindings."
-	// The two admin-group 409s, verbatim from the backend at product
-	// 5c6ce328ab8 (converted_organizations.py:501, role_bindings_service.py ~1782).
+	// The two admin-group 409s, verbatim from the backend
+	// (refuse_organization_lockout in converted_organizations.py,
+	// check_bindings in role_bindings_service.py).
 	roleBindingMockAdminGroupRemovalDetail = "The organization admin group's role bindings cannot be removed."
 	roleBindingMockAdminGroupRolesDetail   = "The organization admin group holds only the roles the platform binds it to."
 	// role_bindings_service.py check_bindings and check_revocation.

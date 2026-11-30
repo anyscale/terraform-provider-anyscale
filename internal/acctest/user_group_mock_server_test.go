@@ -248,8 +248,8 @@ func (m *userGroupMockServer) fail(w http.ResponseWriter, status int, detail str
 	m.reply(w, status, map[string]any{"error": map[string]any{"detail": detail}})
 }
 
-// foldName mirrors the backend's name-uniqueness normalization (product
-// ab183de91af): whitespace runs collapse and case folds away, so
+// foldName mirrors the backend's name-uniqueness normalization:
+// whitespace runs collapse and case folds away, so
 // "All Users" and "all  users" are the same name here too.
 func foldName(name string) string {
 	return cases.Fold().String(strings.Join(strings.Fields(name), " "))

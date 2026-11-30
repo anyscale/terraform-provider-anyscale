@@ -1,8 +1,9 @@
 package provider
 
 // Same source-derived contract as resource_iam_role_grant_scope404_test.go,
-// for the policy resource (anyscale_iam_role_binding): product 85705850fc5
-// makes GET .../policy/generate and PUT .../policy answer 404 for a scope
+// for the policy resource (anyscale_iam_role_binding): the backend's resource
+// check, require_resource_manage_iam_permission, makes GET .../policy/generate
+// and PUT .../policy answer 404 for a scope
 // that never existed, was deleted or is another organization's, where the
 // live control plane (as of 2026-11-30, Gate 1) still answers 403. The
 // trigger is the status plus the scope read-back, never the detail text. These
