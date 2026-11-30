@@ -49,7 +49,7 @@ func (d *IAMUserGroupsDataSource) Schema(ctx context.Context, req datasource.Sch
 		Attributes: map[string]schema.Attribute{
 			"source": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Return only groups with this source: `user` or `scim`. Groups whose source is null match neither.",
+				MarkdownDescription: "Return only groups with this source: `user` (managed in Anyscale) or `scim` (identity-provider synced). Built-in groups, whose source is null, match neither.",
 				Validators: []validator.String{
 					stringvalidator.OneOf(userGroupSourceUser, userGroupSourceSCIM),
 				},
@@ -69,7 +69,7 @@ func (d *IAMUserGroupsDataSource) Schema(ctx context.Context, req datasource.Sch
 						},
 						"source": schema.StringAttribute{
 							Computed:            true,
-							MarkdownDescription: "`user`, `scim`, or null for groups created before Anyscale recorded this.",
+							MarkdownDescription: "`user`, `scim`, or null for a built-in group such as All Users.",
 						},
 					},
 				},

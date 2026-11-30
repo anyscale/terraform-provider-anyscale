@@ -45,7 +45,8 @@ func (d *IAMRoleDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 		MarkdownDescription: roleBindingsBetaBanner +
 			"Looks up a role that can be granted with `anyscale_iam_role_grant`: a built-in role or one of the organization's own. " +
 			"Archived roles are not found, since they cannot be newly granted. " +
-			"The API does not check that a role suits the resource it is granted on, so a role with only organization permissions granted on a cloud is accepted and has no effect.",
+			"The API does not check that a role suits the resource it is granted on, so a role with only organization permissions granted on a cloud is accepted and has no effect. " +
+			"A token without the organization's role-management permission sees built-in roles only, so a custom role can resolve as not found for one token and succeed for another.",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{
 				Required:            true,
