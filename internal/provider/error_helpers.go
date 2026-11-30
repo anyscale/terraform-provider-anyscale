@@ -172,7 +172,9 @@ func isGoneOrForbidden(err error) bool {
 
 // addForbiddenTreatedAsDeletedWarning adds the warning for a 403 that isGoneOrForbidden accepted
 // as gone. It does nothing for any other error, so a caller can pass every gone error through it
-// and a 404 stays silent as before. kind is the resource's display noun ("Cloud", "Project").
+// and a 404 stays silent as before: a 404 read-back is a confirmed deletion, and only a 403 is
+// ambiguous between a deleted resource and one the token lost access to, so only a 403 needs the
+// warning. kind is the resource's display noun ("Cloud", "Project").
 func addForbiddenTreatedAsDeletedWarning(diags *diag.Diagnostics, kind, id string, err error) {
 	if !isHTTPStatus(err, http.StatusForbidden) {
 		return
@@ -187,7 +189,7 @@ func addForbiddenTreatedAsDeletedWarning(diags *diag.Diagnostics, kind, id strin
 
 // addForbiddenTreatedAsDeletedOnDestroyWarning is addForbiddenTreatedAsDeletedWarning for a
 // destroy. There the risk of a 403 that meant lost access is the opposite one: the object may
-// still exist, no longer managed by Terraform.
+// still exist, no longer managed by Terraform. A 404 stays silent, as on refresh.
 func addForbiddenTreatedAsDeletedOnDestroyWarning(diags *diag.Diagnostics, kind, id string, err error) {
 	if !isHTTPStatus(err, http.StatusForbidden) {
 		return

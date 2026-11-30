@@ -352,10 +352,10 @@ are subject to the same constraints.
   rejected on use while still spending one of the 20 daily invitations. Bring the person in through
   your identity provider; once they have logged in, `anyscale_iam_organization_user` adopts them. If the
   provider cannot read the organization's SSO mode, it sends the invitation and attaches a warning.
-- **Directory sync (SCIM) with the Policy API:** if the organization has both enabled, the backend
-  refuses to create invitations. Both must be true; SCIM alone does not trigger it. Existing members
-  can still be adopted and read. Manage membership through your identity provider and
-  [`anyscale policy set`](https://docs.anyscale.com/reference/cli/policy#policy-cli).
+- **Directory sync (SCIM):** an organization with a directory connected refuses to create
+  invitations, whether or not the Policy API is in use; the directory is the source of truth for
+  who is a member. Existing members can still be adopted and read. Manage membership through
+  your identity provider.
 - **Re-inviting a pending address** silently invalidates the earlier invitation and creates a new one
   with a new `id`; letter case does not matter. A tracked earlier invitation then reads `expired`
   on its next refresh.
@@ -656,7 +656,7 @@ accepted and has no effect. Roles are referenced by ID, so renaming a role never
 | "Cannot Grant a Role to the Provider's Own Identity" | Bind a user group the identity belongs to, or apply with a different identity. |
 | "Cannot Revoke the Provider's Own Role Grant" | Revoke it in the console or with a different identity, or run `terraform state rm`. |
 | Binding disappears from state | It was revoked outside Terraform, or its group, cloud or project was deleted. The next plan recreates it; for a deleted cloud or project, remove the grant from configuration instead. |
-| "Role Grant Not Readable", "Role Binding Not Readable" | This identity does not manage IAM on the cloud or project, which still exists. State is kept: restore that access (or run the destroy as an identity that has it), or run `terraform state rm` for the binding. The `anyscale_iam_role_binding` data source also reports a deleted scope this way. |
+| "Role Grant Not Readable", "Role Binding Not Readable" | This identity does not manage IAM on the cloud or project, which still exists. State is kept: restore that access (or run the destroy as an identity that has it), or run `terraform state rm` for the binding. The `anyscale_iam_role_binding` data source fails on a deleted scope as well. |
 
 ## `anyscale_organization_user_role`: authority and destroy
 

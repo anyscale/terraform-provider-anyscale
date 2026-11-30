@@ -259,9 +259,23 @@ func (r *IAMRoleGrantResource) Create(ctx context.Context, req resource.CreateRe
 		case isStatusWithSubstring(err, http.StatusForbidden, roleBindingManageIAMSubstring):
 			addIAMManageAccessError(&resp.Diagnostics, extractAPIErrorDetail(err), "creating a role grant", iamScopeDesc(resourceType, resourceID), true)
 		case isRoleBindingsDisabled(err):
-			// Create also answers 404 for an unknown principal or role, so ask
-			// whether the feature is on before calling it off.
-			r.addCreateNotFoundError(ctx, &resp.Diagnostics, err, resourceType, resourceID)
+			// Create names a scope, so a 404 can also be a scope that is
+			// gone - deleted, never existed or in another organization
+			// (product 85705850fc5) - and the scope read-back settles that
+			// first. A live scope keeps the rest: 404 also answers for an
+			// unknown principal or role, and the feature can be off.
+			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, resourceType, resourceID)
+			switch {
+			case gone:
+				AddConfigError(&resp.Diagnostics, "Role Grant Scope Not Found",
+					fmt.Sprintf("The Anyscale API reported the %s %q as not found, so the role grant could not be created: %s "+
+						"The scope was deleted outside Terraform, never existed, or is in another organization. "+
+						"Fix the configuration, or re-run the plan once the scope exists.", resourceType, resourceID, extractAPIErrorDetail(scopeErr)))
+			case scopeErr != nil:
+				AddAPIError(&resp.Diagnostics, "read "+resourceType+" after a 404 creating a role grant", scopeErr)
+			default:
+				r.addCreateNotFoundError(ctx, &resp.Diagnostics, err, resourceType, resourceID)
+			}
 		default:
 			AddAPIError(&resp.Diagnostics, "create role binding", err)
 		}
@@ -361,11 +375,26 @@ func (r *IAMRoleGrantResource) Read(ctx context.Context, req resource.ReadReques
 	bindings, err := listRoleBindingsForPrincipal(ctx, r.client, resourceType, resourceID, principalType, principalID)
 	if err != nil {
 		if isRoleBindingsDisabled(err) {
-			if r.roleBindingsOnAfterNotFound(ctx, &resp.Diagnostics, "read role binding", err, roleBindingsDisabledReadOutcome) {
-				// The feature is on, so the principal no longer exists.
-				tflog.Warn(ctx, "Role binding's principal not found, removing from state",
-					map[string]any{"role_binding_id": bindingID, "detail": extractAPIErrorDetail(err)})
+			// The listing names a scope, so a 404 can also be a scope that
+			// is gone (product 85705850fc5), which the scope read-back
+			// settles first. A live scope keeps the rest: the feature is
+			// off, or the principal no longer exists.
+			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, resourceType, resourceID)
+			switch {
+			case gone:
+				addForbiddenTreatedAsDeletedWarning(&resp.Diagnostics, scopeKind(resourceType), resourceID, scopeErr)
+				tflog.Warn(ctx, "Role binding's scope is gone, removing from state",
+					map[string]any{"role_binding_id": bindingID, "scope": resourceType + "/" + resourceID})
 				resp.State.RemoveResource(ctx)
+			case scopeErr != nil:
+				AddAPIError(&resp.Diagnostics, "read "+resourceType+" after a 404 on its role bindings", scopeErr)
+			default:
+				if r.roleBindingsOnAfterNotFound(ctx, &resp.Diagnostics, "read role binding", err, roleBindingsDisabledReadOutcome) {
+					// The feature is on, so the principal no longer exists.
+					tflog.Warn(ctx, "Role binding's principal not found, removing from state",
+						map[string]any{"role_binding_id": bindingID, "detail": extractAPIErrorDetail(err)})
+					resp.State.RemoveResource(ctx)
+				}
 			}
 			return
 		}
@@ -507,7 +536,21 @@ func (r *IAMRoleGrantResource) Delete(ctx context.Context, req resource.DeleteRe
 	binding, listErr := findRoleBindingForPrincipal(ctx, r.client, resourceType, resourceID, principalType, principalID, bindingID)
 	switch {
 	case listErr != nil && isRoleBindingsDisabled(listErr):
-		r.handleDeleteNotFound(ctx, &resp.Diagnostics, bindingID, listErr)
+		// The listing names a scope, so a 404 can also be a scope that is
+		// gone; the read-back settles it. Gone means there is nothing left
+		// to revoke, so the destroy finishes with the warning; a live scope
+		// keeps the feature-off and binding-gone handling.
+		gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, resourceType, resourceID)
+		switch {
+		case gone:
+			addForbiddenTreatedAsDeletedOnDestroyWarning(&resp.Diagnostics, scopeKind(resourceType), resourceID, scopeErr)
+			tflog.Info(ctx, "Role binding's scope is gone, nothing to revoke",
+				map[string]any{"role_binding_id": bindingID, "scope": resourceType + "/" + resourceID})
+		case scopeErr != nil:
+			AddAPIError(&resp.Diagnostics, "read "+resourceType+" after a 404 on its role bindings", scopeErr)
+		default:
+			r.handleDeleteNotFound(ctx, &resp.Diagnostics, bindingID, listErr)
+		}
 	case listErr != nil && isHTTPStatus(listErr, http.StatusForbidden):
 		// Deleting a scope deletes its bindings, so a gone scope leaves
 		// nothing to revoke.
@@ -587,9 +630,23 @@ func (r *IAMRoleGrantResource) resolveRoleBindingNaturalKey(ctx context.Context,
 	if err != nil {
 		switch {
 		case isRoleBindingsDisabled(err):
-			if r.roleBindingsOnAfterNotFound(ctx, diags, "list role bindings for import", err, "") {
-				AddConfigError(diags, "Role Grant Principal Not Found",
-					fmt.Sprintf("The %s %q could not be found: %s", key.PrincipalType, key.PrincipalID, extractAPIErrorDetail(err)))
+			// The listing names a scope, so a 404 can also be a scope that is
+			// gone; the read-back settles it so an import of a deleted scope
+			// says so instead of blaming the principal. A live scope keeps
+			// the rest: feature off, or principal gone.
+			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, key.ResourceType, key.ResourceID)
+			switch {
+			case gone:
+				AddConfigError(diags, "Role Grant Scope Not Found",
+					fmt.Sprintf("The %s %q does not exist: it was deleted outside Terraform, never existed, or is in another organization: %s",
+						key.ResourceType, key.ResourceID, extractAPIErrorDetail(scopeErr)))
+			case scopeErr != nil:
+				AddAPIError(diags, "read "+key.ResourceType+" after a 404 listing its role bindings for import", scopeErr)
+			default:
+				if r.roleBindingsOnAfterNotFound(ctx, diags, "list role bindings for import", err, "") {
+					AddConfigError(diags, "Role Grant Principal Not Found",
+						fmt.Sprintf("The %s %q could not be found: %s", key.PrincipalType, key.PrincipalID, extractAPIErrorDetail(err)))
+				}
 			}
 		case isHTTPStatus(err, http.StatusForbidden):
 			AddConfigError(diags, "Role Grants Not Readable",
