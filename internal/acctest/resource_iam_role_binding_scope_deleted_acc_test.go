@@ -28,6 +28,12 @@ import (
 // test just recreated. The helper's own cleanup tolerates the project being
 // gone already; the sweeper is the backstop.
 //
+// The end-of-test destroy refreshes first, so the gone-scope Read drops the
+// resource from state and Delete is never called for it: a plan-only step 2
+// does not carry a live apply between the out-of-band delete and the
+// destroy. Delete-on-a-gone-scope is therefore covered by the unit tests
+// only (resource_iam_role_grant/_binding_scope404_test.go).
+//
 //	TF_ACC=1 go test ./internal/acctest/ -run 'ScopeDeletedOutOfBand' -v
 
 // deleteProjectOutOfBand deletes the project by ID, retrying the age-gated
@@ -93,9 +99,10 @@ resource "anyscale_iam_role_grant" "test" {
 				// Delete the project behind Terraform's back, then PLAN
 				// ONLY: the refresh must drop the grant from state with
 				// no error, so the plan shows a create, nothing else.
-				PreConfig: func() { deleteProjectOutOfBand(t, projectID) },
-				Config:    cfg,
-				PlanOnly:  true,
+				PreConfig:          func() { deleteProjectOutOfBand(t, projectID) },
+				Config:             cfg,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("anyscale_iam_role_grant.test", plancheck.ResourceActionCreate),
@@ -166,9 +173,10 @@ resource "anyscale_iam_role_binding" "test" {
 				// Delete the project behind Terraform's back, then PLAN
 				// ONLY: the refresh must drop the policy from state with
 				// no error, so the plan shows a create, nothing else.
-				PreConfig: func() { deleteProjectOutOfBand(t, projectID) },
-				Config:    cfg,
-				PlanOnly:  true,
+				PreConfig:          func() { deleteProjectOutOfBand(t, projectID) },
+				Config:             cfg,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("anyscale_iam_role_binding.test", plancheck.ResourceActionCreate),
