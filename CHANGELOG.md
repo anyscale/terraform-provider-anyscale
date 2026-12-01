@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.43.5] - 2026-12-01
+
+### Changed
+
+- data-source/anyscale_iam_user_group: The `source` documentation now states that null marks a built-in group such as All Users and that `user` covers managed groups, including one whose directory was deleted (the same applies to `anyscale_iam_user_groups`).
+- provider: The RBAC guide states an organization with a connected directory refuses invitations on its own, and the anyscale_iam_role data source documents that a token without the role-management permission resolves built-in roles only.
+
+### Fixed
+
+- resource/anyscale_iam_role_binding: A binding whose organization, cloud, or project was deleted outside Terraform keeps being dropped from state on refresh instead of failing every plan and destroy, as the API changes its answer for a deleted scope from 403 to 404.
+- resource/anyscale_iam_role_grant: A grant whose scope was deleted outside Terraform keeps being removed from state on refresh, and an import by name reports the missing scope rather than a missing principal, as the API changes its answer for a deleted scope from 403 to 404.
+
 ## [0.43.4] - 2026-11-18
 
 ### Added
@@ -1498,7 +1510,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.43.4...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.43.5...HEAD
+[0.43.5]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.5
 [0.43.4]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.4
 [0.43.3]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.3
 [0.43.2]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.2
