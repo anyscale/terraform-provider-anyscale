@@ -1,6 +1,8 @@
 ## What does this PR do?
 
-<!-- One or two sentences. Link an issue if there is one. -->
+<!-- One or two sentences. Link an issue if there is one.
+     Describe API behavior as the provider sees it; don't cite product-repo commits or PRs
+     — they can't be checked from this repo. -->
 
 ## Checklist
 

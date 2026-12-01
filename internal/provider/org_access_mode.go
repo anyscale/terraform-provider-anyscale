@@ -30,7 +30,8 @@ const orgConvertedSubstring = "This organization uses role bindings"
 // orgNotConvertedSubstring is the detail substring of the 409 every role
 // binding write answers in an organization that has not converted. The full
 // detail is "Switch this organization to role bindings to change role
-// bindings." (converted_organizations.py:87-108 at product 3b1f86a).
+// bindings." (ROLE_BINDING_WRITE_REFUSED in the backend's
+// converted_organizations.py).
 const orgNotConvertedSubstring = "Switch this organization to role bindings"
 
 // orgAccessModeGuide names where the two modes are explained. Diagnostics are

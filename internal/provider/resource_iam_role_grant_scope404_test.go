@@ -1,12 +1,14 @@
 package provider
 
-// Product 85705850fc5 changes the role-bindings routes' resource check: a
+// The role-bindings routes' resource check,
+// require_resource_manage_iam_permission in the backend's
+// role_bindings_service.py, changed: a
 // scope that never existed, was deleted or belongs to another organization
 // answers 404 "<Type> with ID <id> not found." where it used to answer 403
 // "You do not manage IAM on <type> '<id>'." As of 2026-11-30 production still
 // runs the old shape (Gate 1, real API, converted org: 403 observed live); the
-// 404 shape here is SOURCE-DERIVED from role_bindings_service.py at product
-// 07a333915a5, not observed live. The backend emits at least two detail
+// 404 shape here is SOURCE-DERIVED from the backend's
+// role_bindings_service.py, not observed live. The backend emits at least two detail
 // shapes ("Project with ID x not found." and "Project 'x' not found."); the
 // contract under test triggers on the STATUS with the feature enabled and
 // runs the same scope read-back the 403 branch uses, so the detail text must

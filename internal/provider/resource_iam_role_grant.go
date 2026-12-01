@@ -260,8 +260,8 @@ func (r *IAMRoleGrantResource) Create(ctx context.Context, req resource.CreateRe
 			addIAMManageAccessError(&resp.Diagnostics, extractAPIErrorDetail(err), "creating a role grant", iamScopeDesc(resourceType, resourceID), true)
 		case isRoleBindingsDisabled(err):
 			// Create names a scope, so a 404 can also be a scope that is
-			// gone - deleted, never existed or in another organization
-			// (product 85705850fc5) - and the scope read-back settles that
+			// gone - deleted, never existed or in another organization -
+			// and the scope read-back settles that
 			// first. A live scope keeps the rest: 404 also answers for an
 			// unknown principal or role, and the feature can be off.
 			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, resourceType, resourceID)
@@ -376,7 +376,7 @@ func (r *IAMRoleGrantResource) Read(ctx context.Context, req resource.ReadReques
 	if err != nil {
 		if isRoleBindingsDisabled(err) {
 			// The listing names a scope, so a 404 can also be a scope that
-			// is gone (product 85705850fc5), which the scope read-back
+			// is gone, which the scope read-back
 			// settles first. A live scope keeps the rest: the feature is
 			// off, or the principal no longer exists.
 			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, resourceType, resourceID)

@@ -567,8 +567,9 @@ func (r *IAMRoleBindingResource) Read(ctx context.Context, req resource.ReadRequ
 			}
 		case isRoleBindingsDisabled(err):
 			// A 404 from a scope-naming route can also be a scope that is
-			// gone: the backend answers it for a deleted, never-existed or
-			// other-organization scope (product 85705850fc5), so the same
+			// gone: the backend's resource check,
+			// require_resource_manage_iam_permission, answers 404 for a
+			// deleted, never-existed or other-organization scope, so the same
 			// read-back the 403 branch uses settles it. Live scope, or no
 			// read of its own, keeps the feature-off handling below.
 			gone, scopeErr := roleBindingScopeGoneAfterForbidden(ctx, r.client, scopeType, scopeID)

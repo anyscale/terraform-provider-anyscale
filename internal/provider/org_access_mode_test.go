@@ -19,7 +19,7 @@ func apiStatusError(t *testing.T, status int, detail string) error {
 	return &UnexpectedStatusError{StatusCode: status, Body: string(body)}
 }
 
-// The details below are the backend's own strings at product 3b1f86a; each
+// The details below are the backend's own refusal strings; each
 // classifier must match exactly one of them.
 const (
 	testConvertedDetail    = "This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."
@@ -28,9 +28,9 @@ const (
 	testArchivedDetail     = "This role is archived and cannot be newly assigned."
 	// The two admin-group role-binding 409s, verbatim, plus two other
 	// admin-group refusals that are NOT role-binding writes and must not
-	// classify as them (product 5c6ce328ab8: converted_organizations.py:501
-	// and :253, role_bindings_service.py:~1784,
-	// iam_migration_service.py:3375). The two real texts also start with
+	// classify as them (admin-group refusals elsewhere in the backend:
+	// converted_organizations.py, role_bindings_service.py and
+	// iam_migration_service.py). The two real texts also start with
 	// "The organization admin group", but classification matches the exact
 	// substrings, not the shared prefix, so the other two stay outside.
 	testAdminGroupRemovalDetail    = "The organization admin group's role bindings cannot be removed."

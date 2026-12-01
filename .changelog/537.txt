@@ -8,7 +8,7 @@ resource/anyscale_iam_role_grant: A grant whose scope was deleted outside Terraf
 ```
 ```
 release-note:changed
-provider: The user-group `source` attribute now reads as the backend writes it: null marks a built-in group such as All Users, and `user` covers managed groups including one whose directory was deleted.
+data-source/anyscale_iam_user_group: The `source` documentation now states that null marks a built-in group such as All Users and that `user` covers managed groups, including one whose directory was deleted (the same applies to `anyscale_iam_user_groups`).
 ```
 ```
 release-note:changed

@@ -11,8 +11,9 @@ import (
 )
 
 // Real-API coverage for the deleted-scope contract of anyscale_iam_role_grant
-// and anyscale_iam_role_binding. Product 85705850fc5 changes the role-bindings
-// resource check from a 403 "You do not manage IAM" to a 404 "<Type> with ID
+// and anyscale_iam_role_binding. The backend's resource check,
+// require_resource_manage_iam_permission in role_bindings_service.py, changes
+// its answer from a 403 "You do not manage IAM" to a 404 "<Type> with ID
 // <id> not found." for a scope that never existed, was deleted or is another
 // organization's; as of 2026-11-30 production still answers the 403 (Gate 1
 // probe, converted test org), so each test exercises the live 403 read-back

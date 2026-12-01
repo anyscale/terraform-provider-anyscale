@@ -7,7 +7,10 @@ workflow; for building, testing, and project layout see the [README](README.md#d
 ## Before opening a PR
 
 1. Follow [Terraform Plugin Framework](https://developer.hashicorp.com/terraform/plugin/framework) conventions.
-2. Add unit tests for new helper functions and acceptance tests for new/changed resources and data sources.
+2. Describe backend behavior in comments, commit messages and the PR description; don't cite
+   product-repo commits or PRs. A product hash can't be checked from this repo — name the behavior
+   and the backend function that implements it instead.
+3. Add unit tests for new helper functions and acceptance tests for new/changed resources and data sources.
    Note: acceptance tests that create a Cloud with embedded `aws_config`/`gcp_config`/`kubernetes_config`
    are gated behind `ANYSCALE_TEST_REAL_INFRA=1` (see `internal/acctest/helpers.go`) and are **not**
    run in CI — a green CI run doesn't exercise these paths. Verify them yourself locally with
@@ -24,10 +27,10 @@ workflow; for building, testing, and project layout see the [README](README.md#d
      member that is not the token's own identity.
    - `ANYSCALE_TEST_ORG_NAME=<org name>` is required whenever `ANYSCALE_TEST_USER_EMAIL` is set: the
      tests fail unless the token authenticates against that organization.
-3. Run `make docs` if you changed a schema (description, attribute, resource/data source) — docs are generated, don't hand-edit files under `docs/`.
-4. Run `make fmt lint test` before pushing.
-5. Run `pre-commit install` once, so formatting hooks run automatically on commit.
-6. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, or a `*.md` file, CI's
+4. Run `make docs` if you changed a schema (description, attribute, resource/data source) — docs are generated, don't hand-edit files under `docs/`.
+5. Run `make fmt lint test` before pushing.
+6. Run `pre-commit install` once, so formatting hooks run automatically on commit.
+7. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, or a `*.md` file, CI's
    `ci (acctest-*)` checks skip the real-infra test run and report success
    immediately instead (see `.github/workflows/ci.yml`'s "Detect docs-only diff" step) — this is
    expected, not a stuck check. Real acceptance-test coverage for these paths still runs daily via

@@ -24,8 +24,8 @@ const userGroupsBasePath = "/api/v2/user_groups"
 
 // userGroupSourceSCIM marks a group synced from an identity provider
 // directory. The backend owns its name and membership: PATCH, the member
-// routes and DELETE all reject it with 409 (DELETE since product 2a326feb76f,
-// which stopped it silently deleting a synced group), so the provider refuses
+// routes and DELETE all reject it with 409 (DELETE previously deleted a
+// synced group silently), so the provider refuses
 // to manage such a group at all rather than relying on the backend to stop it.
 const (
 	userGroupSourceUser = "user"
@@ -206,7 +206,7 @@ func listUserGroups(ctx context.Context, client *Client) ([]userGroupResult, err
 }
 
 // normalizeUserGroupName mirrors the uniqueness normalization the backend
-// applies to group names (product ab183de91af): runs of whitespace collapse
+// applies to group names: runs of whitespace collapse
 // to single spaces, and case folds away - "All Users", "all  users" and
 // "ALL USERS" are one name as far as uniqueness goes. Groups this identity
 // cannot list count too, so "Anyscale support" is never free.
