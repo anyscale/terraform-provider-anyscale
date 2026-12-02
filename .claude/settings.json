@@ -41,7 +41,8 @@
       "Bash(terraform providers schema:*)",
       "Bash(terraform show:*)",
       "Bash(~/go/bin/tfplugindocs:*)",
-      "Bash(gh auth status:*)"
+      "Bash(gh auth status:*)",
+      "Bash(cd:*)"
     ],
     "deny": [
       "Bash(terraform apply:*)",
