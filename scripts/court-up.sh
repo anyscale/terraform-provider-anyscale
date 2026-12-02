@@ -10,13 +10,32 @@
 # to talk to (e.g. `claude --model sonnet --effort medium`).
 set -euo pipefail
 
-GEM="${CRYSTL_GEM:-terraform-provider-anyscale}"
+command -v jq >/dev/null || { echo "jq is required (brew install jq)" >&2; exit 1; }
+
+# The goal and officer seats come from .crystl/court.json so they live in one place.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COURT_JSON="${REPO_ROOT}/.crystl/court.json"
+
+GEM="${CRYSTL_GEM:-$(basename "${REPO_ROOT}")}"
 HAND="tfp-hand"
-GOAL="Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix what breaks, and ship new features as draft PRs for the maintainer"
+
+GOAL="$(jq -r '.profiles.default.goal // empty' "${COURT_JSON}")"
+if [[ -z "${GOAL}" ]]; then
+  echo "No goal found in ${COURT_JSON}" >&2
+  exit 1
+fi
 
 # Court seats this script owns. Only these are closed; your own shards and any
 # workers the hand spawned are left alone (workers may hold unmerged branches).
-SEATS=(crown "${HAND}" tfp-architect tfp-assayer tfp-scribe tfp-shipwright tfp-crossreview)
+OFFICERS=()
+while IFS= read -r officer; do
+  OFFICERS+=("${officer}")
+done < <(jq -r '.profiles.default.officers[].hero' "${COURT_JSON}")
+if [[ "${#OFFICERS[@]}" -eq 0 ]]; then
+  echo "No officers found in ${COURT_JSON}" >&2
+  exit 1
+fi
+SEATS=(crown "${HAND}" "${OFFICERS[@]}")
 
 # Run from a plain shell, not from inside a shard: inside a shard,
 # convene would crown that shard instead of summoning a crown.
@@ -26,11 +45,17 @@ court_down() {
   echo "==> Ending any running court"
   crystl court end --force || true
 
+  # Officer shards may be named after the hero (tfp-architect) or with a
+  # court- prefix (court-tfp-architect), so try both.
   echo "==> Closing court seats"
   for seat in "${SEATS[@]}"; do
-    if crystl shard close --gem "${GEM}" --shard "${seat}" >/dev/null 2>&1; then
-      echo "    closed ${seat}"
-    fi
+    for name in "${seat}" "court-${seat}"; do
+      if crystl shard close --gem "${GEM}" --shard "${name}" >/dev/null 2>&1; then
+        echo "    closed ${name}"
+        continue 2
+      fi
+    done
+    echo "    ${seat}: not open (or close failed)"
   done
 
   echo "==> Shards still open in ${GEM}"
