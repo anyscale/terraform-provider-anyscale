@@ -45,8 +45,8 @@ court_down() {
   echo "==> Ending any running court"
   crystl court end --force || true
 
-  # Officer shards may be named after the hero (tfp-architect) or with a
-  # court- prefix (court-tfp-architect), so try both.
+  # Officer shards may be named after the hero (<hero>) or with a
+  # court- prefix (court-<hero>), so try both.
   echo "==> Closing court seats"
   for seat in "${SEATS[@]}"; do
     for name in "${seat}" "court-${seat}"; do
@@ -70,6 +70,12 @@ case "${1:-}" in
   --down)
     court_down
     exit 0
+    ;;
+  "")
+    ;;
+  *)
+    echo "usage: $(basename "$0") [--down | --dry-run]" >&2
+    exit 1
     ;;
 esac
 
