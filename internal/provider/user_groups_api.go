@@ -214,22 +214,56 @@ func normalizeUserGroupName(name string) string {
 	return cases.Fold().String(strings.Join(strings.Fields(name), " "))
 }
 
-// findUserGroupByName returns the live group with exactly this name, or nil.
-// The data sources' name argument is matched exactly, which is also the safe
-// lookup: the backend lets pre-existing look-alike groups (names that differ
-// only by case or spacing) coexist, so a normalized match could be the wrong
-// group.
+// ambiguousUserGroupNameError reports that more than one live group holds
+// exactly the requested name. A directory (SCIM) group keeps the name its
+// identity provider sends even when a platform, built-in or other directory
+// group already holds it, so a name no longer identifies one group.
+type ambiguousUserGroupNameError struct {
+	name    string
+	matches []userGroupResult
+}
+
+func (e *ambiguousUserGroupNameError) Error() string {
+	parts := make([]string, 0, len(e.matches))
+	for _, g := range e.matches {
+		source := "unknown"
+		if g.Source != nil {
+			source = *g.Source
+		}
+		parts = append(parts, fmt.Sprintf("%s (source: %s)", g.ID, source))
+	}
+	return fmt.Sprintf("%d user groups are named %q: %s. Select the group by its `id` instead of its name.",
+		len(e.matches), e.name, strings.Join(parts, ", "))
+}
+
+// findUserGroupByName returns the live group with exactly this name, or nil
+// when none has it. More than one exact match is an
+// *ambiguousUserGroupNameError rather than a guess: resolving to the wrong
+// group would hand the caller the wrong principal. The data sources' name
+// argument is matched exactly, which is also the safe lookup: the backend
+// lets pre-existing look-alike groups (names that differ only by case or
+// spacing) coexist, so a normalized match could be the wrong group.
 func findUserGroupByName(ctx context.Context, client *Client, name string) (*userGroupResult, error) {
 	groups, err := listUserGroups(ctx, client)
 	if err != nil {
 		return nil, err
 	}
-	for i := range groups {
-		if groups[i].Name == name {
-			return &groups[i], nil
+	var matches []userGroupResult
+	for _, g := range groups {
+		if g.Name == name {
+			matches = append(matches, g)
 		}
 	}
-	return nil, nil
+	switch len(matches) {
+	case 0:
+		return nil, nil
+	case 1:
+		return &matches[0], nil
+	default:
+		// The list is newest-first; sort so the message is stable.
+		sort.Slice(matches, func(i, j int) bool { return matches[i].ID < matches[j].ID })
+		return nil, &ambiguousUserGroupNameError{name: name, matches: matches}
+	}
 }
 
 // findUserGroupByNormalizedName looks the group up the way the backend

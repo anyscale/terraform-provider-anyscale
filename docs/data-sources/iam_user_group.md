@@ -40,7 +40,7 @@ output "okta_admins_source" {
 ### Optional
 
 - `id` (String) The user group ID (`ug_...`). Specify exactly one of `id` or `name`.
-- `name` (String) The group name, matched exactly. Specify exactly one of `id` or `name`.
+- `name` (String) The group name, matched exactly. Specify exactly one of `id` or `name`. Directory (SCIM) groups can share a name with another group; if more than one group has this name the read fails, listing each match's `id` and `source`, and you select by `id`.
 
 ### Read-Only
 

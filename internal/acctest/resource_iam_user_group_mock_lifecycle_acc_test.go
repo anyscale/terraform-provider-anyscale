@@ -669,6 +669,44 @@ func TestAccIAMUserGroupResource_MockRenameInPlace(t *testing.T) {
 	})
 }
 
+// TestAccIAMUserGroupResource_MockDataSourceDuplicateNameRefused: a directory
+// (scim) group keeps the name its identity provider sends even when a
+// platform group already holds it, so the list can return two groups with
+// one exact name. The by-name lookup must refuse rather than pick one, and
+// name each match's id and source so the caller can select by id. A name held
+// by one group still resolves.
+func TestAccIAMUserGroupResource_MockDataSourceDuplicateNameRefused(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupMockServer(t)
+	user, scim := "user", "scim"
+	platformID := m.seedGroup("Finance", &user)
+	scimID := m.seedGroup("Finance", &scim)
+	m.seedGroup("Finance-solo", &scim)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: m.providerBlock() + `
+data "anyscale_iam_user_group" "dup" {
+  name = "Finance"
+}
+`,
+				// Terraform wraps long diagnostics at spaces, so allow any
+				// whitespace between words. IDs are sorted, platform first.
+				ExpectError: regexp.MustCompile(`(?s)Ambiguous User Group Name.*` + platformID + `\s+\(source:\s+user\).*` + scimID + `\s+\(source:\s+scim\).*by\s+its\s+.id.`),
+			},
+			{
+				Config: m.providerBlock() + `
+data "anyscale_iam_user_group" "solo" {
+  name = "Finance-solo"
+}
+`,
+				Check: resource.TestCheckResourceAttr("data.anyscale_iam_user_group.solo", "source", "scim"),
+			},
+		},
+	})
+}
+
 // TestAccIAMUserGroupDataSource_Mock reads by name and by ID, including a scim
 // group with an organization role and a legacy group with a null source.
 func TestAccIAMUserGroupDataSource_Mock(t *testing.T) {
