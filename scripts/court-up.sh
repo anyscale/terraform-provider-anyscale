@@ -16,7 +16,17 @@ GOAL="Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix 
 
 # Court seats this script owns. Only these are closed; your own shards and any
 # workers the hand spawned are left alone (workers may hold unmerged branches).
-SEATS=(crown "${HAND}" tfp-architect tfp-assayer tfp-scribe tfp-shipwright tfp-crossreview)
+# Officer seats come from .crystl/court.json so the roster lives in one place.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OFFICERS=()
+while IFS= read -r officer; do
+  OFFICERS+=("${officer}")
+done < <(jq -r '.profiles.default.officers[].hero' "${REPO_ROOT}/.crystl/court.json")
+if [[ "${#OFFICERS[@]}" -eq 0 ]]; then
+  echo "No officers found in ${REPO_ROOT}/.crystl/court.json" >&2
+  exit 1
+fi
+SEATS=(crown "${HAND}" "${OFFICERS[@]}")
 
 # Run from a plain shell, not from inside a shard: inside a shard,
 # convene would crown that shard instead of summoning a crown.
