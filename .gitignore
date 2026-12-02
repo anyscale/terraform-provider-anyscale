@@ -2,7 +2,9 @@
 terraform-provider-anyscale
 build/
 
-.crystl/
+.crystl/*
+!.crystl/heroes/
+!.crystl/court.json
 .crystl-agent-history/
 
 # Local working log — a scratch narrative of how changes were made, never a
