@@ -5,6 +5,7 @@ build/
 .crystl/*
 !.crystl/heroes/
 !.crystl/court.json
+.court/
 .crystl-agent-history/
 
 # Local working log — a scratch narrative of how changes were made, never a
