@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Start (or restart) the terraform-provider-anyscale Crystl Court from any terminal.
+# Start, restart, or stop the terraform-provider-anyscale Crystl Court from any terminal.
 #
-#   scripts/court-up.sh            # end any running court, then start a fresh one
+#   scripts/court-up.sh            # stop any running court, close its shards, start a fresh one
+#   scripts/court-up.sh --down     # stop the court and close its shards
 #   scripts/court-up.sh --dry-run  # show the plan only
 #
 # The crown is summoned by Crystl using the "small" size from
@@ -13,17 +14,41 @@ GEM="${CRYSTL_GEM:-terraform-provider-anyscale}"
 HAND="tfp-hand"
 GOAL="Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix what breaks, and ship new features as draft PRs for the maintainer"
 
-if [[ "${1:-}" == "--dry-run" ]]; then
-  crystl court --dry-run
-  exit 0
-fi
+# Court seats this script owns. Only these are closed; your own shards and any
+# workers the hand spawned are left alone (workers may hold unmerged branches).
+SEATS=(crown "${HAND}" tfp-architect tfp-assayer tfp-scribe tfp-shipwright tfp-crossreview)
 
 # Run from a plain shell, not from inside a shard: inside a shard,
 # convene would crown that shard instead of summoning a crown.
 unset CRYSTL_SHARD
 
-echo "==> Ending any running court"
-crystl court end --force || true
+court_down() {
+  echo "==> Ending any running court"
+  crystl court end --force || true
+
+  echo "==> Closing court seats"
+  for seat in "${SEATS[@]}"; do
+    if crystl shard close --gem "${GEM}" --shard "${seat}" >/dev/null 2>&1; then
+      echo "    closed ${seat}"
+    fi
+  done
+
+  echo "==> Shards still open in ${GEM}"
+  crystl shards --gem "${GEM}" || true
+}
+
+case "${1:-}" in
+  --dry-run)
+    crystl court --dry-run
+    exit 0
+    ;;
+  --down)
+    court_down
+    exit 0
+    ;;
+esac
+
+court_down
 
 echo "==> Summoning ${HAND}"
 crystl hero summon "${HAND}" --gem "${GEM}"
