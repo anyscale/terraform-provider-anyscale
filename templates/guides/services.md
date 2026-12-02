@@ -277,10 +277,14 @@ Terraform. Set `grpc_service_names` and `env_vars` to match before the first app
 ## Timeouts
 
 `timeouts` defaults to `60m` for `create`, `update` and `delete`. Anyscale sets no deadline on a
-rollout, so this is the only limit, with one exception: a create or update fails after 5 minutes
-if the service reports an error state that whole time while its version is running, quoting the
-service's newest error event. When a timeout expires the apply fails but the rollout continues on
-Anyscale and is settled on the next refresh (see [Failed rollouts](#failed-rollouts)).
+rollout, so this is the only limit, with two exceptions. A create or update fails as soon as an
+error state is confirmed — a failing version or `service_status_checklist` item, or no component
+status at all — quoting the most specific reason Anyscale offers: the service's error message,
+else the failing checklist items. An error state no component confirms — every component running
+or starting — fails after 5 minutes instead, quoting the service's newest error event. A delete
+ignores error states and waits for `TERMINATED`: the service is being torn down either way. When a
+timeout expires the apply fails but the rollout continues on Anyscale and is settled on the next
+refresh (see [Failed rollouts](#failed-rollouts)).
 
 ## Import
 
