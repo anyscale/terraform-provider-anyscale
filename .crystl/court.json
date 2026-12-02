@@ -1,0 +1,29 @@
+{
+  "profiles": {
+    "default": {
+      "goal": "Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix what breaks, and ship new features as draft PRs for Brent",
+      "officers": [
+        {
+          "hero": "tfp-architect",
+          "charge": "Own the provider contract: classify every API change the hand sends as no impact, additive, behavior-changing, state-breaking, or config-breaking, and keep docs/contracts current"
+        },
+        {
+          "hero": "tfp-assayer",
+          "charge": "Keep CI, the acceptance tests, and the upgrade test trustworthy, and give the hand a pass, conditional pass, or block verdict for every integration branch"
+        },
+        {
+          "hero": "tfp-scribe",
+          "charge": "Keep the Registry docs, examples, and upgrade notes in step with every change"
+        },
+        {
+          "hero": "tfp-shipwright",
+          "charge": "Keep the next release ready: CHANGELOG draft, proposed version, and a readiness verdict when the hand asks"
+        },
+        {
+          "hero": "tfp-crossreview",
+          "charge": "Give the hand an independent, advisory review of each integration branch before it opens a draft PR. Never block."
+        }
+      ]
+    }
+  }
+}
