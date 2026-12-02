@@ -12,18 +12,25 @@ set -euo pipefail
 
 GEM="${CRYSTL_GEM:-terraform-provider-anyscale}"
 HAND="tfp-hand"
-GOAL="Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix what breaks, and ship new features as draft PRs for the maintainer"
+
+# The goal and officer seats come from .crystl/court.json so they live in one place.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COURT_JSON="${REPO_ROOT}/.crystl/court.json"
+
+GOAL="$(jq -r '.profiles.default.goal // empty' "${COURT_JSON}")"
+if [[ -z "${GOAL}" ]]; then
+  echo "No goal found in ${COURT_JSON}" >&2
+  exit 1
+fi
 
 # Court seats this script owns. Only these are closed; your own shards and any
 # workers the hand spawned are left alone (workers may hold unmerged branches).
-# Officer seats come from .crystl/court.json so the roster lives in one place.
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OFFICERS=()
 while IFS= read -r officer; do
   OFFICERS+=("${officer}")
-done < <(jq -r '.profiles.default.officers[].hero' "${REPO_ROOT}/.crystl/court.json")
+done < <(jq -r '.profiles.default.officers[].hero' "${COURT_JSON}")
 if [[ "${#OFFICERS[@]}" -eq 0 ]]; then
-  echo "No officers found in ${REPO_ROOT}/.crystl/court.json" >&2
+  echo "No officers found in ${COURT_JSON}" >&2
   exit 1
 fi
 SEATS=(crown "${HAND}" "${OFFICERS[@]}")
