@@ -41,21 +41,57 @@ SEATS=(crown "${HAND}" "${OFFICERS[@]}")
 # convene would crown that shard instead of summoning a crown.
 unset CRYSTL_SHARD
 
+# Print the real shard names for a seat. `crystl shards` lists each shard as
+# "label (shard-name) ...", or just "label ..." when the two match. A seat can
+# be open under the hero's name (<hero>), with a suffix if an old shard was
+# still around (<hero>-2), or with a court- prefix (court-<hero>).
+shard_names_for() {
+  local want="$1"
+  NO_COLOR=1 crystl shards --gem "${GEM}" 2>/dev/null | awk -v want="${want}" '
+    /^  [^ ]/ {
+      label = $1; name = $1
+      if ($2 ~ /^\(.*\)$/) { name = $2; gsub(/[()]/, "", name) }
+      if (label == want || name == want || name == "court-" want) print name
+    }'
+}
+
+# Print the full `crystl shards` line for a shard name.
+shard_line() {
+  local want="$1"
+  NO_COLOR=1 crystl shards --gem "${GEM}" 2>/dev/null | awk -v want="${want}" '
+    /^  [^ ]/ {
+      name = $1
+      if ($2 ~ /^\(.*\)$/) { name = $2; gsub(/[()]/, "", name) }
+      if (name == want) print
+    }'
+}
+
+# True once a shard has an agent running: its line reads "name — Claude (...)"
+# rather than "ready", "no agent", or a bare shell.
+agent_running() {
+  local line
+  line="$(shard_line "$1")"
+  [[ "${line}" == *" — "* && "${line}" != *"no agent"* ]]
+}
+
 court_down() {
   echo "==> Ending any running court"
   crystl court end --force || true
 
-  # Officer shards may be named after the hero (<hero>) or with a
-  # court- prefix (court-<hero>), so try both.
   echo "==> Closing court seats"
   for seat in "${SEATS[@]}"; do
-    for name in "${seat}" "court-${seat}"; do
+    names="$(shard_names_for "${seat}")"
+    if [[ -z "${names}" ]]; then
+      echo "    ${seat}: not open"
+      continue
+    fi
+    while IFS= read -r name; do
       if crystl shard close --gem "${GEM}" --shard "${name}" >/dev/null 2>&1; then
         echo "    closed ${name}"
-        continue 2
+      else
+        echo "    ${name}: close failed"
       fi
-    done
-    echo "    ${seat}: not open (or close failed)"
+    done <<< "${names}"
   done
 
   echo "==> Shards still open in ${GEM}"
@@ -84,13 +120,37 @@ court_down
 echo "==> Summoning ${HAND}"
 crystl hero summon "${HAND}" --gem "${GEM}"
 
-echo "==> Anointing ${HAND} (retrying while its agent starts)"
+HAND_SHARD=""
 for attempt in $(seq 1 20); do
-  if crystl anoint --gem "${GEM}" --shard "${HAND}"; then
+  HAND_SHARD="$(shard_names_for "${HAND}" | tail -1)"
+  [[ -n "${HAND_SHARD}" ]] && break
+  sleep 1
+done
+if [[ -z "${HAND_SHARD}" ]]; then
+  echo "Summoned ${HAND} but can't find its shard; check 'crystl shards --gem ${GEM}'" >&2
+  exit 1
+fi
+
+# Anointing delivers the orchestrator briefing as typed input. If the agent
+# isn't running yet, the shell receives it instead, so wait for the agent.
+echo "==> Waiting for ${HAND_SHARD}'s agent to start"
+for attempt in $(seq 1 40); do
+  agent_running "${HAND_SHARD}" && break
+  if [[ "${attempt}" -eq 40 ]]; then
+    echo "${HAND_SHARD} has no running agent after 2 minutes. Its screen:" >&2
+    crystl screen --gem "${GEM}" --shard "${HAND_SHARD}" >&2 || true
+    exit 1
+  fi
+  sleep 3
+done
+
+echo "==> Anointing ${HAND_SHARD}"
+for attempt in $(seq 1 20); do
+  if crystl anoint --gem "${GEM}" --shard "${HAND_SHARD}"; then
     break
   fi
   if [[ "${attempt}" -eq 20 ]]; then
-    echo "Could not anoint ${HAND} after 20 tries; check 'crystl shards --gem ${GEM}'" >&2
+    echo "Could not anoint ${HAND_SHARD} after 20 tries; check 'crystl shards --gem ${GEM}'" >&2
     exit 1
   fi
   sleep 3
