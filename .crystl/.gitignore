@@ -1,0 +1,4 @@
+*
+!heroes/
+!heroes/**
+!court.json
