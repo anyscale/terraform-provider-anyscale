@@ -43,15 +43,15 @@ Full reference: `crystl docs cli` · https://crystl.dev/docs/cli
 
 Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-assayer, tfp-scribe, tfp-shipwright), and the workers.
 
-### Who talks to Brent
+### Who talks to the maintainer
 
-- Only the hand brings things to Brent. It writes cases in `.court/CASES.md` and pushes crystl cards. Everyone else sends anything Brent-worthy to the hand.
-- This overrides the Crystl habit above of putting commands on cards for the user. Only the hand cards Brent; if you have a command for him, give it to the hand.
-- Only four kinds of things are Brent-worthy:
-  - **DECIDE**: a call only he can make (product direction, compatibility policy, spending)
-  - **SIGN OFF**: his name goes on finished work (ready-for-review, merge, release)
-  - **ANSWER**: someone outside the court is waiting on him
-  - **KNOW**: a win or a heads-up he'd want
+- Only the hand brings things to the maintainer. It writes cases in `.court/CASES.md` and pushes crystl cards. Everyone else sends anything maintainer-worthy to the hand.
+- This overrides the Crystl habit above of putting commands on cards for the user. Only the hand cards the maintainer; if you have a command for them, give it to the hand.
+- Only four kinds of things are maintainer-worthy:
+  - **DECIDE**: a call only they can make (product direction, compatibility policy, spending)
+  - **SIGN OFF**: their name goes on finished work (ready-for-review, merge, release)
+  - **ANSWER**: someone outside the court is waiting on them
+  - **KNOW**: a win or a heads-up they'd want
 - Everything else gets settled inside the court.
 
 ### Never wait idle
@@ -70,8 +70,8 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 ### Where the API truth lives
 
-- The backend that serves https://console.anyscale.com/api/v2/docs is the product monorepo at
-  `/Users/brent/Projects/Anyscale/product`. Read it; never edit it.
+- The backend that serves https://console.anyscale.com/api/v2/docs is the product monorepo. Its local checkout path is in the `ANYSCALE_PRODUCT_REPO`
+  environment variable; if that's unset, ask the hand. Read it; never edit it. Paths below are relative to it.
   - Endpoint prefix → router module: `backend/server/api/product/router_registry.py`
   - Routers: `backend/server/api/product/routers/<name>_router.py`
   - Request/response models: `backend/server/api/product/models/<area>.py`
