@@ -997,12 +997,15 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 			// Same rollback as a converted-org refusal - the cloud is
 			// deleted and removed from state, nothing is left behind - but
 			// the diagnostic says to wait, not to migrate: the refusal ends
-			// when the conversion does. When the rollback delete itself
-			// fails, the helper has already added the exit-(b) warning.
-			r.undoCreateRefusedAutoAddUserConverting(ctx, cloudID, settingErr, resp)
-			return
-		}
-		if setting == "auto_add_user" && isOrgConvertedConflict(settingErr) {
+			// when the conversion does.
+			if r.undoCreateRefusedAutoAddUserConverting(ctx, cloudID, settingErr, resp) {
+				return
+			}
+			// The rollback delete failed; the helper has already added the
+			// exit-(b) warning. Finish the create with the configured
+			// (refused) value recorded in state, as the converted branch
+			// below does.
+		} else if setting == "auto_add_user" && isOrgConvertedConflict(settingErr) {
 			if r.undoCreateRefusedAutoAddUser(ctx, cloudID, settingErr, resp) {
 				return
 			}
