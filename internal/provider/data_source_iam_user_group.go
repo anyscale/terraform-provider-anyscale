@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -67,7 +68,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			"name": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "The group name, matched exactly. Specify exactly one of `id` or `name`.",
+				MarkdownDescription: "The group name, matched exactly. Specify exactly one of `id` or `name`. Directory (SCIM) groups can share a name with another group; if more than one group has this name the read fails, listing each match's `id` and `source`, and you select by `id`.",
 			},
 			"source": schema.StringAttribute{
 				Computed:            true,
@@ -138,6 +139,11 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	if config.ID.IsNull() {
 		name := config.Name.ValueString()
 		found, err := findUserGroupByName(ctx, d.client, name)
+		var ambiguous *ambiguousUserGroupNameError
+		if errors.As(err, &ambiguous) {
+			AddConfigError(&resp.Diagnostics, "Ambiguous User Group Name", ambiguous.Error())
+			return
+		}
 		if err != nil {
 			AddAPIError(&resp.Diagnostics, "list user groups", err)
 			return
