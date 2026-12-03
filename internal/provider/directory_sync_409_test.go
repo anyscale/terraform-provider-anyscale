@@ -1,8 +1,15 @@
 package provider
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // The 409 bodies below are what a directory-synced (SCIM) organization's backend sends:
@@ -75,5 +82,62 @@ func TestCollaboratorErrorDiagnosticDetail_OtherConflictsUnchanged(t *testing.T)
 	other := collaboratorErrorDiagnosticDetail(&UnexpectedStatusError{StatusCode: 403, Body: `{"error":{"detail":"You cannot modify your own permission level."}}`})
 	if other != "You cannot modify your own permission level." {
 		t.Errorf("unrelated error was altered: %q", other)
+	}
+}
+
+// Drives OrganizationInvitationResource.Create end to end against a backend that answers the
+// invitation POST with the directory-sync 409, so the diagnostic is proven at its call site and
+// not only in the shared helper.
+//
+// Mutation check: removing the directorySyncedInvitationFragment branch in Create falls through
+// to AddAPIError, whose summary is "API Request Failed", and fails this test.
+func TestOrganizationInvitationCreate_DirectorySyncedOrganization(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/userinfo":
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"result":{"organizations":[{"sso_mode":"off"}]}}`))
+		case "/api/v2/organization_invitations":
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(directorySyncedInvitation409))
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	ctx := context.Background()
+	r := &OrganizationInvitationResource{client: NewClientWithToken(server.URL, "test-token")}
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+
+	plan := tfsdk.Plan{Schema: schemaResp.Schema}
+	if diags := plan.Set(ctx, &OrganizationInvitationResourceModel{
+		ID:             types.StringUnknown(),
+		Email:          types.StringValue("new.hire@example.com"),
+		OrganizationID: types.StringUnknown(),
+		CreatedAt:      types.StringUnknown(),
+		ExpiresAt:      types.StringUnknown(),
+		AcceptedAt:     types.StringUnknown(),
+		Status:         types.StringUnknown(),
+	}); diags.HasError() {
+		t.Fatalf("failed to build plan: %v", diags)
+	}
+
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
+	r.Create(ctx, resource.CreateRequest{Plan: plan}, resp)
+
+	if !resp.Diagnostics.HasError() || len(resp.Diagnostics.Errors()) != 1 {
+		t.Fatalf("diagnostics = %v, want exactly one error", resp.Diagnostics)
+	}
+	got := resp.Diagnostics.Errors()[0]
+	if got.Summary() != "Organization Membership Is Managed By Directory Sync" {
+		t.Errorf("summary = %q, want the directory-sync summary", got.Summary())
+	}
+	for _, want := range []string{"syncs its users from your identity provider", "new.hire@example.com", "identity provider instead"} {
+		if !strings.Contains(got.Detail(), want) {
+			t.Errorf("detail missing %q:\n%s", want, got.Detail())
+		}
 	}
 }
