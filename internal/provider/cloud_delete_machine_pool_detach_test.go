@@ -145,3 +145,74 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+// TestCloudResourceDelete_DetachFallsBackToPrimaryWhenNoResourceIDs covers a
+// pool that lists the cloud in cloud_ids but reports no resource IDs for it:
+// the live list returns "cloud_resource_ids": {} for such a pool, and omits or
+// nulls it on older responses. Delete must still detach once, in the
+// primary-resource form (no cloud_resource_id).
+func TestCloudResourceDelete_DetachFallsBackToPrimaryWhenNoResourceIDs(t *testing.T) {
+	const cloudID = "cld_pool_noids"
+
+	for name, resourceIDs := range map[string]string{
+		"empty map": `{}`,
+		"null":      `null`,
+		"absent":    ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var mu sync.Mutex
+			var detaches []map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/api/v2/machine_pools/":
+					field := ""
+					if resourceIDs != "" {
+						field = `"cloud_resource_ids": ` + resourceIDs + `,`
+					}
+					_, _ = fmt.Fprintf(w, `{"result": {"machine_pools": [{"machine_pool_name": "pool-x", "machine_pool_id": "mp_x", "organization_id": "org_x", "cloud_ids": [%q], %s "spec": {}}]}}`, cloudID, field)
+				case r.Method == http.MethodPost && r.URL.Path == "/api/v2/machine_pools/detach":
+					var body map[string]any
+					_ = json.NewDecoder(r.Body).Decode(&body)
+					detaches = append(detaches, body)
+					_, _ = fmt.Fprint(w, `{"result": {}}`)
+				case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/"+cloudID+"/resources":
+					_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"next_paging_token": null}}`)
+				case r.Method == http.MethodDelete && r.URL.Path == "/api/v2/clouds/"+cloudID:
+					w.WriteHeader(http.StatusNoContent)
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+
+			r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
+			var schemaResp resource.SchemaResponse
+			r.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+			state := tfsdk.State{Schema: schemaResp.Schema}
+			model := preflightPlan(t, "tfacc-detach-noids", "AWS", "VM", "us-east-2")
+			model.ID = types.StringValue(cloudID)
+			model.IsEmptyCloud = types.BoolValue(false)
+			model.CloudResourceID = types.StringNull()
+			if d := state.Set(context.Background(), &model); d.HasError() {
+				t.Fatalf("state fixture: %v", d)
+			}
+			resp := &resource.DeleteResponse{}
+			r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+			if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 0 {
+				t.Fatalf("delete: %v", resp.Diagnostics)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(detaches) != 1 {
+				t.Fatalf("want one primary-form detach, got %d: %v", len(detaches), detaches)
+			}
+			if _, has := detaches[0]["cloud_resource_id"]; has {
+				t.Errorf("primary-form detach must omit cloud_resource_id: %v", detaches[0])
+			}
+		})
+	}
+}
