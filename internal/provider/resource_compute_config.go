@@ -1936,7 +1936,7 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 	if len(resultData.Config.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(resultData.Config)
 	} else {
-		filledEntries, filledNames, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+		filledEntries, _, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
 		if fillErr != nil {
 			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
 			return
@@ -1950,13 +1950,11 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 		}
 		eff = resolveEffectiveComputeConfigWithOverride(resultData.Config, primaryEntry)
 
-		// The primary's name was resolved from its id here, so the refresh that follows
-		// import would read it as an unset top-level cloud_resource and keep it null
-		// (see Read). Record it now: the refresh then sees a prior value and keeps it,
-		// the same as for an entry the backend named itself.
-		if filledNames[eff.CloudDeployment] {
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), eff.CloudDeployment)...)
-		}
+		// The primary's resolved name is deliberately not recorded as the top-level
+		// cloud_resource: an unnamed primary in a 2+ entry config is what the provider
+		// itself writes when config omits cloud_resource, so recording the name here
+		// would make import plan an in-place change. Read keeps it null on the
+		// post-import refresh (see there).
 
 		// The same import-only recovery applies per-entry: recover each additional entry's own
 		// flags/advanced_instance_config directly from the API here, exactly

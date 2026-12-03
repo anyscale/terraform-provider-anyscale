@@ -163,7 +163,10 @@ resource "anyscale_compute_config" "test" {
 
 // Test A: what import actually recovered. Cold import of a raw two-entry config
 // must place the entries by resolved name: the first is primary, the second an
-// additional resource.
+// additional resource. The resolved primary name is not written to the top-level
+// cloud_resource: an unnamed primary is exactly what the provider writes when
+// config omits cloud_resource, so recording it would make import plan an
+// in-place change.
 func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 
@@ -183,8 +186,8 @@ func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer
 					return fmt.Errorf("expected 1 imported state, got %d", len(states))
 				}
 				a := states[0].Attributes
-				if a["cloud_resource"] != "res-a" {
-					return fmt.Errorf("cloud_resource = %q, want %q (the first entry's resolved name)", a["cloud_resource"], "res-a")
+				if v, ok := a["cloud_resource"]; ok && v != "" {
+					return fmt.Errorf("cloud_resource = %q, want unset: the resolved primary name is only used to place the entries", v)
 				}
 				if a["additional_resources.#"] != "1" || a["additional_resources.0.cloud_resource"] != "res-b" {
 					return fmt.Errorf("additional_resources = %v, want one entry named res-b", a)

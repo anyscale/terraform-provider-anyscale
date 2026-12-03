@@ -180,9 +180,11 @@ split after import is deterministic — the first entry in the API's response or
 rest become `additional_resources` sorted by `cloud_resource` name — but that's an arbitrary resolution, not
 one based on your intent. Check the import result against what you expect before relying on it.
 
-A compute config created outside Terraform may identify each entry only by its cloud resource ID. Read,
-import and the data source resolve those IDs to cloud resource names from the cloud's resources before
-placing the entries, and fail naming the ID if it is not a resource of the cloud, for example a deleted one.
+The API may return a config's entries identified only by cloud resource ID — any config created outside
+Terraform, and a config with `additional_resources` but no top-level `cloud_resource`. Apply, read, import
+and the data source resolve those IDs to cloud resource names from the cloud's resources before placing the
+entries, and fail naming the ID if it is not a resource of the cloud, for example a deleted one. A resolved
+primary name is not written to `cloud_resource`, so a config that omits it keeps planning clean.
 
 The `anyscale_compute_config` data source also exposes `additional_resources`, reported the same unmasked
 way it reports every other node attribute — with no prior configuration to match entries against, an
