@@ -1688,7 +1688,14 @@ func (r *CloudResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 // errListMachinePools marks a detach failure that happened before any pool was identified.
 var errListMachinePools = errors.New("failed to list machine pools")
 
-// detachMachinePoolsFromCloud detaches all machine pools attached to the given cloud.
+// detachMachinePoolsFromCloud detaches every machine pool attached to the given
+// cloud, once per cloud resource the pool is attached through.
+//
+// A detach request without cloud_resource_id only detaches the cloud's primary
+// resource, so a pool attached through a secondary resource would stay attached
+// and block the cloud delete. The pool list reports the attachments per cloud
+// as cloud_resource_ids; a pool that lists the cloud without any resource ids
+// gets one request without cloud_resource_id, the primary-resource form.
 func (r *CloudResource) detachMachinePoolsFromCloud(ctx context.Context, cloudID string) error {
 	tflog.Debug(ctx, "Listing machine pools to check for attachments", map[string]any{"cloud_id": cloudID})
 
@@ -1711,38 +1718,49 @@ func (r *CloudResource) detachMachinePoolsFromCloud(ctx context.Context, cloudID
 			continue
 		}
 
-		tflog.Info(ctx, "Detaching machine pool from cloud", map[string]any{
-			"pool":     pool.MachinePoolName,
-			"cloud_id": cloudID,
-		})
-
-		detachReq := DetachMachinePoolFromCloudRequest{
-			MachinePoolName: pool.MachinePoolName,
-			CloudID:         cloudID,
+		// Unique, in list order. A nil entry is the primary-resource request.
+		var targets []*string
+		for _, id := range slices.Compact(slices.Clone(pool.CloudResourceIDs[cloudID])) {
+			targets = append(targets, &id)
+		}
+		if len(targets) == 0 {
+			targets = []*string{nil}
 		}
 
-		reqBody, err := MarshalRequestBody(detachReq)
-		if err != nil {
-			return fmt.Errorf("failed to marshal detach request: %w", err)
-		}
+		for _, resourceID := range targets {
+			fields := map[string]any{
+				"pool":     pool.MachinePoolName,
+				"cloud_id": cloudID,
+			}
+			if resourceID != nil {
+				fields["cloud_resource_id"] = *resourceID
+			}
+			tflog.Info(ctx, "Detaching machine pool from cloud", fields)
 
-		_, err = DoRequestRaw(
-			ctx,
-			r.client,
-			"POST",
-			"/api/v2/machine_pools/detach",
-			reqBody,
-			http.StatusOK,
-			http.StatusNotFound,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to detach machine pool %s: %w", pool.MachinePoolName, err)
-		}
+			reqBody, err := MarshalRequestBody(DetachMachinePoolFromCloudRequest{
+				MachinePoolName: pool.MachinePoolName,
+				CloudID:         cloudID,
+				CloudResourceID: resourceID,
+			})
+			if err != nil {
+				return fmt.Errorf("failed to marshal detach request: %w", err)
+			}
 
-		tflog.Info(ctx, "Machine pool detached from cloud", map[string]any{
-			"pool":     pool.MachinePoolName,
-			"cloud_id": cloudID,
-		})
+			_, err = DoRequestRaw(
+				ctx,
+				r.client,
+				"POST",
+				"/api/v2/machine_pools/detach",
+				reqBody,
+				http.StatusOK,
+				http.StatusNotFound,
+			)
+			if err != nil {
+				return fmt.Errorf("failed to detach machine pool %s: %w", pool.MachinePoolName, err)
+			}
+
+			tflog.Info(ctx, "Machine pool detached from cloud", fields)
+		}
 	}
 
 	return nil
