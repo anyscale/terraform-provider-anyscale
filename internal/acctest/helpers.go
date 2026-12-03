@@ -76,10 +76,11 @@ func CreateEphemeralTestProjectForCloud(t *testing.T, parentCloudID string) (pro
 		return "", "", fmt.Errorf("failed to create project (status %d): %s", resp.StatusCode, string(body))
 	}
 
+	// POST /api/v2/projects returns only {"result": {"id": ...}}: the name is not
+	// echoed, so the one sent in the request is the project's name.
 	var projectResp struct {
 		Result struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
+			ID string `json:"id"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(body, &projectResp); err != nil {
