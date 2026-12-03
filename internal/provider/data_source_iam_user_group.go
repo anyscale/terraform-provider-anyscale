@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 var (
@@ -50,6 +52,17 @@ var userGroupOrganizationRoleAttrTypes = map[string]attr.Type{
 	"base_role":        types.StringType,
 	"additional_roles": types.ListType{ElemType: types.StringType},
 }
+
+// The role IDs the role bindings API returns for the roles this attribute
+// reports. Match by ID, never by name: names are not stable (the owner role
+// was renamed to "Admin"). Any other role is ignored, because this attribute
+// speaks only the legacy role vocabulary.
+const (
+	organizationRoleIDOwner             = "rol_zdti5dxw7jy7bsekx179sfe13b"
+	organizationRoleIDCollaborator      = "rol_jvjurnh6uirmia57i65h915be5"
+	organizationRoleIDImageReader       = "rol_watexuwhbi81t7wyjdxmt5ry9a"
+	organizationRoleIDImageReaderNoBase = "rol_8jv54fbmikzb6yapuhs9usyjng"
+)
 
 func (d *IAMUserGroupDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_iam_user_group"
@@ -96,7 +109,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"organization_role": schema.SingleNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "The organization-level role granted to the group. Null when the group has none.",
+				MarkdownDescription: "The group's organization role. In an organization that uses role bindings it is read from the group's role bindings and reports only the `owner`, `collaborator` and image-reader roles; otherwise it reflects the organization's legacy permissions. Null when the group has none.",
 				Attributes: map[string]schema.Attribute{
 					"base_role": schema.StringAttribute{
 						Computed:            true,
@@ -168,6 +181,30 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
+	// In an organization that uses role bindings, the group's organization
+	// roles are the bindings it holds. The legacy organization_permissions
+	// field is frozen there, so it can be stale or absent. A legacy
+	// organization never has these bindings, so its value is unchanged.
+	rolePerms := group.OrganizationPermissions
+	bindings, bindingsErr := listRoleBindingsForPrincipal(ctx, d.client,
+		roleBindingResourceOrganization, group.OrgID, roleBindingPrincipalUserGroup, groupID)
+	switch {
+	case bindingsErr == nil:
+		if fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings); ok {
+			rolePerms = fromBindings
+		}
+	case isHTTPStatus(bindingsErr, http.StatusForbidden),
+		isRoleBindingsDisabled(bindingsErr),
+		isHTTPStatus(bindingsErr, http.StatusNotImplemented):
+		// No permission to read the bindings, or the feature is off. Keep the
+		// legacy value; this is the pre-role-bindings path.
+		tflog.Debug(ctx, "Organization role bindings not readable; using legacy organization_permissions",
+			map[string]any{"user_group_id": groupID, "error": bindingsErr.Error()})
+	default:
+		AddAPIError(&resp.Diagnostics, "read user group organization role bindings", bindingsErr)
+		return
+	}
+
 	members, _, err := getUserGroupMembers(ctx, d.client, groupID)
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "read user group members", err)
@@ -186,7 +223,7 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	memberList, diags := types.ListValue(types.ObjectType{AttrTypes: userGroupMemberAttrTypes}, memberValues)
 	resp.Diagnostics.Append(diags...)
 
-	role, diags := userGroupOrganizationRoleValue(group.OrganizationPermissions)
+	role, diags := userGroupOrganizationRoleValue(rolePerms)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -220,4 +257,46 @@ func userGroupOrganizationRoleValue(perms *userGroupOrganizationPermsAPI) (types
 		"base_role":        types.StringPointerValue(perms.BaseRole),
 		"additional_roles": list,
 	})
+}
+
+// userGroupOrganizationRoleFromBindings maps the group's organization-scope
+// role bindings to the organization_role value, in the legacy vocabulary.
+// owner wins over collaborator, and the image readers keep the backend's
+// order. ok is false when no binding uses one of the reported roles, so the
+// caller keeps the legacy organization_permissions value instead.
+func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*userGroupOrganizationPermsAPI, bool) {
+	var hasOwner, hasCollaborator, hasImageReader, hasImageReaderNoBase bool
+	for _, binding := range bindings {
+		switch binding.RoleID {
+		case organizationRoleIDOwner:
+			hasOwner = true
+		case organizationRoleIDCollaborator:
+			hasCollaborator = true
+		case organizationRoleIDImageReader:
+			hasImageReader = true
+		case organizationRoleIDImageReaderNoBase:
+			hasImageReaderNoBase = true
+		}
+	}
+	if !hasOwner && !hasCollaborator && !hasImageReader && !hasImageReaderNoBase {
+		return nil, false
+	}
+	perms := &userGroupOrganizationPermsAPI{}
+	switch {
+	case hasOwner:
+		owner := "owner"
+		perms.BaseRole = &owner
+	case hasCollaborator:
+		collaborator := "collaborator"
+		perms.BaseRole = &collaborator
+	}
+	// The backend orders the image readers image_reader then
+	// image_reader_no_base_images; booleans deduplicate repeated roles.
+	if hasImageReader {
+		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader")
+	}
+	if hasImageReaderNoBase {
+		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader_no_base_images")
+	}
+	return perms, true
 }
