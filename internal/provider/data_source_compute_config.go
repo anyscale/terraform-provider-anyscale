@@ -723,8 +723,8 @@ func decodeComputeConfigSearchPage(body []byte) (results []computeConfigSearchRe
 }
 
 // findComputeConfigByName looks for a compute config with the given name using the search API,
-// paging through every result (the search's default page size is 10, so a name with more than
-// 10 versions/anonymous variants could otherwise miss the real newest match).
+// paging through every result (count is 100 per page, so a name with more than
+// 100 versions/anonymous variants could otherwise miss the real newest match).
 //
 // Non-archived configs are preferred: api/v2 search filters by archive_status
 // (ARCHIVED/NOT_ARCHIVED/ALL, backend/server/common/models/common_parameters.py ArchiveStatus),
