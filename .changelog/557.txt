@@ -1,6 +1,6 @@
 ```
 release-note:changed
-provider: The services guide notes that traffic policy, custom GCS fault-tolerance settings and tracing are not modelled and reset to the backend default on each rollout; GCS fault tolerance may stay on or become enabled, depending on the cloud's configuration.
+provider: The services guide notes that traffic policy, custom GCS fault-tolerance settings and tracing are not modelled and reset to the backend default on each rollout; GCS fault tolerance defaults on, so a service whose fault tolerance was explicitly disabled comes back enabled.
 ```
 ```
 release-note:changed
