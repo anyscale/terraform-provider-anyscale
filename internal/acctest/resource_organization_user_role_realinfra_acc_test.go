@@ -37,7 +37,7 @@ import (
 // ANYSCALE_TEST_USER_EMAIL and skip cleanly when it is unset, and they must only
 // ever be pointed at a disposable identity. Two reasons that is not negotiable:
 // a real colleague would have their access changed underneath them, and the
-// backend refuses self-modification outright (organization_collaborators_service.py:512
+// backend refuses self-modification outright (`_validate_user_for_role_change` in organization_collaborators_service.py,
 // "You cannot modify your own permission level"), so the authenticated identity
 // cannot be used even if you were willing.
 //
@@ -110,7 +110,7 @@ func requireRealInfraTestUser(t *testing.T) string {
 	// PRECONDITION 1 - NEVER THE AUTHENTICATED IDENTITY.
 	//
 	// The backend refuses self-modification outright
-	// (organization_collaborators_service.py:512, "You cannot modify your own
+	// (`_validate_user_for_role_change` in organization_collaborators_service.py, "You cannot modify your own
 	// permission level"). Pointing this test at the token's own identity produces
 	// a 403 that means "you cannot modify yourself" and looks exactly like a
 	// failed gate - i.e. it would read as "the legacy write path DOES clobber deny

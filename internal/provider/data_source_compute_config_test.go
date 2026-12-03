@@ -459,7 +459,7 @@ func TestFetchComputeConfigVersions_CollectsAndSortsUniqueVersions(t *testing.T)
 // explicitly asks for all of them.
 //
 // Per the traced backend model (ClusterComputesQuery.version,
-// backend/server/api/base/models/cluster_computes.py:244-271, confirmed
+// backend/server/api/base/models/cluster_computes.py, ClusterComputesQuery.version, confirmed
 // independently twice): omitting the version field (or
 // sending -1) resolves to latest-version-only; version -2 is the documented
 // "do not filter by version" sentinel needed to enumerate history. This mock
