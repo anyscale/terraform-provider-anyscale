@@ -167,6 +167,42 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnForbidden(t *test
 	})
 }
 
+// (c2) A 404 on the bindings list keeps the legacy organization_permissions:
+// the feature is off, or the route does not know the group.
+func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotFound(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-not-found")
+	m.setLegacyPermissions(groupID, "collaborator", nil)
+	m.rb.setListingStatus(http.StatusNotFound)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator"),
+		}},
+	})
+}
+
+// (c3) A 501 on the bindings list keeps the legacy organization_permissions:
+// the role bindings feature is off on this deployment.
+func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotImplemented(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-not-implemented")
+	m.setLegacyPermissions(groupID, "collaborator", nil)
+	m.rb.setListingStatus(http.StatusNotImplemented)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator"),
+		}},
+	})
+}
+
 // (d) A 500 on the bindings list is an error, never a silent fallback.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleErrorOnServerError(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)

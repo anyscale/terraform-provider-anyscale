@@ -103,3 +103,25 @@ func ptrValue(s *string) string {
 	}
 	return *s
 }
+
+// TestOrganizationRoleIDsPinned pins the platform role IDs to the values the
+// roles API returns. The mapping compares by ID, so a drifted constant would
+// otherwise fail silently: the data source would fall back to the legacy
+// value. The literals here make a wrong constant fail a test.
+func TestOrganizationRoleIDsPinned(t *testing.T) {
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"owner", organizationRoleIDOwner, "rol_zdti5dxw7jy7bsekx179sfe13b"},
+		{"collaborator", organizationRoleIDCollaborator, "rol_jvjurnh6uirmia57i65h915be5"},
+		{"image_reader", organizationRoleIDImageReader, "rol_watexuwhbi81t7wyjdxmt5ry9a"},
+		{"image_reader_no_base_images", organizationRoleIDImageReaderNoBase, "rol_8jv54fbmikzb6yapuhs9usyjng"},
+	}
+	for _, tc := range tests {
+		if tc.got != tc.want {
+			t.Errorf("%s role ID = %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+}
