@@ -45,7 +45,7 @@ output "okta_admins_source" {
 ### Read-Only
 
 - `members` (Attributes List) The group's members, sorted by email. Members who have left the organization are not listed. (see [below for nested schema](#nestedatt--members))
-- `organization_role` (Attributes) The organization-level role granted to the group. Null when the group has none. (see [below for nested schema](#nestedatt--organization_role))
+- `organization_role` (Attributes) The group's organization role. In an organization that uses role bindings it is read from the group's role bindings and reports only the `owner`, `collaborator` and image-reader roles; otherwise it reflects the organization's legacy permissions. Null when the group has none. (see [below for nested schema](#nestedatt--organization_role))
 - `source` (String) Where the group came from: `user` (managed in Anyscale, including a group whose directory was deleted) or `scim` (synced from an identity provider). Null for a built-in group Anyscale maintains, such as All Users.
 
 <a id="nestedatt--members"></a>

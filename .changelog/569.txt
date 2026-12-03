@@ -1,0 +1,4 @@
+```
+release-note:fixed
+data-source/anyscale_iam_user_group: Read `organization_role` from the group's organization role bindings in an organization that uses them, so the value is no longer stale after conversion.
+```
