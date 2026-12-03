@@ -52,7 +52,7 @@ shard_names_for() {
       label = $1; name = $1
       if ($2 ~ /^\(.*\)$/) { name = $2; gsub(/[()]/, "", name) }
       if (label == want || name == want || name == "court-" want) print name
-    }'
+    }' || true
 }
 
 # Print the full `crystl shards` line for a shard name.
@@ -63,7 +63,7 @@ shard_line() {
       name = $1
       if ($2 ~ /^\(.*\)$/) { name = $2; gsub(/[()]/, "", name) }
       if (name == want) print
-    }'
+    }' || true
 }
 
 # True once a shard has an agent running: its line reads "name — Claude (...)"
@@ -86,10 +86,10 @@ court_down() {
       continue
     fi
     while IFS= read -r name; do
-      if crystl shard close --gem "${GEM}" --shard "${name}" >/dev/null 2>&1; then
+      if out="$(crystl shard close --gem "${GEM}" --shard "${name}" 2>&1)"; then
         echo "    closed ${name}"
       else
-        echo "    ${name}: close failed"
+        echo "    ${name}: close failed: ${out}"
       fi
     done <<< "${names}"
   done
