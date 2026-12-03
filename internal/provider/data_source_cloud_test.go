@@ -494,3 +494,55 @@ func TestReadCloudIntoModel_NotFoundSentinel(t *testing.T) {
 		t.Errorf("errors.Is(err, ErrNotFound) = false for a real 404, want true (err: %v)", err)
 	}
 }
+
+// An Anyscale-hosted cloud has no resources, and the backend answers the
+// listing with a 400 carrying the wire body below instead of an empty page.
+// Read used to surface that as an error, so the data source could not read a
+// hosted cloud at all; it now reports the resource-derived attributes as null.
+//
+// Mutation check: removing the isHostedCloudResourcesError branch in
+// readCloudIntoModel flips the first subtest red. The second subtest pins that
+// only that exact 400 is tolerated.
+func TestReadCloudIntoModel_HostedCloudYieldsNullResources(t *testing.T) {
+	serve := func(t *testing.T, resourcesStatus int, resourcesBody string) *CloudDataSource {
+		t.Helper()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/v2/clouds/cld_hosted":
+				_, _ = fmt.Fprint(w, `{"result":{"id":"cld_hosted","name":"anyscale_v2_default_cloud","provider":"AWS","region":"us-west-2","status":"ready","state":"ACTIVE"}}`)
+			case "/api/v2/clouds/cld_hosted/resources":
+				w.WriteHeader(resourcesStatus)
+				_, _ = fmt.Fprint(w, resourcesBody)
+			default:
+				t.Errorf("unexpected path: %s", r.URL.Path)
+			}
+		}))
+		t.Cleanup(server.Close)
+		return &CloudDataSource{client: NewClientWithToken(server.URL, "test-token")}
+	}
+
+	t.Run("hosted 400 gives null resources, no error", func(t *testing.T) {
+		d := serve(t, http.StatusBadRequest, `{"error":{"detail":"Cloud resources for Anyscale-hosted clouds can not be fetched."}}`)
+		var config CloudDataSourceModel
+		if err := d.readCloudIntoModel(context.Background(), "cld_hosted", &config); err != nil {
+			t.Fatalf("hosted cloud read failed: %v", err)
+		}
+		if !config.IsEmptyCloud.IsNull() {
+			t.Errorf("IsEmptyCloud = %v, want null", config.IsEmptyCloud)
+		}
+		if !config.CloudResourceID.IsNull() {
+			t.Errorf("CloudResourceID = %v, want null", config.CloudResourceID)
+		}
+		if config.Name.ValueString() != "anyscale_v2_default_cloud" {
+			t.Errorf("cloud summary not populated: name = %v", config.Name)
+		}
+	})
+
+	t.Run("other 400 stays an error", func(t *testing.T) {
+		d := serve(t, http.StatusBadRequest, `{"error":{"detail":"something else is wrong"}}`)
+		var config CloudDataSourceModel
+		if err := d.readCloudIntoModel(context.Background(), "cld_hosted", &config); err == nil {
+			t.Fatal("expected an error for a 400 that is not the hosted-cloud rejection")
+		}
+	})
+}

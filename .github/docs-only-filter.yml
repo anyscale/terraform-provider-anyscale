@@ -16,4 +16,5 @@ requiresFullAcctest:
   - '!examples/**'
   - '!**/*.md'
   - '!.changelog/**'
+  - '!.crystl/**'
   - '!templates/**'

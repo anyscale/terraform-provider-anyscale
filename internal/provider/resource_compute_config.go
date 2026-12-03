@@ -1853,7 +1853,7 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 			fmt.Sprintf("%q is not a recognized compute config import id. Use the version-specific config_id (e.g. `cpt_abc123`) or `name:version` (e.g. `my-compute-config:3`).", req.ID))
 		return
 	case importIDKindNameVersion:
-		resolvedID, err := resolveComputeConfigImportID(ctx, r.client, name, version)
+		resolvedID, err := resolveComputeConfigImportID(ctx, r.client, name, version, &resp.Diagnostics)
 		if err != nil {
 			AddAPIError(&resp.Diagnostics, "resolve compute config name:version", err)
 			return

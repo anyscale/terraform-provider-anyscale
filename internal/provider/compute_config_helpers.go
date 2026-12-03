@@ -334,7 +334,7 @@ func disambiguateDefaultedWorkerNames(workers []map[string]interface{}, defaulte
 // nameVersionImportIDPattern validates the name portion of a name:version
 // import id AFTER the caller has already confirmed the whole
 // string contains exactly one colon - mirrors the CLI's own grammar
-// (parse_cluster_compute_name_version, cluster_compute.py:59-61): the name
+// (parse_cluster_compute_name_version, cluster_compute.py): the name
 // may contain spaces but never a colon, and the version is a positive
 // integer. The colon+version suffix is mandatory here (not optional the way
 // the CLI's own pattern has it), since this function is only ever called
@@ -385,7 +385,7 @@ func classifyComputeConfigImportID(id string) (kind computeConfigImportIDKind, n
 // than one cloud: import must resolve to exactly one real config, never
 // guess, since a compute config name is scoped to (name, cloud_id), not
 // globally unique. Returns ("", nil) if nothing matches (not found).
-func resolveComputeConfigImportID(ctx context.Context, client *Client, name string, version int64) (string, error) {
+func resolveComputeConfigImportID(ctx context.Context, client *Client, name string, version int64, diags *diag.Diagnostics) (string, error) {
 	searchPayload := map[string]interface{}{
 		"name":              map[string]string{"equals": name},
 		"include_anonymous": false,
@@ -393,7 +393,7 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 		"version":           version,
 	}
 
-	results, err := searchComputeTemplatesPaged(ctx, client, searchPayload)
+	results, err := searchComputeTemplatesPaged(ctx, client, searchPayload, diags)
 	if err != nil {
 		return "", err
 	}

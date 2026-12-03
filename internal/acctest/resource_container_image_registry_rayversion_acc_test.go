@@ -17,9 +17,9 @@
 //   - GET /api/v2/builds/{id} (Read) hits builds_resolver.resolve_build(), which sets
 //     byod_ray_version = get_ray_version(base_image) only when
 //     is_byod AND config_json AND base_image are all present, else leaves it None
-//     (builds_resolver.py:65-71).
+//     (`resolve_build` in builds_resolver.py).
 //   - get_ray_version(base_image) = base_image.split(":")[-1].split("-")[0]
-//     (cluster_config_service.py:46-59) - a plain tag substring, with NO version parsing,
+//     (`get_ray_version` in cluster_config_service.py) - a plain tag substring, with NO version parsing,
 //     NO normalization, and no Ray-2.7.x special case. A non-version tag like `:latest` or
 //     `:v3-prod` resolves to a stable, odd-but-real, non-null string ("latest", "v3") - this
 //     is normal, expected behavior for that function, not an error condition.
