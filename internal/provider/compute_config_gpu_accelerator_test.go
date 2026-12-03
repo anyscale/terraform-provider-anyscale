@@ -5,9 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
 func gpuReqRes(gpu types.Int64) types.Object {
@@ -22,73 +27,314 @@ func labelMap(kv map[string]attr.Value) types.Map {
 	return types.MapValueMust(types.StringType, kv)
 }
 
-// The backend rejects a request whose required_resources carries a GPU count but no
-// ray.io/accelerator-type (in required_labels, else in labels) with a 422 from
-// check_gpu_accelerator_consistency. This check turns that into a plan-time error, and only when
-// required_resources.gpu is set explicitly: a node that sets only instance_type gets its GPUs
-// from the instance type, so an unset gpu is never read as "no GPU".
+const acceleratorKey = "ray.io/accelerator-type"
+
+// The backend's check_gpu_accelerator_consistency rejects, with a 422 at apply, a node whose GPU
+// count and accelerator type are not set together. It reads only the submitted
+// required_resources.gpu and the type from required_labels, else labels - never instance_type - so
+// an unset gpu is "no GPU" in both directions, TPU types are exempt, and anything unknown defers.
 //
-// Mutation checks: (1) deleting the validateGPURequiresAcceleratorType call in validateNodeConfig
-// fails every "errors" row through the validateNodeConfig test; (2) dropping the labels fallback
-// fails "accelerator type only in labels"; (3) erroring on a gpu of 0, or on a null gpu, fails the "gpu zero" and "gpu not set" rows.
-func TestValidateGPURequiresAcceleratorType(t *testing.T) {
-	const acc = "ray.io/accelerator-type"
-	t4 := labelMap(map[string]attr.Value{acc: types.StringValue("T4")})
+// Mutation checks (each fails the rows named):
+//   - deleting the validateGPUAcceleratorConsistency call in validateNodeConfig: the
+//     validateNodeConfig test;
+//   - reading only required_labels for the type: "labels only" rows in both directions;
+//   - treating a null or unknown gpu as an error, or a gpu of 0 as set: the "gpu null", "gpu
+//     unknown" and "gpu zero" rows;
+//   - dropping the TPU exemption: the "TPU type" rows;
+//   - treating an unknown map or value as absent: the "unknown" rows.
+func TestValidateGPUAcceleratorConsistency(t *testing.T) {
+	t4 := labelMap(map[string]attr.Value{acceleratorKey: types.StringValue("T4")})
+	tpu := labelMap(map[string]attr.Value{acceleratorKey: types.StringValue("TPU-V5E")})
 	unrelated := labelMap(map[string]attr.Value{"team": types.StringValue("ml")})
+	emptyType := labelMap(map[string]attr.Value{acceleratorKey: types.StringValue("")})
 	nullMap := types.MapNull(types.StringType)
+	nullRes := types.ObjectNull(requiredResourcesAttrTypes())
 
 	tests := []struct {
-		name      string
-		reqLabels types.Map
-		labels    types.Map
-		reqRes    types.Object
-		wantError bool
+		name        string
+		reqLabels   types.Map
+		labels      types.Map
+		reqRes      types.Object
+		wantSummary string // "" means no error
+		wantPath    string
 	}{
-		{"errors: gpu set, no labels at all", nullMap, nullMap, gpuReqRes(types.Int64Value(1)), true},
-		{"errors: gpu set, unrelated labels only", unrelated, unrelated, gpuReqRes(types.Int64Value(2)), true},
-		{"errors: gpu set, empty accelerator-type string", labelMap(map[string]attr.Value{acc: types.StringValue("")}), nullMap, gpuReqRes(types.Int64Value(1)), true},
-		{"ok: accelerator type in required_labels", t4, nullMap, gpuReqRes(types.Int64Value(1)), false},
-		{"ok: accelerator type only in labels", nullMap, t4, gpuReqRes(types.Int64Value(1)), false},
-		{"ok: TPU accelerator type still counts as an accelerator type", labelMap(map[string]attr.Value{acc: types.StringValue("TPU-V5E")}), nullMap, gpuReqRes(types.Int64Value(1)), false},
-		{"ok: gpu not set (null), no labels - instance_type supplies the GPUs", nullMap, nullMap, gpuReqRes(types.Int64Null()), false},
-		{"ok: gpu zero", nullMap, nullMap, gpuReqRes(types.Int64Value(0)), false},
-		{"ok: gpu unknown", nullMap, nullMap, gpuReqRes(types.Int64Unknown()), false},
-		{"ok: required_resources not set", nullMap, nullMap, types.ObjectNull(requiredResourcesAttrTypes()), false},
-		{"ok: required_resources unknown", nullMap, nullMap, types.ObjectUnknown(requiredResourcesAttrTypes()), false},
-		{"ok: labels map unknown (value may supply the type)", nullMap, types.MapUnknown(types.StringType), gpuReqRes(types.Int64Value(1)), false},
-		{"ok: accelerator type value unknown", labelMap(map[string]attr.Value{acc: types.StringUnknown()}), nullMap, gpuReqRes(types.Int64Value(1)), false},
+		// GPU count without an accelerator type.
+		{"gpu set, no labels", nullMap, nullMap, gpuReqRes(types.Int64Value(1)), "Missing Accelerator Type for GPU Count", "head_node.required_resources.gpu"},
+		{"gpu set, unrelated labels only", unrelated, unrelated, gpuReqRes(types.Int64Value(2)), "Missing Accelerator Type for GPU Count", "head_node.required_resources.gpu"},
+		{"gpu set, empty type string", emptyType, nullMap, gpuReqRes(types.Int64Value(1)), "Missing Accelerator Type for GPU Count", "head_node.required_resources.gpu"},
+		{"gpu set, type in required_labels", t4, nullMap, gpuReqRes(types.Int64Value(1)), "", ""},
+		{"gpu set, type only in labels", nullMap, t4, gpuReqRes(types.Int64Value(1)), "", ""},
+
+		// Accelerator type without a GPU count.
+		{"type in required_labels, gpu null", t4, nullMap, gpuReqRes(types.Int64Null()), "Missing GPU Count for Accelerator Type", "head_node.required_labels"},
+		{"type only in labels, gpu null (labels only)", nullMap, t4, gpuReqRes(types.Int64Null()), "Missing GPU Count for Accelerator Type", "head_node.labels"},
+		{"type only in labels, required_resources not set", nullMap, t4, nullRes, "Missing GPU Count for Accelerator Type", "head_node.labels"},
+		{"type in required_labels, gpu zero", t4, nullMap, gpuReqRes(types.Int64Value(0)), "Missing GPU Count for Accelerator Type", "head_node.required_labels"},
+		{"required_labels empty type falls back to labels", emptyType, t4, nullRes, "Missing GPU Count for Accelerator Type", "head_node.labels"},
+
+		// Neither set: an instance_type-only GPU node has no submitted GPU and no label.
+		{"neither, gpu null (instance_type supplies the GPUs)", nullMap, nullMap, gpuReqRes(types.Int64Null()), "", ""},
+		{"neither, required_resources not set", nullMap, nullMap, nullRes, "", ""},
+		{"neither, gpu zero", nullMap, nullMap, gpuReqRes(types.Int64Value(0)), "", ""},
+
+		// TPU is exempt here (validateRequiredLabels owns it).
+		{"TPU type, no gpu", tpu, nullMap, gpuReqRes(types.Int64Null()), "", ""},
+		{"TPU type, gpu set", tpu, nullMap, gpuReqRes(types.Int64Value(1)), "", ""},
+		{"TPU type only in labels, no gpu", nullMap, tpu, nullRes, "", ""},
+
+		// Unknown inputs defer; they are never read as absent or zero.
+		{"gpu unknown, type set", t4, nullMap, gpuReqRes(types.Int64Unknown()), "", ""},
+		{"gpu unknown, no type", nullMap, nullMap, gpuReqRes(types.Int64Unknown()), "", ""},
+		{"required_resources unknown, type set", t4, nullMap, types.ObjectUnknown(requiredResourcesAttrTypes()), "", ""},
+		{"required_labels unknown", types.MapUnknown(types.StringType), nullMap, gpuReqRes(types.Int64Value(1)), "", ""},
+		{"labels unknown, gpu set, no required type", nullMap, types.MapUnknown(types.StringType), gpuReqRes(types.Int64Value(1)), "", ""},
+		{"labels unknown, gpu null", nullMap, types.MapUnknown(types.StringType), gpuReqRes(types.Int64Null()), "", ""},
+		{"type value unknown", labelMap(map[string]attr.Value{acceleratorKey: types.StringUnknown()}), nullMap, gpuReqRes(types.Int64Value(1)), "", ""},
+		{"known type in required_labels beats unknown labels", t4, types.MapUnknown(types.StringType), gpuReqRes(types.Int64Value(1)), "", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			diags := validateGPURequiresAcceleratorType(context.Background(), path.Root("head_node"), tc.reqLabels, tc.labels, tc.reqRes)
-			if got := diags.HasError(); got != tc.wantError {
-				t.Fatalf("HasError = %v, want %v; diags: %v", got, tc.wantError, diags)
-			}
-			if tc.wantError {
-				d := diags.Errors()[0]
-				if d.Summary() != "Missing Accelerator Type for GPU Count" || !strings.Contains(d.Detail(), "ray.io/accelerator-type") {
-					t.Errorf("unexpected diagnostic: %s / %s", d.Summary(), d.Detail())
+			diags := validateGPUAcceleratorConsistency(context.Background(), path.Root("head_node"), tc.reqLabels, tc.labels, tc.reqRes)
+			if tc.wantSummary == "" {
+				if len(diags) != 0 {
+					t.Fatalf("want no diagnostics, got %v", diags)
 				}
+				return
+			}
+			if len(diags.Errors()) != 1 {
+				t.Fatalf("want exactly one error, got %v", diags)
+			}
+			d := diags.Errors()[0]
+			if d.Summary() != tc.wantSummary {
+				t.Errorf("summary = %q, want %q", d.Summary(), tc.wantSummary)
+			}
+			if wp, ok := d.(diag.DiagnosticWithPath); !ok || wp.Path().String() != tc.wantPath {
+				t.Errorf("path = %v, want %s", d, tc.wantPath)
+			}
+			if !strings.Contains(d.Detail(), "accelerator-type") {
+				t.Errorf("detail does not name ray.io/accelerator-type: %s", d.Detail())
 			}
 		})
 	}
 }
 
-// Reaches the check the way ValidateConfig does, through validateNodeConfig, for both a head and
-// a worker path, so removing the call from validateNodeConfig is caught.
-func TestValidateNodeConfig_GPUWithoutAcceleratorType(t *testing.T) {
-	node := NodeConfigModel{
-		RequiredResources: gpuReqRes(types.Int64Value(1)),
-		Labels:            types.MapNull(types.StringType),
-		RequiredLabels:    types.MapNull(types.StringType),
+// emptyNode is a node with every attribute null, so a test sets only what it exercises.
+func emptyNode() NodeConfigModel {
+	return NodeConfigModel{
+		InstanceType:           types.StringNull(),
+		Resources:              types.MapNull(types.Float64Type),
+		RequiredResources:      types.ObjectNull(requiredResourcesAttrTypes()),
+		Labels:                 types.MapNull(types.StringType),
+		RequiredLabels:         types.MapNull(types.StringType),
+		AdvancedInstanceConfig: jsontypes.NewNormalizedNull(),
+		Flags:                  jsontypes.NewNormalizedNull(),
+		CloudDeployment:        types.ObjectNull(cloudDeploymentAttrTypes()),
 	}
-	diags := validateNodeConfig(context.Background(), path.Root("worker_nodes").AtListIndex(0), node)
-	if !diags.HasError() {
+}
+
+func TestValidateNodeConfig_GPUAcceleratorConsistency(t *testing.T) {
+	node := emptyNode()
+	node.RequiredResources = gpuReqRes(types.Int64Value(1))
+	if diags := validateNodeConfig(context.Background(), path.Root("head_node"), node); !diags.HasError() {
 		t.Fatal("expected a plan-time error for gpu without an accelerator type")
 	}
 
-	node.RequiredLabels = labelMap(map[string]attr.Value{"ray.io/accelerator-type": types.StringValue("T4")})
-	if diags := validateNodeConfig(context.Background(), path.Root("head_node"), node); diags.HasError() {
-		t.Fatalf("gpu with an accelerator type must pass: %v", diags)
+	// GPU VM that sets only the accelerator type in labels: no required GPU, so the apply would 422.
+	node = emptyNode()
+	node.InstanceType = types.StringValue("g4dn.xlarge")
+	node.Labels = labelMap(map[string]attr.Value{acceleratorKey: types.StringValue("T4")})
+	if diags := validateNodeConfig(context.Background(), path.Root("head_node"), node); !diags.HasError() {
+		t.Fatal("expected a plan-time error for a labels-only accelerator type with no required gpu")
 	}
+
+	// instance_type-only GPU node: neither a submitted GPU nor a label.
+	node = emptyNode()
+	node.InstanceType = types.StringValue("g4dn.xlarge")
+	if diags := validateNodeConfig(context.Background(), path.Root("head_node"), node); diags.HasError() {
+		t.Fatalf("an instance_type-only node must pass: %v", diags)
+	}
+}
+
+func testWorker(node NodeConfigModel) WorkerNodeConfigModel {
+	return WorkerNodeConfigModel{
+		Name: types.StringNull(), MinNodes: types.Int64Value(0), MaxNodes: types.Int64Value(1),
+		MarketType: types.StringNull(), NodeConfigModel: node,
+	}
+}
+
+func additionalResourcesList(t *testing.T, entries ...AdditionalResourceModel) types.List {
+	t.Helper()
+	ctx := context.Background()
+	objs := make([]attr.Value, 0, len(entries))
+	for _, e := range entries {
+		o, d := types.ObjectValueFrom(ctx, additionalResourceAttrTypes(), e)
+		if d.HasError() {
+			t.Fatalf("building additional_resources entry: %v", d)
+		}
+		objs = append(objs, o)
+	}
+	return types.ListValueMust(types.ObjectType{AttrTypes: additionalResourceAttrTypes()}, objs)
+}
+
+func additionalEntry(t *testing.T, head *NodeConfigModel, workers ...WorkerNodeConfigModel) AdditionalResourceModel {
+	t.Helper()
+	ctx := context.Background()
+	entry := AdditionalResourceModel{
+		CloudResource:          types.StringValue("cldrsrc_secondary"),
+		Zones:                  types.ListNull(types.StringType),
+		MinResources:           types.MapNull(types.Float64Type),
+		MaxResources:           types.MapNull(types.Float64Type),
+		EnableCrossZoneScaling: types.BoolNull(),
+		AdvancedInstanceConfig: types.StringNull(),
+		Flags:                  types.StringNull(),
+		AutoSelectWorkerConfig: types.BoolNull(),
+		HeadNode:               types.ObjectNull(nodeConfigAttrTypes()),
+		WorkerNodes:            types.ListNull(types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}),
+	}
+	if head != nil {
+		o, d := types.ObjectValueFrom(ctx, nodeConfigAttrTypes(), *head)
+		if d.HasError() {
+			t.Fatalf("building head node: %v", d)
+		}
+		entry.HeadNode = o
+	}
+	if len(workers) > 0 {
+		l, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}, workers)
+		if d.HasError() {
+			t.Fatalf("building worker nodes: %v", d)
+		}
+		entry.WorkerNodes = l
+	}
+	return entry
+}
+
+// The backend validates the head and worker nodes of additional_resources (they become
+// deployment_configs entries of the same compute config) with the same rules as the primary
+// nodes, so a GPU count without an accelerator type there must fail at plan time, at the nested
+// attribute path, not at apply.
+//
+// Mutation check: removing the validateAdditionalResourceNodes call in ValidateConfig - or the
+// head or worker loop inside it - fails the matching subtest.
+func TestValidateAdditionalResourceNodes_GPUAcceleratorConsistency(t *testing.T) {
+	ctx := context.Background()
+	bad := emptyNode()
+	bad.RequiredResources = gpuReqRes(types.Int64Value(1))
+	good := emptyNode()
+	good.RequiredResources = gpuReqRes(types.Int64Value(1))
+	good.RequiredLabels = labelMap(map[string]attr.Value{acceleratorKey: types.StringValue("T4")})
+
+	firstError := func(t *testing.T, diags diag.Diagnostics) string {
+		t.Helper()
+		if len(diags.Errors()) != 1 {
+			t.Fatalf("want exactly one error, got %v", diags)
+		}
+		wp, ok := diags.Errors()[0].(diag.DiagnosticWithPath)
+		if !ok {
+			t.Fatalf("error carries no path: %v", diags)
+		}
+		return wp.Path().String()
+	}
+
+	t.Run("head node", func(t *testing.T) {
+		diags := validateAdditionalResourceNodes(ctx, additionalResourcesList(t,
+			additionalEntry(t, &good),
+			additionalEntry(t, &bad),
+		))
+		if got, want := firstError(t, diags), "additional_resources[1].head_node.required_resources.gpu"; got != want {
+			t.Errorf("path = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("worker node", func(t *testing.T) {
+		diags := validateAdditionalResourceNodes(ctx, additionalResourcesList(t,
+			additionalEntry(t, nil, testWorker(good), testWorker(bad)),
+		))
+		if got, want := firstError(t, diags), "additional_resources[0].worker_nodes[1].required_resources.gpu"; got != want {
+			t.Errorf("path = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("valid and unset entries pass", func(t *testing.T) {
+		none := additionalEntry(t, nil)
+		if diags := validateAdditionalResourceNodes(ctx, additionalResourcesList(t, additionalEntry(t, &good, testWorker(good)), none)); diags.HasError() {
+			t.Fatalf("valid entries must pass: %v", diags)
+		}
+		if diags := validateAdditionalResourceNodes(ctx, types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})); len(diags) != 0 {
+			t.Fatalf("null list must pass: %v", diags)
+		}
+		if diags := validateAdditionalResourceNodes(ctx, types.ListUnknown(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})); len(diags) != 0 {
+			t.Fatalf("unknown list must defer: %v", diags)
+		}
+	})
+}
+
+// Through the resource's real ValidateConfig, so the wiring of the primary, additional_resources
+// head and additional_resources worker checks is proven, not just the helpers.
+//
+// Mutation check: removing the validateAdditionalResourceNodes call from ValidateConfig fails the
+// additional_resources subtests.
+func TestComputeConfigValidateConfig_GPUAcceleratorConsistency(t *testing.T) {
+	ctx := context.Background()
+	bad := emptyNode()
+	bad.RequiredResources = gpuReqRes(types.Int64Value(1))
+
+	run := func(t *testing.T, mutate func(*ComputeConfigResourceModel)) diag.Diagnostics {
+		t.Helper()
+		r := &ComputeConfigResource{}
+		var schemaResp resource.SchemaResponse
+		r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+
+		model := ComputeConfigResourceModel{
+			ID: types.StringNull(), ConfigID: types.StringNull(), NameVersion: types.StringNull(),
+			Name: types.StringValue("gpu-check"), CloudID: types.StringNull(), CloudResource: types.StringNull(),
+			Zones: types.ListNull(types.StringType), MinResources: types.MapNull(types.Float64Type),
+			MaxResources: types.MapNull(types.Float64Type), EnableCrossZoneScaling: types.BoolNull(),
+			IdleTerminationMinutes: types.Int64Null(), MaximumUptimeMinutes: types.Int64Null(),
+			AdvancedInstanceConfig: types.DynamicNull(), AutoSelectWorkerConfig: types.BoolNull(),
+			Flags: types.DynamicNull(), Version: types.Int64Null(), CreatedAt: types.StringNull(),
+			LastModifiedAt:      types.StringNull(),
+			HeadNode:            types.ObjectNull(nodeConfigAttrTypes()),
+			WorkerNodes:         types.ListNull(types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}),
+			AdditionalResources: types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()}),
+		}
+		mutate(&model)
+
+		holder := tfsdk.Plan{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}
+		if d := holder.Set(ctx, &model); d.HasError() {
+			t.Fatalf("building config: %v", d)
+		}
+		resp := &resource.ValidateConfigResponse{}
+		r.ValidateConfig(ctx, resource.ValidateConfigRequest{Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: holder.Raw}}, resp)
+		return resp.Diagnostics
+	}
+
+	errorPaths := func(diags diag.Diagnostics) []string {
+		var out []string
+		for _, d := range diags.Errors() {
+			if wp, ok := d.(diag.DiagnosticWithPath); ok && d.Summary() == "Missing Accelerator Type for GPU Count" {
+				out = append(out, wp.Path().String())
+			}
+		}
+		return out
+	}
+
+	t.Run("primary head", func(t *testing.T) {
+		got := errorPaths(run(t, func(m *ComputeConfigResourceModel) {
+			o, _ := types.ObjectValueFrom(ctx, nodeConfigAttrTypes(), bad)
+			m.HeadNode = o
+		}))
+		if len(got) != 1 || got[0] != "head_node.required_resources.gpu" {
+			t.Fatalf("paths = %v", got)
+		}
+	})
+
+	t.Run("additional_resources head and worker", func(t *testing.T) {
+		got := errorPaths(run(t, func(m *ComputeConfigResourceModel) {
+			m.AdditionalResources = additionalResourcesList(t, additionalEntry(t, &bad, testWorker(bad)))
+		}))
+		want := []string{"additional_resources[0].head_node.required_resources.gpu", "additional_resources[0].worker_nodes[0].required_resources.gpu"}
+		if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+			t.Fatalf("paths = %v, want %v", got, want)
+		}
+	})
 }
