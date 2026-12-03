@@ -86,7 +86,7 @@ type outcomeMock struct {
 
 	// Termination, as the backend runs it: POST /terminate sets goal_state TERMINATED, the next
 	// terminatingPolls GETs report TERMINATING, and an apply during that window gets the 409 the
-	// backend returns before a restart (services_dao.py:944-959). An apply after it restarts.
+	// backend returns before a restart (`ServicesDAO.apply_service` in services_dao.py). An apply after it restarts.
 	terminatingPolls int
 	terminatingLeft  int
 	terminateCalls   int

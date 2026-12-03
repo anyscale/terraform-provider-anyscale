@@ -334,7 +334,7 @@ func disambiguateDefaultedWorkerNames(workers []map[string]interface{}, defaulte
 // nameVersionImportIDPattern validates the name portion of a name:version
 // import id AFTER the caller has already confirmed the whole
 // string contains exactly one colon - mirrors the CLI's own grammar
-// (parse_cluster_compute_name_version, cluster_compute.py:59-61): the name
+// (parse_cluster_compute_name_version, cluster_compute.py): the name
 // may contain spaces but never a colon, and the version is a positive
 // integer. The colon+version suffix is mandatory here (not optional the way
 // the CLI's own pattern has it), since this function is only ever called

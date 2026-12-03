@@ -137,7 +137,7 @@ func getUserGroup(ctx context.Context, client *Client, groupID string) (*userGro
 // with id '...' not found." both when the group is deleted and when it
 // merely reaches resources the caller does not manage IAM on: the write
 // path's _get_user_group_record_or_404(group_id, access) (backend
-// user_groups_service.py:595) refuses those callers with the same detail,
+// user_groups_service.py) refuses those callers with the same detail,
 // while the GET path still shows every group. Treating that refusal as
 // "gone" would drop state while the group lives, so the write handler must
 // either confirm the read agrees (gone) or report it.
