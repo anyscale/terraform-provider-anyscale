@@ -238,8 +238,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				Description:         "The name of the compute config. Changing this replaces the resource: Anyscale compute configs are looked up by name, so a rename cannot be applied to the existing config and must create a new one.",
-				MarkdownDescription: "The name of the compute config. Changing this replaces the resource: Anyscale compute configs are looked up by name, so a rename cannot be applied to the existing config and must create a new one.",
+				Description:         "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails; import the existing one instead. The name of a destroyed (archived) config cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
+				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails; import the existing one instead. The name of a destroyed (archived) config cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -1251,6 +1251,36 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	// Refuse a name that already has a live lineage in this cloud. The create
+	// request always sends new_version=true, which the backend answers with
+	// version N+1 of an existing (name, cloud) lineage instead of an error, so
+	// without this check an apply would silently take over a config created by
+	// the CLI, the console or another state, and destroy would then archive it.
+	// A failed lookup stops the apply rather than skipping the check.
+	existing, err := findLiveComputeConfigLineage(ctx, r.client, plan.Name.ValueString(), plan.CloudID.ValueString(), &resp.Diagnostics)
+	if err != nil {
+		AddAPIError(&resp.Diagnostics, "check whether the compute config name is already in use", err)
+		return
+	}
+	if existing != nil {
+		AddConfigError(&resp.Diagnostics, "Compute Config Already Exists",
+			fmt.Sprintf(
+				"A compute config named %q already exists in cloud %q (latest version %d, config_id %s), "+
+					"so creating one would add a version to it instead of creating a new config. "+
+					"To manage the existing config with Terraform, import it: "+
+					"`terraform import anyscale_compute_config.<name> %s`. "+
+					"Otherwise choose a different name.",
+				plan.Name.ValueString(), plan.CloudID.ValueString(), int64(existing.Version), existing.ID, existing.ID,
+			))
+		return
+	}
+
+	// Create never extends a lineage: with new_version=false the backend answers an
+	// existing (name, cloud) with 409 instead of version N+1, so a config created by
+	// someone else between the lookup above and this POST is refused, not adopted.
+	// Update keeps new_version=true, since adding a version is what an update is.
+	createRequest.NewVersion = false
+
 	// Make API call to create compute config
 	reqBody, err := MarshalRequestBody(createRequest)
 	if err != nil {
@@ -1265,6 +1295,24 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		http.StatusOK, http.StatusCreated,
 	)
 	if err != nil {
+		// The name is taken, and the live-lineage lookup above found nothing. Either an
+		// archived lineage holds it (it keeps its name, and cannot be imported), or
+		// another creator made it after the lookup.
+		var statusErr *UnexpectedStatusError
+		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusConflict {
+			backendDetail, ok := backendErrorDetail(statusErr.Body)
+			if !ok {
+				backendDetail = strings.TrimSpace(statusErr.Body)
+			}
+			AddConfigError(&resp.Diagnostics, "Compute Config Name Unavailable",
+				fmt.Sprintf(
+					"The Anyscale API refused the name %q in cloud %q as already in use. "+
+						"Either an archived compute config (for example one destroyed earlier) holds it, which keeps its name and cannot be reused or imported, "+
+						"or a config with that name was created just now. Choose a different name, or run apply again: if a live config has the name, the error will then say how to import it. API response: %s",
+					plan.Name.ValueString(), plan.CloudID.ValueString(), backendDetail,
+				))
+			return
+		}
 		AddAPIError(&resp.Diagnostics, "create compute config", err)
 		return
 	}
