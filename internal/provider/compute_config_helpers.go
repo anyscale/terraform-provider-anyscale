@@ -417,6 +417,55 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 	return results[0].ID, nil
 }
 
+// fillCloudDeploymentNames resolves multi-resource deployment_configs entries
+// that identify their cloud resource only by cloud_resource_id (as a config built
+// through the raw API does: the backend fills cloud_resource_id on every entry
+// but never derives the cloud_deployment name) into entries that carry the name
+// too, so splitDeploymentConfigsForRead - which keys on the name, because
+// additional_resources[].cloud_resource is a name - can place them. Entries that
+// already have a name are left alone, and when none needs one there is no API
+// call. The second return value is the set of names that were filled in, so a
+// caller can tell a resolved name from one the config itself supplied. An id
+// that matches no cloud resource (for example a deleted one) is an error naming
+// the id, rather than a guess.
+func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID string, entries []cloudDeploymentComputeConfig) ([]cloudDeploymentComputeConfig, map[string]bool, error) {
+	needs := false
+	for _, e := range entries {
+		if e.CloudDeployment == "" && e.CloudResourceID != "" {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return entries, nil, nil
+	}
+
+	resources, err := listCloudResources(ctx, client, cloudID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to list the resources of cloud %q to name the deployment_configs entries: %w", cloudID, err)
+	}
+	nameByID := make(map[string]string, len(resources))
+	for _, res := range resources {
+		nameByID[res.CloudResourceID] = res.Name
+	}
+
+	out := make([]cloudDeploymentComputeConfig, len(entries))
+	copy(out, entries)
+	filled := map[string]bool{}
+	for i := range out {
+		if out[i].CloudDeployment != "" || out[i].CloudResourceID == "" {
+			continue
+		}
+		name := nameByID[out[i].CloudResourceID]
+		if name == "" {
+			return nil, nil, fmt.Errorf("deployment_configs entry references cloud resource %q, which is not a resource of cloud %q (it may have been deleted)", out[i].CloudResourceID, cloudID)
+		}
+		out[i].CloudDeployment = name
+		filled[name] = true
+	}
+	return out, filled, nil
+}
+
 // additionalResourceToDeploymentConfig converts one additional_resources
 // entry into a deployment_configs wire entry, mirroring
 // buildComputeConfigRequest's own per-entry folding (zones->AllowedAZs,
