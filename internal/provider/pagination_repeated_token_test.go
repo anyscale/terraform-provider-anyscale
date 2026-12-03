@@ -129,13 +129,13 @@ func TestSearchComputeTemplatesPaged_RepeatedPagingToken(t *testing.T) {
 	for _, tc := range repeatedTokenCases {
 		t.Run(tc.name, func(t *testing.T) {
 			server, requests := newPagingScriptServer(t, http.MethodPost, path, tc.script)
-			_, err := searchComputeTemplatesPaged(repeatedTokenCtx(t), NewClientWithToken(server.URL, "test-token"), payload())
+			_, err := searchComputeTemplatesPaged(repeatedTokenCtx(t), NewClientWithToken(server.URL, "test-token"), payload(), nil)
 			assertRepeatedTokenError(t, err, requests, tc.requests)
 		})
 	}
 	t.Run("distinct_tokens_positive_control", func(t *testing.T) {
 		server, requests := newPagingScriptServer(t, http.MethodPost, path, distinctTokensScript)
-		got, err := searchComputeTemplatesPaged(repeatedTokenCtx(t), NewClientWithToken(server.URL, "test-token"), payload())
+		got, err := searchComputeTemplatesPaged(repeatedTokenCtx(t), NewClientWithToken(server.URL, "test-token"), payload(), nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
