@@ -417,6 +417,30 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 	return results[0].ID, nil
 }
 
+// findLiveComputeConfigLineage returns the latest version of the non-archived
+// compute config lineage with this exact name in this cloud, or nil when there
+// is none. Create uses it to refuse a name that is already taken: the backend
+// treats POST with new_version=true and an existing (name, cloud) as "add
+// version N+1 to that lineage", so without this check an apply silently adopts
+// a lineage it did not create (and a later destroy archives the whole lineage).
+// The search returns only the latest version of each lineage by default, and
+// archiving is lineage-wide, so one row per live lineage is enough.
+func findLiveComputeConfigLineage(ctx context.Context, client *Client, name, cloudID string) (*computeConfigSearchResult, error) {
+	results, err := searchComputeTemplatesPaged(ctx, client, map[string]interface{}{
+		"name":              map[string]string{"equals": name},
+		"cloud_id":          cloudID,
+		"include_anonymous": false,
+		"archive_status":    "NOT_ARCHIVED",
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(results) == 0 {
+		return nil, nil
+	}
+	return &results[0], nil
+}
+
 // additionalResourceToDeploymentConfig converts one additional_resources
 // entry into a deployment_configs wire entry, mirroring
 // buildComputeConfigRequest's own per-entry folding (zones->AllowedAZs,
