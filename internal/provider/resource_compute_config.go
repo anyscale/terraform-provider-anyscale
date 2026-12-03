@@ -1257,7 +1257,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 	// without this check an apply would silently take over a config created by
 	// the CLI, the console or another state, and destroy would then archive it.
 	// A failed lookup stops the apply rather than skipping the check.
-	existing, err := findLiveComputeConfigLineage(ctx, r.client, plan.Name.ValueString(), plan.CloudID.ValueString())
+	existing, err := findLiveComputeConfigLineage(ctx, r.client, plan.Name.ValueString(), plan.CloudID.ValueString(), &resp.Diagnostics)
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "check whether the compute config name is already in use", err)
 		return

@@ -425,13 +425,13 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 // a lineage it did not create (and a later destroy archives the whole lineage).
 // The search returns only the latest version of each lineage by default, and
 // archiving is lineage-wide, so one row per live lineage is enough.
-func findLiveComputeConfigLineage(ctx context.Context, client *Client, name, cloudID string) (*computeConfigSearchResult, error) {
+func findLiveComputeConfigLineage(ctx context.Context, client *Client, name, cloudID string, diags *diag.Diagnostics) (*computeConfigSearchResult, error) {
 	results, err := searchComputeTemplatesPaged(ctx, client, map[string]interface{}{
 		"name":              map[string]string{"equals": name},
 		"cloud_id":          cloudID,
 		"include_anonymous": false,
 		"archive_status":    "NOT_ARCHIVED",
-	})
+	}, diags)
 	if err != nil {
 		return nil, err
 	}
