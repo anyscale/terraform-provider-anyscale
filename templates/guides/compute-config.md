@@ -38,6 +38,10 @@ Terraform's point of view — no plan-time replacement. The previous version is 
 archived when this happens; it stays in your organization's compute config history, superseded but not
 deleted. Only destroying or replacing the resource archives a version.
 
+A new version is a full specification: any field this resource does not model is dropped from it and
+resets to the backend default, the same as a CLI-driven version. Only the fields in this resource's
+schema are sent.
+
 Archiving is scoped to the whole `(name, cloud_id)` lineage, not just the one version Terraform happens to
 be tracking: destroying or replacing this resource archives **every** version under that name, including any
 version a teammate or the CLI/console created out-of-band that Terraform never knew about. There is no way

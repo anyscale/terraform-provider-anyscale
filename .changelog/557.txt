@@ -1,0 +1,8 @@
+```
+release-note:changed
+provider: The services guide notes that traffic policy, custom GCS fault-tolerance settings and tracing are not modelled and reset to the backend default on each rollout; GCS fault tolerance defaults on, so a service whose fault tolerance was explicitly disabled comes back enabled.
+```
+```
+release-note:changed
+provider: The compute config guide states that a new version is a full specification, so a field the resource does not model resets to the backend default, as with a CLI-driven version.
+```
