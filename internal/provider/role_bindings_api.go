@@ -136,7 +136,7 @@ const roleBindingArchivedRoleSubstring = "is archived and cannot be newly assign
 // admin-group refusals exist that are not role-binding writes ("The
 // organization admin group must keep at least one member.",
 // `_refuse_admin_group_change` in iam_migration_service.py; "...cannot be renamed.",
-// `ALL_USERS_RENAME_REFUSED` in converted_organizations.py) and must not classify as these.
+// `ADMIN_GROUP_RENAME_REFUSED` in converted_organizations.py) and must not classify as these.
 //
 // Removal, on role-grant Delete and on a policy apply whose roles omit the
 // binding: "The organization admin group's role bindings cannot be removed."
