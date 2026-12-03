@@ -269,12 +269,16 @@ them is not detected.
 
 ## Owning config for imported services
 
-Every rollout sends the service's whole `config`, and Anyscale resets any setting you leave out.
-A service deployed with the CLI and then imported loses what this resource does not set, such as
-`max_uptime_timeout_sec`, `traffic_policy`, GCS fault tolerance, tracing, gRPC routing, or
-environment variables, on its first rollout from Terraform. The first four have no attribute on
-this resource, so they cannot be preserved; set `grpc_service_names` and `env_vars` to match
-before the first apply.
+Every rollout sends the service's whole `config`, and Anyscale resets any setting you leave out to
+its backend default. A service deployed with the CLI and then imported loses what this resource
+does not set, such as `max_uptime_timeout_sec`, gRPC routing, or environment variables, on its
+first rollout from Terraform. Set `grpc_service_names` and `env_vars` to match before the first
+apply.
+
+The resource models no traffic policy, no custom GCS fault-tolerance settings, and no tracing.
+Each rollout resets these to the backend default rather than preserving them: GCS fault tolerance
+is on by default, so it normally stays on, but a service whose fault tolerance was explicitly
+disabled comes back enabled.
 
 ## Timeouts
 

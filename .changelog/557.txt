@@ -1,6 +1,6 @@
 ```
 release-note:changed
-provider: The services guide names `traffic_policy`, GCS fault tolerance and tracing among the settings a CLI-deployed service loses on its first rollout from Terraform, and states they cannot be preserved because the resource has no attribute for them.
+provider: The services guide notes that traffic policy, custom GCS fault-tolerance settings and tracing are not modelled and reset to the backend default on each rollout (GCS fault tolerance stays on unless it was explicitly disabled, which comes back enabled).
 ```
 ```
 release-note:changed
