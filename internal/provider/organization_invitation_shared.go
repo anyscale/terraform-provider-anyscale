@@ -17,23 +17,32 @@ import (
 // duplicated-leaf shape: same defect, same endpoint, two places, and a fix that
 // looks complete while covering half of it.
 
-// ssoModeRequired is the one SSOMode value that blocks invitation acceptance.
+// The sso_mode values that block invitation acceptance: required, and
+// required_strict, the stricter variant that also bars admins from Anyscale
+// password and magic-link login. The backend groups them as
+// SSOMode.is_required, and its invitation-registration check
+// (_validate_organization_input in users_service.py) refuses on that property,
+// so both values produce a link that cannot be used. Keep this list in step
+// with is_required.
 //
 // Deliberately NOT keyed on the org's `sso_required` field, which is on the same
 // response and reads like the obvious choice. It is DERIVED, and the derivation
-// includes optional:
-//
-//	organizations_service.py:53  sso_required = (sso_mode in [optional, required])
-//	organizations_router.py:40   sso_required = (sso_mode != off)
-//
-// So `sso_required` means "SSO is available", not "SSO is mandatory". Guarding
-// on it would refuse in optional-mode organizations, which accept invitations
+// includes optional (the organizations service computes it from sso_mode in
+// [optional, required], the organizations router from sso_mode != off). So
+// `sso_required` means "SSO is available", not "SSO is mandatory". Guarding on
+// it would refuse in optional-mode organizations, which accept invitations
 // perfectly well - breaking a working configuration to prevent a problem those
-// orgs do not have. The accept-side 403 fires on `required` alone
-// (users_service.py:946), and no backend site gates acceptance on optional -
-// checked across every sso_mode comparison in the backend, not just the one
-// file the gate lives in.
-const ssoModeRequired = "required"
+// orgs do not have. No backend site gates invitation acceptance on optional.
+const (
+	ssoModeRequired       = "required"
+	ssoModeRequiredStrict = "required_strict"
+)
+
+// ssoModeIsRequired reports whether an sso_mode value is one the backend
+// treats as SSO-mandatory (SSOMode.is_required).
+func ssoModeIsRequired(mode string) bool {
+	return strings.EqualFold(mode, ssoModeRequired) || strings.EqualFold(mode, ssoModeRequiredStrict)
+}
 
 // organizationSSOInfoResponse is the subset of GET /api/v2/userinfo needed to
 // decide whether inviting is possible. Same endpoint the organization data
@@ -47,8 +56,8 @@ type organizationSSOInfoResponse struct {
 }
 
 // organizationRequiresSSO reports whether the authenticated token's
-// organization has sso_mode = required, and whether that could be determined
-// at all.
+// organization has a required sso_mode (required or required_strict), and
+// whether that could be determined at all.
 //
 // FAILS OPEN, BUT NOT SILENTLY. On any failure it reports "not required" so a
 // transient blip does not become a blocked apply - failing to read sso_mode is
@@ -64,7 +73,7 @@ func organizationRequiresSSO(ctx context.Context, client *Client) (required bool
 	if err != nil || len(info.Result.Organizations) == 0 {
 		return false, false
 	}
-	return strings.EqualFold(info.Result.Organizations[0].SSOMode, ssoModeRequired), true
+	return ssoModeIsRequired(info.Result.Organizations[0].SSOMode), true
 }
 
 const ssoCheckSkippedDetail = "Could not read this organization's single sign-on mode, so the check that would " +

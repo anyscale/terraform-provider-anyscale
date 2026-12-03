@@ -60,7 +60,8 @@ func newSSOModeServer(t *testing.T, ssoMode string) (*httptest.Server, func() bo
 // is true for optional as well as required. Keying the guard on it would refuse
 // in optional-mode organizations, which accept invitations perfectly well -
 // blocking a working configuration to prevent a problem those orgs do not have.
-// Only `required` trips the accept-side 403.
+// Both `required` and `required_strict` trip the accept-side 403 (the backend
+// refuses on SSOMode.is_required).
 func TestCreateOrganizationInvitation_SSOModeGuard(t *testing.T) {
 	for _, tc := range []struct {
 		ssoMode    string
@@ -70,6 +71,9 @@ func TestCreateOrganizationInvitation_SSOModeGuard(t *testing.T) {
 		// The row that matters: optional must still invite.
 		{ssoMode: "optional", wantPosted: true},
 		{ssoMode: "required", wantPosted: false},
+		// required_strict is also is_required on the backend, so its link is
+		// just as dead.
+		{ssoMode: "required_strict", wantPosted: false},
 	} {
 		t.Run("sso_mode="+tc.ssoMode, func(t *testing.T) {
 			server, wasPosted := newSSOModeServer(t, tc.ssoMode)
@@ -97,17 +101,17 @@ func TestCreateOrganizationInvitation_SSOModeGuard(t *testing.T) {
 				return
 			}
 			if diags.WarningsCount() != 0 {
-				t.Errorf("sso_mode=required is REFUSED, not skipped - the error carries the explanation and a "+
-					"warning alongside it is noise; got: %v", diags.Warnings())
+				t.Errorf("sso_mode=%q is REFUSED, not skipped - the error carries the explanation and a "+
+					"warning alongside it is noise; got: %v", tc.ssoMode, diags.Warnings())
 			}
 
 			if err == nil {
-				t.Fatal("sso_mode=required must refuse - the emailed link cannot be used and sending one " +
-					"consumes a rate-limited invitation")
+				t.Fatalf("sso_mode=%q must refuse - the emailed link cannot be used and sending one "+
+					"consumes a rate-limited invitation", tc.ssoMode)
 			}
 			if wasPosted() {
-				t.Error("sso_mode=required must refuse BEFORE sending. A POST was made, so an email went out " +
-					"with a dead link and burned one of the 20 daily invitations")
+				t.Errorf("sso_mode=%q must refuse BEFORE sending. A POST was made, so an email went out "+
+					"with a dead link and burned one of the 20 daily invitations", tc.ssoMode)
 			}
 			if !strings.Contains(err.Error(), "single sign-on") || !strings.Contains(err.Error(), "import") {
 				t.Errorf("the refusal must explain WHY and what to do instead (log in via the IdP, then "+
