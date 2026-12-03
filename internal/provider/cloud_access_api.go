@@ -273,7 +273,7 @@ func cloudAccessProjectRoles(ctx context.Context, client *Client, projectIDs []s
 }
 
 // resourcePolicyBinding is one entry of GET /api/v2/policy/cloud/{cloud_id}'s
-// bindings list (product backend resource_policies_service.py:751-780). Every
+// bindings list (product backend `get_policy_for_resource` in resource_policies_service.py). Every
 // principal representable at this path is a user-group ID: the backend's own
 // write-side validator, _validate_user_groups_exist, resolves every entry in
 // principals[] against the user_groups table unconditionally, with no other

@@ -14,7 +14,7 @@ import (
 // store the organization is not on, and while a conversion is running it
 // answers the legacy writes with a third refusal: retry, do not migrate -
 // and once converted it also answers the legacy collaborator reads with the
-// same 409 (converted_organizations.py:119-142). All three refusals are
+// same 409 (`refuse_legacy_permission_writes` and `refuse_legacy_permission_reads` in converted_organizations.py). All three refusals are
 // classified by the stable part of their detail.
 
 // orgConvertedSubstring is the detail substring of every 409 the legacy
@@ -22,7 +22,7 @@ import (
 // project and cloud collaborator reads. The full detail is
 // "This organization uses role bindings. Manage access in Users & IAM or with
 // the role bindings API. / See who has access in Users & IAM or with the role
-// bindings API." (converted_organizations.py:59-84 and :119-142). It covers
+// bindings API." (`LEGACY_PERMISSION_WRITE_REFUSED` and `LEGACY_PERMISSION_READ_REFUSED` in converted_organizations.py). It covers
 // the cloud and project collaborator writes and reads, the organization role
 // writes and PUT /clouds/{id}/auto_add_user.
 const orgConvertedSubstring = "This organization uses role bindings"
