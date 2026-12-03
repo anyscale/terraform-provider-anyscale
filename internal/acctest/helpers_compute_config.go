@@ -245,8 +245,42 @@ func computeConfigVersionBody(cloudID, name, instanceType string) map[string]any
 	}
 }
 
+// defaultCloudResourceID returns the ID of the cloud's default (primary) cloud
+// resource, or "" when it has none. Read from GET /api/v2/clouds/{id}/resources,
+// where exactly one entry has is_default set.
+func defaultCloudResourceID(t *testing.T, client *provider.Client, cloudID string) string {
+	t.Helper()
+	type row struct {
+		CloudResourceID string `json:"cloud_resource_id"`
+		IsDefault       bool   `json:"is_default"`
+	}
+	rows, err := provider.PaginatedRequest(context.Background(), client,
+		fmt.Sprintf("/api/v2/clouds/%s/resources", cloudID), nil,
+		func(body []byte) ([]row, *string, error) {
+			var resp struct {
+				Results  []row `json:"results"`
+				Metadata struct {
+					NextPagingToken *string `json:"next_paging_token"`
+				} `json:"metadata"`
+			}
+			if err := json.Unmarshal(body, &resp); err != nil {
+				return nil, nil, err
+			}
+			return resp.Results, resp.Metadata.NextPagingToken, nil
+		})
+	if err != nil {
+		t.Fatalf("defaultCloudResourceID: list cloud resources: %v", err)
+	}
+	for _, r := range rows {
+		if r.IsDefault {
+			return r.CloudResourceID
+		}
+	}
+	return ""
+}
+
 // ResolveK8sInstanceType returns the name of the smallest CPU-only (non-GPU)
-// instance type registered for cloudID, via
+// instance type registered for the default cloud resource of cloudID, via
 // GET /api/v2/clouds/{cloud_id}/additional_instance_types. This mirrors the
 // backend's own default-compute-config selection for K8S clouds (see
 // clouds_resource.py's get_smallest_cpu_instance_type in the Platform repo) -
@@ -254,7 +288,7 @@ func computeConfigVersionBody(cloudID, name, instanceType string) map[string]any
 // registered/discovered set, not a fixed provider-wide SKU list like
 // "m5.large", which is why InstanceTypeSet.InstanceTypes() returns empty
 // placeholders for K8S clouds (see that function's TODO comment). Returns ""
-// only if the cloud has no registered instance types (caller should skip); an
+// only if that resource has no registered instance types (caller should skip); an
 // API failure fails the test.
 func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 	t.Helper()
@@ -280,8 +314,10 @@ func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 
 	// The response is one entry per cloud resource, each holding that resource's
 	// instance types: results[]{cloud_resource_id, instance_types[]{name,
-	// cpu_count, gpu_count}}. Instance types are flattened across the entries, so
-	// on a cloud with several resources the pick is the smallest of all of them.
+	// cpu_count, gpu_count}}. A compute config created with cloud_id only targets
+	// the cloud's default resource, so the pick is made within that resource only,
+	// as the backend's own default-config selection does: a smaller shape on a
+	// secondary resource is not valid for the config.
 	var instanceTypesResp struct {
 		Results []struct {
 			CloudResourceID string `json:"cloud_resource_id"`
@@ -296,9 +332,18 @@ func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 		t.Fatalf("ResolveK8sInstanceType: failed to parse response: %v", err)
 	}
 
+	defaultResourceID := defaultCloudResourceID(t, client, cloudID)
+	if defaultResourceID == "" {
+		t.Logf("ResolveK8sInstanceType: cloud %s has no default cloud resource", cloudID)
+		return ""
+	}
+
 	var smallestName string
 	smallestCPU := -1
 	for _, resource := range instanceTypesResp.Results {
+		if resource.CloudResourceID != defaultResourceID {
+			continue
+		}
 		for _, it := range resource.InstanceTypes {
 			if it.GPUCount != nil && *it.GPUCount > 0 {
 				continue // CPU-only, matching the backend's own default-config selection

@@ -63,7 +63,16 @@ func TestResolveK8sInstanceTypeReadsNestedInstanceTypes(t *testing.T) {
 				{"name":"gpu-1xA10","cpu_count":4,"gpu_count":1},
 				{"name":"4CPU-16GB","cpu_count":4,"gpu_count":0}]},
 			{"cloud_resource_id":"cldrsrc_b","instance_types":[
-				{"name":"16CPU-64GB","cpu_count":16,"gpu_count":0}]}],
+				{"name":"2CPU-8GB","cpu_count":2,"gpu_count":0}]}],
+			"metadata":{"total":2,"next_paging_token":null}}`))
+	})
+	// cldrsrc_a is the default resource; the secondary cldrsrc_b has a smaller
+	// shape that is not valid for a config created with cloud_id only.
+	mux.HandleFunc("/api/v2/clouds/cld_k8s/resources", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[
+			{"cloud_resource_id":"cldrsrc_b","name":"secondary","is_default":false},
+			{"cloud_resource_id":"cldrsrc_a","name":"primary","is_default":true}],
 			"metadata":{"total":2,"next_paging_token":null}}`))
 	})
 	server := httptest.NewServer(mux)
@@ -71,6 +80,6 @@ func TestResolveK8sInstanceTypeReadsNestedInstanceTypes(t *testing.T) {
 	pointResolverAt(t, server.URL)
 
 	if got := ResolveK8sInstanceType(t, "cld_k8s"); got != "4CPU-16GB" {
-		t.Errorf("ResolveK8sInstanceType = %q, want the smallest CPU-only type %q", got, "4CPU-16GB")
+		t.Errorf("ResolveK8sInstanceType = %q, want the smallest CPU-only type of the default resource %q", got, "4CPU-16GB")
 	}
 }
