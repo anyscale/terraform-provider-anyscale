@@ -708,7 +708,7 @@ func (r *CloudResource) findCloudByName(ctx context.Context, name string) (strin
 
 	var matchIDs []string
 	for _, cloud := range results {
-		if cloud.Name == name {
+		if cloud.Name == name && resolvableByName(cloud) {
 			matchIDs = append(matchIDs, cloud.ID)
 		}
 	}

@@ -1,0 +1,11 @@
+```release-note:fixed
+data-source/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELETING` or `DELETED`, so a name that matches only such a cloud now reports no cloud found; a cloud in `CREATING` still resolves.
+```
+
+```release-note:fixed
+resource/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELETING` or `DELETED`, so create no longer adopts a cloud that is shutting down or gone; a cloud in `CREATING` still resolves.
+```
+
+```release-note:fixed
+provider: The `cloud_name` filter shared by the compute config, project and service data sources no longer resolves to a cloud in `DELETING` or `DELETED`, and a name that matches only such a cloud now reports no cloud found; a cloud in `CREATING` still resolves.
+```
