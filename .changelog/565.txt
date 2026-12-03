@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_cloud: A Kubernetes cloud (`compute_stack = "K8S"`) is now created with `is_k8s` set. Previously every Kubernetes cloud the provider created was registered as non-Kubernetes. The value is stored once at creation and no API changes it, so existing clouds keep `is_k8s = false` until they are re-created; `compute_stack` shows the actual stack.
+```
