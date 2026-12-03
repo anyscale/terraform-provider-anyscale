@@ -277,3 +277,27 @@ func TestAccComputeConfigResource_ResourceIDOnlyEntriesPlanClean_MockServer(t *t
 		})
 	}
 }
+
+// The data source reads the same raw shape: with two id-only entries it used to
+// fail as ambiguous, and now reports the resolved names.
+func TestAccComputeConfigDataSource_ResolvesResourceIDOnlyEntries_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa"), idOnlyEntry("cldrsrc_bbb")))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: testAccProviderBlock(server.URL) + `
+data "anyscale_compute_config" "test" {
+  id = "cpt_idonly"
+}
+`,
+			Check: resource.ComposeTestCheckFunc(
+				resource.TestCheckResourceAttr("data.anyscale_compute_config.test", "cloud_resource", "res-a"),
+				resource.TestCheckResourceAttr("data.anyscale_compute_config.test", "additional_resources.#", "1"),
+				resource.TestCheckResourceAttr("data.anyscale_compute_config.test", "additional_resources.0.cloud_resource", "res-b"),
+			),
+		}},
+	})
+}

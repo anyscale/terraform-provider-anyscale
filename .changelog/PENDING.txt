@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_compute_config: Refreshing or importing a multi-resource compute config created outside Terraform, whose entries name cloud resources only by ID, no longer fails as ambiguous; the IDs are resolved to cloud resource names. The `anyscale_compute_config` data source resolves them the same way.
+```
