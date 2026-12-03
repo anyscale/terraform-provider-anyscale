@@ -37,6 +37,13 @@ type existingLineageMock struct {
 	// archivedHoldsName makes POST /compute_templates/ answer with the recorded
 	// 409 while the search finds nothing live.
 	archivedHoldsName bool
+	// existsAtPost models another creator making the lineage after Create's
+	// lookup: the search finds nothing, but the name exists when the POST
+	// arrives. Like the real backend, the POST then adds version 2 for
+	// new_version=true and answers 409 for new_version=false.
+	existsAtPost bool
+	// newVersionSeen records new_version from each create POST.
+	newVersionSeen []bool
 	// record is the config the mock "created" (served back by GET).
 	record      map[string]any
 	creates     int
@@ -91,7 +98,19 @@ func newExistingLineageMock(t *testing.T, name string) (*httptest.Server, *exist
 			})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/compute_templates/":
 			m.creates++
-			if m.archivedHoldsName {
+			raw, _ := io.ReadAll(r.Body)
+			var req struct {
+				NewVersion bool `json:"new_version"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			m.newVersionSeen = append(m.newVersionSeen, req.NewVersion)
+			if m.existsAtPost && req.NewVersion {
+				m.record = lineageRow("cpt_mock_adopted", name, 2, nil)
+				w.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(w).Encode(map[string]any{"result": m.record})
+				return
+			}
+			if m.archivedHoldsName || m.existsAtPost {
 				w.WriteHeader(http.StatusConflict)
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"error": map[string]any{"detail": fmt.Sprintf("Compute config with name %s already exists.", name)},
@@ -207,6 +226,34 @@ func TestAccComputeConfigResource_CreateProceedsWhenNameFree_MockServer(t *testi
 	}
 	if nm, _ := first["name"].(map[string]any); nm["equals"] != name {
 		t.Errorf("lookup name = %v, want equals %q", first["name"], name)
+	}
+	if len(m.newVersionSeen) == 0 || m.newVersionSeen[0] {
+		t.Errorf("create POST new_version = %v, want false (Create must never extend a lineage)", m.newVersionSeen)
+	}
+}
+
+// Another creator makes the name between Create's lookup (empty) and its POST.
+// With new_version=true the backend would add version 2 and Terraform would
+// adopt that lineage; Create must send new_version=false so the backend refuses.
+func TestAccComputeConfigResource_CreateRefusesNameTakenBetweenLookupAndPost_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	const name = "tfacc-lineage-race"
+	server, m := newExistingLineageMock(t, name)
+	m.existsAtPost = true
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:      lineageConfig(server.URL, name),
+			ExpectError: regexp.MustCompile(`(?s)Name\s+Unavailable.*created\s+just\s+now`),
+		}},
+	})
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.newVersionSeen) != 1 || m.newVersionSeen[0] {
+		t.Errorf("create POST new_version = %v, want a single false", m.newVersionSeen)
 	}
 }
 

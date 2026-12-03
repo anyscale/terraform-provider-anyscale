@@ -1275,6 +1275,12 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	// Create never extends a lineage: with new_version=false the backend answers an
+	// existing (name, cloud) with 409 instead of version N+1, so a config created by
+	// someone else between the lookup above and this POST is refused, not adopted.
+	// Update keeps new_version=true, since adding a version is what an update is.
+	createRequest.NewVersion = false
+
 	// Make API call to create compute config
 	reqBody, err := MarshalRequestBody(createRequest)
 	if err != nil {
@@ -1289,10 +1295,9 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		http.StatusOK, http.StatusCreated,
 	)
 	if err != nil {
-		// An archived lineage keeps its name: the backend answers the create with
-		// 409 "already exists" (not a fresh lineage), and an archived config
-		// cannot be imported. The live-lineage check above has already ruled out
-		// a name held by a live config.
+		// The name is taken, and the live-lineage lookup above found nothing. Either an
+		// archived lineage holds it (it keeps its name, and cannot be imported), or
+		// another creator made it after the lookup.
 		var statusErr *UnexpectedStatusError
 		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusConflict {
 			backendDetail, ok := backendErrorDetail(statusErr.Body)
@@ -1301,9 +1306,9 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 			}
 			AddConfigError(&resp.Diagnostics, "Compute Config Name Unavailable",
 				fmt.Sprintf(
-					"The Anyscale API refused the name %q in cloud %q as already in use, but no live compute config has it. "+
-						"The usual cause is an archived compute config (for example one destroyed earlier), which keeps its name and cannot be reused or imported. "+
-						"Choose a different name. API response: %s",
+					"The Anyscale API refused the name %q in cloud %q as already in use. "+
+						"Either an archived compute config (for example one destroyed earlier) holds it, which keeps its name and cannot be reused or imported, "+
+						"or a config with that name was created just now. Choose a different name, or run apply again: if a live config has the name, the error will then say how to import it. API response: %s",
 					plan.Name.ValueString(), plan.CloudID.ValueString(), backendDetail,
 				))
 			return
