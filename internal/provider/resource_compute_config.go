@@ -893,33 +893,33 @@ func validateRequiredLabels(ctx context.Context, nodePath path.Path, requiredLab
 		return diags // further checks below assume only allowed keys are present
 	}
 
-	acceleratorType := stringFromMap(elements, "ray.io/accelerator-type")
-	if acceleratorType == "" {
-		acceleratorType = stringFromMap(labels.Elements(), "ray.io/accelerator-type")
-	}
-	if acceleratorType == "" {
+	// Any input that is not yet known defers its part of the check to a later plan, rather than
+	// being read as missing: a node whose required_resources or label values come from another
+	// resource must not fail before they resolve.
+	acceleratorType, _, typeKnown := acceleratorTypeFromLabels(nodePath, requiredLabels, labels)
+	if !typeKnown || acceleratorType == "" {
 		return diags
-	}
-
-	var reqRes RequiredResourcesModel
-	if !requiredResources.IsNull() && !requiredResources.IsUnknown() {
-		reqResDiags := requiredResources.As(ctx, &reqRes, basetypes.ObjectAsOptions{})
-		diags.Append(reqResDiags...)
-		if reqResDiags.HasError() {
-			return diags
-		}
 	}
 
 	if strings.HasPrefix(strings.ToUpper(acceleratorType), "TPU") {
 		var missing []string
-		if reqRes.TPU.IsNull() || reqRes.TPU.ValueInt64() <= 0 {
-			missing = append(missing, "required_resources.tpu (> 0)")
+		if !requiredResources.IsUnknown() {
+			var reqRes RequiredResourcesModel
+			if !requiredResources.IsNull() {
+				reqResDiags := requiredResources.As(ctx, &reqRes, basetypes.ObjectAsOptions{})
+				diags.Append(reqResDiags...)
+				if reqResDiags.HasError() {
+					return diags
+				}
+			}
+			if !reqRes.TPU.IsUnknown() && (reqRes.TPU.IsNull() || reqRes.TPU.ValueInt64() <= 0) {
+				missing = append(missing, "required_resources.tpu (> 0)")
+			}
+			if !reqRes.TPUHosts.IsUnknown() && (reqRes.TPUHosts.IsNull() || reqRes.TPUHosts.ValueInt64() <= 0) {
+				missing = append(missing, "required_resources.tpu_hosts (> 0)")
+			}
 		}
-		if reqRes.TPUHosts.IsNull() || reqRes.TPUHosts.ValueInt64() <= 0 {
-			missing = append(missing, "required_resources.tpu_hosts (> 0)")
-		}
-		hasTopology := stringFromMap(elements, "ray.io/tpu-topology") != "" || stringFromMap(labels.Elements(), "ray.io/tpu-topology") != ""
-		if !hasTopology {
+		if topology, _, topologyKnown := firstLabel("ray.io/tpu-topology", requiredLabels, labels); topologyKnown && topology == "" {
 			missing = append(missing, "ray.io/tpu-topology (in required_labels or labels)")
 		}
 		if len(missing) > 0 {
@@ -1004,50 +1004,43 @@ func validateGPUAcceleratorConsistency(ctx context.Context, nodePath path.Path, 
 	return diags
 }
 
-// acceleratorTypeFromLabels resolves ray.io/accelerator-type the way the backend does: from
-// required_labels when it is non-empty there, else from labels. known is false when an unknown map
-// or value could still supply it. typePath is the attribute that supplied a non-empty type; for
-// an absent type it is required_labels, the attribute a practitioner would add it to.
-func acceleratorTypeFromLabels(nodePath path.Path, requiredLabels, labels types.Map) (acceleratorType string, typePath path.Path, known bool) {
-	const key = "ray.io/accelerator-type"
-	typePath = nodePath.AtName("required_labels")
-	for _, src := range []struct {
-		name string
-		m    types.Map
-	}{{"required_labels", requiredLabels}, {"labels", labels}} {
-		if src.m.IsUnknown() {
-			return "", typePath, false
+// firstLabel resolves a label key across maps in order, the way the backend resolves
+// ray.io/accelerator-type: the first map holding a non-empty value for key wins. known is false
+// when an unknown map or an unknown value is met before one is found, since it could still supply
+// the key. from indexes the map the value came from.
+func firstLabel(key string, maps ...types.Map) (value string, from int, known bool) {
+	for i, m := range maps {
+		if m.IsUnknown() {
+			return "", 0, false
 		}
-		if src.m.IsNull() {
+		if m.IsNull() {
 			continue
 		}
-		v, ok := src.m.Elements()[key]
+		v, ok := m.Elements()[key]
 		if !ok {
 			continue
 		}
 		str, isStr := v.(types.String)
 		if !isStr || str.IsUnknown() {
-			return "", typePath, false
+			return "", 0, false
 		}
 		if !str.IsNull() && str.ValueString() != "" {
-			return str.ValueString(), nodePath.AtName(src.name), true
+			return str.ValueString(), i, true
 		}
 	}
-	return "", typePath, true
+	return "", 0, true
 }
 
-// stringFromMap returns the string value of key in elements, or "" if absent,
-// null, or unknown.
-func stringFromMap(elements map[string]attr.Value, key string) string {
-	v, ok := elements[key]
-	if !ok {
-		return ""
+// acceleratorTypeFromLabels resolves ray.io/accelerator-type from required_labels, else labels.
+// typePath is the attribute that supplied a non-empty type; for an absent type it is
+// required_labels, the attribute a practitioner would add it to.
+func acceleratorTypeFromLabels(nodePath path.Path, requiredLabels, labels types.Map) (acceleratorType string, typePath path.Path, known bool) {
+	acceleratorType, from, known := firstLabel("ray.io/accelerator-type", requiredLabels, labels)
+	typePath = nodePath.AtName("required_labels")
+	if known && acceleratorType != "" && from == 1 {
+		typePath = nodePath.AtName("labels")
 	}
-	strVal, ok := v.(types.String)
-	if !ok || strVal.IsNull() || strVal.IsUnknown() {
-		return ""
-	}
-	return strVal.ValueString()
+	return acceleratorType, typePath, known
 }
 
 // validateWholeNumberCustomResources rejects a non-integer value on any

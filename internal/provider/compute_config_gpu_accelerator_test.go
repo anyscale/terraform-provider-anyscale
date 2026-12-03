@@ -338,3 +338,90 @@ func TestComputeConfigValidateConfig_GPUAcceleratorConsistency(t *testing.T) {
 		}
 	})
 }
+
+func tpuReqRes(tpu, hosts types.Int64) types.Object {
+	return types.ObjectValueMust(requiredResourcesAttrTypes(), map[string]attr.Value{
+		"cpu": types.Int64Null(), "memory": MemoryQuantityValue{StringValue: types.StringNull()}, "gpu": types.Int64Null(),
+		"accelerator": types.StringNull(), "tpu": tpu, "tpu_hosts": hosts,
+		"cpu_architecture": types.StringNull(),
+	})
+}
+
+func tpuLabels(topology attr.Value) types.Map {
+	kv := map[string]attr.Value{acceleratorKey: types.StringValue("TPU-V5E")}
+	if topology != nil {
+		kv["ray.io/tpu-topology"] = topology
+	}
+	return labelMap(kv)
+}
+
+// The TPU checks in validateRequiredLabels defer, like the GPU check, when an input is not yet
+// known: a node whose required_resources or label values come from another resource must not fail
+// before they resolve. Known-incomplete configurations still fail.
+//
+// Mutation checks: reading an unknown required_resources as absent, an unknown tpu or tpu_hosts as
+// missing, or an unknown labels map or topology value as a missing topology, fails the matching
+// "unknown" rows; dropping the known-missing branches fails the "missing" rows.
+func TestValidateRequiredLabels_TPUDefersOnUnknown(t *testing.T) {
+	topo := types.StringValue("2x2")
+	nullMap := types.MapNull(types.StringType)
+	unknownMap := types.MapUnknown(types.StringType)
+	tests := []struct {
+		name      string
+		reqLabels types.Map
+		labels    types.Map
+		reqRes    types.Object
+		wantError bool
+	}{
+		{"complete", tpuLabels(topo), nullMap, tpuReqRes(types.Int64Value(4), types.Int64Value(1)), false},
+		{"topology only in labels", tpuLabels(nil), labelMap(map[string]attr.Value{"ray.io/tpu-topology": topo}), tpuReqRes(types.Int64Value(4), types.Int64Value(1)), false},
+
+		{"missing: tpu null", tpuLabels(topo), nullMap, tpuReqRes(types.Int64Null(), types.Int64Value(1)), true},
+		{"missing: tpu zero", tpuLabels(topo), nullMap, tpuReqRes(types.Int64Value(0), types.Int64Value(1)), true},
+		{"missing: tpu_hosts null", tpuLabels(topo), nullMap, tpuReqRes(types.Int64Value(4), types.Int64Null()), true},
+		{"missing: required_resources not set", tpuLabels(topo), nullMap, types.ObjectNull(requiredResourcesAttrTypes()), true},
+		{"missing: topology", tpuLabels(nil), nullMap, tpuReqRes(types.Int64Value(4), types.Int64Value(1)), true},
+		{"missing: topology, empty labels map", tpuLabels(nil), labelMap(map[string]attr.Value{}), tpuReqRes(types.Int64Value(4), types.Int64Value(1)), true},
+
+		{"unknown: required_resources", tpuLabels(topo), nullMap, types.ObjectUnknown(requiredResourcesAttrTypes()), false},
+		{"unknown: tpu", tpuLabels(topo), nullMap, tpuReqRes(types.Int64Unknown(), types.Int64Value(1)), false},
+		{"unknown: tpu_hosts", tpuLabels(topo), nullMap, tpuReqRes(types.Int64Value(4), types.Int64Unknown()), false},
+		{"unknown: labels map holding the topology", tpuLabels(nil), unknownMap, tpuReqRes(types.Int64Value(4), types.Int64Value(1)), false},
+		{"unknown: topology value", tpuLabels(types.StringUnknown()), nullMap, tpuReqRes(types.Int64Value(4), types.Int64Value(1)), false},
+		{"unknown: accelerator type value", labelMap(map[string]attr.Value{acceleratorKey: types.StringUnknown()}), nullMap, types.ObjectUnknown(requiredResourcesAttrTypes()), false},
+		{"unknown resources, but a known missing topology still fails", tpuLabels(nil), nullMap, types.ObjectUnknown(requiredResourcesAttrTypes()), true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := validateRequiredLabels(context.Background(), path.Root("head_node"), tc.reqLabels, tc.labels, tc.reqRes)
+			if got := diags.HasError(); got != tc.wantError {
+				t.Fatalf("HasError = %v, want %v; diags: %v", got, tc.wantError, diags)
+			}
+		})
+	}
+}
+
+// The configuration crossreview found failing: TPU labels with a topology, and required_resources
+// computed from another resource, on the primary node and on an additional_resources head and
+// worker. All must pass validation until the counts resolve.
+//
+// Mutation check: making validateRequiredLabels read an unknown required_resources as absent fails
+// every subtest.
+func TestTPUNodeWithUnknownResources_PassesPlanValidation(t *testing.T) {
+	ctx := context.Background()
+	node := emptyNode()
+	node.RequiredLabels = tpuLabels(types.StringValue("2x2"))
+	node.RequiredResources = types.ObjectUnknown(requiredResourcesAttrTypes())
+
+	t.Run("primary node", func(t *testing.T) {
+		if diags := validateNodeConfig(ctx, path.Root("head_node"), node); diags.HasError() {
+			t.Fatalf("unknown required_resources must defer: %v", diags)
+		}
+	})
+	t.Run("additional_resources head and worker", func(t *testing.T) {
+		diags := validateAdditionalResourceNodes(ctx, additionalResourcesList(t, additionalEntry(t, &node, testWorker(node))))
+		if diags.HasError() {
+			t.Fatalf("unknown required_resources must defer: %v", diags)
+		}
+	})
+}
