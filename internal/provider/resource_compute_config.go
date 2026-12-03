@@ -509,8 +509,8 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 		"required_labels": schema.MapAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			Description:         "Required labels that must be present on the node for scheduling purposes. Only 'ray.io/accelerator-type' and 'ray.io/tpu-topology' are supported. Setting an accelerator type requires a matching GPU or TPU count in required_resources.",
-			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported - any other key is rejected. Setting `ray.io/accelerator-type` to a non-TPU value requires `required_resources.gpu` to be set (> 0); setting it to a TPU value (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` value here or in `labels`.",
+			Description:         "Required labels that must be present on the node for scheduling purposes. Only 'ray.io/accelerator-type' and 'ray.io/tpu-topology' are supported. Setting an accelerator type requires a matching GPU or TPU count in required_resources, and a GPU count in required_resources requires an accelerator type here or in labels.",
+			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. A non-TPU `ray.io/accelerator-type` and `required_resources.gpu` (> 0) require each other, and the type may be set here or in `labels`. A TPU type (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` here or in `labels`.",
 		},
 		"advanced_instance_config": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
@@ -797,6 +797,7 @@ func validateNodeConfig(ctx context.Context, nodePath path.Path, node NodeConfig
 	diags.Append(validateWholeNumberCustomResources(nodePath.AtName("resources"), node.Resources)...)
 	diags.Append(validateInstanceTypeXORRequiredResources(nodePath, node.InstanceType, node.RequiredResources)...)
 	diags.Append(validateRequiredLabels(ctx, nodePath, node.RequiredLabels, node.Labels, node.RequiredResources)...)
+	diags.Append(validateGPURequiresAcceleratorType(ctx, nodePath, node.RequiredLabels, node.Labels, node.RequiredResources)...)
 	return diags
 }
 
@@ -894,6 +895,61 @@ func validateRequiredLabels(ctx context.Context, nodePath path.Path, requiredLab
 			),
 		)
 	}
+	return diags
+}
+
+// validateGPURequiresAcceleratorType is the other half of the backend's
+// check_gpu_accelerator_consistency: a GPU count in required_resources needs a
+// ray.io/accelerator-type, in required_labels or else in labels. Without one the apply-time
+// request is rejected with a 422, so it fails here instead. validateRequiredLabels covers the
+// opposite direction (an accelerator type without a GPU count) and the TPU case.
+//
+// It acts only when required_resources.gpu is set to a known value above 0. A node that sets
+// only instance_type gets its GPUs from the instance type, so an unset gpu says nothing about
+// whether the node has any, and the GPU count is never inferred. A TPU accelerator type is not a
+// GPU accelerator and is validated by the TPU check, but it still counts as "an accelerator type
+// is present" here, as it does in the backend. Any unknown input (plan-time values not yet
+// known) skips the check rather than guessing.
+func validateGPURequiresAcceleratorType(ctx context.Context, nodePath path.Path, requiredLabels types.Map, labels types.Map, requiredResources types.Object) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if requiredResources.IsNull() || requiredResources.IsUnknown() {
+		return diags
+	}
+	var reqRes RequiredResourcesModel
+	if asDiags := requiredResources.As(ctx, &reqRes, basetypes.ObjectAsOptions{}); asDiags.HasError() {
+		diags.Append(asDiags...)
+		return diags
+	}
+	if reqRes.GPU.IsNull() || reqRes.GPU.IsUnknown() || reqRes.GPU.ValueInt64() <= 0 {
+		return diags
+	}
+
+	for _, labelMap := range []types.Map{requiredLabels, labels} {
+		if labelMap.IsUnknown() {
+			return diags
+		}
+		if labelMap.IsNull() {
+			continue
+		}
+		v, ok := labelMap.Elements()["ray.io/accelerator-type"]
+		if !ok {
+			continue
+		}
+		str, isStr := v.(types.String)
+		if !isStr || str.IsUnknown() || str.ValueString() != "" {
+			return diags // present (or not yet known)
+		}
+	}
+
+	diags.AddAttributeError(
+		nodePath.AtName("required_resources").AtName("gpu"),
+		"Missing Accelerator Type for GPU Count",
+		fmt.Sprintf(
+			"required_resources.gpu is %d, which requires ray.io/accelerator-type to be set in required_labels (or labels). "+
+				"Example: required_labels = { \"ray.io/accelerator-type\" = \"T4\" }.",
+			reqRes.GPU.ValueInt64(),
+		),
+	)
 	return diags
 }
 
