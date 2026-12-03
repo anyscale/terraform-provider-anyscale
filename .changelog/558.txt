@@ -1,3 +1,7 @@
 ```release-note:fixed
 resource/anyscale_compute_config: A GPU count in `required_resources.gpu` without a `ray.io/accelerator-type` in `required_labels` or `labels`, or an accelerator type without a GPU count, now fails at plan time instead of with an API error at apply. This now covers `labels`-only accelerator types and the nodes in `additional_resources`.
 ```
+
+```release-note:fixed
+resource/anyscale_compute_config: A TPU node no longer fails at plan time with an incomplete-configuration error while its `required_resources`, `required_labels` or `labels` values are still unknown, so a configuration that derives them from another resource can plan; a value that is known to be missing still fails.
+```
