@@ -152,7 +152,7 @@ response body:
   "anonymous": false,
   "creator": {
    "id": "usr_REDACTED",
-   "name": "Brent",
+   "name": "REDACTED",
    "username": "REDACTED",
    "email": "REDACTED",
    "lastname": null,
@@ -244,7 +244,7 @@ response body:
    "anonymous": false,
    "creator": {
     "id": "usr_REDACTED",
-    "name": "Brent",
+    "name": "REDACTED",
     "username": "REDACTED",
     "email": "REDACTED",
     "lastname": null,
