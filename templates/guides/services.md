@@ -271,8 +271,10 @@ them is not detected.
 
 Every rollout sends the service's whole `config`, and Anyscale resets any setting you leave out.
 A service deployed with the CLI and then imported loses what this resource does not set, such as
-`max_uptime_timeout_sec`, gRPC routing, or environment variables, on its first rollout from
-Terraform. Set `grpc_service_names` and `env_vars` to match before the first apply.
+`max_uptime_timeout_sec`, `traffic_policy`, GCS fault tolerance, tracing, gRPC routing, or
+environment variables, on its first rollout from Terraform. The first four have no attribute on
+this resource, so they cannot be preserved; set `grpc_service_names` and `env_vars` to match
+before the first apply.
 
 ## Timeouts
 
