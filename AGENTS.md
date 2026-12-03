@@ -111,7 +111,8 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 ### Hard gates (also enforced in .claude/settings.json)
 
-- No merging into main, and no marking a PR ready for review.
+- No merging into main.
+- Only the hand marks a PR ready for review, and only when tfp-assayer's verdict on the PR's current head commit is pass (not conditional) and tfp-crossreview reports no findings on that same commit. A new commit resets both. Everyone else leaves PRs as drafts.
 - No tags, GitHub releases, production release workflow, or Registry publishing.
 - No `terraform apply` or `destroy` by hand. Live acceptance tests run only against the sandbox org.
 - No secrets or credentials in output, commits, or messages.
