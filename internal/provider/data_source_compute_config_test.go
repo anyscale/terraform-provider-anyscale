@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -343,7 +344,7 @@ func TestFindComputeConfigByName_MultipleMatchesReturnsMostRecent(t *testing.T) 
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	got, _, err := d.findComputeConfigByName(ctx, "test-config", "")
+	got, _, err := d.findComputeConfigByName(ctx, "test-config", "", nil)
 	if err != nil {
 		t.Fatalf("findComputeConfigByName() error = %v", err)
 	}
@@ -367,7 +368,7 @@ func TestFindComputeConfigByName_NotFound(t *testing.T) {
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	got, _, err := d.findComputeConfigByName(ctx, "does-not-exist", "")
+	got, _, err := d.findComputeConfigByName(ctx, "does-not-exist", "", nil)
 	if err != nil {
 		t.Fatalf("findComputeConfigByName() error = %v, want nil", err)
 	}
@@ -396,7 +397,7 @@ func TestFindComputeConfigByName_FiltersByCloudID(t *testing.T) {
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	if _, _, err := d.findComputeConfigByName(ctx, "test-config", "cld_target"); err != nil {
+	if _, _, err := d.findComputeConfigByName(ctx, "test-config", "cld_target", nil); err != nil {
 		t.Fatalf("findComputeConfigByName() error = %v", err)
 	}
 	if !sawCloudIDFilter {
@@ -431,7 +432,7 @@ func TestFetchComputeConfigVersions_CollectsAndSortsUniqueVersions(t *testing.T)
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	got, err := d.fetchComputeConfigVersions(ctx, "test-config", "cld_target")
+	got, err := d.fetchComputeConfigVersions(ctx, "test-config", "cld_target", nil)
 	if err != nil {
 		t.Fatalf("fetchComputeConfigVersions() error = %v", err)
 	}
@@ -497,7 +498,7 @@ func TestFetchComputeConfigVersions_RequestsAllVersionsNotJustLatest(t *testing.
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	got, err := d.fetchComputeConfigVersions(ctx, "test-config", "")
+	got, err := d.fetchComputeConfigVersions(ctx, "test-config", "", nil)
 	if err != nil {
 		t.Fatalf("fetchComputeConfigVersions() error = %v", err)
 	}
@@ -564,7 +565,7 @@ func TestFetchComputeConfigVersions_FollowsPagingToken(t *testing.T) {
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	got, err := d.fetchComputeConfigVersions(ctx, "test-config", "")
+	got, err := d.fetchComputeConfigVersions(ctx, "test-config", "", nil)
 	if err != nil {
 		t.Fatalf("fetchComputeConfigVersions() error = %v", err)
 	}
@@ -621,7 +622,7 @@ func TestFindComputeConfigByName_ExactMatchOnPageTwo(t *testing.T) {
 
 	d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	got, _, err := d.findComputeConfigByName(ctx, "test-config", "")
+	got, _, err := d.findComputeConfigByName(ctx, "test-config", "", nil)
 	if err != nil {
 		t.Fatalf("findComputeConfigByName() error = %v", err)
 	}
@@ -682,8 +683,72 @@ func TestSearchComputeTemplatesPaged_SendsPagingAsQueryParamsNotBody(t *testing.
 		"name": map[string]string{"equals": "test-config"},
 	}
 
-	_, err := searchComputeTemplatesPaged(ctx, client, basePayload)
+	_, err := searchComputeTemplatesPaged(ctx, client, basePayload, nil)
 	if err != nil {
 		t.Fatalf("searchComputeTemplatesPaged() error = %v", err)
+	}
+}
+
+// searchGapServer answers every compute_templates/search with rows rows while
+// metadata.total counts total, the wire shape the backend produces when it
+// omits a compute config it can no longer load.
+func searchGapServer(t *testing.T, total, rows int) *Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		items := make([]string, rows)
+		for i := range items {
+			items[i] = fmt.Sprintf(`{"id": "cpt_%d", "name": "gap-config", "version": %d, "created_at": "2024-01-0%dT00:00:00Z", "config": {"cloud_id": "cld_1"}}`, i, i+1, i+1)
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(w, `{"results": [%s], "metadata": {"total": %d, "next_paging_token": null}}`, strings.Join(items, ","), total)
+	}))
+	t.Cleanup(server.Close)
+	return NewClientWithToken(server.URL, "test-token")
+}
+
+// A search whose metadata.total exceeds the rows returned must warn on every
+// path that consumes it, and only on a real gap.
+//
+// Mutation check: removing the computeSearchGapMessage check in
+// searchComputeTemplatesPaged fails the "gap" subtests.
+func TestComputeSearch_WarnsOnTotalGap(t *testing.T) {
+	ctx := context.Background()
+	paths := map[string]func(t *testing.T, c *Client, diags *diag.Diagnostics){
+		"by-name lookup": func(t *testing.T, c *Client, diags *diag.Diagnostics) {
+			d := &ComputeConfigDataSource{client: c}
+			if _, _, err := d.findComputeConfigByName(ctx, "gap-config", "cld_1", diags); err != nil {
+				t.Fatalf("findComputeConfigByName: %v", err)
+			}
+		},
+		"versions": func(t *testing.T, c *Client, diags *diag.Diagnostics) {
+			d := &ComputeConfigDataSource{client: c}
+			if _, err := d.fetchComputeConfigVersions(ctx, "gap-config", "cld_1", diags); err != nil {
+				t.Fatalf("fetchComputeConfigVersions: %v", err)
+			}
+		},
+		"import id": func(t *testing.T, c *Client, diags *diag.Diagnostics) {
+			if _, err := resolveComputeConfigImportID(ctx, c, "gap-config", 1, diags); err != nil {
+				t.Fatalf("resolveComputeConfigImportID: %v", err)
+			}
+		},
+	}
+	for name, run := range paths {
+		t.Run(name+"/gap", func(t *testing.T) {
+			var diags diag.Diagnostics
+			run(t, searchGapServer(t, 3, 2), &diags)
+			if diags.HasError() || diags.WarningsCount() != 1 {
+				t.Fatalf("diags = %v, want exactly one warning", diags)
+			}
+			if got := diags[0].Detail(); !strings.Contains(got, "counted 3") || !strings.Contains(got, "returned 2") {
+				t.Errorf("warning detail = %q, want the total and returned counts", got)
+			}
+		})
+		t.Run(name+"/no gap", func(t *testing.T) {
+			var diags diag.Diagnostics
+			run(t, searchGapServer(t, 2, 2), &diags)
+			if len(diags) != 0 {
+				t.Fatalf("diags = %v, want none when total matches the rows", diags)
+			}
+		})
 	}
 }
