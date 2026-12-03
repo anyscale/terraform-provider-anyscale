@@ -348,7 +348,7 @@ are subject to the same constraints.
   both per organization. A `for_each` that invites more people than the limit fails partway
   through the apply, leaving earlier invitations sent. Invite in batches, or ask Anyscale to raise
   the limit.
-- **Single sign-on `required`:** creating an invitation is refused, because the emailed link would be
+- **Single sign-on `required` or `required_strict`:** creating an invitation is refused, because the emailed link would be
   rejected on use while still spending one of the 20 daily invitations. Bring the person in through
   your identity provider; once they have logged in, `anyscale_iam_organization_user` adopts them. If the
   provider cannot read the organization's SSO mode, it sends the invitation and attaches a warning.
