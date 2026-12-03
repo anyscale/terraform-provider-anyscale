@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_compute_config: A node that sets `required_resources.gpu` above 0 without a `ray.io/accelerator-type` in `required_labels` or `labels` now fails at plan time instead of with an API error at apply.
+```
