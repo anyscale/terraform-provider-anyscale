@@ -278,11 +278,18 @@ func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 		t.Fatalf("ResolveK8sInstanceType: failed to read response: %v", err)
 	}
 
+	// The response is one entry per cloud resource, each holding that resource's
+	// instance types: results[]{cloud_resource_id, instance_types[]{name,
+	// cpu_count, gpu_count}}. Instance types are flattened across the entries, so
+	// on a cloud with several resources the pick is the smallest of all of them.
 	var instanceTypesResp struct {
 		Results []struct {
-			Name     string `json:"name"`
-			CPUCount int    `json:"cpu_count"`
-			GPUCount *int   `json:"gpu_count"`
+			CloudResourceID string `json:"cloud_resource_id"`
+			InstanceTypes   []struct {
+				Name     string `json:"name"`
+				CPUCount int    `json:"cpu_count"`
+				GPUCount *int   `json:"gpu_count"`
+			} `json:"instance_types"`
 		} `json:"results"`
 	}
 	if err := json.Unmarshal(body, &instanceTypesResp); err != nil {
@@ -291,13 +298,15 @@ func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 
 	var smallestName string
 	smallestCPU := -1
-	for _, it := range instanceTypesResp.Results {
-		if it.GPUCount != nil && *it.GPUCount > 0 {
-			continue // CPU-only, matching the backend's own default-config selection
-		}
-		if smallestCPU == -1 || it.CPUCount < smallestCPU {
-			smallestCPU = it.CPUCount
-			smallestName = it.Name
+	for _, resource := range instanceTypesResp.Results {
+		for _, it := range resource.InstanceTypes {
+			if it.GPUCount != nil && *it.GPUCount > 0 {
+				continue // CPU-only, matching the backend's own default-config selection
+			}
+			if smallestCPU == -1 || it.CPUCount < smallestCPU {
+				smallestCPU = it.CPUCount
+				smallestName = it.Name
+			}
 		}
 	}
 

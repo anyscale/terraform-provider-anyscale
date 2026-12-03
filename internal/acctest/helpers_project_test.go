@@ -48,3 +48,29 @@ func TestCreateEphemeralTestProjectForCloudUsesRequestedNameWhenNotEchoed(t *tes
 		t.Errorf("project name = %q, want the name sent in the request (%q)", name, sentName)
 	}
 }
+
+// GET /api/v2/clouds/{id}/additional_instance_types returns one entry per cloud
+// resource with its instance types nested under instance_types[]; the helper
+// must read that nested shape. Decoding a flat results[]{name,cpu_count} makes
+// every K8S compute-config test skip silently, because the name is always "".
+func TestResolveK8sInstanceTypeReadsNestedInstanceTypes(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/clouds/cld_k8s/additional_instance_types", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[
+			{"cloud_resource_id":"cldrsrc_a","instance_types":[
+				{"name":"8CPU-32GB","cpu_count":8,"gpu_count":0},
+				{"name":"gpu-1xA10","cpu_count":4,"gpu_count":1},
+				{"name":"4CPU-16GB","cpu_count":4,"gpu_count":0}]},
+			{"cloud_resource_id":"cldrsrc_b","instance_types":[
+				{"name":"16CPU-64GB","cpu_count":16,"gpu_count":0}]}],
+			"metadata":{"total":2,"next_paging_token":null}}`))
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	pointResolverAt(t, server.URL)
+
+	if got := ResolveK8sInstanceType(t, "cld_k8s"); got != "4CPU-16GB" {
+		t.Errorf("ResolveK8sInstanceType = %q, want the smallest CPU-only type %q", got, "4CPU-16GB")
+	}
+}
