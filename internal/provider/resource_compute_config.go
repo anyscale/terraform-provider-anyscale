@@ -1944,17 +1944,17 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 		eff = resolveEffectiveComputeConfig(resultData.Config)
 		if entries := resultData.Config.DeploymentConfigs; len(entries) == 1 &&
 			entries[0].CloudDeployment == "" && entries[0].CloudResourceID != "" {
-			// One entry, named only by id: resolve it with the same resource
-			// list the multi-entry path uses (one GET, at import only). A failed
-			// lookup is logged, not fatal - import still works, it just cannot
-			// prove the primary's name or default status.
-			name, isDefault, found, lookupErr := lookupCloudResourceName(ctx, r.client, resultData.Config.CloudID, entries[0].CloudResourceID)
-			switch {
-			case lookupErr != nil:
-				log.Printf("[WARN] import compute config %s: cannot list cloud resources to name the primary: %v", configID, lookupErr)
-			case !found:
-				log.Printf("[WARN] import compute config %s: primary cloud resource %s is not a resource of cloud %s", configID, entries[0].CloudResourceID, resultData.Config.CloudID)
-			case !isDefault:
+			// One entry, named only by id: resolve it through the same helper
+			// and resource list the multi-entry path uses (one GET, at import
+			// only). A failed or empty lookup fails the import rather than
+			// leaving cloud_resource null: null means "the cloud's default
+			// resource", which would silently move a non-default primary.
+			filled, _, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+			if fillErr != nil {
+				AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+				return
+			}
+			if name := filled[0].CloudDeployment; name != "" && !defaults[name] {
 				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
 			}
 		}

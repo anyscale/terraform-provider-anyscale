@@ -470,24 +470,6 @@ func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID strin
 	return out, filled, defaults, nil
 }
 
-// lookupCloudResourceName resolves one cloud resource id to its name and default
-// flag. found is false when the id is not a resource of the cloud. Import uses
-// it for a single-entry config, whose one entry names its resource only by id:
-// an explicit non-default primary then round-trips instead of being left unset
-// and silently reverting to the cloud's default on the next update.
-func lookupCloudResourceName(ctx context.Context, client *Client, cloudID, resourceID string) (name string, isDefault bool, found bool, err error) {
-	resources, err := listCloudResources(ctx, client, cloudID)
-	if err != nil {
-		return "", false, false, fmt.Errorf("failed to list the resources of cloud %q: %w", cloudID, err)
-	}
-	for _, res := range resources {
-		if res.CloudResourceID == resourceID {
-			return res.Name, res.IsDefault, true, nil
-		}
-	}
-	return "", false, false, nil
-}
-
 // additionalResourceToDeploymentConfig converts one additional_resources
 // entry into a deployment_configs wire entry, mirroring
 // buildComputeConfigRequest's own per-entry folding (zones->AllowedAZs,

@@ -96,10 +96,27 @@ func newIDOnlyMock(t *testing.T, seed map[string]any) (*httptest.Server, *idOnly
 // newIDOnlyMockWithDefault serves is_default on defaultResourceID only.
 func newIDOnlyMockWithDefault(t *testing.T, seed map[string]any, defaultResourceID string) (*httptest.Server, *idOnlyMock) {
 	t.Helper()
+	return newIDOnlyMockFull(t, seed, defaultResourceID, http.StatusOK)
+}
+
+// newIDOnlyMockBrokenResources serves the compute config but fails the cloud
+// resource list, like a transient 500 on /resources.
+func newIDOnlyMockBrokenResources(t *testing.T, seed map[string]any) (*httptest.Server, *idOnlyMock) {
+	t.Helper()
+	return newIDOnlyMockFull(t, seed, "cldrsrc_ccc", http.StatusInternalServerError)
+}
+
+func newIDOnlyMockFull(t *testing.T, seed map[string]any, defaultResourceID string, resourcesStatus int) (*httptest.Server, *idOnlyMock) {
+	t.Helper()
 	m := &idOnlyMock{record: seed}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/v2/clouds/"+idOnlyCloudID+"/resources", func(w http.ResponseWriter, r *http.Request) {
+		if resourcesStatus != http.StatusOK {
+			w.WriteHeader(resourcesStatus)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"detail": "resource list unavailable"}})
+			return
+		}
 		results := make([]any, 0, len(idOnlyResources))
 		for _, res := range idOnlyResources {
 			results = append(results, map[string]any{
@@ -315,6 +332,46 @@ func TestAccComputeConfigResource_ImportUnresolvableResourceIDNamesIt_MockServer
 			ImportStateId: "cpt_idonly",
 			Config:        idOnlyConfig(server.URL, ""),
 			ExpectError:   regexp.MustCompile(`cldrsrc_gone`),
+		}},
+	})
+}
+
+// A single-entry config whose id is not a resource of the cloud fails the
+// import naming the id, the same as the multi-entry path: leaving it unset
+// would mean "the default resource", the silent-move hazard.
+func TestAccComputeConfigResource_ImportSingleUnresolvableResourceIDNamesIt_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_gone")))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			ResourceName:  "anyscale_compute_config.test",
+			ImportState:   true,
+			ImportStateId: "cpt_idonly",
+			Config:        idOnlyConfig(server.URL, ""),
+			ExpectError:   regexp.MustCompile(`cldrsrc_gone`),
+		}},
+	})
+}
+
+// A failed cloud resource list fails the import rather than importing with a
+// null cloud_resource, which would mean the default resource. Re-running is
+// cheap; guessing is not.
+func TestAccComputeConfigResource_ImportResourceLookupErrorFails_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMockBrokenResources(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			ResourceName:  "anyscale_compute_config.test",
+			ImportState:   true,
+			ImportStateId: "cpt_idonly",
+			Config:        idOnlyConfig(server.URL, ""),
+			ExpectError:   regexp.MustCompile(`failed to list the resources of cloud`),
 		}},
 	})
 }

@@ -183,7 +183,8 @@ one based on your intent. Check the import result against what you expect before
 The API may return a config's entries identified only by cloud resource ID — any config created outside
 Terraform, and a config with `additional_resources` but no top-level `cloud_resource`. Apply, read, import
 and the data source resolve those IDs to cloud resource names from the cloud's resources before placing the
-entries, and fail naming the ID if it is not a resource of the cloud, for example a deleted one.
+entries, and fail if an ID is not a resource of the cloud (for example a deleted one) or the cloud's
+resources cannot be listed; importing an unset primary would silently mean the default resource.
 
 When the primary is the cloud's default resource, import leaves `cloud_resource` unset, since an unset
 value already means the default. When it is not the default, import sets `cloud_resource` to its name: set
