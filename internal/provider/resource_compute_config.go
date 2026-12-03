@@ -1285,7 +1285,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 	// same story at the top level. Populate all of them from the create
 	// response the same way Read does, or they are left Unknown and Terraform
 	// rejects the apply with "Provider returned invalid result object".
-	populateComputedFieldsFromResponse(ctx, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
+	populateComputedFieldsFromResponse(ctx, r.client, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
 
 	// Set state with all fields populated
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
@@ -1302,6 +1302,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 // result after apply".
 func populateComputedFieldsFromResponse(
 	ctx context.Context,
+	client *Client,
 	configData computeTemplateConfig,
 	priorHeadNode types.Object,
 	priorWorkerNodes types.List,
@@ -1330,6 +1331,12 @@ func populateComputedFieldsFromResponse(
 		plan.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
 		priorByName, priorOrder := additionalResourcesToPriorMap(ctx, plan.AdditionalResources, diags)
+		filledEntries, _, _, fillErr := fillCloudDeploymentNames(ctx, client, configData.CloudID, configData.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(diags, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		configData.DeploymentConfigs = filledEntries
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(configData.DeploymentConfigs, plan.CloudResource.ValueString(), priorByName, priorOrder)
 		if !ok {
 			// This provider only ever sends entries with a real
@@ -1476,11 +1483,20 @@ func (r *ComputeConfigResource) Read(ctx context.Context, req resource.ReadReque
 	// response order is not guaranteed) and flatten the rest into
 	// additional_resources.
 	var eff effectiveComputeConfig
+	// Names this read filled in from cloud_resource_id (see fillCloudDeploymentNames).
+	var primaryResourceNameFilled map[string]bool
 	if len(configData.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(configData)
 		state.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
 		priorByName, priorOrder := additionalResourcesToPriorMap(ctx, priorAdditionalResources, &resp.Diagnostics)
+		filledEntries, filledNames, _, fillErr := fillCloudDeploymentNames(ctx, r.client, configData.CloudID, configData.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		configData.DeploymentConfigs = filledEntries
+		primaryResourceNameFilled = filledNames
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(configData.DeploymentConfigs, priorCloudResourceForSplit, priorByName, priorOrder)
 		if !ok {
 			// An entry with no cloud_deployment name can't be placed as
@@ -1494,7 +1510,9 @@ func (r *ComputeConfigResource) Read(ctx context.Context, req resource.ReadReque
 		state.AdditionalResources = buildAdditionalResourcesList(ctx, additionalEntries, priorByName, false, &resp.Diagnostics)
 	}
 
-	if eff.CloudDeployment != "" {
+	// A top-level cloud_resource that was left unset stays unset: the primary's
+	// name was resolved here only to place the entries, not because config named it.
+	if eff.CloudDeployment != "" && (priorCloudResourceForSplit != "" || !primaryResourceNameFilled[eff.CloudDeployment]) {
 		state.CloudResource = types.StringValue(eff.CloudDeployment)
 	}
 
@@ -1793,7 +1811,7 @@ func (r *ComputeConfigResource) Update(ctx context.Context, req resource.UpdateR
 	// or a value left Unknown (e.g. a brand-new nameless worker group added in
 	// this update, or max_uptime omitted entirely) makes Terraform reject the
 	// apply.
-	populateComputedFieldsFromResponse(ctx, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
+	populateComputedFieldsFromResponse(ctx, r.client, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
 
 	// Set updated state
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -1914,10 +1932,39 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 	// cold multi-resource import. There is no signal in an import ID alone
 	// that could indicate which entry the user intends as top-level; this is
 	// a disclosed limitation, not an oversight.
+	// The primary's cloud_resource is recorded on import unless the primary is
+	// provably the cloud's default resource. Leaving a non-default primary
+	// unset would be worse than an in-place plan: the provider writes an
+	// unnamed primary as "the cloud's default resource", so the first update
+	// after such an import would silently move the primary to the default.
+	// A default primary is the exception because an unset cloud_resource
+	// already means exactly that, so it keeps importing null and plans clean.
 	var eff effectiveComputeConfig
 	if len(resultData.Config.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(resultData.Config)
+		if entries := resultData.Config.DeploymentConfigs; len(entries) == 1 &&
+			entries[0].CloudDeployment == "" && entries[0].CloudResourceID != "" {
+			// One entry, named only by id: resolve it through the same helper
+			// and resource list the multi-entry path uses (one GET, at import
+			// only). A failed or empty lookup fails the import rather than
+			// leaving cloud_resource null: null means "the cloud's default
+			// resource", which would silently move a non-default primary.
+			filled, _, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+			if fillErr != nil {
+				AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+				return
+			}
+			if name := filled[0].CloudDeployment; name != "" && !defaults[name] {
+				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
+			}
+		}
 	} else {
+		filledEntries, filledNames, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		resultData.Config.DeploymentConfigs = filledEntries
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(resultData.Config.DeploymentConfigs, "", nil, nil)
 		if !ok {
 			AddConfigError(&resp.Diagnostics, "Ambiguous Multi-Resource Compute Config",
@@ -1925,6 +1972,15 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 			return
 		}
 		eff = resolveEffectiveComputeConfigWithOverride(resultData.Config, primaryEntry)
+
+		// Record the primary's name unless it is provably the cloud's default:
+		// an unnamed primary is what the provider writes when config omits
+		// cloud_resource, so a default primary stays null and plans clean,
+		// while a non-default one has to be recorded or a later update would
+		// silently move it to the default.
+		if name := primaryEntry.CloudDeployment; name != "" && (!filledNames[name] || !defaults[name]) {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
+		}
 
 		// The same import-only recovery applies per-entry: recover each additional entry's own
 		// flags/advanced_instance_config directly from the API here, exactly
