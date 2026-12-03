@@ -113,7 +113,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - No merging into main.
 - Only the hand marks a PR ready for review, and only when tfp-assayer's verdict on the PR's current head commit is pass (not conditional) and tfp-crossreview reports no findings on that same commit. A new commit resets both. Everyone else leaves PRs as drafts.
-- No tags, GitHub releases, production release workflow, or Registry publishing.
+- Only tfp-shipwright cuts a release, with `make tag VERSION=x.y.z` from an up-to-date main, and only after the maintainer signs off that version. Pushing the tag runs the release workflow, which publishes the GitHub release and the Registry version. No one else tags, changes a GitHub release, or runs the release workflow by hand. Anyone may read tags and releases (`git tag -l`, `git ls-remote --tags origin`, `gh release view`).
 - No `terraform apply` or `destroy` by hand. Live acceptance tests run only against the sandbox org.
 - No secrets or credentials in output, commits, or messages.
 - Everything else: use judgment, then say what you did.
