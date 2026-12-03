@@ -1,0 +1,6 @@
+```release-note:fixed
+resource/anyscale_iam_organization_invitation: Refuses to invite in organizations whose SSO mode is `required_strict`, as it already did for `required`, instead of sending an email whose link cannot be used.
+```
+```release-note:fixed
+resource/anyscale_iam_organization_user: Refuses to invite in organizations whose SSO mode is `required_strict`, as it already did for `required`, instead of sending an email whose link cannot be used.
+```
