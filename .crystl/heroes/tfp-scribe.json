@@ -10,5 +10,5 @@
     "wisdom": 9,
     "dexterity": 8
   },
-  "agent": "claude-router --model anyscale-glm --effort medium"
+  "agent": "claude-router --model anyscale-deepseek --effort medium"
 }
