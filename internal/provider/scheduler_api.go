@@ -279,7 +279,7 @@ func isSchedulerNotEnabled(err error) bool {
 //     Anyscale's public docs. Replaced with wording that names the product and
 //     says what to do. What this matches on, and why not the abbreviation, is
 //     on schedulerNotEnabledDetail above.
-//   - 422 field validation. FastAPI returns a structured detail array whose
+//   - 422 field validation. The envelope's error.detail is a structured array whose
 //     `loc` path pinpoints the offending field; flattened into one
 //     "field: message" line per error so the practitioner does not have to
 //     read raw JSON.
@@ -303,7 +303,7 @@ func translateSchedulerAPIError(err error) error {
 	return errors.New(extractAPIErrorDetail(err))
 }
 
-// schedulerValidationDetail flattens a FastAPI 422 body into readable lines,
+// schedulerValidationDetail flattens a 422 body into readable lines,
 // returning "" when err is not a 422 carrying that shape.
 //
 // The `loc` path's first element is always the request-body marker ("body"),
@@ -317,17 +317,19 @@ func schedulerValidationDetail(err error) string {
 	}
 
 	var body struct {
-		Detail []struct {
-			Loc []any  `json:"loc"`
-			Msg string `json:"msg"`
-		} `json:"detail"`
+		Error struct {
+			Detail []struct {
+				Loc []any  `json:"loc"`
+				Msg string `json:"msg"`
+			} `json:"detail"`
+		} `json:"error"`
 	}
-	if jsonErr := json.Unmarshal([]byte(statusErr.Body), &body); jsonErr != nil || len(body.Detail) == 0 {
+	if jsonErr := json.Unmarshal([]byte(statusErr.Body), &body); jsonErr != nil || len(body.Error.Detail) == 0 {
 		return ""
 	}
 
-	lines := make([]string, 0, len(body.Detail))
-	for _, d := range body.Detail {
+	lines := make([]string, 0, len(body.Error.Detail))
+	for _, d := range body.Error.Detail {
 		parts := make([]string, 0, len(d.Loc))
 		for i, seg := range d.Loc {
 			if i == 0 {
