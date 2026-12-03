@@ -1523,6 +1523,7 @@ func expandFileStorage(ctx context.Context, obj types.Object) (*FileStorage, err
 
 // waitForCloudReady polls for cloud readiness using exponential backoff.
 // It waits until the cloud state is ACTIVE and status is ready, or until timeout.
+// A VERIFICATION_FAILED state ends the wait immediately with an error.
 func waitForCloudReady(ctx context.Context, client *Client, cloudID string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	pollCount := 0
@@ -1579,7 +1580,9 @@ func waitForCloudReady(ctx context.Context, client *Client, cloudID string, time
 			return nil
 		}
 
-		if status == "failed" || state == "FAILED" {
+		// VERIFICATION_FAILED is the backend's terminal failure state (CloudState); it
+		// reports status "ready" alongside it, so the state is what identifies it.
+		if status == "failed" || state == "FAILED" || state == "VERIFICATION_FAILED" {
 			tflog.Error(ctx, "Cloud creation failed", map[string]any{"status": status, "state": state})
 			return fmt.Errorf("cloud creation failed with status: %s, state: %s", status, state)
 		}

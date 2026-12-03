@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: The services guide documents that a create or update fails as soon as Anyscale confirms an error state, that the 5-minute hold applies only to an error state no component confirms, and that a delete ignores error states and waits for TERMINATED.
-```
