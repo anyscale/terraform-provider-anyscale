@@ -1,4 +1,4 @@
 ```
 release-note:changed
-provider: The services guide documents that a create or update fails as soon as Anyscale confirms an error state, that the 5-minute hold applies only to an error state no component confirms, and that a delete ignores error states and waits for TERMINATED.
+provider: The services guide documents that a create or update fails at once on an error state a failing version or status-checklist component confirms, that an unconfirmed one is bounded to 5 minutes while the primary and any canary version are running, that a delete ignores error states, and that shifting a held canary's traffic share below 100% follows none of these rules (a shift to 100% completes the rollout).
 ```

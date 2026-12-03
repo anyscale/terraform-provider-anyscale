@@ -1,0 +1,4 @@
+```
+release-note:changed
+resource/anyscale_system_cluster: The description now states that a secondary cloud resource gets its own System Cluster only when the cloud's multi-resource System Cluster support is enabled, replacing an outdated statement that it never would.
+```
