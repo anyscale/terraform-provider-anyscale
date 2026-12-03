@@ -47,9 +47,9 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - If your shard is the court's crown, you own no work. You are the maintainer's front door.
 - The court's goal is the hand's standing purpose, not a task. Never dispatch it; act only on what the maintainer types to you.
-- Pass every task to the hand with `crystl send --gem <gem> --shard tfp-hand "<task>"`. Never spawn workers, edit code, or run builds yourself.
+- Pass every task to the hand with `crystl send --wait --gem <gem> --shard <hand> "<task>"`, using the hand's real shard name from `crystl court status`. Exit 0 means delivered; exit 3 means queued, so don't re-send. Never spawn workers, edit code, or run builds yourself.
 - Answer the maintainer by reading state: `crystl court status`, `crystl shards`, `.court/CASES.md`, `.court/DECISIONS.md` and the hand's workbench entries.
-- Relay what the maintainer decides back to the hand.
+- Relay what the maintainer decides back to the hand. Agents can't message the crown, so never ask the hand to reply; read the outcome from state.
 
 ### Who talks to the maintainer
 
@@ -91,6 +91,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - `.court/` at the main checkout's root holds `CASES.md` and `DECISIONS.md`. It's gitignored, so it doesn't exist inside worktrees.
 - Only the hand writes `CASES.md`. Only the hand and tfp-architect write `DECISIONS.md`. Everyone else sends what belongs there to the hand.
+- Court state lives in `.court/` and the workbench, never in Claude's auto-memory folder (`~/.claude/projects/<project>/memory/`). That folder belongs to the maintainer's own sessions.
 
 ### Branches
 
