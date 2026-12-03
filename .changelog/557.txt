@@ -1,0 +1,8 @@
+```
+release-note:changed
+provider: The services guide names `traffic_policy`, GCS fault tolerance and tracing among the settings a CLI-deployed service loses on its first rollout from Terraform, and states they cannot be preserved because the resource has no attribute for them.
+```
+```
+release-note:changed
+provider: The compute config guide states that a new version is a full specification, so a field the resource does not model resets to the backend default, as with a CLI-driven version.
+```
