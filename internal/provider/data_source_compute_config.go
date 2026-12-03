@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -398,7 +399,7 @@ func (d *ComputeConfigDataSource) Read(ctx context.Context, req datasource.ReadR
 		tflog.Info(ctx, "Looking up compute config by name", map[string]any{"name": name, "cloud_id": cloudID})
 
 		var archived bool
-		configID, archived, err = d.findComputeConfigByName(ctx, name, cloudID)
+		configID, archived, err = d.findComputeConfigByName(ctx, name, cloudID, &resp.Diagnostics)
 		if err != nil {
 			AddAPIError(&resp.Diagnostics, "find compute config", err)
 			return
@@ -471,7 +472,7 @@ func (d *ComputeConfigDataSource) Read(ctx context.Context, req datasource.ReadR
 	// own cloud - otherwise a same-named config in another cloud would merge
 	// its version numbers into this one's.
 	if configName != "" {
-		versions, err := d.fetchComputeConfigVersions(ctx, configName, resultData.Config.CloudID)
+		versions, err := d.fetchComputeConfigVersions(ctx, configName, resultData.Config.CloudID, &resp.Diagnostics)
 		if err != nil {
 			tflog.Warn(ctx, "Failed to fetch versions list", map[string]any{"error": err.Error()})
 			config.Versions = types.ListNull(types.Int64Type)
@@ -646,15 +647,48 @@ func searchComputeTemplatesPaged(
 	ctx context.Context,
 	client *Client,
 	basePayload map[string]interface{},
+	diags *diag.Diagnostics,
 ) ([]computeConfigSearchResult, error) {
 	body, err := json.Marshal(basePayload)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request body: %w", err)
 	}
-	return PaginatedRequestWithBody(
+	var total *int64
+	results, err := PaginatedRequestWithBody(
 		ctx, client, "POST", "/api/v2/compute_templates/search",
-		url.Values{"count": []string{"100"}}, body, decodeComputeConfigSearchPage,
+		url.Values{"count": []string{"100"}}, body,
+		func(pageBody []byte) ([]computeConfigSearchResult, *string, error) {
+			items, next, pageTotal, err := decodeComputeConfigSearchPage(pageBody)
+			total = pageTotal
+			return items, next, err
+		},
 	)
+	if err != nil {
+		return nil, err
+	}
+	if msg := computeSearchGapMessage(total, len(results)); msg != "" {
+		tflog.Warn(ctx, msg)
+		if diags != nil {
+			diags.AddWarning("Compute Config Search Dropped Rows", msg)
+		}
+	}
+	return results, nil
+}
+
+// computeSearchGapMessage describes the gap between metadata.total (the count across all pages)
+// and the rows a search returned, or "" when there is none. The backend builds each row inside
+// a suppress(Exception), so a compute config whose stored config no longer passes today's
+// validation is counted in total but omitted from results (and a GET of it answers 500). A
+// by-name lookup can then miss the newest version, versions comes back short, and a sweep skips
+// the row. The gap is not the provider's to repair, so it is reported, not raised as an error.
+func computeSearchGapMessage(total *int64, rows int) string {
+	if total == nil || *total <= int64(rows) {
+		return ""
+	}
+	return fmt.Sprintf("The Anyscale API counted %d matching compute config(s) but returned %d. "+
+		"The backend omits a compute config it can no longer load, so a lookup may report it as "+
+		"missing and a versions list may be short. Contact Anyscale support if this persists.",
+		*total, rows)
 }
 
 // computeConfigSearchResult is the shape shared by both search call sites below.
@@ -672,18 +706,20 @@ type computeConfigSearchResult struct {
 	} `json:"config"`
 }
 
-// decodeComputeConfigSearchPage decodes one page of a cluster_computes/search response.
-func decodeComputeConfigSearchPage(body []byte) ([]computeConfigSearchResult, *string, error) {
+// decodeComputeConfigSearchPage decodes one page of a compute_templates/search response. total
+// is metadata.total, nil when the response omits it.
+func decodeComputeConfigSearchPage(body []byte) (results []computeConfigSearchResult, next *string, total *int64, err error) {
 	var resp struct {
 		Results  []computeConfigSearchResult `json:"results"`
 		Metadata struct {
 			NextPagingToken *string `json:"next_paging_token"`
+			Total           *int64  `json:"total"`
 		} `json:"metadata"`
 	}
 	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return resp.Results, resp.Metadata.NextPagingToken, nil
+	return resp.Results, resp.Metadata.NextPagingToken, resp.Metadata.Total, nil
 }
 
 // findComputeConfigByName looks for a compute config with the given name using the search API,
@@ -695,13 +731,13 @@ func decodeComputeConfigSearchPage(body []byte) ([]computeConfigSearchResult, *s
 // and an archived config is normally one that was destroyed. Only when no non-archived config
 // matches does the lookup fall back to ALL, in which case every match is archived and archived
 // is true so the caller can warn rather than silently resolve a destroyed config.
-func (d *ComputeConfigDataSource) findComputeConfigByName(ctx context.Context, name string, cloudID string) (string, bool, error) {
-	configID, err := d.searchComputeConfigByName(ctx, name, cloudID, "NOT_ARCHIVED")
+func (d *ComputeConfigDataSource) findComputeConfigByName(ctx context.Context, name string, cloudID string, diags *diag.Diagnostics) (string, bool, error) {
+	configID, err := d.searchComputeConfigByName(ctx, name, cloudID, "NOT_ARCHIVED", diags)
 	if err != nil || configID != "" {
 		return configID, false, err
 	}
 
-	configID, err = d.searchComputeConfigByName(ctx, name, cloudID, "ALL")
+	configID, err = d.searchComputeConfigByName(ctx, name, cloudID, "ALL", diags)
 	if err != nil || configID == "" {
 		return configID, false, err
 	}
@@ -710,7 +746,7 @@ func (d *ComputeConfigDataSource) findComputeConfigByName(ctx context.Context, n
 
 // searchComputeConfigByName runs one by-name search with the given archive_status and returns
 // the most recently created match, or "" when nothing matches.
-func (d *ComputeConfigDataSource) searchComputeConfigByName(ctx context.Context, name, cloudID, archiveStatus string) (string, error) {
+func (d *ComputeConfigDataSource) searchComputeConfigByName(ctx context.Context, name, cloudID, archiveStatus string, diags *diag.Diagnostics) (string, error) {
 	searchPayload := map[string]interface{}{
 		"name": map[string]string{
 			"equals": name,
@@ -724,7 +760,7 @@ func (d *ComputeConfigDataSource) searchComputeConfigByName(ctx context.Context,
 		searchPayload["cloud_id"] = cloudID
 	}
 
-	results, err := searchComputeTemplatesPaged(ctx, d.client, searchPayload)
+	results, err := searchComputeTemplatesPaged(ctx, d.client, searchPayload, diags)
 	if err != nil {
 		return "", err
 	}
@@ -761,7 +797,7 @@ func (d *ComputeConfigDataSource) searchComputeConfigByName(ctx context.Context,
 // _apply_filters_to_list_compute_template_query), so without it a same-named config in another
 // cloud would contribute its version numbers here. archive_status ALL so an archived config -
 // reachable by id or by the by-name fallback - still reports its own versions.
-func (d *ComputeConfigDataSource) fetchComputeConfigVersions(ctx context.Context, name string, cloudID string) ([]int64, error) {
+func (d *ComputeConfigDataSource) fetchComputeConfigVersions(ctx context.Context, name string, cloudID string, diags *diag.Diagnostics) ([]int64, error) {
 	searchPayload := map[string]interface{}{
 		"name": map[string]string{
 			"equals": name,
@@ -774,7 +810,7 @@ func (d *ComputeConfigDataSource) fetchComputeConfigVersions(ctx context.Context
 		searchPayload["cloud_id"] = cloudID
 	}
 
-	results, err := searchComputeTemplatesPaged(ctx, d.client, searchPayload)
+	results, err := searchComputeTemplatesPaged(ctx, d.client, searchPayload, diags)
 	if err != nil {
 		return nil, err
 	}

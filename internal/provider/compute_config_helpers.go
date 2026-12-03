@@ -385,7 +385,7 @@ func classifyComputeConfigImportID(id string) (kind computeConfigImportIDKind, n
 // than one cloud: import must resolve to exactly one real config, never
 // guess, since a compute config name is scoped to (name, cloud_id), not
 // globally unique. Returns ("", nil) if nothing matches (not found).
-func resolveComputeConfigImportID(ctx context.Context, client *Client, name string, version int64) (string, error) {
+func resolveComputeConfigImportID(ctx context.Context, client *Client, name string, version int64, diags *diag.Diagnostics) (string, error) {
 	searchPayload := map[string]interface{}{
 		"name":              map[string]string{"equals": name},
 		"include_anonymous": false,
@@ -393,7 +393,7 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 		"version":           version,
 	}
 
-	results, err := searchComputeTemplatesPaged(ctx, client, searchPayload)
+	results, err := searchComputeTemplatesPaged(ctx, client, searchPayload, diags)
 	if err != nil {
 		return "", err
 	}
