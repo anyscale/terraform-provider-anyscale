@@ -285,7 +285,7 @@ while the primary and any canary version are `RUNNING`, quoting the service's ne
 while a version is still starting, the full timeout applies instead. A delete ignores error
 states and waits for `TERMINATED`: the service is being torn down either way. An update that
 only shifts a held canary's traffic share follows neither rule while that share stays below
-100%; a shift to 100 completes the rollout and follows them (see
+100%; a shift to 100% completes the rollout and follows them (see
 [Canary rollouts](#canary-rollouts)). When a timeout expires the apply fails but the rollout
 continues on Anyscale and is settled on the next refresh (see [Failed rollouts](#failed-rollouts)).
 
