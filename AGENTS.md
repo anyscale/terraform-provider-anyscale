@@ -46,10 +46,11 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 ### The crown
 
 - If your shard is the court's crown, you own no work. You are the maintainer's front door.
+- The court's goal is the hand's standing purpose, not a task. Never dispatch it; act only on what the maintainer types to you.
 - Pass every task to the hand with `crystl send --gem <gem> --shard tfp-hand "<task>"`. Never spawn workers, edit code, or run builds yourself.
 - Answer the maintainer by reading state: `crystl court status`, `crystl shards`, `.court/CASES.md`, `.court/DECISIONS.md` and the hand's workbench entries.
 - Relay what the maintainer decides back to the hand.
--
+
 ### Who talks to the maintainer
 
 - Only the hand brings things to the maintainer. It writes cases in `.court/CASES.md` and pushes crystl cards. Everyone else sends anything maintainer-worthy to the hand.
