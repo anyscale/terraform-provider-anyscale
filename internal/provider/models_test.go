@@ -21,14 +21,14 @@ func TestCreateCloudRequestJSON(t *testing.T) {
 				Name:     "my-cloud",
 				Provider: "AWS",
 			},
-			expected: `{"name":"my-cloud","provider":"AWS","is_private_cloud":false}`,
+			expected: `{"name":"my-cloud","provider":"AWS","is_k8s":false,"is_private_cloud":false}`,
 		},
 		{
 			name: "name only",
 			input: CreateCloudRequest{
 				Name: "my-cloud",
 			},
-			expected: `{"name":"my-cloud","is_private_cloud":false}`,
+			expected: `{"name":"my-cloud","is_k8s":false,"is_private_cloud":false}`,
 		},
 		{
 			// The whole is_private_cloud fix hinges on this field never being
@@ -42,7 +42,7 @@ func TestCreateCloudRequestJSON(t *testing.T) {
 				Provider:       "AWS",
 				IsPrivateCloud: true,
 			},
-			expected: `{"name":"my-cloud","provider":"AWS","is_private_cloud":true}`,
+			expected: `{"name":"my-cloud","provider":"AWS","is_k8s":false,"is_private_cloud":true}`,
 		},
 		{
 			// GCP mirrors is_private_cloud into is_private_service_cloud.
@@ -53,7 +53,7 @@ func TestCreateCloudRequestJSON(t *testing.T) {
 				IsPrivateCloud:        true,
 				IsPrivateServiceCloud: boolPtr(true),
 			},
-			expected: `{"name":"my-cloud","provider":"GCP","is_private_cloud":true,"is_private_service_cloud":true}`,
+			expected: `{"name":"my-cloud","provider":"GCP","is_k8s":false,"is_private_cloud":true,"is_private_service_cloud":true}`,
 		},
 		{
 			// A pointer is required, not a plain bool: the CLI's GCP path
@@ -67,7 +67,19 @@ func TestCreateCloudRequestJSON(t *testing.T) {
 				IsPrivateCloud:        false,
 				IsPrivateServiceCloud: boolPtr(false),
 			},
-			expected: `{"name":"my-cloud","provider":"GCP","is_private_cloud":false,"is_private_service_cloud":false}`,
+			expected: `{"name":"my-cloud","provider":"GCP","is_k8s":false,"is_private_cloud":false,"is_private_service_cloud":false}`,
+		},
+		{
+			// is_k8s is stored once at creation and cannot be changed later, so
+			// it is always sent, and compute_stack goes with it when known.
+			name: "Kubernetes cloud - is_k8s true with compute_stack",
+			input: CreateCloudRequest{
+				Name:         "my-cloud",
+				Provider:     "AWS",
+				ComputeStack: "K8S",
+				IsK8s:        true,
+			},
+			expected: `{"name":"my-cloud","provider":"AWS","compute_stack":"K8S","is_k8s":true,"is_private_cloud":false}`,
 		},
 	}
 

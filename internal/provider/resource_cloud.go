@@ -858,6 +858,8 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Provider:       provider,
 		Region:         region,
 		Credentials:    credentials,
+		ComputeStack:   computeStack,
+		IsK8s:          isK8sComputeStack(computeStack),
 		IsPrivateCloud: plan.IsPrivateCloud.ValueBool(),
 	}
 
@@ -2234,4 +2236,11 @@ func (r *CloudResource) backfillComputedCloudFields(state *CloudResourceModel, r
 	// resource (see the schema description) - set unconditionally, same as
 	// resource_cloud_resource.go's own Read path, no IsNull/empty guard needed.
 	state.CloudResourceID = types.StringValue(defaultResource.CloudResourceID)
+}
+
+// isK8sComputeStack is the is_k8s value a cloud is created with. The flag is
+// stored once at creation and never changes, so an empty cloud (no compute
+// stack yet) is created false.
+func isK8sComputeStack(computeStack string) bool {
+	return strings.EqualFold(computeStack, "K8S")
 }
