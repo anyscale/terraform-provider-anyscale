@@ -191,13 +191,14 @@ func TestTranslateSchedulerAPIErrorOther403(t *testing.T) {
 	}
 }
 
-// A 422 carries FastAPI's structured field errors. Flattening them to
-// "path: message" is the difference between a practitioner seeing which field
-// is wrong and seeing a raw JSON dump.
+// A 422 carries structured field errors in error.detail and a joined summary in
+// error.message (the live api/v2 envelope). Flattening them to "path: message"
+// is the difference between a practitioner seeing which field is wrong and
+// seeing a raw JSON dump.
 func TestTranslateSchedulerAPIError422(t *testing.T) {
 	client := schedulerTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
-		_, _ = w.Write([]byte(`{"detail":[{"loc":["body","config","resource_queues",0,"name"],"msg":"Resource queue name must be non-empty","type":"value_error"}]}`))
+		_, _ = w.Write([]byte(`{"error":{"detail":[{"type":"value_error","loc":["body","config","resource_queues",0,"name"],"msg":"Resource queue name must be non-empty"}],"message":"body.config.resource_queues.0.name: Resource queue name must be non-empty"}}`))
 	}))
 
 	err := validateSchedulerConfig(context.Background(), client, SchedulerConfig{})
@@ -245,7 +246,7 @@ func TestValidateSchedulerConfigDistinguishesRejectionFromUnavailability(t *test
 		body        string
 		unavailable bool
 	}{
-		{"422 field error", http.StatusUnprocessableEntity, `{"detail":[{"loc":["body","config"],"msg":"bad","type":"value_error"}]}`, false},
+		{"422 field error", http.StatusUnprocessableEntity, `{"error":{"detail":[{"type":"value_error","loc":["body","config"],"msg":"bad"}],"message":"body.config: bad"}}`, false},
 		{"400 cross reference", http.StatusBadRequest, `{"error":{"detail":"Scheduling rule #1 references unknown resource queue 'q'."}}`, false},
 		{"503 outage", http.StatusServiceUnavailable, `{"error":{"detail":"Service Unavailable"}}`, true},
 		{"401 expired token", http.StatusUnauthorized, `{"error":{"detail":"Invalid token."}}`, true},

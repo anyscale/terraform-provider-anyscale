@@ -127,18 +127,34 @@ func extractAPIErrorDetail(err error) string {
 }
 
 // backendErrorDetail parses a response body of the backend's
-// {"error": {"detail": "..."}} shape. ok is false when body is not that shape
-// or the detail is empty.
+// {"error": {...}} envelope and returns its human-readable sentence: error.message
+// when present, otherwise error.detail when that is a string. A 422 validation
+// failure carries a list in error.detail (structured field errors) and the
+// readable summary in error.message, e.g.
+//
+//	{"error":{"detail":[{"type":"...","loc":["query","count"],"msg":"..."}],
+//	          "message":"query.count: Input should be less than or equal to 50"}}
+//
+// ok is false when body is not that shape or neither field yields a non-empty
+// string.
 func backendErrorDetail(body string) (detail string, ok bool) {
 	var parsed struct {
 		Error struct {
-			Detail string `json:"detail"`
+			Detail  json.RawMessage `json:"detail"`
+			Message string          `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.Unmarshal([]byte(body), &parsed); err != nil || parsed.Error.Detail == "" {
+	if err := json.Unmarshal([]byte(body), &parsed); err != nil {
 		return "", false
 	}
-	return parsed.Error.Detail, true
+	if parsed.Error.Message != "" {
+		return parsed.Error.Message, true
+	}
+	var s string
+	if json.Unmarshal(parsed.Error.Detail, &s) == nil && s != "" {
+		return s, true
+	}
+	return "", false
 }
 
 // WarnIfMultipleMatches logs a warning if multiple matches were found.
