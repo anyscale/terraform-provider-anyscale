@@ -74,7 +74,35 @@ agent_running() {
   [[ "${line}" == *" — "* && "${line}" != *"no agent"* ]]
 }
 
+# Print every open shard name in the gem.
+all_shard_names() {
+  NO_COLOR=1 crystl shards --gem "${GEM}" 2>/dev/null | awk '
+    /^  [^ ]/ {
+      name = $1
+      if ($2 ~ /^\(.*\)$/) { name = $2; gsub(/[()]/, "", name) }
+      print name
+    }' || true
+}
+
+# Crystl refuses to close a gem's last shard ("Cannot close the last shard").
+# If every open shard is a court seat, open a plain shell first so the seats
+# can all be closed. It runs no agent; close it once you no longer need it.
+KEEPALIVE="court-keepalive"
+ensure_non_seat_shard() {
+  local seat_names name
+  seat_names="$(for seat in "${SEATS[@]}"; do shard_names_for "${seat}"; done)"
+  while IFS= read -r name; do
+    [[ -z "${name}" ]] && continue
+    grep -qxF "${name}" <<< "${seat_names}" || return 0
+  done < <(all_shard_names)
+  [[ -z "${seat_names}" ]] && return 0
+  echo "==> Every open shard is a court seat; opening ${KEEPALIVE} so they can be closed"
+  crystl shard create --gem "${GEM}" --crystal-name "${KEEPALIVE}" --command ":"
+}
+
 court_down() {
+  ensure_non_seat_shard
+
   echo "==> Ending any running court"
   crystl court end --force || true
 

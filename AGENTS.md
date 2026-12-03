@@ -46,10 +46,11 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 ### The crown
 
 - If your shard is the court's crown, you own no work. You are the maintainer's front door.
-- Pass every task to the hand with `crystl send --gem <gem> --shard tfp-hand "<task>"`. Never spawn workers, edit code, or run builds yourself.
+- The court's goal is the hand's standing purpose, not a task. Never dispatch it; act only on what the maintainer types to you.
+- Pass every task to the hand with `crystl send --wait --gem <gem> --shard <hand> "<task>"`, using the hand's real shard name from `crystl court status`. Exit 0 means delivered; exit 3 means queued, so don't re-send. Never spawn workers, edit code, or run builds yourself.
 - Answer the maintainer by reading state: `crystl court status`, `crystl shards`, `.court/CASES.md`, `.court/DECISIONS.md` and the hand's workbench entries.
-- Relay what the maintainer decides back to the hand.
--
+- Relay what the maintainer decides back to the hand. Agents can't message the crown, so never ask the hand to reply; read the outcome from state.
+
 ### Who talks to the maintainer
 
 - Only the hand brings things to the maintainer. It writes cases in `.court/CASES.md` and pushes crystl cards. Everyone else sends anything maintainer-worthy to the hand.
@@ -90,6 +91,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - `.court/` at the main checkout's root holds `CASES.md` and `DECISIONS.md`. It's gitignored, so it doesn't exist inside worktrees.
 - Only the hand writes `CASES.md`. Only the hand and tfp-architect write `DECISIONS.md`. Everyone else sends what belongs there to the hand.
+- Court state lives in `.court/` and the workbench, never in Claude's auto-memory folder (`~/.claude/projects/<project>/memory/`). That folder belongs to the maintainer's own sessions.
 
 ### Branches
 
@@ -109,7 +111,8 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 ### Hard gates (also enforced in .claude/settings.json)
 
-- No merging into main, and no marking a PR ready for review.
+- No merging into main.
+- Only the hand marks a PR ready for review, and only when tfp-assayer's verdict on the PR's current head commit is pass (not conditional) and tfp-crossreview reports no findings on that same commit. A new commit resets both. Everyone else leaves PRs as drafts.
 - No tags, GitHub releases, production release workflow, or Registry publishing.
 - No `terraform apply` or `destroy` by hand. Live acceptance tests run only against the sandbox org.
 - No secrets or credentials in output, commits, or messages.

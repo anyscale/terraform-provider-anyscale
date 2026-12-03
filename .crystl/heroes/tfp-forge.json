@@ -10,5 +10,5 @@
     "wisdom": 8,
     "dexterity": 8
   },
-  "agent": "claude-router --model anyscale-glm"
+  "agent": "claude-router --model anyscale-deepseek"
 }
