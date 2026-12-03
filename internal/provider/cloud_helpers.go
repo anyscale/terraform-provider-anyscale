@@ -238,6 +238,17 @@ func listAllClouds(ctx context.Context, client *Client, params url.Values) ([]Cl
 	)
 }
 
+// resolvableByName reports whether a cloud may be the answer to a lookup by name. A cloud in
+// DELETING or DELETED is going away or gone, so a name must not resolve to it: it could hide a
+// live cloud of the same name that is older, or hand a lookup an ID that is about to disappear.
+// Every other state stays resolvable, notably CREATING - an interrupted apply leaves its cloud
+// there, and anyscale_cloud adopts it by name - and any state added later, which is why this is
+// a denylist rather than a server-side state filter. Applied by the by-name lookups only; listings
+// (listAllClouds itself, anyscale_clouds) keep every cloud.
+func resolvableByName(c CloudResult) bool {
+	return c.State != "DELETING" && c.State != "DELETED"
+}
+
 // ResolveCloudNameToID converts a cloud name to a cloud ID by querying the Anyscale API.
 // If multiple clouds have the same name, it returns the most recently created one.
 //
@@ -264,7 +275,7 @@ func ResolveCloudNameToID(ctx context.Context, client *Client, cloudName string)
 
 	// Find matching cloud(s), picking the most recently created on a name collision
 	matchedCloudID := PickMostRecentMatch(ctx, "cloud", cloudName, results,
-		func(c CloudResult) bool { return c.Name == cloudName },
+		func(c CloudResult) bool { return c.Name == cloudName && resolvableByName(c) },
 		func(c CloudResult) string { return c.ID },
 		func(c CloudResult) string { return c.CreatedAt },
 	)

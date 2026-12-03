@@ -269,7 +269,7 @@ func (d *CloudDataSource) findCloudByName(ctx context.Context, name string) (str
 	}
 
 	matchedCloudID := PickMostRecentMatch(ctx, "cloud", name, results,
-		func(c CloudResult) bool { return c.Name == name },
+		func(c CloudResult) bool { return c.Name == name && resolvableByName(c) },
 		func(c CloudResult) string { return c.ID },
 		func(c CloudResult) string { return c.CreatedAt },
 	)
