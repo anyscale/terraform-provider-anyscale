@@ -1331,7 +1331,7 @@ func populateComputedFieldsFromResponse(
 		plan.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
 		priorByName, priorOrder := additionalResourcesToPriorMap(ctx, plan.AdditionalResources, diags)
-		filledEntries, _, fillErr := fillCloudDeploymentNames(ctx, client, configData.CloudID, configData.DeploymentConfigs)
+		filledEntries, _, _, fillErr := fillCloudDeploymentNames(ctx, client, configData.CloudID, configData.DeploymentConfigs)
 		if fillErr != nil {
 			AddConfigError(diags, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
 			return
@@ -1490,7 +1490,7 @@ func (r *ComputeConfigResource) Read(ctx context.Context, req resource.ReadReque
 		state.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
 		priorByName, priorOrder := additionalResourcesToPriorMap(ctx, priorAdditionalResources, &resp.Diagnostics)
-		filledEntries, filledNames, fillErr := fillCloudDeploymentNames(ctx, r.client, configData.CloudID, configData.DeploymentConfigs)
+		filledEntries, filledNames, _, fillErr := fillCloudDeploymentNames(ctx, r.client, configData.CloudID, configData.DeploymentConfigs)
 		if fillErr != nil {
 			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
 			return
@@ -1932,11 +1932,34 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 	// cold multi-resource import. There is no signal in an import ID alone
 	// that could indicate which entry the user intends as top-level; this is
 	// a disclosed limitation, not an oversight.
+	// The primary's cloud_resource is recorded on import unless the primary is
+	// provably the cloud's default resource. Leaving a non-default primary
+	// unset would be worse than an in-place plan: the provider writes an
+	// unnamed primary as "the cloud's default resource", so the first update
+	// after such an import would silently move the primary to the default.
+	// A default primary is the exception because an unset cloud_resource
+	// already means exactly that, so it keeps importing null and plans clean.
 	var eff effectiveComputeConfig
 	if len(resultData.Config.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(resultData.Config)
+		if entries := resultData.Config.DeploymentConfigs; len(entries) == 1 &&
+			entries[0].CloudDeployment == "" && entries[0].CloudResourceID != "" {
+			// One entry, named only by id: resolve it with the same resource
+			// list the multi-entry path uses (one GET, at import only). A failed
+			// lookup is logged, not fatal - import still works, it just cannot
+			// prove the primary's name or default status.
+			name, isDefault, found, lookupErr := lookupCloudResourceName(ctx, r.client, resultData.Config.CloudID, entries[0].CloudResourceID)
+			switch {
+			case lookupErr != nil:
+				log.Printf("[WARN] import compute config %s: cannot list cloud resources to name the primary: %v", configID, lookupErr)
+			case !found:
+				log.Printf("[WARN] import compute config %s: primary cloud resource %s is not a resource of cloud %s", configID, entries[0].CloudResourceID, resultData.Config.CloudID)
+			case !isDefault:
+				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
+			}
+		}
 	} else {
-		filledEntries, _, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+		filledEntries, filledNames, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
 		if fillErr != nil {
 			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
 			return
@@ -1950,11 +1973,14 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 		}
 		eff = resolveEffectiveComputeConfigWithOverride(resultData.Config, primaryEntry)
 
-		// The primary's resolved name is deliberately not recorded as the top-level
-		// cloud_resource: an unnamed primary in a 2+ entry config is what the provider
-		// itself writes when config omits cloud_resource, so recording the name here
-		// would make import plan an in-place change. Read keeps it null on the
-		// post-import refresh (see there).
+		// Record the primary's name unless it is provably the cloud's default:
+		// an unnamed primary is what the provider writes when config omits
+		// cloud_resource, so a default primary stays null and plans clean,
+		// while a non-default one has to be recorded or a later update would
+		// silently move it to the default.
+		if name := primaryEntry.CloudDeployment; name != "" && (!filledNames[name] || !defaults[name]) {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
+		}
 
 		// The same import-only recovery applies per-entry: recover each additional entry's own
 		// flags/advanced_instance_config directly from the API here, exactly

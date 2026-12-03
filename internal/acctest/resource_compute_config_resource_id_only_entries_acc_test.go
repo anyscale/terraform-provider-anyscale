@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
@@ -41,6 +42,11 @@ type idOnlyMock struct {
 	mu sync.Mutex
 	// record is the compute template the mock serves; nil until seeded/created.
 	record map[string]any
+	// lastSentPrimary is the cloud_deployment name on the primary entry of the
+	// last POST (Create or Update), "" when the provider sent it unnamed.
+	lastSentPrimary string
+	// lastSentEntries is how many deployment_configs entries the last POST sent.
+	lastSentEntries int
 }
 
 func idForName(name string) string {
@@ -79,16 +85,25 @@ func idOnlyRecord(entries ...map[string]any) map[string]any {
 	}
 }
 
+// newIDOnlyMock serves the default resource as res-c: is_default is on exactly
+// one resource, and it is never the primary in the import tests, so a resolved
+// primary is provably not the default.
 func newIDOnlyMock(t *testing.T, seed map[string]any) (*httptest.Server, *idOnlyMock) {
+	t.Helper()
+	return newIDOnlyMockWithDefault(t, seed, "cldrsrc_ccc")
+}
+
+// newIDOnlyMockWithDefault serves is_default on defaultResourceID only.
+func newIDOnlyMockWithDefault(t *testing.T, seed map[string]any, defaultResourceID string) (*httptest.Server, *idOnlyMock) {
 	t.Helper()
 	m := &idOnlyMock{record: seed}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/v2/clouds/"+idOnlyCloudID+"/resources", func(w http.ResponseWriter, r *http.Request) {
 		results := make([]any, 0, len(idOnlyResources))
-		for i, res := range idOnlyResources {
+		for _, res := range idOnlyResources {
 			results = append(results, map[string]any{
-				"cloud_resource_id": res.id, "name": res.name, "is_default": i == 0, "compute_stack": "VM",
+				"cloud_resource_id": res.id, "name": res.name, "is_default": res.id == defaultResourceID, "compute_stack": "VM",
 			})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -116,9 +131,16 @@ func newIDOnlyMock(t *testing.T, seed map[string]any) (*httptest.Server, *idOnly
 			_ = json.Unmarshal(raw, &req)
 			entries := []map[string]any{}
 			sent, _ := req.Config["deployment_configs"].([]any)
+			m.lastSentEntries = len(sent)
+			m.lastSentPrimary = ""
+			if len(sent) > 0 {
+				if first, ok := sent[0].(map[string]any); ok {
+					m.lastSentPrimary, _ = first["cloud_deployment"].(string)
+				}
+			}
 			for i, e := range sent {
 				entry, _ := e.(map[string]any)
-				id := idOnlyResources[0].id // an unnamed primary is the default resource
+				id := defaultResourceID // an unnamed primary is the cloud's default resource
 				if name, _ := entry["cloud_deployment"].(string); name != "" {
 					id = idForName(name)
 				} else if i > 0 {
@@ -163,10 +185,10 @@ resource "anyscale_compute_config" "test" {
 
 // Test A: what import actually recovered. Cold import of a raw two-entry config
 // must place the entries by resolved name: the first is primary, the second an
-// additional resource. The resolved primary name is not written to the top-level
-// cloud_resource: an unnamed primary is exactly what the provider writes when
-// config omits cloud_resource, so recording it would make import plan an
-// in-place change.
+// additional resource. The primary here is not the cloud's default, so its
+// name is recorded as the top-level cloud_resource: an unnamed primary is what
+// the provider writes when config omits cloud_resource, so leaving it unset
+// would silently move the primary to the default on the first update.
 func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 
@@ -186,8 +208,8 @@ func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer
 					return fmt.Errorf("expected 1 imported state, got %d", len(states))
 				}
 				a := states[0].Attributes
-				if v, ok := a["cloud_resource"]; ok && v != "" {
-					return fmt.Errorf("cloud_resource = %q, want unset: the resolved primary name is only used to place the entries", v)
+				if a["cloud_resource"] != "res-a" {
+					return fmt.Errorf("cloud_resource = %q, want %q: a non-default primary must be recorded", a["cloud_resource"], "res-a")
 				}
 				if a["additional_resources.#"] != "1" || a["additional_resources.0.cloud_resource"] != "res-b" {
 					return fmt.Errorf("additional_resources = %v, want one entry named res-b", a)
@@ -198,13 +220,39 @@ func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer
 	})
 }
 
-// A raw single-entry config keeps importing with no top-level cloud_resource:
-// the default resource is implied, and recovering a name here would plan an
-// in-place change for the common config that never sets it.
+// A raw single-entry config whose resource is not the cloud's default records
+// the resolved name: leaving it unset would make the next update send the
+// primary unnamed, which the backend resolves to the default - a silent move.
+func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryRecordsNonDefault_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			ResourceName:       "anyscale_compute_config.test",
+			ImportState:        true,
+			ImportStateId:      "cpt_idonly",
+			ImportStatePersist: true,
+			Config:             idOnlyConfig(server.URL, ""),
+			ImportStateCheck: func(states []*terraform.InstanceState) error {
+				if a := states[0].Attributes; a["cloud_resource"] != "res-b" {
+					return fmt.Errorf("cloud_resource = %q, want %q for a single-entry non-default primary", a["cloud_resource"], "res-b")
+				}
+				return nil
+			},
+		}},
+	})
+}
+
+// A single-entry config whose resource is the cloud's default keeps importing
+// with no top-level cloud_resource: that is exactly what an unset value means,
+// so the common config that omits it plans clean.
 func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryStaysUnset_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 
-	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa")))
+	server, _ := newIDOnlyMockWithDefault(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa")), "cldrsrc_aaa")
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -216,7 +264,36 @@ func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryStaysUnset_Mock
 			Config:             idOnlyConfig(server.URL, ""),
 			ImportStateCheck: func(states []*terraform.InstanceState) error {
 				if v, ok := states[0].Attributes["cloud_resource"]; ok && v != "" {
-					return fmt.Errorf("cloud_resource = %q, want unset for a single-entry config", v)
+					return fmt.Errorf("cloud_resource = %q, want unset for a single-entry config on the default resource", v)
+				}
+				return nil
+			},
+		}},
+	})
+}
+
+// Two entries whose primary is the cloud's default keep importing with no
+// top-level cloud_resource; only the additional entry is placed.
+func TestAccComputeConfigResource_ImportDefaultResourceIDOnlyEntriesStayUnset_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMockWithDefault(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa"), idOnlyEntry("cldrsrc_bbb")), "cldrsrc_aaa")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			ResourceName:       "anyscale_compute_config.test",
+			ImportState:        true,
+			ImportStateId:      "cpt_idonly",
+			ImportStatePersist: true,
+			Config:             idOnlyConfig(server.URL, ""),
+			ImportStateCheck: func(states []*terraform.InstanceState) error {
+				a := states[0].Attributes
+				if v, ok := a["cloud_resource"]; ok && v != "" {
+					return fmt.Errorf("cloud_resource = %q, want unset when the primary is the default resource", v)
+				}
+				if a["additional_resources.#"] != "1" || a["additional_resources.0.cloud_resource"] != "res-b" {
+					return fmt.Errorf("additional_resources = %v, want one entry named res-b", a)
 				}
 				return nil
 			},
@@ -242,43 +319,118 @@ func TestAccComputeConfigResource_ImportUnresolvableResourceIDNamesIt_MockServer
 	})
 }
 
+// additionalResourcesBlock renders one additional_resources entry for name.
+func additionalResourcesBlock(names ...string) string {
+	var b strings.Builder
+	b.WriteString("\n  additional_resources = [\n")
+	for _, name := range names {
+		b.WriteString("    {\n")
+		b.WriteString("      cloud_resource = \"" + name + "\"\n")
+		b.WriteString("      head_node = {\n")
+		b.WriteString("        instance_type = \"m5.large\"\n")
+		b.WriteString("      }\n")
+		b.WriteString("    },\n")
+	}
+	b.WriteString("  ]")
+	return b.String()
+}
+
 // Test B: planning against the shape such a config has in state. Two Config-only
 // steps (state carries forward): the backend returns only ids, so Create and
-// every Read must resolve names, and the second step must plan clean - with the
-// top-level cloud_resource set, and with it omitted (resolved only to place the
-// entries, so state must keep it null).
+// every Read must resolve names, and the second step must plan as expected.
 func TestAccComputeConfigResource_ResourceIDOnlyEntriesPlanClean_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 
-	for name, extra := range map[string]string{
-		"top_level_set":     `  cloud_resource = "res-a"`,
-		"top_level_omitted": ``,
-	} {
-		t.Run(name, func(t *testing.T) {
-			server, _ := newIDOnlyMock(t, nil)
-			cfg := idOnlyConfig(server.URL, extra+`
-  additional_resources = [
-    {
-      cloud_resource = "res-b"
-      head_node = {
-        instance_type = "m5.large"
-      }
-    }
-  ]`)
-			resource.Test(t, resource.TestCase{
-				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-				Steps: []resource.TestStep{
-					{Config: cfg},
-					{
-						Config: cfg,
-						ConfigPlanChecks: resource.ConfigPlanChecks{
-							PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-						},
+	// An explicit non-default primary round-trips: same config twice, no diff.
+	t.Run("explicit_primary_is_clean", func(t *testing.T) {
+		server, _ := newIDOnlyMock(t, nil)
+		cfg := idOnlyConfig(server.URL, `  cloud_resource = "res-b"`+additionalResourcesBlock("res-c"))
+		resource.Test(t, resource.TestCase{
+			ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+			Steps: []resource.TestStep{
+				{Config: cfg},
+				{
+					Config: cfg,
+					ConfigPlanChecks: resource.ConfigPlanChecks{
+						PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 					},
 				},
-			})
+			},
 		})
-	}
+	})
+
+	// A config that omits the top-level cloud_resource gets the default
+	// resource, which unset already means, so it stays clean too.
+	t.Run("omitted_default_primary_is_clean", func(t *testing.T) {
+		server, _ := newIDOnlyMock(t, nil) // unnamed primary -> default res-c
+		cfg := idOnlyConfig(server.URL, additionalResourcesBlock("res-b"))
+		resource.Test(t, resource.TestCase{
+			ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+			Steps: []resource.TestStep{
+				{Config: cfg},
+				{
+					Config: cfg,
+					ConfigPlanChecks: resource.ConfigPlanChecks{
+						PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+					},
+				},
+			},
+		})
+	})
+
+	// Planning against an imported non-default primary: state holds res-b, and
+	// a config that omits cloud_resource must show an in-place change rather
+	// than silently dropping back to the default.
+	t.Run("dropping_recorded_primary_plans_update", func(t *testing.T) {
+		server, _ := newIDOnlyMock(t, nil)
+		withPrimary := idOnlyConfig(server.URL, `  cloud_resource = "res-b"`+additionalResourcesBlock("res-a"))
+		withoutPrimary := idOnlyConfig(server.URL, additionalResourcesBlock("res-a"))
+		resource.Test(t, resource.TestCase{
+			ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+			Steps: []resource.TestStep{
+				{Config: withPrimary},
+				// PlanOnly: Terraform cannot plan an empty plan here, and the
+				// only difference from step 1 is the removed cloud_resource, so
+				// the pending change is necessarily an in-place update of it.
+				{
+					Config:             withoutPrimary,
+					PlanOnly:           true,
+					ExpectNonEmptyPlan: true,
+				},
+			},
+		})
+	})
+}
+
+// An Update with cloud_resource set sends that name on the primary entry, so a
+// recorded non-default primary survives a later version.
+func TestAccComputeConfigResource_UpdateSendsPrimaryName_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, m := newIDOnlyMock(t, nil)
+	step1 := idOnlyConfig(server.URL, `  cloud_resource = "res-b"`+additionalResourcesBlock("res-c"))
+	step2 := idOnlyConfig(server.URL, `  cloud_resource = "res-b"`+additionalResourcesBlock("res-c", "res-a"))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: step1},
+			{
+				Config: step2,
+				Check: func(*terraform.State) error {
+					m.mu.Lock()
+					defer m.mu.Unlock()
+					if m.lastSentPrimary != "res-b" {
+						return fmt.Errorf("primary entry sent as cloud_deployment=%q, want %q", m.lastSentPrimary, "res-b")
+					}
+					if m.lastSentEntries != 3 {
+						return fmt.Errorf("sent %d deployment_configs entries, want 3", m.lastSentEntries)
+					}
+					return nil
+				},
+			},
+		},
+	})
 }
 
 // The data source reads the same raw shape: with two id-only entries it used to

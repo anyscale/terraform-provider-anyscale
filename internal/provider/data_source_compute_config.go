@@ -534,7 +534,7 @@ func (d *ComputeConfigDataSource) Read(ctx context.Context, req datasource.ReadR
 		eff = resolveEffectiveComputeConfig(configData)
 		config.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
-		filledEntries, _, fillErr := fillCloudDeploymentNames(ctx, d.client, configData.CloudID, configData.DeploymentConfigs)
+		filledEntries, _, _, fillErr := fillCloudDeploymentNames(ctx, d.client, configData.CloudID, configData.DeploymentConfigs)
 		if fillErr != nil {
 			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
 			return

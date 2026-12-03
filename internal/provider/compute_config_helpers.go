@@ -425,10 +425,12 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 // additional_resources[].cloud_resource is a name - can place them. Entries that
 // already have a name are left alone, and when none needs one there is no API
 // call. The second return value is the set of names that were filled in, so a
-// caller can tell a resolved name from one the config itself supplied. An id
-// that matches no cloud resource (for example a deleted one) is an error naming
-// the id, rather than a guess.
-func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID string, entries []cloudDeploymentComputeConfig) ([]cloudDeploymentComputeConfig, map[string]bool, error) {
+// caller can tell a resolved name from one the config itself supplied; the
+// third maps every resource name to whether the cloud marks it the default, so
+// an importer can tell a primary it must record from one it can safely leave
+// unset. An id that matches no cloud resource (for example a deleted one) is an
+// error naming the id, rather than a guess.
+func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID string, entries []cloudDeploymentComputeConfig) ([]cloudDeploymentComputeConfig, map[string]bool, map[string]bool, error) {
 	needs := false
 	for _, e := range entries {
 		if e.CloudDeployment == "" && e.CloudResourceID != "" {
@@ -437,16 +439,18 @@ func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID strin
 		}
 	}
 	if !needs {
-		return entries, nil, nil
+		return entries, nil, nil, nil
 	}
 
 	resources, err := listCloudResources(ctx, client, cloudID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to list the resources of cloud %q to name the deployment_configs entries: %w", cloudID, err)
+		return nil, nil, nil, fmt.Errorf("failed to list the resources of cloud %q to name the deployment_configs entries: %w", cloudID, err)
 	}
 	nameByID := make(map[string]string, len(resources))
+	defaults := make(map[string]bool, len(resources))
 	for _, res := range resources {
 		nameByID[res.CloudResourceID] = res.Name
+		defaults[res.Name] = res.IsDefault
 	}
 
 	out := make([]cloudDeploymentComputeConfig, len(entries))
@@ -458,12 +462,30 @@ func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID strin
 		}
 		name := nameByID[out[i].CloudResourceID]
 		if name == "" {
-			return nil, nil, fmt.Errorf("deployment_configs entry references cloud resource %q, which is not a resource of cloud %q (it may have been deleted)", out[i].CloudResourceID, cloudID)
+			return nil, nil, nil, fmt.Errorf("deployment_configs entry references cloud resource %q, which is not a resource of cloud %q (it may have been deleted)", out[i].CloudResourceID, cloudID)
 		}
 		out[i].CloudDeployment = name
 		filled[name] = true
 	}
-	return out, filled, nil
+	return out, filled, defaults, nil
+}
+
+// lookupCloudResourceName resolves one cloud resource id to its name and default
+// flag. found is false when the id is not a resource of the cloud. Import uses
+// it for a single-entry config, whose one entry names its resource only by id:
+// an explicit non-default primary then round-trips instead of being left unset
+// and silently reverting to the cloud's default on the next update.
+func lookupCloudResourceName(ctx context.Context, client *Client, cloudID, resourceID string) (name string, isDefault bool, found bool, err error) {
+	resources, err := listCloudResources(ctx, client, cloudID)
+	if err != nil {
+		return "", false, false, fmt.Errorf("failed to list the resources of cloud %q: %w", cloudID, err)
+	}
+	for _, res := range resources {
+		if res.CloudResourceID == resourceID {
+			return res.Name, res.IsDefault, true, nil
+		}
+	}
+	return "", false, false, nil
 }
 
 // additionalResourceToDeploymentConfig converts one additional_resources

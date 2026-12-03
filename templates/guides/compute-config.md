@@ -183,8 +183,12 @@ one based on your intent. Check the import result against what you expect before
 The API may return a config's entries identified only by cloud resource ID — any config created outside
 Terraform, and a config with `additional_resources` but no top-level `cloud_resource`. Apply, read, import
 and the data source resolve those IDs to cloud resource names from the cloud's resources before placing the
-entries, and fail naming the ID if it is not a resource of the cloud, for example a deleted one. A resolved
-primary name is not written to `cloud_resource`, so a config that omits it keeps planning clean.
+entries, and fail naming the ID if it is not a resource of the cloud, for example a deleted one.
+
+When the primary is the cloud's default resource, import leaves `cloud_resource` unset, since an unset
+value already means the default. When it is not the default, import sets `cloud_resource` to its name: set
+the same value in your configuration to keep that primary, because the provider writes an unset primary as
+the cloud's default resource on the next update.
 
 The `anyscale_compute_config` data source also exposes `additional_resources`, reported the same unmasked
 way it reports every other node attribute — with no prior configuration to match entries against, an
