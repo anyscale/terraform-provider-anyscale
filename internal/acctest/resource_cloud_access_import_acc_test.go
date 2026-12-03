@@ -87,7 +87,7 @@ import (
 // ACCEPTANCE-COVERED. A cloud with auto_add_user=true hard-blocks member
 // removal: the backend returns 409 CONFLICT, "Users cannot be removed from
 // clouds which have auto add users enabled" (product backend
-// cloud_collaborators_service.py:540-544). An authoritative resource cannot
+// `_validate_cloud_removal` in cloud_collaborators_service.py). An authoritative resource cannot
 // function on such a cloud - it can add but never revoke, which is precisely
 // the guarantee it exists to make. The ruling is that anyscale_cloud_access
 // must REFUSE on an auto_add_user=true cloud rather than silently degrade to

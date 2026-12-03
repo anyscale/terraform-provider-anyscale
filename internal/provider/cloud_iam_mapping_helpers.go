@@ -150,7 +150,7 @@ func doCloudIAMMappingConfigRequestRetry(ctx context.Context, client *Client, me
 // resolvePrimaryCloudResourceID finds the cloud's primary (is_default)
 // deployment, erroring explicitly on zero or multiple matches rather than
 // picking one - mirrors the CLI's own resolution
-// (cloud_controller.py:2920-2941) exactly, including "multiple" being a real
+// (`_resolve_cloud_resource_id` in frontend/cli/anyscale/controllers/cloud_controller.py) exactly, including "multiple" being a real
 // error case rather than dead code: unlike findDefaultInCloudResources
 // (which intentionally returns the first match for a different, tolerant
 // caller), import must not guess.

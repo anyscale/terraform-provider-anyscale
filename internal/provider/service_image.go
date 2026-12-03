@@ -117,7 +117,7 @@ func serviceBuildSatisfiesImage(ctx context.Context, client *Client, buildID, im
 
 // imageURIBlockedByArchivedEnvironment reports get_or_create's 409 for a registry URI whose
 // anonymous cluster environment was archived. The lookup skips archived environments, and the
-// create then collides with the archived one's name (cluster_environments_resource.py:521-525),
+// create then collides with the archived one's name (`create_cluster_environment` in cluster_environments_resource.py),
 // so the URI can never be registered again in the organization. Observed on a real backend.
 func imageURIBlockedByArchivedEnvironment(imageURI string, err error) bool {
 	var statusErr *UnexpectedStatusError
