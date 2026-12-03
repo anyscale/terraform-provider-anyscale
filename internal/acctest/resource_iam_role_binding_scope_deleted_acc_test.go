@@ -15,10 +15,9 @@ import (
 // require_resource_manage_iam_permission in role_bindings_service.py, changes
 // its answer from a 403 "You do not manage IAM" to a 404 "<Type> with ID
 // <id> not found." for a scope that never existed, was deleted or is another
-// organization's; as of 2026-11-30 production still answers the 403 (Gate 1
-// probe, converted test org), so each test exercises the live 403 read-back
-// today and the 404 classifier unchanged once production deploys - re-run
-// after rollout.
+// organization's. The converted test org answered 404 for a deleted scope on
+// 2026-12-03, so each test exercises the live 404 read-back; the 403 classifier
+// stays supported for the rollout's original behavior.
 //
 // Each test stands on its own project because the policy resource is
 // authoritative over a project's bindings: declaring a grant and a policy on
@@ -27,7 +26,9 @@ import (
 // only resources Terraform manages are the ones under test, and the
 // end-of-test destroy runs against the gone scope instead of a project the
 // test just recreated. The helper's own cleanup tolerates the project being
-// gone already; the sweeper is the backstop.
+// gone already; the sweeper is the backstop. The delete helper also waits for
+// the deleted scope to settle in the role-binding API before returning, so the
+// plan that follows does not race the delete's propagation.
 //
 // The end-of-test destroy refreshes first, so the gone-scope Read drops the
 // resource from state and Delete is never called for it: a plan-only step 2
@@ -37,8 +38,59 @@ import (
 //
 //	TF_ACC=1 go test ./internal/acctest/ -run 'ScopeDeletedOutOfBand' -v
 
+// The deleted scope settles before the role-binding API forgets it: for about
+// six seconds after DELETE the project, GET .../policy/generate keeps flapping
+// between 200 with an empty policy and 404, while the project's own GET is
+// already 404. A plan that reads the 200 answer finds a live-looking, empty
+// policy and plans an update instead of the create a deleted scope must
+// produce, so the out-of-band delete is not finished until policy/generate has
+// answered 404 or 403 on roleBindingScopeSettlePolls consecutive polls.
+const (
+	roleBindingScopeSettlePolls    = 10
+	roleBindingScopeSettleInterval = 500 * time.Millisecond
+	roleBindingScopeSettleTimeout  = 30 * time.Second
+)
+
+// waitForRoleBindingScopeGone blocks until GET
+// /api/v2/role_bindings/{scopeType}/{scopeID}/policy/generate answers 404 or
+// 403 on roleBindingScopeSettlePolls consecutive polls, resetting the count on
+// any other status. If that does not happen within
+// roleBindingScopeSettleTimeout it fails the test with the last status, rather
+// than let the test race the propagation and fail later on a confusing plan.
+func waitForRoleBindingScopeGone(t *testing.T, scopeType, scopeID string) {
+	t.Helper()
+	path := fmt.Sprintf("/api/v2/role_bindings/%s/%s/policy/generate", scopeType, scopeID)
+	deadline := time.Now().Add(roleBindingScopeSettleTimeout)
+	consecutive, polls, lastStatus := 0, 0, 0
+	for {
+		status, _ := userGroupAPI(t, "GET", path, nil)
+		polls++
+		lastStatus = status
+		if status == http.StatusNotFound || status == http.StatusForbidden {
+			consecutive++
+		} else {
+			if consecutive > 0 {
+				t.Logf("role-binding scope %s/%s answered %d after %d settled poll(s); waiting again",
+					scopeType, scopeID, status, consecutive)
+			}
+			consecutive = 0
+		}
+		if consecutive >= roleBindingScopeSettlePolls {
+			t.Logf("role-binding scope %s/%s settled after %d polls (%d consecutive %d)",
+				scopeType, scopeID, polls, consecutive, status)
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("role-binding scope %s/%s did not settle within %s: policy/generate last answered %d after %d polls, and %d consecutive 404 or 403 are required; the scope is deleted but the role-binding API still resolves it, so a plan now would race the propagation",
+				scopeType, scopeID, roleBindingScopeSettleTimeout, lastStatus, polls, roleBindingScopeSettlePolls)
+		}
+		time.Sleep(roleBindingScopeSettleInterval)
+	}
+}
+
 // deleteProjectOutOfBand deletes the project by ID, retrying the age-gated
-// 403 a just-created project can answer.
+// 403 a just-created project can answer, then waits for the deleted scope to
+// settle in the role-binding API before returning.
 func deleteProjectOutOfBand(t *testing.T, projectID string) {
 	t.Helper()
 	for attempt := 1; ; attempt++ {
@@ -46,6 +98,7 @@ func deleteProjectOutOfBand(t *testing.T, projectID string) {
 		switch {
 		case status == http.StatusNoContent, status == http.StatusOK:
 			t.Logf("deleted project %s out of band after %d attempt(s)", projectID, attempt)
+			waitForRoleBindingScopeGone(t, "project", projectID)
 			return
 		case status == http.StatusForbidden && attempt < 12:
 			// Same cadence as DeleteProjectWithRetry: a delete issued
