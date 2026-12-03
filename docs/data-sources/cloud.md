@@ -73,13 +73,13 @@ output "cloud_external_id" {
 - `auto_add_user` (Boolean, Deprecated) See [Legacy RBAC deprecation](../guides/rbac.md#legacy-rbac-deprecation). Whether users are automatically added to this cloud.
 - `availability_zones` (List of String) The availability zones considered for this cloud.
 - `cloud_provider` (String) The cloud provider (AWS, GCP, AZURE, or GENERIC).
-- `cloud_resource_id` (String) The unique cloud resource ID assigned by Anyscale for this cloud's default resource. This is what you pass to the Anyscale operator during installation for a K8S cloud. Null for a genuinely empty cloud (no resources attached yet).
+- `cloud_resource_id` (String) The unique cloud resource ID assigned by Anyscale for this cloud's default resource. This is what you pass to the Anyscale operator during installation for a K8S cloud. Null for an empty cloud (no resources attached yet) and for an Anyscale-hosted cloud.
 - `compute_stack` (String) The compute stack (VM or K8S).
 - `created_at` (String) Timestamp when the cloud was created.
 - `creator_id` (String) The ID of the user who created the cloud.
 - `external_id` (String) The external ID associated with this cloud, used for cross-account trust relationships. Null if not set.
 - `is_default` (Boolean) Whether this cloud is the organization's default cloud. Computed as a direct comparison against the org's default-cloud pointer for this specific cloud only - no fallback substitution based on what else the caller can see. Contrast the `anyscale_clouds` (plural) data source's own `is_default`, which can substitute a different cloud when the caller cannot see the org's actual default - see that data source's description before relying on its `is_default` for this same question.
-- `is_empty_cloud` (Boolean) Whether this is an empty cloud (created without embedded resource configuration).
+- `is_empty_cloud` (Boolean) Whether this is an empty cloud (created without embedded resource configuration). Null for an Anyscale-hosted cloud, which has no resources to list.
 - `is_k8s` (Boolean) Whether this cloud uses Kubernetes.
 - `is_private_cloud` (Boolean) Whether this cloud is registered as private (see the `anyscale_cloud` resource's `is_private_cloud` for the full explanation). A self-asserted value with no backend verification of actual VPN/PrivateLink connectivity - not a guarantee that private connectivity is actually configured or reachable.
 - `lineage_tracking_enabled` (Boolean) Whether lineage tracking is enabled for this cloud. Previously named `enable_lineage_tracking`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).

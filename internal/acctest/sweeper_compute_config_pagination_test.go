@@ -245,3 +245,46 @@ func TestSweepComputeConfigs_CountsOnlyRealArchives(t *testing.T) {
 		t.Errorf("summary line missing or wrong; want swept=1 already_archived=1 failed=0, got logs:\n%s", logs.String())
 	}
 }
+
+// The backend counts a compute config it can no longer load in metadata.total
+// but omits it from results, so the sweep never sees it. The sweeper must log
+// the gap instead of reporting a clean pass.
+//
+// Mutation check: removing the logComputeSearchGap call in
+// searchComputeConfigsByContains makes the gap case fail.
+func TestSearchComputeConfigsByContains_LogsTotalGap(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		total   string
+		wantLog bool
+	}{
+		{"total exceeds rows", `"total": 3`, true},
+		{"total matches rows", `"total": 1`, false},
+		{"total absent", `"next_paging_token": null`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"results": [{"id": "cpt_one", "name": "tfacc-gap", "created_at": "2024-01-01T00:00:00Z", "anonymous": false}], "metadata": {` + tc.total + `, "next_paging_token": null}}`))
+			}))
+			defer server.Close()
+
+			var buf bytes.Buffer
+			log.SetOutput(&buf)
+			defer log.SetOutput(os.Stderr)
+
+			client := provider.NewClientWithToken(server.URL, "fake-token-gap")
+			results, err := searchComputeConfigsByContains(context.Background(), client, "tfacc-gap")
+			if err != nil {
+				t.Fatalf("searchComputeConfigsByContains returned error: %v", err)
+			}
+			if len(results) != 1 {
+				t.Fatalf("got %d results, want 1", len(results))
+			}
+			got := strings.Contains(buf.String(), "search counted 3 compute config(s) but returned 1")
+			if got != tc.wantLog {
+				t.Fatalf("gap logged = %v, want %v; log: %q", got, tc.wantLog, buf.String())
+			}
+		})
+	}
+}

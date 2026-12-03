@@ -1787,9 +1787,10 @@ func (r *ServiceResource) ImportState(ctx context.Context, req resource.ImportSt
 
 // applyServiceRequest mirrors the wire fields of the backend's ApplyProductionServiceV2Model
 // this resource actually sends. Fields deliberately not modeled (ray_gcs_external_storage_config,
-// tracing_config, canary_percent, auto_complete_rollout, traffic_percent) are omitted
-// from the request entirely - matching Go's zero-value/omitempty behavior - so the backend
-// applies its own defaults, rather than this provider re-deriving or freezing them.
+// tracing_config, auto_complete_rollout, traffic_percent) are omitted from the request entirely -
+// matching Go's zero-value/omitempty behavior - so the backend applies its own defaults, rather
+// than this provider re-deriving or freezing them. canary_percent is modeled and sent only when
+// set; omitted, the rollout completes.
 //
 // tags is deliberately NOT one of these fields even though the backend model accepts one: this
 // resource always syncs tags through the dedicated /api/v2/tags/resource endpoints instead (see

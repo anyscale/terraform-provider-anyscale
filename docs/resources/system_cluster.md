@@ -4,7 +4,7 @@ page_title: "anyscale_system_cluster Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
   Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches RUNNING. Only creation does this: a later apply does not restart a cluster that has since terminated (use terraform apply -replace).
-  A cloud's System Cluster is tied to that cloud's primary (default) anyscale_cloud_resource - a secondary cloud resource on the same cloud never gets a working System Cluster of its own today. Anyscale engineering is actively working on multi-resource System Cluster support; this limitation is not enforced by this resource (the Anyscale API currently exposes no way to detect or check it), so it is a documentation caveat rather than a plan/apply-time guard.
+  This resource manages the System Cluster of the cloud's primary (default) anyscale_cloud_resource. A secondary cloud resource runs its own only when the cloud has Anyscale's multi-resource System Cluster support enabled - a per-cloud feature flag, off by default, that the API does not report, so this resource neither manages nor can detect it. That scope is a documentation caveat rather than a plan/apply-time guard.
   ~> Note: terraform destroy only removes this resource from Terraform state. It does not stop, disable, or terminate the underlying System Cluster, which keeps running afterward. This provider does not support stopping or disabling the System Cluster from this resource - use the Anyscale console's Clouds > Settings > Observability page, the anyscale cloud terminate-system-cluster CLI command, or the anyscale.cloud.terminate_system_cluster SDK call to do so directly. A future stop/restart capability may arrive later as a separate provider Action layered on top of this resource, not as a change to this resource's converging lifecycle (the same design choice this provider already made for anyscale_service's canary promote/rollback).
 ---
 
@@ -12,7 +12,7 @@ description: |-
 
 Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches `RUNNING`. Only creation does this: a later apply does not restart a cluster that has since terminated (use `terraform apply -replace`).
 
-A cloud's System Cluster is tied to that cloud's primary (default) `anyscale_cloud_resource` - a secondary cloud resource on the same cloud never gets a working System Cluster of its own today. Anyscale engineering is actively working on multi-resource System Cluster support; this limitation is not enforced by this resource (the Anyscale API currently exposes no way to detect or check it), so it is a documentation caveat rather than a plan/apply-time guard.
+This resource manages the System Cluster of the cloud's primary (default) `anyscale_cloud_resource`. A secondary cloud resource runs its own only when the cloud has Anyscale's multi-resource System Cluster support enabled - a per-cloud feature flag, off by default, that the API does not report, so this resource neither manages nor can detect it. That scope is a documentation caveat rather than a plan/apply-time guard.
 
 ~> **Note:** `terraform destroy` only removes this resource from Terraform state. It does not stop, disable, or terminate the underlying System Cluster, which keeps running afterward. This provider does not support stopping or disabling the System Cluster from this resource - use the Anyscale console's Clouds > Settings > Observability page, the `anyscale cloud terminate-system-cluster` CLI command, or the `anyscale.cloud.terminate_system_cluster` SDK call to do so directly. A future stop/restart capability may arrive later as a separate provider Action layered on top of this resource, not as a change to this resource's converging lifecycle (the same design choice this provider already made for `anyscale_service`'s canary promote/rollback).
 
@@ -47,7 +47,7 @@ output "system_cluster_workload_service_url" {
 
 ### Required
 
-- `cloud_id` (String) The ID of the Anyscale Cloud whose System Cluster this resource manages. A cloud's System Cluster is always tied to its primary (default) `anyscale_cloud_resource`, never a secondary one - see the top-level description. Changing this value replaces the resource (it targets a different Cloud's System Cluster, not an update to this one).
+- `cloud_id` (String) The ID of the Anyscale Cloud whose System Cluster this resource manages (its primary `anyscale_cloud_resource` - see the top-level description). Changing this value replaces the resource.
 
 ### Optional
 
