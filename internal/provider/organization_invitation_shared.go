@@ -23,14 +23,14 @@ import (
 // response and reads like the obvious choice. It is DERIVED, and the derivation
 // includes optional:
 //
-//	organizations_service.py:53  sso_required = (sso_mode in [optional, required])
-//	organizations_router.py:40   sso_required = (sso_mode != off)
+//	organizations_service.py (_organization_record_to_model)  sso_required = (sso_mode in [optional, required])
+//	organizations_router.py (partial_update_organization)   sso_required = (sso_mode != off)
 //
 // So `sso_required` means "SSO is available", not "SSO is mandatory". Guarding
 // on it would refuse in optional-mode organizations, which accept invitations
 // perfectly well - breaking a working configuration to prevent a problem those
 // orgs do not have. The accept-side 403 fires on `required` alone
-// (users_service.py:946), and no backend site gates acceptance on optional -
+// (`_validate_organization_input` in users_service.py), and no backend site gates acceptance on optional -
 // checked across every sso_mode comparison in the backend, not just the one
 // file the gate lives in.
 const ssoModeRequired = "required"
