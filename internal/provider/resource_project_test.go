@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,7 +276,8 @@ func TestProjectResourceDelete_409Detection(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
-			_, _ = w.Write([]byte(`{"detail":"Project has active clusters"}`))
+			// The backend answers 409 for a project that still has jobs or services.
+			_, _ = w.Write([]byte(`{"error":{"detail":"You cannot delete a project unless it has no jobs or services"}}`))
 		}))
 		defer server.Close()
 
@@ -287,6 +289,9 @@ func TestProjectResourceDelete_409Detection(t *testing.T) {
 		}
 		if !diagsContainSummary(diags, "Project Has Active Resources") {
 			t.Errorf("expected 'Project Has Active Resources' diagnostic, got: %v", diags)
+		}
+		if detail := diags.Errors()[0].Detail(); !strings.Contains(detail, "jobs, services") {
+			t.Errorf("the 409 diagnostic must name jobs and services, got: %s", detail)
 		}
 	})
 

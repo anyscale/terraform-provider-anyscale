@@ -1,0 +1,7 @@
+```release-note:changed
+resource/anyscale_project: The diagnostic for a delete refused with a 409 now names jobs and services, not only clusters and workspaces, as what must be terminated first.
+```
+
+```release-note:changed
+resource/anyscale_cloud_resource: The refusal for an in-place change to an Anyscale-managed cloud resource now says that adding MemoryDB (AWS) or Memorystore (GCP) is the one change the API allows.
+```
