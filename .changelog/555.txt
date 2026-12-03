@@ -1,0 +1,11 @@
+```release-note:fixed
+resource/anyscale_iam_organization_user: In a directory-synced organization, an invitation refused with "syncs its users from your identity provider" now explains that the identity provider owns membership, instead of a generic invite error.
+```
+
+```release-note:fixed
+resource/anyscale_iam_organization_invitation: In a directory-synced organization, an invitation refused with "syncs its users from your identity provider" now explains that the identity provider owns membership, instead of a generic API error.
+```
+
+```release-note:fixed
+resource/anyscale_organization_user_role: A write refused because the member is "managed by your identity provider" now says the change must be made in the identity provider.
+```
