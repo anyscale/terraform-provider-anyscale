@@ -90,6 +90,11 @@ func (m *pkgMockBackend) servePresign(w http.ResponseWriter, r *http.Request, cl
 		bucket = "mock-data-bucket-" + crid
 	}
 	fileName, _ := req["file_name"].(string)
+	// A cloud whose bucket is organized by project serves the object under the project's
+	// folder only when the request names the project.
+	if pid, ok := req["project_id"].(string); ok && pid != "" {
+		fileName = pid + "/" + fileName
+	}
 	bucketPath := "org_mock/" + cloudID + "/runtime_env_packages/" + fileName
 
 	m.mu.Lock()
@@ -624,5 +629,74 @@ resource "anyscale_service" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(m.expectPuts(3), svc.expectApplies(2)),
 			},
 		},
+	})
+}
+
+// TestAccRuntimeEnvPackageResource_projectIDSentOnPresign: project_id reaches the presigned-URL
+// request on both the upload (WRITE) and the refresh (READ), and is absent when unset.
+func TestAccRuntimeEnvPackageResource_projectIDSentOnPresign(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newPkgMockBackend(t)
+	dir := t.TempDir()
+	writePkgFixture(t, dir, "v1")
+	cfg := testAccProviderBlock(m.server.URL) + fmt.Sprintf(`
+resource "anyscale_runtime_env_package" "test" {
+  source_dir = %q
+  cloud_id   = %q
+  project_id = "prj_pkgmock"
+}
+`, dir, pkgMockCloudID)
+
+	checkAll := func(want string) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			if len(m.presigns) == 0 {
+				return fmt.Errorf("no presign requests recorded")
+			}
+			for i, req := range m.presigns {
+				got, _ := req["project_id"].(string)
+				if got != want {
+					return fmt.Errorf("presign request %d (%v): project_id %q, want %q", i, req["access_mode"], got, want)
+				}
+			}
+			return nil
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg, Check: checkAll("prj_pkgmock")},
+			// Refresh probes the object with a READ request, which must name the same project
+			// or the object looks missing: Read drops the resource and this plan is not empty.
+			{
+				Config: cfg,
+				Check:  checkAll("prj_pkgmock"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply:             []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+		},
+	})
+
+	// Unset: the field is omitted entirely, as before.
+	m2 := newPkgMockBackend(t)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: testAccRuntimeEnvPackageConfig(m2.server.URL, dir),
+			Check: func(*terraform.State) error {
+				m2.mu.Lock()
+				defer m2.mu.Unlock()
+				for _, req := range m2.presigns {
+					if _, ok := req["project_id"]; ok {
+						return fmt.Errorf("project_id sent although unset: %v", req)
+					}
+				}
+				return nil
+			},
+		}},
 	})
 }
