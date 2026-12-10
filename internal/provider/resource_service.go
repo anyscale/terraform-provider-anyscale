@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1496,6 +1497,13 @@ func (r *ServiceResource) Update(ctx context.Context, req resource.UpdateRequest
 		applyBody.CanaryPercent = &v
 	}
 
+	if !restart && applyBody.RolloutStrategy == serviceRolloutStrategyInPlace {
+		if err := carryLiveServiceConfigForInPlace(ctx, r.client, serviceID, applyBody); err != nil {
+			AddAPIError(&resp.Diagnostics, "read the live service before an in-place update", err)
+			return
+		}
+	}
+
 	reqBody, err := MarshalRequestBody(applyBody)
 	if err != nil {
 		AddJSONError(&resp.Diagnostics, "marshal", "service apply request", err)
@@ -1637,6 +1645,33 @@ func (r *ServiceResource) prepareServiceRestart(ctx context.Context, state, requ
 		}
 	}
 	return true
+}
+
+// carryLiveServiceConfigForInPlace copies the live primary version's ray_gcs_external_storage_config
+// and tracing_config into an IN_PLACE apply body. The backend refuses an in-place upgrade whose
+// non-ray-serve config differs from the live version's ("non-ray-serve config has been altered"),
+// and this resource does not manage either field, so a service whose version has them set outside
+// Terraform would otherwise fail every in-place update. A null or absent field stays out of the
+// request. ROLLOUT is unaffected: it deploys the config it is sent.
+func carryLiveServiceConfigForInPlace(ctx context.Context, client *Client, serviceID string, body *applyServiceRequest) error {
+	live, err := getServiceByID(ctx, client, serviceID)
+	if err != nil {
+		return err
+	}
+	if live.PrimaryVersion == nil {
+		return nil
+	}
+	body.RayGCSExternalStorageConfig = nonNullRawJSON(live.PrimaryVersion.RayGCSExternalStorageConfig)
+	body.TracingConfig = nonNullRawJSON(live.PrimaryVersion.TracingConfig)
+	return nil
+}
+
+// nonNullRawJSON returns raw, or nil when it is absent or the JSON null, so omitempty drops it.
+func nonNullRawJSON(raw json.RawMessage) json.RawMessage {
+	if t := bytes.TrimSpace(raw); len(t) == 0 || bytes.Equal(t, []byte("null")) {
+		return nil
+	}
+	return raw
 }
 
 // Delete terminates the service, waits for termination to land, then deletes the record.
@@ -1814,6 +1849,11 @@ type applyServiceRequest struct {
 	// CanaryPercent holds the new version at this traffic share; omitted, the rollout completes.
 	CanaryPercent *int64                `json:"canary_percent,omitempty"`
 	Config        *serviceConfigRequest `json:"config"`
+	// RayGCSExternalStorageConfig and TracingConfig are not Terraform arguments. They are sent
+	// only on an IN_PLACE update, copied from the live primary version, because the backend
+	// rejects an in-place upgrade whose non-ray-serve config differs from the live version's.
+	RayGCSExternalStorageConfig json.RawMessage `json:"ray_gcs_external_storage_config,omitempty"`
+	TracingConfig               json.RawMessage `json:"tracing_config,omitempty"`
 }
 
 // serviceConfigRequest is the apply body's `config` (the backend's ServiceConfig). The backend
