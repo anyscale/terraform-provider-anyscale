@@ -509,6 +509,32 @@ func cleanupEphemeralCloud(t *testing.T, cloudID string) {
 	}
 }
 
+// testCloudRow is the part of a GET /api/v2/clouds row the test helpers read.
+type testCloudRow struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+}
+
+// listAllTestClouds returns every cloud the token can see, following
+// metadata.next_paging_token. Pagination travels in the query string, which is
+// where the API reads it.
+func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testCloudRow, error) {
+	return provider.PaginatedRequest(ctx, client, "/api/v2/clouds", nil,
+		func(body []byte) ([]testCloudRow, *string, error) {
+			var resp struct {
+				Results  []testCloudRow `json:"results"`
+				Metadata struct {
+					NextPagingToken *string `json:"next_paging_token"`
+				} `json:"metadata"`
+			}
+			if err := json.Unmarshal(body, &resp); err != nil {
+				return nil, nil, err
+			}
+			return resp.Results, resp.Metadata.NextPagingToken, nil
+		})
+}
+
 // autoDiscoverTestCloud attempts to find a suitable test cloud automatically.
 // If no clouds exist and ANYSCALE_TEST_CREATE_CLOUD=1 is set, creates an ephemeral cloud.
 // Returns both the cloud ID and name.
@@ -518,32 +544,11 @@ func autoDiscoverTestCloud(t *testing.T) (cloudID string, cloudName string, err 
 		return "", "", fmt.Errorf("failed to get test client: %w", err)
 	}
 
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/clouds", nil)
+	// Every page: the list is paged, and scoring only the first page would pick the
+	// best of whatever the API returned first, not of the org's clouds.
+	clouds, err := listAllTestClouds(context.Background(), client)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to list clouds: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != 200 {
-		body, _ := io.ReadAll(resp.Body)
-		return "", "", fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", "", fmt.Errorf("failed to read response: %w", err)
-	}
-
-	var cloudsResp struct {
-		Results []struct {
-			ID        string `json:"id"`
-			Name      string `json:"name"`
-			CreatedAt string `json:"created_at"`
-		} `json:"results"`
-	}
-
-	if err := json.Unmarshal(body, &cloudsResp); err != nil {
-		return "", "", fmt.Errorf("failed to parse clouds response: %w", err)
 	}
 
 	// Look for clouds with test-related names (prefer "tfprovider" prefix)
@@ -555,7 +560,7 @@ func autoDiscoverTestCloud(t *testing.T) (cloudID string, cloudName string, err 
 		Priority  int
 	}
 
-	for _, cloud := range cloudsResp.Results {
+	for _, cloud := range clouds {
 		nameLower := strings.ToLower(cloud.Name)
 		priority := 1 // Default priority for any cloud
 
