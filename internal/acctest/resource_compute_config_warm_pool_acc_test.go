@@ -223,3 +223,87 @@ data "anyscale_compute_config" "test" {
 		}},
 	})
 }
+
+// sentAdditionalNodeWarmPool returns warm_pool on the head or worker 0 of the deployment_configs
+// entry named entry in the last POST.
+func (m *warmPoolMock) sentAdditionalNodeWarmPool(entry string, head bool) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	dcs, _ := m.lastSent["deployment_configs"].([]any)
+	for _, d := range dcs {
+		dc, _ := d.(map[string]any)
+		if dc["cloud_deployment"] != entry {
+			continue
+		}
+		var node map[string]any
+		if head {
+			node, _ = dc["head_node_type"].(map[string]any)
+		} else if ws, ok := dc["worker_node_types"].([]any); ok && len(ws) > 0 {
+			node, _ = ws[0].(map[string]any)
+		}
+		v, present := node["warm_pool"]
+		s, _ := v.(string)
+		return s, present
+	}
+	return "", false
+}
+
+func warmPoolAdditionalConfig(serverURL, pool string) string {
+	return testAccProviderBlock(serverURL) + fmt.Sprintf(`
+resource "anyscale_compute_config" "test" {
+  name           = "tfacc-warmpool"
+  cloud_id       = "cld_mock_warmpool"
+  cloud_resource = "res-a"
+
+  head_node = {
+    instance_type = "m5.large"
+  }
+
+  additional_resources = [{
+    cloud_resource = "res-b"
+
+    head_node = {
+      instance_type = "m5.large"
+      warm_pool     = %[1]q
+    }
+
+    worker_nodes = [{
+      instance_type = "m5.xlarge"
+      min_nodes     = 0
+      max_nodes     = 2
+      warm_pool     = %[1]q
+    }]
+  }]
+}
+`, pool)
+}
+
+// warm_pool on the nodes of an additional_resources entry is sent on that entry's head and
+// worker and read back into state.
+func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, m := newWarmPoolMock(t, nil)
+	sent := func(head bool, want string) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			if got, present := m.sentAdditionalNodeWarmPool("res-b", head); got != want || !present {
+				return fmt.Errorf("sent warm_pool (additional head=%v) = %q present=%v, want %q", head, got, present, want)
+			}
+			return nil
+		}
+	}
+	const res = "anyscale_compute_config.test"
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: warmPoolAdditionalConfig(server.URL, "extra-pool"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(res, "additional_resources.0.head_node.warm_pool", "extra-pool"),
+					resource.TestCheckResourceAttr(res, "additional_resources.0.worker_nodes.0.warm_pool", "extra-pool"),
+					sent(true, "extra-pool"),
+					sent(false, "extra-pool"),
+				),
+			},
+		},
+	})
+}
