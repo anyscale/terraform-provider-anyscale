@@ -279,9 +279,9 @@ The resource models no traffic policy, GCS fault-tolerance settings or tracing. 
 what the resource models, so a value set earlier through the CLI or console is not carried forward and
 the new version gets the backend default. For GCS fault tolerance, the default is on only when the
 cloud resource the version runs on has Redis registered (`aws_config.memorydb_*`,
-`gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`); the version then uses that Redis.
-On such a cloud resource a service whose fault tolerance was disabled comes back enabled, and a custom
-Redis address is replaced by the registered one. Without registered Redis, the version has no fault
+`gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`). On such a cloud resource a service
+whose fault tolerance was disabled comes back enabled, and a custom Redis address is not carried
+forward: the version uses the registered one. Without registered Redis, the version has no fault
 tolerance.
 
 ## Timeouts
