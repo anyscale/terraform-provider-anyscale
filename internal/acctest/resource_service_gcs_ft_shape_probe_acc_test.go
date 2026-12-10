@@ -21,7 +21,9 @@ import (
 //
 //	a) no ray_gcs_external_storage_config
 //	b) ray_gcs_external_storage_config {enable: false}
-//	c) ray_gcs_external_storage_config {address: <custom>}
+//	c) ray_gcs_external_storage_config {address: <custom>}, then an IN_PLACE redeploy of the
+//	   same service without the field, to see whether the custom address is kept
+//	d) tracing_config {enabled: true, sampling_ratio: 0.5}, no fault-tolerance field
 //
 // It also logs whether the pinned cloud has Redis registered (true/false only). It asserts only
 // that the API answers 202 and a GET; the logged lines are the output. A rejected apply is
@@ -52,33 +54,40 @@ func TestAccServiceResource_GCSFTShapeProbeRealAPIResource(t *testing.T) {
 	}
 
 	variants := []struct {
-		slug string
-		gcs  map[string]any // nil: field omitted
+		slug    string
+		fields  map[string]any // extra apply fields, nil for none
+		inPlace bool           // redeploy IN_PLACE without the extra fields after the first apply
 	}{
-		{"a-omitted", nil},
-		{"b-enable-false", map[string]any{"enable": false}},
-		{"c-custom-address", map[string]any{"address": "redis.tfacc-probe.invalid:6379"}},
+		{"a-omitted", nil, false},
+		{"b-enable-false", map[string]any{"ray_gcs_external_storage_config": map[string]any{"enable": false}}, false},
+		{"c-custom-address", map[string]any{"ray_gcs_external_storage_config": map[string]any{"address": "redis.tfacc-probe.invalid:6379"}}, true},
+		{"d-tracing", map[string]any{"tracing_config": map[string]any{"enabled": true, "sampling_ratio": 0.5}}, false},
 	}
 	for _, v := range variants {
 		t.Run(v.slug, func(t *testing.T) {
 			t.Parallel()
-			body := map[string]any{
-				"name":              UniqueName(t, "gcsft"),
-				"project_id":        projectID,
-				"build_id":          "anyscaleray2561-slim-py312-cu129",
-				"compute_config_id": cc.ConfigID,
-				"rollout_strategy":  "ROLLOUT",
-				"ray_serve_config": map[string]any{
-					"applications": []any{map[string]any{
-						"import_path": "main:app",
-						"runtime_env": map[string]any{
-							"working_dir": "https://github.com/anyscale/first-service/archive/refs/heads/main.zip",
-						},
-					}},
-				},
+			name := UniqueName(t, "gcsft")
+			newBody := func(strategy, marker string) map[string]any {
+				return map[string]any{
+					"name":              name,
+					"project_id":        projectID,
+					"build_id":          "anyscaleray2561-slim-py312-cu129",
+					"compute_config_id": cc.ConfigID,
+					"rollout_strategy":  strategy,
+					"ray_serve_config": map[string]any{
+						"applications": []any{map[string]any{
+							"import_path": "main:app",
+							"runtime_env": map[string]any{
+								"working_dir": "https://github.com/anyscale/first-service/archive/refs/heads/main.zip",
+								"env_vars":    map[string]any{"PROBE": marker},
+							},
+						}},
+					},
+				}
 			}
-			if v.gcs != nil {
-				body["ray_gcs_external_storage_config"] = v.gcs
+			body := newBody("ROLLOUT", "1")
+			for k, f := range v.fields {
+				body[k] = f
 			}
 			status, raw := probeDo(t, ctx, client, http.MethodPut, "/api/v2/services-v2/apply", body)
 			if status != http.StatusAccepted {
@@ -97,6 +106,21 @@ func TestAccServiceResource_GCSFTShapeProbeRealAPIResource(t *testing.T) {
 				t.Fatalf("[%s] GET service: status %d", v.slug, status)
 			}
 			logVersionConfigs(t, v.slug+" GET", raw)
+
+			if v.inPlace {
+				// Same service, IN_PLACE, the field left out: does the backend keep it?
+				status, raw = probeDo(t, ctx, client, http.MethodPut, "/api/v2/services-v2/apply", newBody("IN_PLACE", "2"))
+				if status != http.StatusAccepted {
+					t.Logf("[%s in-place redeploy] rejected: status %d body %s", v.slug, status, redactProbeIDs(string(raw)))
+					return
+				}
+				logVersionConfigs(t, v.slug+" in-place apply response", raw)
+				status, raw = probeDo(t, ctx, client, http.MethodGet, "/api/v2/services-v2/"+serviceID, nil)
+				if status != http.StatusOK {
+					t.Fatalf("[%s] GET after in-place: status %d", v.slug, status)
+				}
+				logVersionConfigs(t, v.slug+" in-place GET", raw)
+			}
 		})
 	}
 }
