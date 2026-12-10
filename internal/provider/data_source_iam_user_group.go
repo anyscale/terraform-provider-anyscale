@@ -333,7 +333,7 @@ const (
 
 // organizationReleaseState reads GET /api/v2/iam_migration/release_state,
 // which any member can read. "migrated" is converted; "legacy" and
-// "migrating" are not. A failed lookup is unknown, with its error.
+// "migrating" are not. A failed lookup or any other state is unknown, with an error.
 func organizationReleaseState(ctx context.Context, client *Client) (releaseStateKind, error) {
 	resp, err := DoRequestAndParse[iamReleaseStateResponse](ctx, client, "GET",
 		"/api/v2/iam_migration/release_state", nil, http.StatusOK)
@@ -342,10 +342,13 @@ func organizationReleaseState(ctx context.Context, client *Client) (releaseState
 			map[string]any{"error": err.Error()})
 		return releaseStateUnknown, err
 	}
-	if resp.Result.State == "migrated" {
+	switch resp.Result.State {
+	case "migrated":
 		return releaseStateMigrated, nil
+	case "legacy", "migrating":
+		return releaseStateLegacy, nil
 	}
-	return releaseStateLegacy, nil
+	return releaseStateUnknown, fmt.Errorf("unexpected release state %q", resp.Result.State)
 }
 
 type iamReleaseStateResponse struct {

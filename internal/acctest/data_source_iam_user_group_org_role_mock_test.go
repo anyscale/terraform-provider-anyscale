@@ -434,3 +434,22 @@ func TestAccIAMUserGroupDataSource_MockUnknownStateRecognizedBindingNoWarning(t 
 		t.Errorf("a recognized binding must not warn; got %v", cliDiagnostics(lines, "warning"))
 	}
 }
+
+// A 200 whose state is not one the provider knows is unknown, not legacy:
+// the legacy value stays, with the conversion-status warning naming the value.
+func TestAccIAMUserGroupDataSource_MockUnrecognizedStateEmptyBindingsWarns(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-unrecognized-state")
+	m.setLegacyPermissions(groupID, "owner", nil)
+	m.ug.setReleaseState("something_new")
+
+	run := cliDevWorkspace(t, m.dataSourceConfig(groupID))
+	lines, out, err := run("plan", "-json")
+	if err != nil {
+		t.Fatalf("plan failed (the read must not fail): %v\n%s", err, out)
+	}
+	if !hasWarning(lines, regexp.MustCompile(`(?s)Conversion Status Could Not Be Read.*something_new`)) {
+		t.Errorf("want a conversion-status warning naming the state; got %v", cliDiagnostics(lines, "warning"))
+	}
+}
