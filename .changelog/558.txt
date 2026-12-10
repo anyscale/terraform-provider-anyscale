@@ -3,7 +3,7 @@ resource/anyscale_compute_config: A GPU count in `required_resources.gpu` with n
 ```
 
 ```release-note:fixed
-resource/anyscale_compute_config: An accelerator set in `required_labels` such as `in(L4, A10G)` no longer fails with "inconsistent result after apply" or plans a change when the API stores it as `in(A10G,L4)`; a differently ordered spelling of the same set, including one imported into a configuration, plans no change. A malformed spelling, such as two spaces after a comma, still plans a change and reaches the API.
+resource/anyscale_compute_config: An accelerator set in `required_labels` such as `in(L4, A10G)` no longer fails with "inconsistent result after apply" or plans a change when the API stores it as `in(A10G,L4)`; a differently ordered spelling of the same set, or `in(L4)` for `L4`, including one imported into a configuration, plans no change. A malformed spelling, such as two spaces after a comma, still plans a change and reaches the API.
 ```
 
 ```release-note:fixed

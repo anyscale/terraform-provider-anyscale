@@ -355,3 +355,27 @@ resource "anyscale_compute_config" "test" {
 		},
 	})
 }
+
+// The backend stores a one-name set `in(L4)` as the bare name L4, so the two spellings are the
+// same selector: applying either and planning the other changes nothing.
+func TestAccComputeConfigResource_AcceleratorSingleNameSet_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, _ := newAcceleratorMock(t, true, nil)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: acceleratorConfig(server.URL, setLabelHead("L4"))},
+			{Config: acceleratorConfig(server.URL, setLabelHead("in(L4)")), PlanOnly: true},
+		},
+	})
+	server2, _ := newAcceleratorMock(t, true, nil)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			// The read-back is L4, not the configured in(L4): no inconsistent result.
+			{Config: acceleratorConfig(server2.URL, setLabelHead("in(L4)"))},
+			{Config: acceleratorConfig(server2.URL, setLabelHead("L4")), PlanOnly: true},
+		},
+	})
+}

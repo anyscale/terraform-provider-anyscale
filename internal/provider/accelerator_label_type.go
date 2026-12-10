@@ -145,14 +145,28 @@ func canonicalAcceleratorSet(value string) (string, bool) {
 	return "in(" + strings.Join(names, ",") + ")", true
 }
 
-// sameAcceleratorLabel reports whether two label values are equal as written, or are both valid
-// accelerator sets with the same canonical form.
+// canonicalAcceleratorSelector is the stored form of a ray.io/accelerator-type value the backend
+// accepts: a set as canonicalAcceleratorSet returns it, or a single bare model name as written.
+// The backend stores `in(X)` as X, so the two are the same selector. ok is false for anything
+// the backend refuses.
+func canonicalAcceleratorSelector(value string) (string, bool) {
+	if strings.HasPrefix(value, "in(") {
+		return canonicalAcceleratorSet(value)
+	}
+	if acceleratorNamePattern.MatchString(value) {
+		return value, true
+	}
+	return "", false
+}
+
+// sameAcceleratorLabel reports whether two label values are equal as written, or are both
+// selectors the backend accepts with the same stored form.
 func sameAcceleratorLabel(a, b string) bool {
 	if a == b {
 		return true
 	}
-	ca, aok := canonicalAcceleratorSet(a)
-	cb, bok := canonicalAcceleratorSet(b)
+	ca, aok := canonicalAcceleratorSelector(a)
+	cb, bok := canonicalAcceleratorSelector(b)
 	return aok && bok && ca == cb
 }
 

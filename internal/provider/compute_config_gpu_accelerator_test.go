@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -523,5 +524,171 @@ func TestRequiredLabelsTPUTopologyComparedExactly(t *testing.T) {
 		if got {
 			t.Errorf("tpu-topology %q must differ from %q", pair[0], pair[1])
 		}
+	}
+}
+
+func TestSameAcceleratorLabel(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want bool
+	}{
+		{"in(L4, A10G)", "in(A10G,L4)", true},
+		{"in(L4)", "L4", true}, // the backend stores in(X) as X
+		{"L4", "in(L4)", true},
+		{"in(TPU-V5E)", "TPU-V5E", true},
+		{"in(L4)", "A10G", false},
+		{"in( L4)", "L4", false}, // a space after ( is not valid: the name would hold a space
+		{"in(L4 )", "L4", false},
+		{"in()", "", false},
+		{"in(A10G,  L4)", "in(A10G,L4)", false},
+		{"L4", "L4", true},
+		{"L4", "l4", false},
+		{"in(A10G,L4)", "A10G", false},
+		{"2x4", "4x2", false},
+	}
+	for _, tc := range tests {
+		if got := sameAcceleratorLabel(tc.a, tc.b); got != tc.want {
+			t.Errorf("sameAcceleratorLabel(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+// labelsNode is a node object with only instance_type and required_labels set.
+func labelsNode(instanceType string, labels map[string]string) types.Object {
+	attrs := map[string]attr.Value{}
+	for name, typ := range nodeConfigAttrTypes() {
+		switch typ := typ.(type) {
+		case types.ObjectType:
+			attrs[name] = types.ObjectNull(typ.AttrTypes)
+		case types.MapType:
+			attrs[name] = types.MapNull(typ.ElemType)
+		case jsontypes.NormalizedType:
+			attrs[name] = jsontypes.NewNormalizedNull()
+		default:
+			attrs[name] = types.StringNull()
+		}
+	}
+	attrs["required_resources"] = types.ObjectNull(requiredResourcesAttrTypes())
+	attrs["instance_type"] = types.StringValue(instanceType)
+	if labels != nil {
+		elems := map[string]attr.Value{}
+		for k, v := range labels {
+			elems[k] = NewAcceleratorLabelValue(v)
+		}
+		attrs["required_labels"] = types.MapValueMust(AcceleratorLabelType{}, elems)
+	}
+	return types.ObjectValueMust(nodeConfigAttrTypes(), attrs)
+}
+
+// labelsRespelled is the predicate that gates the plan-collapsing ModifyPlan: true only when a
+// node's required_labels differ from state by an equivalent respelling of the accelerator set.
+func TestLabelsRespelled(t *testing.T) {
+	set := func(v string) map[string]string { return map[string]string{acceleratorKey: v} }
+	tests := []struct {
+		name       string
+		cfg, state types.Object
+		want       bool
+	}{
+		{"respelled set", labelsNode("g5", set("in(L4, A10G)")), labelsNode("g5", set("in(A10G,L4)")), true},
+		{"single name against in(X)", labelsNode("g5", set("in(L4)")), labelsNode("g5", set("L4")), true},
+		{"identical labels", labelsNode("g5", set("in(A10G,L4)")), labelsNode("g5", set("in(A10G,L4)")), false},
+		{"different set", labelsNode("g5", set("in(L4, T4)")), labelsNode("g5", set("in(A10G,L4)")), false},
+		{"malformed spelling", labelsNode("g5", set("in(A10G,  L4)")), labelsNode("g5", set("in(A10G,L4)")), false},
+		{"different key set", labelsNode("g5", map[string]string{acceleratorKey: "in(L4, A10G)", "ray.io/tpu-topology": "2x4"}), labelsNode("g5", set("in(A10G,L4)")), false},
+		{"another attribute differs, labels identical", labelsNode("g5", set("in(A10G,L4)")), labelsNode("g6", set("in(A10G,L4)")), false},
+		{"null labels", labelsNode("g5", nil), labelsNode("g5", set("in(A10G,L4)")), false},
+		{"null node", types.ObjectNull(nodeConfigAttrTypes()), labelsNode("g5", set("in(A10G,L4)")), false},
+	}
+	for _, tc := range tests {
+		if got := labelsRespelled(tc.cfg, tc.state); got != tc.want {
+			t.Errorf("%s: labelsRespelled = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// respelledRequiredLabels walks head_node, worker_nodes and additional_resources nodes.
+func TestRespelledRequiredLabelsWalksEveryNode(t *testing.T) {
+	ctx := context.Background()
+	r := &ComputeConfigResource{}
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	sch := schemaResp.Schema
+	stored, respelled := map[string]string{acceleratorKey: "in(A10G,L4)"}, map[string]string{acceleratorKey: "in(L4, A10G)"}
+
+	blank := func() tftypes.Value {
+		attrs := map[string]tftypes.Value{}
+		for name, typ := range sch.Type().TerraformType(ctx).(tftypes.Object).AttributeTypes {
+			attrs[name] = tftypes.NewValue(typ, nil)
+		}
+		return tftypes.NewValue(sch.Type().TerraformType(ctx), attrs)
+	}
+	workerFor := func(labels map[string]string) types.Object {
+		attrs := labelsNode("g5", labels).Attributes()
+		w := map[string]attr.Value{}
+		for k, v := range attrs {
+			w[k] = v
+		}
+		w["name"], w["min_nodes"], w["max_nodes"], w["market_type"] = types.StringValue("w"), types.Int64Value(0), types.Int64Value(1), types.StringNull()
+		return types.ObjectValueMust(workerNodeConfigAttrTypes(), w)
+	}
+	build := func(head, worker, addHead map[string]string) (tfsdk.Config, tfsdk.State) {
+		mk := func() tfsdk.State {
+			st := tfsdk.State{Schema: sch, Raw: blank()}
+			if d := st.SetAttribute(ctx, path.Root("head_node"), labelsNode("m5", head)); d.HasError() {
+				t.Fatalf("head: %v", d)
+			}
+			wl := types.ListValueMust(types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}, []attr.Value{workerFor(worker)})
+			if d := st.SetAttribute(ctx, path.Root("worker_nodes"), wl); d.HasError() {
+				t.Fatalf("workers: %v", d)
+			}
+			entry := map[string]attr.Value{}
+			for k, typ := range additionalResourceAttrTypes() {
+				entry[k] = zeroOf(typ)
+			}
+			entry["head_node"] = labelsNode("m5", addHead)
+			entry["worker_nodes"] = types.ListNull(types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()})
+			al := types.ListValueMust(types.ObjectType{AttrTypes: additionalResourceAttrTypes()}, []attr.Value{types.ObjectValueMust(additionalResourceAttrTypes(), entry)})
+			if d := st.SetAttribute(ctx, path.Root("additional_resources"), al); d.HasError() {
+				t.Fatalf("additional: %v", d)
+			}
+			return st
+		}
+		return tfsdk.Config{Schema: sch, Raw: mk().Raw}, mk()
+	}
+	mkPair := func(cfgHead, cfgWorker, cfgAdd, stHead, stWorker, stAdd map[string]string) bool {
+		cfg, _ := build(cfgHead, cfgWorker, cfgAdd)
+		_, st := build(stHead, stWorker, stAdd)
+		return respelledRequiredLabels(ctx, cfg, st)
+	}
+	if mkPair(stored, stored, stored, stored, stored, stored) {
+		t.Error("no label difference must be false")
+	}
+	if !mkPair(respelled, stored, stored, stored, stored, stored) {
+		t.Error("a respelled head_node set must be true")
+	}
+	if !mkPair(stored, respelled, stored, stored, stored, stored) {
+		t.Error("a respelled worker_nodes set must be true")
+	}
+	if !mkPair(stored, stored, respelled, stored, stored, stored) {
+		t.Error("a respelled additional_resources head set must be true")
+	}
+	if mkPair(map[string]string{acceleratorKey: "in(L4,T4)"}, stored, stored, stored, stored, stored) {
+		t.Error("a different set must be false")
+	}
+}
+
+// zeroOf returns a value of the given type to hand to nullValueOf.
+func zeroOf(typ attr.Type) attr.Value {
+	switch typ := typ.(type) {
+	case types.ObjectType:
+		return types.ObjectNull(typ.AttrTypes)
+	case types.MapType:
+		return types.MapNull(typ.ElemType)
+	case types.ListType:
+		return types.ListNull(typ.ElemType)
+	case basetypes.BoolType:
+		return types.BoolNull()
+	default:
+		return types.StringNull()
 	}
 }
