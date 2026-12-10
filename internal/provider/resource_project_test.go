@@ -290,8 +290,11 @@ func TestProjectResourceDelete_409Detection(t *testing.T) {
 		if !diagsContainSummary(diags, "Project Has Active Resources") {
 			t.Errorf("expected 'Project Has Active Resources' diagnostic, got: %v", diags)
 		}
-		if detail := diags.Errors()[0].Detail(); !strings.Contains(detail, "jobs, services") {
-			t.Errorf("the 409 diagnostic must name jobs and services, got: %s", detail)
+		// Terminated-but-unarchived jobs and services still block the delete, so the
+		// advice must say to archive or delete their records, not only to terminate.
+		if detail := diags.Errors()[0].Detail(); !strings.Contains(detail, "unarchived jobs or services") ||
+			!strings.Contains(detail, "archive or delete") {
+			t.Errorf("the 409 diagnostic must name unarchived jobs and services and say to archive or delete them, got: %s", detail)
 		}
 	})
 
