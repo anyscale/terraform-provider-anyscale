@@ -646,7 +646,6 @@ func (r *CloudResourceResource) ValidateConfig(ctx context.Context, req resource
 	}
 }
 
-// Create creates the resource and sets the initial Terraform state.
 // rejectK8sResourceOnNonK8sEmptyParent errors when a K8S resource would become
 // the primary resource of a cloud created without is_k8s. The backend accepts
 // the add, and the cloud then reports compute_stack K8S, but is_k8s is stored
@@ -677,10 +676,16 @@ func (r *CloudResourceResource) rejectK8sResourceOnNonK8sEmptyParent(ctx context
 			return
 		}
 	}
+	// Replacing the parent is free only when it holds nothing.
+	replaceNote := "The parent is still empty, so replacing it destroys nothing."
+	if len(resources) > 0 {
+		replaceNote = "The parent holds only machine-pool (PCP) resources, which replacing it removes."
+	}
 	diags.AddError("K8S Resource Needs a Kubernetes Parent Cloud",
-		fmt.Sprintf("Cloud %s was created with is_k8s = false and has no resources, so this K8S resource would be its primary one on a cloud Anyscale treats as non-Kubernetes. That flag is fixed at creation. Set compute_stack = \"K8S\" on the parent anyscale_cloud (this recreates it with is_k8s = true), then apply again. The parent is still empty, so replacing it destroys nothing.", cloudID))
+		fmt.Sprintf("Cloud %s was created with is_k8s = false and has no other resources, so this K8S resource would be its primary one on a cloud Anyscale treats as non-Kubernetes. That flag is fixed at creation. Set compute_stack = \"K8S\" on the parent anyscale_cloud (this recreates it with is_k8s = true), then apply again. %s", cloudID, replaceNote))
 }
 
+// Create creates the resource and sets the initial Terraform state.
 func (r *CloudResourceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan CloudResourceResourceModel
 
