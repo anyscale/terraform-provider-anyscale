@@ -24,6 +24,34 @@ type ccWarmPoolMock struct {
 	record map[string]any
 	// lastSent is the config of the last POST.
 	lastSent map[string]any
+	// echoPool, when set, is added as warm_pool to every stored node, as if the API had applied a
+	// pool the config did not name.
+	echoPool string
+}
+
+// setWarmPool adds warm_pool to the head and worker nodes of cfg, both under the top level and
+// under every deployment_configs entry.
+func setWarmPool(cfg map[string]any, pool string) {
+	nodes := func(c map[string]any) {
+		if h, ok := c["head_node_type"].(map[string]any); ok {
+			h["warm_pool"] = pool
+		}
+		if ws, ok := c["worker_node_types"].([]any); ok {
+			for _, w := range ws {
+				if wm, ok := w.(map[string]any); ok {
+					wm["warm_pool"] = pool
+				}
+			}
+		}
+	}
+	nodes(cfg)
+	if dcs, ok := cfg["deployment_configs"].([]any); ok {
+		for _, d := range dcs {
+			if dc, ok := d.(map[string]any); ok {
+				nodes(dc)
+			}
+		}
+	}
 }
 
 func newCCWarmPoolMock(t *testing.T, seed map[string]any) (*httptest.Server, *ccWarmPoolMock) {
@@ -48,6 +76,9 @@ func newCCWarmPoolMock(t *testing.T, seed map[string]any) (*httptest.Server, *cc
 			}
 			_ = json.Unmarshal(raw, &req)
 			m.lastSent = req.Config
+			if m.echoPool != "" {
+				setWarmPool(req.Config, m.echoPool)
+			}
 			m.record = map[string]any{
 				"id": "cpt_warmpool", "name": req.Name, "version": 1,
 				"created_at": "2026-12-10T00:00:00Z", "last_modified_at": "2026-12-10T00:00:00Z",
@@ -326,6 +357,31 @@ func TestAccComputeConfigResource_WarmPoolAdditionalResourcesValidated_MockServe
 				Config:      ccWarmPoolAdditionalConfig(server.URL, ""),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`Invalid warm_pool`),
+			},
+		},
+	})
+}
+
+// A warm_pool the API returns on a node the config does not name it on is not drift: state keeps
+// null, and the plan stays empty.
+func TestAccComputeConfigResource_WarmPoolOmittedStaysNull_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, m := newCCWarmPoolMock(t, nil)
+	m.echoPool = "api-applied-pool"
+	const res = "anyscale_compute_config.test"
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: ccWarmPoolConfig(server.URL, "", ""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(res, "head_node.warm_pool"),
+					resource.TestCheckNoResourceAttr(res, "worker_nodes.0.warm_pool"),
+				),
+			},
+			{
+				Config:   ccWarmPoolConfig(server.URL, "", ""),
+				PlanOnly: true,
 			},
 		},
 	})
