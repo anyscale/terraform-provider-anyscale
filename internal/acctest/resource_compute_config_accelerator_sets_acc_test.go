@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -187,7 +188,8 @@ func setLabelHead(set string) string {
 const resName = "anyscale_compute_config.test"
 
 // A set the backend stores as `in(A10G,L4)` reads back in that form. The configured spelling must
-// stay in state with no diff, and a reordered spelling of the same set plans no change.
+// stay in state with no diff, a reordered spelling of the same set plans no change, and a
+// malformed spelling does plan a change.
 func TestAccComputeConfigResource_AcceleratorSetReadBackNormalized_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	server, m := newAcceleratorMock(t, true, nil)
@@ -212,9 +214,16 @@ func TestAccComputeConfigResource_AcceleratorSetReadBackNormalized_MockServer(t 
 				),
 			},
 			{
-				// Reordered, differently spaced spelling of the same set.
-				Config:   acceleratorConfig(server.URL, setLabelHead("in(A10G,  L4)")),
+				// Reordered spelling of the same set.
+				Config:   acceleratorConfig(server.URL, setLabelHead("in(A10G, L4)")),
 				PlanOnly: true,
+			},
+			{
+				// A two-space spelling is malformed: the backend splitter allows one space
+				// after a comma. It must plan a change so the API answers it.
+				Config:             acceleratorConfig(server.URL, setLabelHead("in(A10G,  L4)")),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
 			},
 		},
 	})
@@ -303,5 +312,46 @@ func TestAccComputeConfigResource_AcceleratorSetWithoutGPUFailsPlan_MockServer(t
 			PlanOnly:    true,
 			ExpectError: regexp.MustCompile(`Missing GPU Count for Accelerator Type`),
 		}},
+	})
+}
+
+// A respelled set beside a real change still plans the update: the plan is collapsed to state
+// only when the respelling is the whole difference.
+func TestAccComputeConfigResource_AcceleratorSetRespelledWithRealChange_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, _ := newAcceleratorMock(t, true, nil)
+	cfg := func(set string, maxNodes int) string {
+		return testAccProviderBlock(server.URL) + fmt.Sprintf(`
+resource "anyscale_compute_config" "test" {
+  name     = "tfacc-accel"
+  cloud_id = "cld_mock_accel"
+
+  head_node = {
+    instance_type = "m5.large"
+  }
+
+  worker_nodes = [{
+    instance_type   = "g5.xlarge"
+    min_nodes       = 0
+    max_nodes       = %d
+    required_labels = { "ray.io/accelerator-type" = %q }
+    required_resources = {
+      gpu = 1
+    }
+  }]
+}
+`, maxNodes, set)
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg("in(L4, A10G)", 2)},
+			{
+				Config: cfg("in(A10G, L4)", 3),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(resName, plancheck.ResourceActionUpdate),
+				}},
+			},
+		},
 	})
 }

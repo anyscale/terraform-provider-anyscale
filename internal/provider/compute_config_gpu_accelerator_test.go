@@ -447,28 +447,41 @@ func TestTPUNodeWithUnknownResources_PassesPlanValidation(t *testing.T) {
 	})
 }
 
-// canonicalAcceleratorSet is the backend's stored form of an accelerator set: names sorted,
-// joined by a comma with no spaces, whitespace ignored, and one name alone for in(X). Anything
-// else compares as written.
+// canonicalAcceleratorSet mirrors the backend's selector grammar: two to four distinct names,
+// none a TPU model, separated by a comma and at most one space. Anything the backend would
+// refuse is invalid, so it is compared as written and reaches the API.
 func TestCanonicalAcceleratorSet(t *testing.T) {
-	tests := map[string]string{
-		"in(L4, A10G)":     "in(A10G,L4)",
-		"in(A10G,L4)":      "in(A10G,L4)",
-		"in( L4 ,A10G )":   "in(A10G,L4)",
-		"in(T4,L4,A10G)":   "in(A10G,L4,T4)",
-		"in(L4)":           "L4",
-		"L4":               "L4",
-		"":                 "",
-		"in(L4,)":          "in(L4,)",
-		"in(L4, A10G":      "in(L4, A10G",
-		"!in(L4, A10G)":    "!in(L4, A10G)",
-		"TPU-V5E":          "TPU-V5E",
-		"in(a10g,L4)":      "in(L4,a10g)",
-		"in(L4, A10G, L4)": "in(A10G,L4,L4)",
+	tests := []struct {
+		in        string
+		want      string
+		wantValid bool
+	}{
+		{"in(L4, A10G)", "in(A10G,L4)", true},
+		{"in(A10G,L4)", "in(A10G,L4)", true},
+		{"in(T4,L4,A10G)", "in(A10G,L4,T4)", true},
+		{"in(L4)", "L4", true},
+		{"in(a10g,L4)", "in(L4,a10g)", true},
+		{"in(A10G,  L4)", "", false},  // two spaces: the backend splitter allows at most one
+		{"in( L4,A10G)", "", false},   // a space before the first name
+		{"in(L4 ,A10G)", "", false},   // a space before a comma
+		{"in(L4,)", "", false},        // empty name
+		{"in()", "", false},           // no names
+		{"in(L4, A10G", "", false},    // missing )
+		{"in(L4,A10G)x", "", false},   // text after )
+		{"in(L4,A10G))", "", false},   // stray )
+		{"!in(L4,A10G)", "", false},   // negation
+		{"in(L4,L4)", "", false},      // duplicate
+		{"in(A,B,C,D,E)", "", false},  // more than four
+		{"in(L4,TPU-V5E)", "", false}, // TPU model in a set
+		{"in(L4,tpu-v5e)", "", false},
+		{"L4", "", false}, // not a set
+		{"", "", false},
+		{"in(-L4,A10G)", "", false}, // name must start with a letter or digit
 	}
-	for in, want := range tests {
-		if got := canonicalAcceleratorSet(in); got != want {
-			t.Errorf("canonicalAcceleratorSet(%q) = %q, want %q", in, got, want)
+	for _, tc := range tests {
+		got, ok := canonicalAcceleratorSet(tc.in)
+		if ok != tc.wantValid || got != tc.want {
+			t.Errorf("canonicalAcceleratorSet(%q) = (%q, %v), want (%q, %v)", tc.in, got, ok, tc.want, tc.wantValid)
 		}
 	}
 }
@@ -482,12 +495,33 @@ func TestAcceleratorLabelValueSemanticEquals(t *testing.T) {
 		return got
 	}
 	if !eq("in(L4, A10G)", "in(A10G,L4)") {
-		t.Error("a re-spelled set must be equal to its stored form")
+		t.Error("a reordered set must be equal to its stored form")
+	}
+	if eq("in(A10G,  L4)", "in(A10G,L4)") {
+		t.Error("a two-space spelling is malformed and must not equal the stored set")
 	}
 	if eq("in(L4, A10G)", "in(A10G,T4)") {
 		t.Error("different sets must differ")
 	}
 	if eq("L4", "T4") {
 		t.Error("different single models must differ")
+	}
+	if !eq("in(A10G,  L4)", "in(A10G,  L4)") {
+		t.Error("identical strings are always equal")
+	}
+}
+
+// Only ray.io/accelerator-type and ray.io/tpu-topology are allowed in required_labels, and the
+// element type compares every value alike. This pins that the second key's values compare
+// exactly, and that the allow-list has not grown: a new key means a per-key comparison is due.
+func TestRequiredLabelsTPUTopologyComparedExactly(t *testing.T) {
+	if len(allowedRequiredLabelKeys) != 2 {
+		t.Fatalf("allowedRequiredLabelKeys has %d keys; the element-wise set comparison assumes only the accelerator and TPU topology keys", len(allowedRequiredLabelKeys))
+	}
+	for _, pair := range [][2]string{{"2x4", "4x2"}, {"2x2x4", "2x4x2"}} {
+		got, _ := NewAcceleratorLabelValue(pair[0]).StringSemanticEquals(context.Background(), NewAcceleratorLabelValue(pair[1]))
+		if got {
+			t.Errorf("tpu-topology %q must differ from %q", pair[0], pair[1])
+		}
 	}
 }

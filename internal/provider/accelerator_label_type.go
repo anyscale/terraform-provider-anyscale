@@ -3,13 +3,16 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -21,7 +24,10 @@ import (
 // such as `in(L4, A10G)` in its canonical form `in(A10G,L4)` (names sorted, joined by a comma, no
 // spaces) and returns that on read. The value is the same set, so the framework keeps the
 // configured spelling instead of reporting a diff or an inconsistent result after apply. Any other
-// label value compares as an exact string.
+// label value compares as an exact string. Comparing every value element-wise is safe because
+// the key allow-list admits only ray.io/accelerator-type and ray.io/tpu-topology, and a value
+// that is not a valid `in(...)` set always compares exactly; widen the allow-list only with a
+// per-key comparison (TestRequiredLabelsTPUTopologyComparedExactly is the tripwire).
 type AcceleratorLabelType struct {
 	basetypes.StringType
 }
@@ -84,29 +90,70 @@ func (v AcceleratorLabelValue) StringSemanticEquals(_ context.Context, newValuab
 			fmt.Sprintf("Unexpected value type %T while checking accelerator label equality. Please report this to the provider developers.", newValuable))
 		return false, diags
 	}
-	return canonicalAcceleratorSet(v.ValueString()) == canonicalAcceleratorSet(newValue.ValueString()), diags
+	return sameAcceleratorLabel(v.ValueString(), newValue.ValueString()), diags
 }
 
-// canonicalAcceleratorSet returns the backend's stored form of an accelerator set value:
-// `in(` then the names sorted and joined by a comma with no spaces, then `)`, with whitespace
-// around each name ignored. A single-name set `in(X)` is X. Any other value, including a set
-// with an empty name, is returned unchanged, so it only equals itself.
-func canonicalAcceleratorSet(value string) string {
+// acceleratorNamePattern is one accelerator model name as the backend accepts it: 1 to 63
+// characters that start and end with a letter or digit.
+var acceleratorNamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$`)
+
+// maxAcceleratorSetNames is the most models one accelerator set may name.
+const maxAcceleratorSetNames = 4
+
+// canonicalAcceleratorSet returns the backend's stored form of an accelerator set, and whether
+// value is a set the backend accepts. It mirrors the backend's selector grammar: `in(` then two
+// to four distinct names, none starting with TPU in any case, separated by a comma and at most
+// one space, then `)`. A single name `in(X)` stores X. Anything else - two spaces after a comma,
+// an empty name, text after `)`, a negation, a duplicate - is not valid, so the caller compares
+// it as written and the API sees and answers it.
+func canonicalAcceleratorSet(value string) (string, bool) {
 	if !strings.HasPrefix(value, "in(") || !strings.HasSuffix(value, ")") {
-		return value
+		return "", false
 	}
-	names := strings.Split(strings.TrimSuffix(strings.TrimPrefix(value, "in("), ")"), ",")
-	for i, n := range names {
-		names[i] = strings.TrimSpace(n)
-		if names[i] == "" {
-			return value
+	body := strings.TrimSuffix(strings.TrimPrefix(value, "in("), ")")
+	if strings.Contains(body, ")") {
+		return "", false
+	}
+	parts := strings.Split(body, ",")
+	names := make([]string, 0, len(parts))
+	for i, part := range parts {
+		if i > 0 {
+			part = strings.TrimPrefix(part, " ")
 		}
+		if !acceleratorNamePattern.MatchString(part) {
+			return "", false
+		}
+		names = append(names, part)
 	}
 	if len(names) == 1 {
-		return names[0]
+		return names[0], true
 	}
 	sort.Strings(names)
-	return "in(" + strings.Join(names, ",") + ")"
+	for i := 1; i < len(names); i++ {
+		if names[i] == names[i-1] {
+			return "", false
+		}
+	}
+	if len(names) > maxAcceleratorSetNames {
+		return "", false
+	}
+	for _, n := range names {
+		if strings.HasPrefix(strings.ToUpper(n), "TPU") {
+			return "", false
+		}
+	}
+	return "in(" + strings.Join(names, ",") + ")", true
+}
+
+// sameAcceleratorLabel reports whether two label values are equal as written, or are both valid
+// accelerator sets with the same canonical form.
+func sameAcceleratorLabel(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ca, aok := canonicalAcceleratorSet(a)
+	cb, bok := canonicalAcceleratorSet(b)
+	return aok && bok && ca == cb
 }
 
 // labelElementString reads a label map element whichever string type it carries.
@@ -160,7 +207,7 @@ func (keepEquivalentAcceleratorLabels) PlanModifyMap(_ context.Context, req plan
 		if !cok || !sok || cs.IsUnknown() || cs.IsNull() || ss.IsNull() || ss.IsUnknown() {
 			return
 		}
-		if canonicalAcceleratorSet(cs.ValueString()) != canonicalAcceleratorSet(ss.ValueString()) {
+		if !sameAcceleratorLabel(cs.ValueString(), ss.ValueString()) {
 			return
 		}
 	}
@@ -176,6 +223,11 @@ func (keepEquivalentAcceleratorLabels) PlanModifyMap(_ context.Context, req plan
 // as it is.
 func (r *ComputeConfigResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
+		return
+	}
+	// Act only when some node's required_labels is a respelling of the stored set; any other
+	// plan keeps its unknown computed attributes.
+	if !respelledRequiredLabels(ctx, req.Config, req.State) {
 		return
 	}
 	var planAttrs, state, cfg map[string]tftypes.Value
@@ -204,4 +256,76 @@ func (r *ComputeConfigResource) ModifyPlan(ctx context.Context, req resource.Mod
 		return
 	}
 	resp.Plan.Raw = req.State.Raw
+}
+
+// respelledRequiredLabels reports whether at least one node's required_labels differs between
+// config and state only by an equivalent accelerator set spelling. It walks head_node,
+// worker_nodes and the same nodes of every additional_resources entry.
+func respelledRequiredLabels(ctx context.Context, cfg tfsdk.Config, state tfsdk.State) bool {
+	nodePairs := func(root path.Path) [][2]types.Object {
+		var pairs [][2]types.Object
+		var c, s types.Object
+		if cfg.GetAttribute(ctx, root.AtName("head_node"), &c).HasError() || state.GetAttribute(ctx, root.AtName("head_node"), &s).HasError() {
+			return nil
+		}
+		pairs = append(pairs, [2]types.Object{c, s})
+		var cw, sw types.List
+		if cfg.GetAttribute(ctx, root.AtName("worker_nodes"), &cw).HasError() || state.GetAttribute(ctx, root.AtName("worker_nodes"), &sw).HasError() {
+			return pairs
+		}
+		for i := 0; i < len(cw.Elements()) && i < len(sw.Elements()); i++ {
+			co, cok := cw.Elements()[i].(types.Object)
+			so, sok := sw.Elements()[i].(types.Object)
+			if cok && sok {
+				pairs = append(pairs, [2]types.Object{co, so})
+			}
+		}
+		return pairs
+	}
+	pairs := nodePairs(path.Empty())
+	var cAdd, sAdd types.List
+	if !cfg.GetAttribute(ctx, path.Root("additional_resources"), &cAdd).HasError() && !state.GetAttribute(ctx, path.Root("additional_resources"), &sAdd).HasError() {
+		for i := 0; i < len(cAdd.Elements()) && i < len(sAdd.Elements()); i++ {
+			pairs = append(pairs, nodePairs(path.Root("additional_resources").AtListIndex(i))...)
+		}
+	}
+	for _, p := range pairs {
+		if labelsRespelled(p[0], p[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// labelsRespelled reports whether two nodes' required_labels are not identical but are
+// equivalent under sameAcceleratorLabel.
+func labelsRespelled(cfgNode, stateNode types.Object) bool {
+	if cfgNode.IsNull() || cfgNode.IsUnknown() || stateNode.IsNull() || stateNode.IsUnknown() {
+		return false
+	}
+	cm, cok := cfgNode.Attributes()["required_labels"].(types.Map)
+	sm, sok := stateNode.Attributes()["required_labels"].(types.Map)
+	if !cok || !sok || cm.IsNull() || cm.IsUnknown() || sm.IsNull() || sm.IsUnknown() || len(cm.Elements()) != len(sm.Elements()) {
+		return false
+	}
+	differs := false
+	for k, cv := range cm.Elements() {
+		sv, ok := sm.Elements()[k]
+		if !ok {
+			return false
+		}
+		cs, c2 := labelElementString(cv)
+		ss, s2 := labelElementString(sv)
+		if !c2 || !s2 || cs.IsNull() || ss.IsNull() || cs.IsUnknown() || ss.IsUnknown() {
+			return false
+		}
+		if cs.ValueString() == ss.ValueString() {
+			continue
+		}
+		if !sameAcceleratorLabel(cs.ValueString(), ss.ValueString()) {
+			return false
+		}
+		differs = true
+	}
+	return differs
 }
