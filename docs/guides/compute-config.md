@@ -187,9 +187,9 @@ and the data source resolve those IDs to cloud resource names from the cloud's r
 entries, and fail if an ID is not a resource of the cloud (for example a deleted one) or the cloud's
 resources cannot be listed; importing an unset primary would silently mean the default resource.
 
-When the primary is the cloud's default resource, import leaves `cloud_resource` unset, since an unset
-value already means the default. When it is not the default, import sets `cloud_resource` to its name: set
-the same value in your configuration to keep that primary, because the provider writes an unset primary as
+When the primary is named only by ID and is the cloud's default resource, import leaves `cloud_resource`
+unset, since an unset value already means the default. A named primary, or an ID-only one that is not the
+default, is recorded by name: set the same value in your configuration to keep that primary, because the provider writes an unset primary as
 the cloud's default resource on the next update.
 
 The `anyscale_compute_config` data source also exposes `additional_resources`, reported the same unmasked
