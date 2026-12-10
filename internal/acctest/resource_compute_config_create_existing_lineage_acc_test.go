@@ -101,11 +101,26 @@ func newExistingLineageMock(t *testing.T, name string) (*httptest.Server, *exist
 			raw, _ := io.ReadAll(r.Body)
 			var req struct {
 				NewVersion bool `json:"new_version"`
+				Config     struct {
+					HeadNodeType struct {
+						InstanceType string `json:"instance_type"`
+					} `json:"head_node_type"`
+				} `json:"config"`
 			}
 			_ = json.Unmarshal(raw, &req)
 			m.newVersionSeen = append(m.newVersionSeen, req.NewVersion)
 			if m.existsAtPost && req.NewVersion {
 				m.record = lineageRow("cpt_mock_adopted", name, 2, nil)
+				w.WriteHeader(http.StatusCreated)
+				_ = json.NewEncoder(w).Encode(map[string]any{"result": m.record})
+				return
+			}
+			if req.NewVersion && m.record != nil {
+				// An update: the backend adds the next version to the existing lineage.
+				next := lineageRow(fmt.Sprintf("cpt_mock_v%d", m.creates), name, m.creates, nil)
+				head := next["config"].(map[string]any)["head_node_type"].(map[string]any)
+				head["instance_type"] = req.Config.HeadNodeType.InstanceType
+				m.record = next
 				w.WriteHeader(http.StatusCreated)
 				_ = json.NewEncoder(w).Encode(map[string]any{"result": m.record})
 				return
@@ -344,4 +359,43 @@ func latestComputeConfigVersion(t *testing.T, name, cloudID string) int64 {
 		t.Fatalf("search compute configs: status %d, want exactly 1 live row, got body %s (err %v)", resp.StatusCode, body, err)
 	}
 	return out.Results[0].Version
+}
+
+// Update adds a version to the lineage, so it must send new_version=true (only Create sends
+// false). The mock answers new_version=true on a live lineage with the next version.
+func TestAccComputeConfigResource_UpdateSendsNewVersionTrue_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	const name = "tfacc-lineage-update"
+	server, m := newExistingLineageMock(t, name)
+	edited := testAccProviderBlock(server.URL) + fmt.Sprintf(`
+resource "anyscale_compute_config" "test" {
+  name     = %q
+  cloud_id = %q
+
+  head_node = {
+    instance_type = "m5.xlarge"
+  }
+}
+`, name, mockLineageCloudID)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: lineageConfig(server.URL, name)},
+			{
+				Config: edited,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("anyscale_compute_config.test", "version", "2"),
+					resource.TestCheckResourceAttr("anyscale_compute_config.test", "head_node.instance_type", "m5.xlarge"),
+				),
+			},
+		},
+	})
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.newVersionSeen) != 2 || m.newVersionSeen[0] || !m.newVersionSeen[1] {
+		t.Errorf("POST new_version = %v, want [false true]: Create sends false, Update sends true", m.newVersionSeen)
+	}
 }
