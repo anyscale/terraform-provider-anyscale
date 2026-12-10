@@ -1942,21 +1942,17 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 	var eff effectiveComputeConfig
 	if len(resultData.Config.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(resultData.Config)
-		if entries := resultData.Config.DeploymentConfigs; len(entries) == 1 &&
-			entries[0].CloudDeployment == "" && entries[0].CloudResourceID != "" {
-			// One entry, named only by id: resolve it through the same helper
-			// and resource list the multi-entry path uses (one GET, at import
-			// only). A failed or empty lookup fails the import rather than
-			// leaving cloud_resource null: null means "the cloud's default
-			// resource", which would silently move a non-default primary.
-			filled, _, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
-			if fillErr != nil {
-				AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
-				return
-			}
-			if name := filled[0].CloudDeployment; name != "" && !defaults[name] {
-				resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
-			}
+		// A lone id-only entry is resolved through the shared helper (one GET,
+		// at import only). A failed or empty lookup fails the import rather
+		// than leaving cloud_resource null: null means "the cloud's default
+		// resource", which would silently move a non-default primary.
+		name, resolveErr := resolveSingleIDOnlyPrimaryName(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+		if resolveErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", resolveErr.Error())
+			return
+		}
+		if name != "" {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
 		}
 	} else {
 		filledEntries, filledNames, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)

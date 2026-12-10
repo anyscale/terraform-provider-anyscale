@@ -513,3 +513,57 @@ data "anyscale_compute_config" "test" {
 		}},
 	})
 }
+
+const idOnlyDataSourceConfig = `
+data "anyscale_compute_config" "test" {
+  id = "cpt_idonly"
+}
+`
+
+// A single id-only entry on a non-default resource reports that resource's
+// name: a null cloud_resource means "the cloud's primary resource", so leaving
+// it null would misreport the config as targeting the default.
+func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryNonDefault_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: testAccProviderBlock(server.URL) + idOnlyDataSourceConfig,
+			Check:  resource.TestCheckResourceAttr("data.anyscale_compute_config.test", "cloud_resource", "res-b"),
+		}},
+	})
+}
+
+// A single id-only entry on the cloud's default resource stays null.
+func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDefault_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMockWithDefault(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa")), "cldrsrc_aaa")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: testAccProviderBlock(server.URL) + idOnlyDataSourceConfig,
+			Check:  resource.TestCheckNoResourceAttr("data.anyscale_compute_config.test", "cloud_resource"),
+		}},
+	})
+}
+
+// A single id-only entry whose id is not a resource of the cloud is an error
+// naming the id, not a null cloud_resource.
+func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDangling_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_gone")))
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:      testAccProviderBlock(server.URL) + idOnlyDataSourceConfig,
+			ExpectError: regexp.MustCompile(`cldrsrc_gone`),
+		}},
+	})
+}

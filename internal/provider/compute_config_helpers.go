@@ -470,6 +470,28 @@ func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID strin
 	return out, filled, defaults, nil
 }
 
+// resolveSingleIDOnlyPrimaryName resolves the lone deployment_configs entry of
+// a single-resource compute config that names its cloud resource only by id.
+// It returns the resource's name when that resource is not the cloud's default,
+// and "" when the entry is named, absent, or the default resource: "" is what
+// callers record as a null cloud_resource, which means "the cloud's default
+// resource", so a non-default primary must come back named. A named entry makes
+// no API call. An unknown id or a failed resource list is an error rather than
+// a null guess.
+func resolveSingleIDOnlyPrimaryName(ctx context.Context, client *Client, cloudID string, entries []cloudDeploymentComputeConfig) (string, error) {
+	if len(entries) != 1 || entries[0].CloudDeployment != "" || entries[0].CloudResourceID == "" {
+		return "", nil
+	}
+	filled, _, defaults, err := fillCloudDeploymentNames(ctx, client, cloudID, entries)
+	if err != nil {
+		return "", err
+	}
+	if name := filled[0].CloudDeployment; name != "" && !defaults[name] {
+		return name, nil
+	}
+	return "", nil
+}
+
 // additionalResourceToDeploymentConfig converts one additional_resources
 // entry into a deployment_configs wire entry, mirroring
 // buildComputeConfigRequest's own per-entry folding (zones->AllowedAZs,
