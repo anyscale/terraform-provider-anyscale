@@ -211,12 +211,10 @@ func sweepArchiveComputeConfig(ctx context.Context, client *provider.Client, c s
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 
-	switch resp.StatusCode {
-	case 200, 202, 204, 404:
+	if sweepDeleteStatusOK(resp.StatusCode) {
 		log.Printf("[sweep:anyscale_compute_config] DELETE OK %s (%s): status=%d", c.ID, c.Name, resp.StatusCode)
 		return nil
-	default:
-		log.Printf("[sweep:anyscale_compute_config] DELETE FAILED %s (%s): status=%d body=%s", c.ID, c.Name, resp.StatusCode, truncateBody(string(body), 256))
-		return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 	}
+	log.Printf("[sweep:anyscale_compute_config] DELETE FAILED %s (%s): status=%d body=%s", c.ID, c.Name, resp.StatusCode, truncateBody(string(body), 256))
+	return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 }

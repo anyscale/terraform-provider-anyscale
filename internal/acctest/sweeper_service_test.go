@@ -194,14 +194,12 @@ func sweepDeleteService(ctx context.Context, client *provider.Client, s sweepSer
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	switch resp.StatusCode {
-	case http.StatusOK, http.StatusAccepted, http.StatusNoContent, http.StatusNotFound:
+	if sweepDeleteStatusOK(resp.StatusCode) {
 		log.Printf("[sweep:anyscale_service] DELETE OK %s (%s): status=%d", s.ID, s.Name, resp.StatusCode)
 		return nil
-	default:
-		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("delete: unexpected status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 	}
+	body, _ := io.ReadAll(resp.Body)
+	return fmt.Errorf("delete: unexpected status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 }
 
 // waitForServiceTerminatedForSweep polls a service until its current_state reaches TERMINATED, a
