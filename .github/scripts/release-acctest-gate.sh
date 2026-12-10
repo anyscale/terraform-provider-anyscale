@@ -78,7 +78,8 @@ self_test() {
   [ "$n" -eq "$(grep -c "^  - '!" "$FILTER_FILE")" ] || { echo "self-test: unparsed '!' lines" >&2; exit 1; }
   local f
   for f in docs/resources/cloud.md examples/resources/x/resource.tf README.md CHANGELOG.md \
-           guides/a.md .changelog/441.txt templates/index.md.tmpl; do
+           guides/a.md .changelog/441.txt templates/index.md.tmpl \
+           .claude/settings.json .claude/hooks/release-gate.sh; do
     is_docs_only_path "$f" || { echo "self-test: '$f' should be docs-only" >&2; exit 1; }
   done
   for f in internal/provider/provider.go main.go go.mod Makefile .github/workflows/ci.yml \
