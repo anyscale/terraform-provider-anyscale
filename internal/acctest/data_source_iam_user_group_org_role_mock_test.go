@@ -366,3 +366,71 @@ func TestAccIAMUserGroupDataSource_MockMigratedForbiddenWarns(t *testing.T) {
 	}
 	t.Errorf("want a warning naming the pre-conversion snapshot and manage-IAM; got %v", cliDiagnostics(lines, "warning"))
 }
+
+func hasWarning(lines []tfApplyJSONLine, text *regexp.Regexp) bool {
+	for _, l := range lines {
+		if l.Type == "diagnostic" && l.Diagnostic.Severity == "warning" &&
+			text.MatchString(l.Diagnostic.Summary+" "+l.Diagnostic.Detail) {
+			return true
+		}
+	}
+	return false
+}
+
+// release_state fails (503) and the bindings list is 2xx empty: the legacy
+// value stays and the read succeeds, with one warning that conversion status
+// could not be read. Driven through the CLI: resource.Test does not surface
+// warnings.
+func TestAccIAMUserGroupDataSource_MockUnknownStateEmptyBindingsWarns(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-unknown-empty")
+	m.setLegacyPermissions(groupID, "owner", nil)
+	m.ug.setReleaseStateStatus(http.StatusServiceUnavailable)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: m.dataSourceConfig(groupID),
+			ConfigStateChecks: []statecheck.StateCheck{statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
+				tfjsonpath.New("organization_role").AtMapKey("base_role"), knownvalue.StringExact("owner"))},
+		}},
+	})
+
+	run := cliDevWorkspace(t, m.dataSourceConfig(groupID))
+	lines, out, err := run("plan", "-json")
+	if err != nil {
+		t.Fatalf("plan failed (the read must not fail): %v\n%s", err, out)
+	}
+	if !hasWarning(lines, regexp.MustCompile(`(?s)Conversion Status Could Not Be Read.*503`)) {
+		t.Errorf("want a conversion-status warning with the lookup error; got %v", cliDiagnostics(lines, "warning"))
+	}
+}
+
+// release_state fails but a recognized binding exists: the binding is used,
+// with no warning.
+func TestAccIAMUserGroupDataSource_MockUnknownStateRecognizedBindingNoWarning(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-unknown-bound")
+	m.setLegacyPermissions(groupID, "owner", nil)
+	m.grant(groupID, mockOrgRoleCollaboratorID)
+	m.ug.setReleaseStateStatus(http.StatusServiceUnavailable)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator"),
+		}},
+	})
+
+	run := cliDevWorkspace(t, m.dataSourceConfig(groupID))
+	lines, out, err := run("plan", "-json")
+	if err != nil {
+		t.Fatalf("plan failed: %v\n%s", err, out)
+	}
+	if hasWarning(lines, regexp.MustCompile(`(?i)conversion`)) {
+		t.Errorf("a recognized binding must not warn; got %v", cliDiagnostics(lines, "warning"))
+	}
+}

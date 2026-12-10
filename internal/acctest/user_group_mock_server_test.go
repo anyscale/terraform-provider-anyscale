@@ -74,6 +74,8 @@ type userGroupMockServer struct {
 	// releaseState is what GET /api/v2/iam_migration/release_state returns
 	// as state; empty means "legacy".
 	releaseState string
+	// releaseStateStatus, when set, is the failing status release_state answers with.
+	releaseStateStatus int
 }
 
 type userGroupMockGroup struct {
@@ -212,6 +214,12 @@ func (m *userGroupMockServer) setReleaseState(state string) {
 	m.releaseState = state
 }
 
+func (m *userGroupMockServer) setReleaseStateStatus(status int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releaseStateStatus = status
+}
+
 func (m *userGroupMockServer) setVanishOnWrite(v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -316,6 +324,10 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(path, "/api/v2/organization_collaborators") && r.Method == http.MethodGet:
 		m.serveCollaborators(w, r)
 	case path == "/api/v2/iam_migration/release_state" && r.Method == http.MethodGet:
+		if m.releaseStateStatus != 0 {
+			m.fail(w, m.releaseStateStatus, "release state unavailable")
+			return
+		}
 		state := m.releaseState
 		if state == "" {
 			state = "legacy"

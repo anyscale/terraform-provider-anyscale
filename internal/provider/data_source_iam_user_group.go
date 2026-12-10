@@ -109,7 +109,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"organization_role": schema.SingleNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "The group's organization role. Reports only the `owner`, `collaborator` and image-reader roles. In a converted organization it comes from the group's role bindings alone; otherwise from a recognized role binding if the group has one, else from the organization's legacy permissions. Null when the group has none.",
+				MarkdownDescription: "The group's organization role: `owner`, `collaborator` and image-reader roles only. In a converted organization it comes from the group's role bindings; otherwise from a recognized binding if there is one, else the legacy permissions. If the bindings cannot be read or conversion status is unknown, it may be the pre-conversion snapshot, with a warning. Null when the group has none.",
 				Attributes: map[string]schema.Attribute{
 					"base_role": schema.StringAttribute{
 						Computed:            true,
@@ -187,17 +187,24 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	// conversion (role bindings are a separate per-organization Beta), so the
 	// release state decides which source is authoritative.
 	rolePerms := group.OrganizationPermissions
-	converted := organizationIsMigrated(ctx, d.client)
+	state, stateErr := organizationReleaseState(ctx, d.client)
 	bindings, bindingsErr := listRoleBindingsForPrincipal(ctx, d.client,
 		roleBindingResourceOrganization, group.OrgID, roleBindingPrincipalUserGroup, groupID)
+	// warnLegacy is set when the output falls back to the legacy permissions
+	// without knowing the organization is unconverted.
+	warnLegacy := false
 	switch {
 	case bindingsErr == nil:
-		if converted {
+		fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings)
+		switch {
+		case ok:
+			rolePerms = fromBindings
+		case state == releaseStateMigrated:
 			// Authoritative: no recognised binding means no role, never the
 			// frozen legacy value.
-			rolePerms, _ = userGroupOrganizationRoleFromBindings(bindings)
-		} else if fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings); ok {
-			rolePerms = fromBindings
+			rolePerms = nil
+		case state == releaseStateUnknown:
+			warnLegacy = true
 		}
 	case isHTTPStatus(bindingsErr, http.StatusForbidden),
 		isRoleBindingsDisabled(bindingsErr),
@@ -206,13 +213,19 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		// legacy value.
 		tflog.Debug(ctx, "Organization role bindings not readable; using legacy organization_permissions",
 			map[string]any{"user_group_id": groupID, "error": bindingsErr.Error()})
-		if converted {
-			resp.Diagnostics.AddWarning("Organization Role Is a Pre-Conversion Snapshot",
-				fmt.Sprintf("The organization uses role bindings, but the bindings of user group %q could not be read, so organization_role is the pre-conversion snapshot and may be out of date. Reading role bindings needs manage-IAM permission on the organization.", groupID))
-		}
+		warnLegacy = state != releaseStateLegacy
 	default:
 		AddAPIError(&resp.Diagnostics, "read user group organization role bindings", bindingsErr)
 		return
+	}
+	switch {
+	case !warnLegacy:
+	case state == releaseStateMigrated:
+		resp.Diagnostics.AddWarning("Organization Role Is a Pre-Conversion Snapshot",
+			fmt.Sprintf("The organization uses role bindings, but the bindings of user group %q could not be read, so organization_role is the pre-conversion snapshot and may be out of date. Reading role bindings needs manage-IAM permission on the organization.", groupID))
+	default:
+		resp.Diagnostics.AddWarning("Organization Conversion Status Could Not Be Read",
+			fmt.Sprintf("Whether the organization uses role bindings could not be read (%s), so organization_role for user group %q may be the pre-conversion snapshot.", stateErr, groupID))
 	}
 
 	members, _, err := getUserGroupMembers(ctx, d.client, groupID)
@@ -310,19 +323,29 @@ func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*user
 	return perms, true
 }
 
-// organizationIsMigrated reports whether the organization is converted to role
-// bindings, from GET /api/v2/iam_migration/release_state, which any member can
-// read. A failed lookup reports false: the caller then behaves as it does for
-// an unconverted organization.
-func organizationIsMigrated(ctx context.Context, client *Client) bool {
+type releaseStateKind int
+
+const (
+	releaseStateUnknown releaseStateKind = iota
+	releaseStateLegacy
+	releaseStateMigrated
+)
+
+// organizationReleaseState reads GET /api/v2/iam_migration/release_state,
+// which any member can read. "migrated" is converted; "legacy" and
+// "migrating" are not. A failed lookup is unknown, with its error.
+func organizationReleaseState(ctx context.Context, client *Client) (releaseStateKind, error) {
 	resp, err := DoRequestAndParse[iamReleaseStateResponse](ctx, client, "GET",
 		"/api/v2/iam_migration/release_state", nil, http.StatusOK)
 	if err != nil {
-		tflog.Debug(ctx, "Could not read the organization release state; treating it as not converted",
+		tflog.Debug(ctx, "Could not read the organization release state",
 			map[string]any{"error": err.Error()})
-		return false
+		return releaseStateUnknown, err
 	}
-	return resp.Result.State == "migrated"
+	if resp.Result.State == "migrated" {
+		return releaseStateMigrated, nil
+	}
+	return releaseStateLegacy, nil
 }
 
 type iamReleaseStateResponse struct {
