@@ -1,6 +1,7 @@
 package acctest
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -60,31 +61,48 @@ const (
 func waitForRoleBindingScopeGone(t *testing.T, scopeType, scopeID string) {
 	t.Helper()
 	path := fmt.Sprintf("/api/v2/role_bindings/%s/%s/policy/generate", scopeType, scopeID)
-	deadline := time.Now().Add(roleBindingScopeSettleTimeout)
-	consecutive, polls, lastStatus := 0, 0, 0
+	ctx, cancel := context.WithTimeout(context.Background(), roleBindingScopeSettleTimeout)
+	defer cancel()
+	poll := func(ctx context.Context) int {
+		status, _ := userGroupAPICtx(ctx, t, "GET", path, nil)
+		return status
+	}
+	settled, last, polls := settleRoleBindingScope(ctx, poll, roleBindingScopeSettleInterval)
+	if !settled {
+		t.Fatalf("role-binding scope %s/%s did not settle within %s: policy/generate last answered %d after %d polls, and %d consecutive 404 or 403 are required; the scope is deleted but the role-binding API still resolves it, so a plan now would race the propagation",
+			scopeType, scopeID, roleBindingScopeSettleTimeout, last, polls, roleBindingScopeSettlePolls)
+	}
+	t.Logf("role-binding scope %s/%s settled after %d polls", scopeType, scopeID, polls)
+}
+
+// settleRoleBindingScope runs poll until it has answered 404 or 403
+// roleBindingScopeSettlePolls times in a row, or ctx ends. Every poll gets
+// ctx, so a stalled request cannot outlast the deadline, and ctx is checked
+// before a poll's answer counts: an answer that arrives after the deadline
+// does not settle anything. It returns whether it settled, the last status
+// counted, and how many polls returned in time.
+func settleRoleBindingScope(ctx context.Context, poll func(context.Context) int, interval time.Duration) (settled bool, last, polls int) {
+	consecutive := 0
 	for {
-		status, _ := userGroupAPI(t, "GET", path, nil)
+		status := poll(ctx)
+		if ctx.Err() != nil {
+			return false, last, polls
+		}
 		polls++
-		lastStatus = status
+		last = status
 		if status == http.StatusNotFound || status == http.StatusForbidden {
 			consecutive++
 		} else {
-			if consecutive > 0 {
-				t.Logf("role-binding scope %s/%s answered %d after %d settled poll(s); waiting again",
-					scopeType, scopeID, status, consecutive)
-			}
 			consecutive = 0
 		}
 		if consecutive >= roleBindingScopeSettlePolls {
-			t.Logf("role-binding scope %s/%s settled after %d polls (%d consecutive %d)",
-				scopeType, scopeID, polls, consecutive, status)
-			return
+			return true, last, polls
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("role-binding scope %s/%s did not settle within %s: policy/generate last answered %d after %d polls, and %d consecutive 404 or 403 are required; the scope is deleted but the role-binding API still resolves it, so a plan now would race the propagation",
-				scopeType, scopeID, roleBindingScopeSettleTimeout, lastStatus, polls, roleBindingScopeSettlePolls)
+		select {
+		case <-ctx.Done():
+			return false, last, polls
+		case <-time.After(interval):
 		}
-		time.Sleep(roleBindingScopeSettleInterval)
 	}
 }
 
@@ -238,5 +256,46 @@ resource "anyscale_iam_role_binding" "test" {
 				},
 			},
 		},
+	})
+}
+
+// A poll that never answers must not outlast the settle deadline, and a
+// success that arrives after it must not count.
+func TestRoleBindingScopeSettleIsBoundedByDeadline(t *testing.T) {
+	t.Run("stalled poll returns at the deadline", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		settled, _, polls := settleRoleBindingScope(ctx, func(ctx context.Context) int {
+			<-ctx.Done() // a request that would run for 60s+
+			return 0
+		}, time.Millisecond)
+		if settled || polls != 0 {
+			t.Errorf("settled=%v polls=%d, want false and 0", settled, polls)
+		}
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("returned after %s, want about the 200ms deadline", took)
+		}
+	})
+	t.Run("final success after the deadline is rejected", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		n := 0
+		settled, _, _ := settleRoleBindingScope(ctx, func(context.Context) int {
+			n++
+			if n == roleBindingScopeSettlePolls {
+				cancel() // the deadline passes while the tenth poll is in flight
+			}
+			return http.StatusNotFound
+		}, time.Millisecond)
+		if settled {
+			t.Error("the tenth success arrived after the deadline and was accepted")
+		}
+	})
+	t.Run("settles on consecutive 404s", func(t *testing.T) {
+		settled, _, polls := settleRoleBindingScope(context.Background(), func(context.Context) int { return http.StatusNotFound }, time.Millisecond)
+		if !settled || polls != roleBindingScopeSettlePolls {
+			t.Errorf("settled=%v polls=%d", settled, polls)
+		}
 	})
 }

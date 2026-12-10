@@ -34,6 +34,14 @@ resource "anyscale_iam_user_group" "test" {
 // returns the status and body.
 func userGroupAPI(t *testing.T, method, path string, payload any) (int, []byte) {
 	t.Helper()
+	return userGroupAPICtx(context.Background(), t, method, path, payload)
+}
+
+// userGroupAPICtx is userGroupAPI bounded by ctx: a request still in flight
+// when ctx ends fails with the context's error instead of running on for the
+// client's own per-attempt and retry budget.
+func userGroupAPICtx(ctx context.Context, t *testing.T, method, path string, payload any) (int, []byte) {
+	t.Helper()
 	skipIfCredentialsWithheld(t)
 	client, err := GetTestClient()
 	if err != nil {
@@ -47,7 +55,7 @@ func userGroupAPI(t *testing.T, method, path string, payload any) (int, []byte) 
 		}
 		body = bytes.NewReader(b)
 	}
-	resp, err := client.DoRequest(context.Background(), method, path, body)
+	resp, err := client.DoRequest(ctx, method, path, body)
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, path, err)
 	}
