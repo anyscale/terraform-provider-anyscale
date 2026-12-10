@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // A conversion to role bindings in progress refuses every legacy access write
@@ -173,4 +174,53 @@ func TestAccCloudResource_ConvertingOrgAutoAddUserCreateDeletesCloud(t *testing.
 	if deletes != 1 {
 		t.Errorf("cloud DELETEs during the failed create = %d, want 1", deletes)
 	}
+}
+
+// If deleting the cloud fails while the conversion refuses auto_add_user, the
+// create must end exactly as the converted-organization twin does: the
+// rollback warning, the create finishing, the configured value recorded, and
+// the refusal surfacing as an update on the next plan. Returning right after
+// the failed rollback would skip the rest of the create and report success
+// for a cloud Terraform never finished.
+func TestAccCloudResource_ConvertingOrgAutoAddUserCreateDeleteFailsWarnsInstead(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, mock := newConvOrgCloudServer(t)
+	mock.set(http.StatusConflict, convOrgConvertingDetail)
+	mock.setDeleteStatus(http.StatusBadRequest)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				// No ExpectError: the create succeeds with a warning, and the
+				// plan is not empty afterwards (state records the configured
+				// value; the next refresh reads the real one).
+				Config:             convOrgCloudConfig(server.URL, true),
+				ExpectNonEmptyPlan: true,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("anyscale_cloud.test", "auto_add_user", "true"),
+					func(*terraform.State) error {
+						if mock.firstIndex("PUT /api/v2/clouds/"+mock.cloudID+"/add_resource") < 0 {
+							return fmt.Errorf("add_resource was never called: the create stopped after the failed rollback")
+						}
+						return nil
+					},
+				),
+			},
+			{
+				PreConfig: func() {
+					if got := mock.deleteCount(); got != 1 {
+						t.Errorf("cloud DELETE attempts during the create = %d, want 1 (the failed rollback)", got)
+					}
+					mock.set(0, "")
+					mock.setDeleteStatus(0)
+				},
+				Config: convOrgCloudConfig(server.URL, true),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("anyscale_cloud.test", plancheck.ResourceActionUpdate),
+					},
+				},
+			},
+		},
+	})
 }
