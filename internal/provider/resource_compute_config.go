@@ -453,8 +453,8 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 		},
 		"warm_pool": schema.StringAttribute{
 			Optional:            true,
-			Description:         "Name of an anyscale_warm_pool in the same cloud for this node group's nodes to run on: up to 63 lowercase letters, digits and hyphens. Set instance_type to the pool's instance type.",
-			MarkdownDescription: "Name of an `anyscale_warm_pool` in the same cloud for this node group's nodes to run on, such as `anyscale_warm_pool.example.name`: up to 63 lowercase letters, digits and hyphens. Set `instance_type` to the pool's instance type.",
+			Description:         "Name of an anyscale_warm_pool in the same cloud, for this node group's nodes to run on (for example anyscale_warm_pool.example.name). A name is up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit. Set instance_type to the pool's instance type.",
+			MarkdownDescription: "Name of an `anyscale_warm_pool` in the same cloud, for this node group's nodes to run on (for example `anyscale_warm_pool.example.name`). A name is up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit. Set `instance_type` to the pool's instance type.",
 		},
 		"resources": schema.MapAttribute{
 			// Optional only: the backend never fills it in when omitted, so

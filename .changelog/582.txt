@@ -1,3 +1,3 @@
 ```release-note:added
-resource/anyscale_compute_config: Add `warm_pool` to `head_node`, `worker_nodes` and the nodes of `additional_resources`, naming an `anyscale_warm_pool` in the same cloud for the node's nodes to run on. The `anyscale_compute_config` data source reports it too.
+resource/anyscale_compute_config: Add `warm_pool` to `head_node`, `worker_nodes` and the nodes of `additional_resources`, naming an `anyscale_warm_pool` in the same cloud for the node group's nodes to run on. The `anyscale_compute_config` data source reports it too.
 ```
