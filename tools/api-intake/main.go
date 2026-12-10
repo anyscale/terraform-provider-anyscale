@@ -21,6 +21,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -136,16 +137,20 @@ func run(c config, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
-	specRows := specChanges(c, m, stderr)
+	specRows, snapshot, specOK := specChanges(c, m, stderr)
 	for _, r := range append(rows, specRows...) {
 		fmt.Fprintln(stdout, r)
 	}
-	if !c.DryRun {
-		if err := os.MkdirAll(c.State, 0o755); err == nil { //nolint:gosec // state dir, not secret
-			err = os.WriteFile(filepath.Join(c.State, "last-seen"), []byte(head+"\n"), 0o600)
-			if err != nil {
-				fmt.Fprintln(stderr, "warning: writing last-seen:", err)
+	// Advance state only after a full successful run, so a bad spec response
+	// never replaces a good baseline or skips a range that was not fully seen.
+	if !c.DryRun && specOK {
+		if snapshot != nil {
+			if err := writeAtomic(filepath.Join(c.State, "openapi.json"), snapshot); err != nil {
+				fmt.Fprintln(stderr, "warning: writing snapshot:", err)
 			}
+		}
+		if err := writeAtomic(filepath.Join(c.State, "last-seen"), []byte(head+"\n")); err != nil {
+			fmt.Fprintln(stderr, "warning: writing last-seen:", err)
 		}
 	}
 	return 0
@@ -249,29 +254,49 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 	return rows, nil
 }
 
-// registryPrefixes returns the provider prefixes whose mount lines, or whose
-// mapped router modules, a commit's registry diff touches. A registry commit
-// that only adds an unrelated router yields none and stays out of the output.
+// registryPrefixes returns the provider prefixes served by any registration
+// whose whole block changed in the commit: added, removed or edited, including
+// edits to dependencies= that touch neither the name nor the mount. A registry
+// commit that only adds an unrelated router yields none.
 func registryPrefixes(product, sha string, m *Mapping) []string {
-	patch, err := git(product, "show", "--format=", "-U0", sha, "--", registryPath)
+	newSrc, err := git(product, "show", sha+":"+registryPath)
 	if err != nil {
 		return nil
 	}
-	set := map[string]bool{}
-	for _, l := range strings.Split(patch, "\n") {
-		if len(l) < 2 || (l[0] != '+' && l[0] != '-') || strings.HasPrefix(l, "+++") || strings.HasPrefix(l, "---") {
-			continue
+	oldSrc, _ := git(product, "show", sha+"^:"+registryPath) // empty for a root commit
+	blocks := func(src string) map[string]Registration {
+		out := map[string]Registration{}
+		for _, r := range parseRegistry(src) {
+			out[r.ModulePath+"|"+r.Name] = r
 		}
+		return out
+	}
+	oldB, newB := blocks(oldSrc), blocks(newSrc)
+	set := map[string]bool{}
+	mark := func(r Registration) {
 		for _, ep := range m.Endpoints {
-			seg := strings.TrimPrefix(endpointPrefix(ep), apiPrefix)
-			if strings.Contains(l, seg+`"`) {
-				set[endpointPrefix(ep)] = true
-			}
-			for _, r := range m.EndpointRouters[ep] {
-				if strings.Contains(l, `"`+r+`"`) {
-					set[endpointPrefix(ep)] = true
+			served := r.Prefix != apiPrefix && hasPrefix(ep, r.Prefix)
+			for _, n := range m.EndpointRouters[ep] {
+				if n == r.Name {
+					served = true
 				}
 			}
+			if served {
+				set[endpointPrefix(ep)] = true
+			}
+		}
+	}
+	for k, r := range newB {
+		if o, ok := oldB[k]; !ok || o.Block != r.Block {
+			mark(r)
+			if ok {
+				mark(o)
+			}
+		}
+	}
+	for k, o := range oldB {
+		if _, ok := newB[k]; !ok {
+			mark(o)
 		}
 	}
 	return sortedKeys(set)
@@ -337,27 +362,48 @@ func repoSlug(url string) string {
 	return url
 }
 
-func specChanges(c config, m *Mapping, stderr io.Writer) []string {
+// writeAtomic writes a temp file beside path, then renames it into place.
+func writeAtomic(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // state dir, not secret
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-")
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if werr != nil || cerr != nil {
+		_ = os.Remove(tmp.Name())
+		return fmt.Errorf("writing %s: %w", path, errors.Join(werr, cerr))
+	}
+	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
+		_ = os.Remove(tmp.Name())
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+// specChanges returns diff rows, the validated live bytes to store as the next
+// snapshot (nil when there is nothing to store), and whether the step
+// succeeded. A failed fetch, an invalid body or a failed diff is not a success.
+func specChanges(c config, m *Mapping, stderr io.Writer) (rows []string, snapshot []byte, ok bool) {
 	if c.Offline {
-		return nil
+		return nil, nil, true
 	}
 	live, err := fetchSpec(c.SpecURL)
 	if err != nil {
 		fmt.Fprintln(stderr, "warning: live spec:", err)
-		return nil
+		return nil, nil, false
 	}
-	snap := filepath.Join(c.State, "openapi.json")
-	old, err := os.ReadFile(snap) //nolint:gosec // state path from flag
-	if !c.DryRun {
-		if mkErr := os.MkdirAll(c.State, 0o755); mkErr == nil { //nolint:gosec // state dir
-			if wErr := os.WriteFile(snap, live, 0o600); wErr != nil {
-				fmt.Fprintln(stderr, "warning: writing snapshot:", wErr)
-			}
-		}
+	if d, perr := parseSpec(live); perr != nil || d.paths() == nil {
+		fmt.Fprintln(stderr, "warning: live spec is not a valid OpenAPI document; keeping the previous snapshot")
+		return nil, nil, false
 	}
+	old, err := os.ReadFile(filepath.Join(c.State, "openapi.json")) //nolint:gosec // state path from flag
 	if err != nil {
-		fmt.Fprintln(stderr, "no spec snapshot: stored the live spec as baseline")
-		return nil
+		fmt.Fprintln(stderr, "no spec snapshot: storing the live spec as baseline")
+		return nil, live, true
 	}
 	var lines []string
 	if bin, lerr := exec.LookPath("oasdiff"); lerr == nil {
@@ -367,11 +413,11 @@ func specChanges(c config, m *Mapping, stderr io.Writer) []string {
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "warning: spec diff:", err)
-		return nil
+		return nil, nil, false
 	}
-	rows := make([]string, 0, len(lines))
+	rows = make([]string, 0, len(lines))
 	for _, l := range lines {
 		rows = append(rows, "spec\t"+l)
 	}
-	return rows
+	return rows, live, true
 }

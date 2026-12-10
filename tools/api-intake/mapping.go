@@ -23,6 +23,7 @@ type Registration struct {
 	Prefix     string // resolved mount prefix, e.g. /api/v2/clouds
 	File       string // repo-relative .py file for ModulePath
 	Routes     []string
+	Block      string // the whole RouterRegistration(...) text
 }
 
 // Mapping ties provider endpoints to backend files.
@@ -60,7 +61,7 @@ func parseRegistry(src string) []Registration {
 		if mod == nil || pre == nil {
 			continue
 		}
-		r := Registration{ModulePath: mod[1], File: moduleFile(mod[1])}
+		r := Registration{ModulePath: mod[1], File: moduleFile(mod[1]), Block: body}
 		if n := nameRe.FindStringSubmatch(body); n != nil {
 			r.Name = n[1]
 		} else {

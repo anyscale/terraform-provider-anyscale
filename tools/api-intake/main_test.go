@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -338,5 +340,89 @@ func TestComposedPathsUnderBaseLiteral(t *testing.T) {
 	got := strings.Join(rows, "|")
 	if !strings.Contains(got, "changed\t/api/v2/clouds/{id}/composed") || strings.Contains(got, "other") {
 		t.Errorf("composed path handling wrong: %q", got)
+	}
+}
+
+// End to end through run: stored snapshot as baseline, a fake live server as
+// the spec, one response field removed and one path deleted from the baseline.
+func TestSpecDiffAgainstStoredSnapshot(t *testing.T) {
+	c, head := setup(t)
+	c.Since = head
+	c.Offline = false
+	c.DryRun = true
+	live := `{"paths":{
+	  "/api/v2/policy/cloud/{id}":{"get":{"r":{"$ref":"#/components/schemas/P"}}},
+	  "/api/v2/clouds/{id}/resources":{"get":{"r":{"$ref":"#/components/schemas/P"}}}},
+	  "components":{"schemas":{"P":{"properties":{"a":{},"b":{}}}}}}`
+	baseline := `{"paths":{
+	  "/api/v2/clouds/{id}/resources":{"get":{"r":{"$ref":"#/components/schemas/P"}}}},
+	  "components":{"schemas":{"P":{"properties":{"a":{}}}}}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(live))
+	}))
+	defer srv.Close()
+	c.SpecURL = srv.URL
+	write(t, c.State, "openapi.json", baseline)
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	got := out.String()
+	for _, w := range []string{
+		"spec\tadded\t/api/v2/policy/cloud/{id}",            // path missing from the baseline
+		"spec\tchanged\t/api/v2/clouds/{id}/resources\tget", // response field missing from the baseline
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in %q", w, got)
+		}
+	}
+}
+
+// A change confined to dependencies= inside a mapped registration touches
+// neither its name nor its mount, but it is an authorization change.
+func TestRegistryDependenciesChangeReported(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	write(t, c.Product, registryPath, strings.Replace(fixtureRegistry,
+		`prefix=f"{_API_V2_PREFIX}/clouds",`,
+		`prefix=f"{_API_V2_PREFIX}/clouds",
+        dependencies=_SENSITIVE_DEPENDENCIES,`, 1))
+	commitAll(t, c.Product, "sensitive deps on clouds")
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), registryPath) || !strings.Contains(out.String(), "/api/v2/clouds") {
+		t.Errorf("dependencies-only registry change not reported: %q", out.String())
+	}
+}
+
+// An invalid 200 body must not replace a good snapshot, and the checkpoint
+// must not advance past a spec step that did not succeed.
+func TestBadSpecKeepsSnapshotAndCheckpoint(t *testing.T) {
+	c, head := setup(t)
+	c.Since = ""
+	c.Offline = false
+	good := `{"paths":{"/api/v2/clouds/{id}/resources":{"get":{}}}}`
+	write(t, c.State, "openapi.json", good)
+	write(t, c.State, "last-seen", head+"\n")
+	write(t, c.Product, "backend/server/api/base/models/cloud_base.py", "x = 9\n")
+	commitAll(t, c.Product, "newer commit")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<html>maintenance</html>"))
+	}))
+	defer srv.Close()
+	c.SpecURL = srv.URL
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	snap, _ := os.ReadFile(filepath.Join(c.State, "openapi.json"))
+	if string(snap) != good {
+		t.Errorf("snapshot overwritten by an invalid body: %q", snap)
+	}
+	last, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
+	if strings.TrimSpace(string(last)) != head {
+		t.Errorf("checkpoint advanced after a failed spec step: %q", last)
 	}
 }
