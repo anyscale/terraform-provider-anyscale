@@ -993,25 +993,13 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	failedSettings := map[string]bool{}
 	setting, settingErr := r.applyCreateCloudSettings(ctx, cloudID, &plan, failedSettings)
 	if settingErr != nil {
-		if setting == "auto_add_user" && isOrgConvertingConflict(settingErr) {
-			// Same rollback as a converted-org refusal - the cloud is
-			// deleted and removed from state, nothing is left behind - but
-			// the diagnostic says to wait, not to migrate: the refusal ends
-			// when the conversion does.
-			if r.undoCreateRefusedAutoAddUserConverting(ctx, cloudID, settingErr, resp) {
+		if refusal := autoAddUserRefusalFor(setting, settingErr); refusal != nil {
+			if r.undoCreateRefusedAutoAddUser(ctx, cloudID, settingErr, refusal, resp) {
 				return
 			}
 			// The rollback delete failed; the helper has already added the
 			// exit-(b) warning. Finish the create with the configured
-			// (refused) value recorded in state, as the converted branch
-			// below does.
-		} else if setting == "auto_add_user" && isOrgConvertedConflict(settingErr) {
-			if r.undoCreateRefusedAutoAddUser(ctx, cloudID, settingErr, resp) {
-				return
-			}
-			// The rollback delete failed; undoCreateRefusedAutoAddUser has
-			// already added the exit-(b) warning. Finish the create with the
-			// configured (refused) value recorded in state.
+			// (refused) value recorded in state.
 		} else if delErr := r.deleteJustCreatedCloud(ctx, cloudID); delErr == nil {
 			resp.State.RemoveResource(ctx)
 			resp.Diagnostics.AddError("Cloud Not Created",
@@ -1081,47 +1069,69 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// undoCreateRefusedAutoAddUser handles an organization converted to role bindings refusing
-// auto_add_user on a cloud Create just made. The refusal is deterministic, so leaving the cloud
-// in state as an ERROR would taint it and the next apply would replace it. Instead the cloud is
-// deleted and removed from state, and the next apply after the config fix is an ordinary
-// create. Reports whether the cloud was deleted and removed from state: when even the delete
-// fails, the caller takes exit (b) instead - a warning, the create finishes, and the recorded
-// configured value surfaces the conflict again on the next plan as an update (which errors
-// without tainting, the same as Update's converted-org path).
-func (r *CloudResource) undoCreateRefusedAutoAddUser(ctx context.Context, cloudID string, refusal error, resp *resource.CreateResponse) bool {
-	if delErr := r.deleteJustCreatedCloud(ctx, cloudID); delErr == nil {
-		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused", map[string]any{"id": cloudID})
-		resp.State.RemoveResource(ctx)
-		addOrgConvertedError(&resp.Diagnostics, refusal, "The cloud was not created: Terraform deleted the cloud it had just "+
-			"created because Anyscale refused auto_add_user. Set auto_add_user = false or remove it from the configuration, then apply again.")
-		return true
-	} else {
-		tflog.Error(ctx, "Failed to delete the cloud after auto_add_user was refused", map[string]any{"id": cloudID, "error": delErr.Error()})
-		addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", refusal,
-			fmt.Sprintf("Anyscale refuses auto_add_user in this organization, and rolling the create back by deleting the cloud also failed (%s)", extractAPIErrorDetail(delErr)))
-		return false
-	}
+// autoAddUserRefusal is the wording of one 409 the API answers auto_add_user
+// with in Create. Both cases roll the create back the same way; only the
+// message differs, so retiring a case means deleting its value.
+type autoAddUserRefusal struct {
+	addError func(*diag.Diagnostics, error, string)
+	// outcome closes the error once the cloud was deleted.
+	outcome string
+	// warnReason opens the warning when the rollback delete also failed.
+	warnReason string
 }
 
-// undoCreateRefusedAutoAddUserConverting is undoCreateRefusedAutoAddUser's
-// converting twin: the same rollback - delete the just-created cloud, remove
-// it from state, error with the diagnostic, or fall back to the same warning
-// when the delete itself fails - but the message says to wait out the
-// conversion instead of pointing at the replacement surface, because the
-// refusal is temporary.
-func (r *CloudResource) undoCreateRefusedAutoAddUserConverting(ctx context.Context, cloudID string, refusal error, resp *resource.CreateResponse) bool {
+var (
+	// The organization has converted: say to drop auto_add_user.
+	convertedAutoAddUserRefusal = &autoAddUserRefusal{
+		addError: addOrgConvertedError,
+		outcome: "The cloud was not created: Terraform deleted the cloud it had just " +
+			"created because Anyscale refused auto_add_user. Set auto_add_user = false or remove it from the configuration, then apply again.",
+		warnReason: "Anyscale refuses auto_add_user in this organization",
+	}
+	// A conversion is running: say to wait it out, the refusal is temporary.
+	convertingAutoAddUserRefusal = &autoAddUserRefusal{
+		addError: addOrgConvertingError,
+		outcome: "The cloud was not created: Terraform deleted the cloud it had just " +
+			"created because Anyscale refuses auto_add_user while its conversion to role bindings runs. Retry once the conversion finishes.",
+		warnReason: "Anyscale refuses auto_add_user while its conversion runs",
+	}
+)
+
+// autoAddUserRefusalFor returns the refusal wording when err is an
+// organization-mode 409 on auto_add_user, else nil.
+func autoAddUserRefusalFor(setting string, err error) *autoAddUserRefusal {
+	if setting != "auto_add_user" {
+		return nil
+	}
+	switch {
+	case isOrgConvertingConflict(err):
+		return convertingAutoAddUserRefusal
+	case isOrgConvertedConflict(err):
+		return convertedAutoAddUserRefusal
+	}
+	return nil
+}
+
+// undoCreateRefusedAutoAddUser handles an organization refusing auto_add_user
+// on a cloud Create just made. The refusal is deterministic, so leaving the
+// cloud in state as an ERROR would taint it and the next apply would replace
+// it. Instead the cloud is deleted and removed from state, and the next apply
+// after the config fix is an ordinary create. Reports whether the cloud was
+// deleted and removed from state: when even the delete fails, the caller takes
+// exit (b) instead - a warning, the create finishes, and the recorded
+// configured value surfaces the conflict again on the next plan as an update
+// (which errors without tainting, the same as Update's path).
+func (r *CloudResource) undoCreateRefusedAutoAddUser(ctx context.Context, cloudID string, cause error, refusal *autoAddUserRefusal, resp *resource.CreateResponse) bool {
 	delErr := r.deleteJustCreatedCloud(ctx, cloudID)
 	if delErr == nil {
-		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused while converting", map[string]any{"id": cloudID})
+		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused", map[string]any{"id": cloudID})
 		resp.State.RemoveResource(ctx)
-		addOrgConvertingError(&resp.Diagnostics, refusal, "The cloud was not created: Terraform deleted the cloud it had just "+
-			"created because Anyscale refuses auto_add_user while its conversion to role bindings runs. Retry once the conversion finishes.")
+		refusal.addError(&resp.Diagnostics, cause, refusal.outcome)
 		return true
 	}
 	tflog.Error(ctx, "Failed to delete the cloud after auto_add_user was refused", map[string]any{"id": cloudID, "error": delErr.Error()})
-	addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", refusal,
-		fmt.Sprintf("Anyscale refuses auto_add_user while its conversion runs, and rolling the create back by deleting the cloud also failed (%s)", extractAPIErrorDetail(delErr)))
+	addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", cause,
+		fmt.Sprintf("%s, and rolling the create back by deleting the cloud also failed (%s)", refusal.warnReason, extractAPIErrorDetail(delErr)))
 	return false
 }
 
