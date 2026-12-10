@@ -154,7 +154,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 		// resource_cloud_upgrade.go's v3->v4 UpgradeState and CHANGELOG.md
 		// for the full rationale and migration note.
 		Version:             4,
-		MarkdownDescription: "Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.",
+		MarkdownDescription: "Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage. A hosted cloud Anyscale runs for you (name starts with `anymgd-`) can have deletion protection, which makes destroy fail with a 409 until Anyscale support turns protection off.",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
