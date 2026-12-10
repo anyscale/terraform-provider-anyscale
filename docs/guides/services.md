@@ -276,10 +276,11 @@ first rollout from Terraform. Set `grpc_service_names` and `env_vars` to match b
 apply.
 
 The resource models no traffic policy, no custom GCS fault-tolerance settings, and no tracing.
-Each rollout resets these to the backend default rather than preserving custom values. GCS fault
-tolerance defaults on: a deployed version gets it pointed at the Redis provisioned on its cloud
-resource, so a service whose fault tolerance was explicitly disabled comes back enabled, and a
-custom Redis address is replaced. A cloud resource with no Redis gets no fault-tolerance config.
+A rollout sends only what the resource models, so a value set earlier through the CLI or console does
+not survive the rollout. GCS fault tolerance defaults on — a flag Anyscale can turn off for a user or
+organization — pointed at the Redis provisioned on the cloud resource, so a previously disabled fault
+tolerance comes back enabled and a custom Redis address is not carried forward. A cloud resource with
+no Redis gets no fault-tolerance config.
 
 ## Timeouts
 

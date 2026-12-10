@@ -1,6 +1,6 @@
 ```
 release-note:changed
-provider: The services guide notes that traffic policy, custom GCS fault-tolerance settings and tracing are not modelled and reset to the backend default on each rollout; GCS fault tolerance defaults on, so a service whose fault tolerance was explicitly disabled comes back enabled.
+provider: The services guide notes that traffic policy, custom GCS fault-tolerance settings and tracing are not modelled and are not carried forward on a rollout; GCS fault tolerance defaults on (Anyscale can turn it off for a user or organization), so a service whose fault tolerance was explicitly disabled comes back enabled and a custom Redis address is not carried forward.
 ```
 ```
 release-note:changed
