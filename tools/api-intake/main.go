@@ -33,6 +33,8 @@ import (
 type config struct {
 	Product, Provider, Ref, Since, State, SpecURL string
 	DryRun, Offline, MapOnly                      bool
+	// Fetch, when set, runs before the ref is pinned. main sets it unless offline.
+	Fetch func(dir string) error
 }
 
 const (
@@ -53,6 +55,9 @@ func main() {
 	fs.BoolVar(&c.Offline, "offline", false, "no network: skip fetch, gh and the live spec")
 	fs.BoolVar(&c.MapOnly, "map", false, "print the endpoint to router map and exit")
 	_ = fs.Parse(os.Args[1:])
+	if !c.Offline && !c.MapOnly {
+		c.Fetch = func(dir string) error { _, err := git(dir, "fetch", "origin"); return err }
+	}
 	os.Exit(run(c, os.Stdout, os.Stderr))
 }
 
@@ -88,15 +93,23 @@ func run(c config, stdout, stderr io.Writer) int {
 	if c.State == "" {
 		c.State = defaultStateDir()
 	}
-	read, err := newReader(c.Product, c.Ref)
+	// Fetch first, then pin ONE immutable SHA for the inventory, reads, the
+	// scanned range and the checkpoint, so a moving ref cannot skew them.
+	if c.Fetch != nil {
+		if err := c.Fetch(c.Product); err != nil {
+			fmt.Fprintln(stderr, "warning: fetch failed, using local refs:", err)
+		}
+	}
+	headOut, err := git(c.Product, "rev-parse", "--verify", c.Ref+"^{commit}")
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
-	if !c.Offline && !c.MapOnly {
-		if _, err := git(c.Product, "fetch", "origin"); err != nil {
-			fmt.Fprintln(stderr, "warning: fetch failed, using local refs:", err)
-		}
+	head := strings.TrimSpace(headOut)
+	read, err := newReader(c.Product, head)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
 	}
 	m, err := buildMapping(read, c.Provider)
 	if err != nil {
@@ -107,14 +120,18 @@ func run(c config, stdout, stderr io.Writer) int {
 		printMap(stdout, m)
 		return 0
 	}
-	head, err := git(c.Product, "rev-parse", c.Ref)
-	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
-		return 1
+	last := lastSeen(c)
+	// The mapping at the start of the range too: routers or models removed or
+	// renamed inside the range exist only there.
+	scan := m
+	if last != "" && last != head {
+		if oldRead, oerr := newReader(c.Product, last); oerr == nil {
+			if oldM, merr := buildMapping(oldRead, c.Provider); merr == nil {
+				scan = mergeMappings(m, oldM)
+			}
+		}
 	}
-	head = strings.TrimSpace(head)
-
-	rows, err := commitRows(c, m, head, stderr)
+	rows, err := commitRows(c, scan, last, head, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
@@ -132,6 +149,16 @@ func run(c config, stdout, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+func lastSeen(c config) string {
+	if c.Since != "" {
+		return c.Since
+	}
+	if b, err := os.ReadFile(filepath.Join(c.State, "last-seen")); err == nil { //nolint:gosec // state path from flag
+		return strings.TrimSpace(string(b))
+	}
+	return ""
 }
 
 // newReader lists the files at ref once, so probing for modules that do not
@@ -171,22 +198,16 @@ func printMap(w io.Writer, m *Mapping) {
 	}
 }
 
-func commitRows(c config, m *Mapping, head string, stderr io.Writer) ([]string, error) {
-	last := c.Since
-	if last == "" {
-		if b, err := os.ReadFile(filepath.Join(c.State, "last-seen")); err == nil {
-			last = strings.TrimSpace(string(b))
-		}
-	}
+func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]string, error) {
 	if last == "" {
 		fmt.Fprintln(stderr, "no baseline: recording", head[:12], "as last-seen; use -since to scan history")
 		return nil, nil
 	}
-	files := m.files()
-	if len(files) == 0 || last == head {
+	if last == head {
 		return nil, nil
 	}
-	args := append([]string{"log", "--name-only", "--format=%x01%H%x09%s", last + ".." + c.Ref, "--"}, files...)
+	files := append(m.files(), registryPath)
+	args := append([]string{"log", "--name-only", "--format=%x01%H%x09%s", last + ".." + head, "--"}, files...)
 	out, err := git(c.Product, args...)
 	if err != nil {
 		return nil, err
@@ -200,7 +221,16 @@ func commitRows(c config, m *Mapping, head string, stderr io.Writer) ([]string, 
 		}
 		fset, pset := map[string]bool{}, map[string]bool{}
 		for _, f := range lines[1:] {
-			if f = strings.TrimSpace(f); f != "" && m.FileEndpoints[f] != nil {
+			f = strings.TrimSpace(f)
+			switch {
+			case f == registryPath:
+				if ps := registryPrefixes(c.Product, sha, m); len(ps) > 0 {
+					fset[f] = true
+					for _, p := range ps {
+						pset[p] = true
+					}
+				}
+			case m.FileEndpoints[f] != nil:
 				fset[f] = true
 				for p := range m.FileEndpoints[f] {
 					pset[p] = true
@@ -217,6 +247,34 @@ func commitRows(c config, m *Mapping, head string, stderr io.Writer) ([]string, 
 		}, "\t"))
 	}
 	return rows, nil
+}
+
+// registryPrefixes returns the provider prefixes whose mount lines, or whose
+// mapped router modules, a commit's registry diff touches. A registry commit
+// that only adds an unrelated router yields none and stays out of the output.
+func registryPrefixes(product, sha string, m *Mapping) []string {
+	patch, err := git(product, "show", "--format=", "-U0", sha, "--", registryPath)
+	if err != nil {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, l := range strings.Split(patch, "\n") {
+		if len(l) < 2 || (l[0] != '+' && l[0] != '-') || strings.HasPrefix(l, "+++") || strings.HasPrefix(l, "---") {
+			continue
+		}
+		for _, ep := range m.Endpoints {
+			seg := strings.TrimPrefix(endpointPrefix(ep), apiPrefix)
+			if strings.Contains(l, seg+`"`) {
+				set[endpointPrefix(ep)] = true
+			}
+			for _, r := range m.EndpointRouters[ep] {
+				if strings.Contains(l, `"`+r+`"`) {
+					set[endpointPrefix(ep)] = true
+				}
+			}
+		}
+	}
+	return sortedKeys(set)
 }
 
 type pullInfo struct {
@@ -303,9 +361,9 @@ func specChanges(c config, m *Mapping, stderr io.Writer) []string {
 	}
 	var lines []string
 	if bin, lerr := exec.LookPath("oasdiff"); lerr == nil {
-		lines, err = oasdiffRows(bin, old, live, m.Endpoints)
+		lines, err = oasdiffRows(bin, old, live, m)
 	} else {
-		lines, err = nativeDiff(old, live, m.Endpoints)
+		lines, err = nativeDiff(old, live, m)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "warning: spec diff:", err)

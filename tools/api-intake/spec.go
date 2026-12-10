@@ -45,17 +45,6 @@ func (d specDoc) paths() map[string]any {
 	return p
 }
 
-// mappedPath reports whether a spec path is one the provider calls.
-func mappedPath(specPath string, endpoints []string) bool {
-	sp := normalizeEndpoint(specPath)
-	for _, e := range endpoints {
-		if pathsMatch(sp, e) {
-			return true
-		}
-	}
-	return false
-}
-
 // deref inlines local $ref targets so a change to a model shows up on every
 // path that uses it. Cycles are cut at the repeated reference.
 func deref(root map[string]any, v any, stack map[string]bool) any {
@@ -94,10 +83,10 @@ func deref(root map[string]any, v any, stack map[string]bool) any {
 }
 
 // filterSpec keeps only mapped paths, with their components, as JSON.
-func filterSpec(d specDoc, endpoints []string) []byte {
+func filterSpec(d specDoc, m *Mapping) []byte {
 	kept := map[string]any{}
 	for p, item := range d.paths() {
-		if mappedPath(p, endpoints) {
+		if m.specMapped(p) {
 			kept[p] = item
 		}
 	}
@@ -110,7 +99,7 @@ func filterSpec(d specDoc, endpoints []string) []byte {
 }
 
 // nativeDiff compares mapped paths between two specs with $refs inlined.
-func nativeDiff(oldB, newB []byte, endpoints []string) ([]string, error) {
+func nativeDiff(oldB, newB []byte, m *Mapping) ([]string, error) {
 	oldD, err := parseSpec(oldB)
 	if err != nil {
 		return nil, fmt.Errorf("snapshot: %w", err)
@@ -122,7 +111,7 @@ func nativeDiff(oldB, newB []byte, endpoints []string) ([]string, error) {
 	var rows []string
 	oldP, newP := oldD.paths(), newD.paths()
 	for p, item := range newP {
-		if !mappedPath(p, endpoints) {
+		if !m.specMapped(p) {
 			continue
 		}
 		prev, ok := oldP[p]
@@ -134,7 +123,7 @@ func nativeDiff(oldB, newB []byte, endpoints []string) ([]string, error) {
 		}
 	}
 	for p := range oldP {
-		if _, ok := newP[p]; !ok && mappedPath(p, endpoints) {
+		if _, ok := newP[p]; !ok && m.specMapped(p) {
 			rows = append(rows, "removed\t"+p)
 		}
 	}
@@ -161,7 +150,7 @@ func changedOps(a, b any) string {
 }
 
 // oasdiffRows runs oasdiff changelog and breaking over filtered specs.
-func oasdiffRows(bin string, oldB, newB []byte, endpoints []string) ([]string, error) {
+func oasdiffRows(bin string, oldB, newB []byte, m *Mapping) ([]string, error) {
 	dir, err := os.MkdirTemp("", "api-intake-")
 	if err != nil {
 		return nil, err
@@ -176,10 +165,10 @@ func oasdiffRows(bin string, oldB, newB []byte, endpoints []string) ([]string, e
 		return nil, err
 	}
 	oldF, newF := filepath.Join(dir, "old.json"), filepath.Join(dir, "new.json")
-	if err := os.WriteFile(oldF, filterSpec(oldD, endpoints), 0o600); err != nil {
+	if err := os.WriteFile(oldF, filterSpec(oldD, m), 0o600); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(newF, filterSpec(newD, endpoints), 0o600); err != nil {
+	if err := os.WriteFile(newF, filterSpec(newD, m), 0o600); err != nil {
 		return nil, err
 	}
 	var rows []string

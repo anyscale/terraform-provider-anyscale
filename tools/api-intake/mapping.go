@@ -31,6 +31,10 @@ type Mapping struct {
 	Endpoints []string
 	// FileEndpoints maps a backend file to the provider prefixes it can affect.
 	FileEndpoints map[string]map[string]bool
+	// Bases are provider literals equal to a router mount (for example
+	// /api/v2/role_bindings). The provider composes suffixes onto these, so
+	// every spec path beneath one is treated as provider surface.
+	Bases map[string]bool
 	// EndpointRouters lists, per provider endpoint, the routers that serve it.
 	EndpointRouters map[string][]string
 }
@@ -281,7 +285,7 @@ func buildMapping(read readerFn, providerDir string) (*Mapping, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Mapping{Endpoints: eps, FileEndpoints: map[string]map[string]bool{}, EndpointRouters: map[string][]string{}}
+	m := &Mapping{Endpoints: eps, FileEndpoints: map[string]map[string]bool{}, EndpointRouters: map[string][]string{}, Bases: map[string]bool{}}
 	filesOf := make([][]string, len(regs))
 	for i := range regs {
 		filesOf[i] = routerFiles(read, &regs[i])
@@ -289,6 +293,9 @@ func buildMapping(read readerFn, providerDir string) (*Mapping, error) {
 	for _, ep := range eps {
 		for _, i := range servingRouters(regs, ep) {
 			m.EndpointRouters[ep] = append(m.EndpointRouters[ep], regs[i].Name)
+			if regs[i].Prefix != apiPrefix && ep == regs[i].Prefix {
+				m.Bases[ep] = true
+			}
 			for _, f := range filesOf[i] {
 				if m.FileEndpoints[f] == nil {
 					m.FileEndpoints[f] = map[string]bool{}
@@ -317,4 +324,38 @@ func sortedKeys(s map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// mergeMappings unions two mappings, used to scan both ends of a range.
+func mergeMappings(a, b *Mapping) *Mapping {
+	out := &Mapping{Endpoints: a.Endpoints, EndpointRouters: a.EndpointRouters, Bases: a.Bases,
+		FileEndpoints: map[string]map[string]bool{}}
+	for _, src := range []*Mapping{a, b} {
+		for f, ps := range src.FileEndpoints {
+			if out.FileEndpoints[f] == nil {
+				out.FileEndpoints[f] = map[string]bool{}
+			}
+			for p := range ps {
+				out.FileEndpoints[f][p] = true
+			}
+		}
+	}
+	return out
+}
+
+// specMapped reports whether a spec path is provider surface: it matches a
+// literal exactly, or sits beneath a base literal the provider composes onto.
+func (m *Mapping) specMapped(specPath string) bool {
+	sp := normalizeEndpoint(specPath)
+	for _, e := range m.Endpoints {
+		if pathsMatch(sp, e) {
+			return true
+		}
+	}
+	for b := range m.Bases {
+		if hasPrefix(sp, b) {
+			return true
+		}
+	}
+	return false
 }

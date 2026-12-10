@@ -64,6 +64,7 @@ const fixtureProvider = `package provider
 var a = "/api/v2/clouds/%s/resources"
 var b = "/api/v2/policy/cloud/%s"
 var c = "/api/v2/services-v2/apply"
+var d = "/api/v2/clouds"
 `
 
 func sh(t *testing.T, dir string, args ...string) string {
@@ -193,7 +194,7 @@ func TestNativeSpecDiff(t *testing.T) {
 	  "/api/v2/unmapped/new":{"get":{}}},
 	  "components":{"schemas":{"R":{"properties":{"a":{"type":"integer"}}}}}}`
 	eps := []string{"/api/v2/clouds/%s/resources", "/api/v2/policy/cloud/%s", "/api/v2/clouds/%s/removed_route"}
-	rows, err := nativeDiff([]byte(oldS), []byte(newS), eps)
+	rows, err := nativeDiff([]byte(oldS), []byte(newS), &Mapping{Endpoints: eps})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,5 +232,111 @@ func TestSharedPrefixNarrowedByRoute(t *testing.T) {
 	// No router declares the route: keep every prefix match.
 	if got := names("/api/v2/scheduler/queues"); got != "a,b,c" {
 		t.Errorf("queues -> %q, want a,b,c", got)
+	}
+}
+
+func commitAll(t *testing.T, dir, msg string) {
+	t.Helper()
+	sh(t, dir, "add", "-A")
+	sh(t, dir, "commit", "-q", "-m", msg)
+}
+
+// A router added by the fetched commits must be in the inventory, and the
+// checkpoint must be the SHA that was actually scanned.
+func TestFetchThenPinOneSHA(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	c.Fetch = func(dir string) error {
+		write(t, dir, registryPath, strings.Replace(fixtureRegistry, "    RouterRegistration(\n        name=\"other_bare_router\"",
+			`    RouterRegistration(
+        name="projects_router",
+        module_path="backend.server.api.product.routers.projects_router",
+        attr_name="router",
+        prefix=f"{_API_V2_PREFIX}/projects",
+    ),
+    RouterRegistration(
+        name="other_bare_router"`, 1))
+		write(t, dir, "backend/server/api/product/routers/projects_router.py", "router = APIRouter()\n")
+		commitAll(t, dir, "add projects router")
+		return nil
+	}
+	write(t, c.Provider, "projects.go", "package provider\nvar p = \"/api/v2/projects\"\n")
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "projects_router.py") {
+		t.Errorf("router added by the fetch missing from the scan: %q", out.String())
+	}
+	got, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
+	if strings.TrimSpace(string(got)) != sh(t, c.Product, "rev-parse", "HEAD") {
+		t.Errorf("checkpoint %q is not the scanned head", got)
+	}
+}
+
+// A mount change made only in the registry, and a mapped file removed inside
+// the range, must both surface.
+func TestRegistryAndRemovedFilesInRange(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	write(t, c.Product, registryPath, strings.Replace(fixtureRegistry, `/clouds"`, `/clouds_v3"`, 1))
+	commitAll(t, c.Product, "remount clouds")
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), registryPath) || !strings.Contains(out.String(), "/api/v2/clouds") {
+		t.Errorf("registry-only mount change not reported: %q", out.String())
+	}
+
+	// An unrelated registry edit stays quiet.
+	out.Reset()
+	c.Since = sh(t, c.Product, "rev-parse", "HEAD")
+	cur, _ := os.ReadFile(filepath.Join(c.Product, registryPath))
+	write(t, c.Product, registryPath, string(cur)+"# comment\n")
+	commitAll(t, c.Product, "unrelated registry edit")
+	if code := run(c, &out, &errb); code != 0 || out.Len() != 0 {
+		t.Errorf("unrelated registry edit must be quiet: %d %q", code, out.String())
+	}
+
+}
+
+// A model file deleted in the range: only the start-of-range mapping knows it.
+func TestRemovedModelFileInRange(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	var out, errb bytes.Buffer
+	sh(t, c.Product, "rm", "-q", "backend/server/api/base/models/cloud_base.py")
+	write(t, c.Product, "backend/server/api/base/models/clouds.py", "x = 1\n")
+	commitAll(t, c.Product, "remove base model")
+	if code := run(c, &out, &errb); code != 0 || !strings.Contains(out.String(), "cloud_base.py") {
+		t.Errorf("removed model file not reported: %d %q", code, out.String())
+	}
+}
+
+// The provider composes suffixes onto a base literal, so every spec path under
+// a literal equal to a router mount is provider surface.
+func TestComposedPathsUnderBaseLiteral(t *testing.T) {
+	c, _ := setup(t)
+	read, err := newReader(c.Product, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := buildMapping(read, c.Provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Bases["/api/v2/clouds"] {
+		t.Fatalf("base literal not recorded: %v", m.Bases)
+	}
+	oldS := `{"paths":{"/api/v2/clouds/{id}/composed":{"get":{"a":1}},"/api/v2/other/{id}":{"get":{}}}}`
+	newS := `{"paths":{"/api/v2/clouds/{id}/composed":{"get":{"a":2}},"/api/v2/other/{id}":{"get":{"a":2}}}}`
+	rows, err := nativeDiff([]byte(oldS), []byte(newS), m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(rows, "|")
+	if !strings.Contains(got, "changed\t/api/v2/clouds/{id}/composed") || strings.Contains(got, "other") {
+		t.Errorf("composed path handling wrong: %q", got)
 	}
 }
