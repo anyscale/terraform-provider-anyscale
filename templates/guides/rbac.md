@@ -392,8 +392,8 @@ organization roles (`base_role`) are not managed by this provider.
 
 In an organization that uses role bindings, the
 [`anyscale_iam_user_group`](../data-sources/iam_user_group.md) data source reads `organization_role`
-from the group's role bindings. A role revoked after conversion is not reflected: the value from
-before conversion remains.
+from the group's role bindings. If every one of those roles is later revoked from the group, the data
+source falls back to the frozen pre-conversion value instead of reporting none.
 
 ### Members must already be in the organization
 
