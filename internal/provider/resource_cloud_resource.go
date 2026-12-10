@@ -647,6 +647,40 @@ func (r *CloudResourceResource) ValidateConfig(ctx context.Context, req resource
 }
 
 // Create creates the resource and sets the initial Terraform state.
+// rejectK8sResourceOnNonK8sEmptyParent errors when a K8S resource would become
+// the primary resource of a cloud created without is_k8s. The backend accepts
+// the add, and the cloud then reports compute_stack K8S, but is_k8s is stored
+// once at creation and never changes, so Kubernetes-only behavior (such as
+// per-cloud domains) stays off. Only a replacement of the parent fixes it.
+// A parent that already has a non-PCP resource is not checked: the primary is
+// that resource (get_cloud_primary_compute_stack skips PCP), so a K8S resource
+// added later is an additional one.
+func (r *CloudResourceResource) rejectK8sResourceOnNonK8sEmptyParent(ctx context.Context, cloudID, computeStack string, diags *diag.Diagnostics) {
+	if !strings.EqualFold(computeStack, "K8S") {
+		return
+	}
+	cloudResp, err := DoRequestAndParse[CloudResponse](ctx, r.client, "GET", fmt.Sprintf("/api/v2/clouds/%s", cloudID), nil, http.StatusOK)
+	if err != nil {
+		AddAPIError(diags, "read the parent cloud", err)
+		return
+	}
+	if cloudResp.Result.IsK8s {
+		return
+	}
+	resources, err := listCloudResources(ctx, r.client, cloudID)
+	if err != nil {
+		AddAPIError(diags, "list the parent cloud's resources", err)
+		return
+	}
+	for _, res := range resources {
+		if !strings.EqualFold(res.Provider, "PCP") {
+			return
+		}
+	}
+	diags.AddError("K8S Resource Needs a Kubernetes Parent Cloud",
+		fmt.Sprintf("Cloud %s was created with is_k8s = false and has no resources, so this K8S resource would be its primary one on a cloud Anyscale treats as non-Kubernetes. That flag is fixed at creation. Set compute_stack = \"K8S\" on the parent anyscale_cloud (this recreates it with is_k8s = true), then apply again. The parent is still empty, so replacing it destroys nothing.", cloudID))
+}
+
 func (r *CloudResourceResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan CloudResourceResourceModel
 
@@ -691,6 +725,12 @@ func (r *CloudResourceResource) Create(ctx context.Context, req resource.CreateR
 	plan.CloudProvider = types.StringValue(provider)
 
 	name := plan.Name.ValueString()
+
+	// Refuse before any write, so nothing is left half-created.
+	r.rejectK8sResourceOnNonK8sEmptyParent(ctx, cloudID, computeStack, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	tflog.Info(ctx, "Creating Anyscale Cloud Resource",
 		map[string]any{
