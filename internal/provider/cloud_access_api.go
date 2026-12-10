@@ -315,7 +315,7 @@ const (
 // of clouds today, not evidence the API is unavailable: the backend's only
 // feature flag on this surface, FLAG_ENABLE_NEW_POLICY_API_ACCESS, gates the
 // WRITE path (update_policy_for_resource) only - the GET this calls has no
-// flag gate at all, and a 404 means exactly "no resource_permission row
+// feature-flag gate, and a 404 means exactly "no resource_permission row
 // exists for this cloud." Treating 404 as Undetermined would warn on nearly
 // every apply forever, the same always-on-alarm the caller-exclusion
 // rule already rejects.
@@ -324,7 +324,11 @@ const (
 // permission as the write path, and the token running Terraform is usually
 // a cloud collaborator or owner rather than an org admin - the
 // member-search endpoint has the same restriction) or any other unexpected
-// status. Every Undetermined result carries a non-nil error; every Present
+// status. That includes the 409 a converted organization answers (the
+// REFUSED_READ_IN_CONVERTED_ORGANIZATIONS dependency on the policy router),
+// which the caller recognizes with isOrgConvertedConflict and treats as the
+// converted-organization outcome rather than an inconclusive check; a backend
+// without that dependency never sends it. Every Undetermined result carries a non-nil error; every Present
 // or Absent result carries a nil one, so a caller can dispatch on the status
 // alone. See docs/decisions/rbac-surface-consolidation for the full
 // rationale.
