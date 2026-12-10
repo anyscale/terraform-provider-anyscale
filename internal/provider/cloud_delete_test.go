@@ -26,12 +26,13 @@ type cloudDeleteMock struct {
 	lbNever    bool   // get_lb_resource never answers true
 	delStatus  int    // DELETE status; 0 = 204
 	delBody    string
-	delHang    bool // DELETE never answers before the client gives up
-	getStatus  int  // GET of the cloud itself; 0 = 404
-	putStatus  int  // PUT state status; 0 = 204
-	lbStatus   int  // get_lb_resource status; 0 = 200
-	lbFailOnce int  // the first get_lb_resource call answers this status
-	lbDropOnce bool // the first get_lb_resource call drops the connection
+	delHang    bool   // DELETE never answers before the client gives up
+	getStatus  int    // GET of the cloud itself; 0 = 404
+	putStatus  int    // PUT state status; 0 = 204
+	putBody    string // PUT state body when putStatus is set
+	lbStatus   int    // get_lb_resource status; 0 = 200
+	lbFailOnce int    // the first get_lb_resource call answers this status
+	lbDropOnce bool   // the first get_lb_resource call drops the connection
 
 	removeStatus int    // DELETE .../remove_resource status; 0 = 204
 	removeBody   string // DELETE .../remove_resource body when removeStatus is set
@@ -61,6 +62,7 @@ func (m *cloudDeleteMock) server(t *testing.T) *httptest.Server {
 			}
 			if m.putStatus != 0 {
 				w.WriteHeader(m.putStatus)
+				_, _ = fmt.Fprint(w, m.putBody)
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -389,6 +391,58 @@ func TestCloudResourceDelete_HostedCloudSkipsTeardown(t *testing.T) {
 			if strings.HasPrefix(c, "DELETE ") {
 				t.Fatalf("deleted although the listing failed: %v", m.teardownCalls())
 			}
+		}
+	})
+}
+
+// A deletion-protected cloud refuses the delete with a 409 whose detail says
+// to contact support (`verify_not_deletion_protected`). Whichever request the
+// destroy reaches first - DELETE for a hosted cloud, which has no load
+// balancers to tear down, or the PUT state=DELETING for a cloud that does -
+// the backend's sentence must reach the practitioner as the error.
+func TestCloudResourceDelete_DeletionProtectedSurfacesBackendDetail(t *testing.T) {
+	const detail = "Cloud cld_del has deletion protection on, so it can't be deleted and its resources can't be removed. Contact Anyscale support."
+	body := `{"error": {"detail": "` + detail + `"}}`
+	all := func(diags diag.Diagnostics) string {
+		s := ""
+		for _, d := range diags {
+			s += d.Summary() + ": " + d.Detail() + "\n"
+		}
+		return s
+	}
+
+	t.Run("hosted cloud: DELETE is refused", func(t *testing.T) {
+		m := &cloudDeleteMock{resStatus: http.StatusBadRequest, delStatus: http.StatusConflict, delBody: body}
+		diags := runCloudDelete(t, m, "")
+		if !diags.HasError() || !strings.Contains(all(diags), "Failed to delete cloud cld_del (HTTP 409): "+detail) {
+			t.Fatalf("want the backend detail verbatim, got: %v", all(diags))
+		}
+		if diagsContainSummary(diags, "Cloud Left In DELETING State") {
+			t.Errorf("nothing was marked DELETING: %v", all(diags))
+		}
+	})
+
+	t.Run("cloud with load balancers: PUT state is refused", func(t *testing.T) {
+		m := &cloudDeleteMock{resources: awsVMResource, putStatus: http.StatusConflict, putBody: body}
+		diags := runCloudDelete(t, m, "")
+		if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") || !strings.Contains(all(diags), detail) {
+			t.Fatalf("want the teardown error carrying the backend detail, got: %v", all(diags))
+		}
+		if strings.Contains(all(diags), `{"error"`) {
+			t.Errorf("the raw JSON body leaked into the message: %v", all(diags))
+		}
+		for _, c := range m.teardownCalls() {
+			if strings.HasPrefix(c, "DELETE ") {
+				t.Errorf("deleted although the teardown was refused: %v", m.teardownCalls())
+			}
+		}
+	})
+
+	t.Run("secondary cloud resource: remove_resource is refused", func(t *testing.T) {
+		m := &cloudDeleteMock{removeStatus: http.StatusConflict, removeBody: body}
+		diags := runCloudResourceDelete(t, m.server(t).URL, "cld_del:secondary")
+		if !strings.Contains(all(diags), "(HTTP 409): "+detail) {
+			t.Fatalf("want the backend detail verbatim, got: %v", all(diags))
 		}
 	})
 }
