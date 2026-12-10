@@ -95,7 +95,6 @@ func TestAccComputeConfigAcceleratorSetResource_RealAPI(t *testing.T) {
 			{
 				// The reordered spelling is the stored form; it must plan no change.
 				Config:           realAcceleratorConfig(name, cloudID, "in(A10G,L4)"),
-				PlanOnly:         true,
 				ConfigPlanChecks: emptyPlan,
 			},
 		},
@@ -121,7 +120,6 @@ func TestAccComputeConfigAcceleratorSingleNameResource_RealAPI(t *testing.T) {
 			},
 			{
 				Config:           realAcceleratorConfig(name, cloudID, "L4"),
-				PlanOnly:         true,
 				ConfigPlanChecks: emptyPlan,
 			},
 		},
