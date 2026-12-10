@@ -187,7 +187,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			"compute_stack": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the compute stack of the cloud's primary resource as reported by the API (typically VM).",
+				MarkdownDescription: "Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the primary resource's stack (typically VM). Kubernetes status is fixed at creation: for a K8S cloud whose resources attach separately, set `K8S` here on the parent. Changing it replaces the cloud.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
@@ -2192,10 +2192,8 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 		if defaultResource == nil && len(resources) == 1 {
 			defaultResource = &resources[0]
 		}
-		if defaultResource != nil && defaultResource.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(defaultResource.ComputeStack)
-		} else if cloudResp.Result.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(cloudResp.Result.ComputeStack)
+		if stack, ok := readComputeStack(cloudResp.Result, resources, defaultResource); ok {
+			state.ComputeStack = types.StringValue(stack)
 		}
 
 		// Same defaultResource this block already resolved for
@@ -2236,6 +2234,25 @@ func (r *CloudResource) backfillComputedCloudFields(state *CloudResourceModel, r
 	// resource (see the schema description) - set unconditionally, same as
 	// resource_cloud_resource.go's own Read path, no IsNull/empty guard needed.
 	state.CloudResourceID = types.StringValue(defaultResource.CloudResourceID)
+}
+
+// readComputeStack picks the compute_stack a read reports. A primary resource
+// wins. A cloud with no resources has nothing to derive a stack from, and the
+// API reports its compute_stack as VM whatever it was created with, so the
+// stored is_k8s flag decides: without it, a K8S parent created ahead of its
+// resources would read back VM and plan a replacement.
+func readComputeStack(cloud CloudResult, resources []CloudDeploymentResult, primary *CloudDeploymentResult) (string, bool) {
+	switch {
+	case primary != nil && primary.ComputeStack != "":
+		return primary.ComputeStack, true
+	case len(resources) == 0 && cloud.IsK8s:
+		return "K8S", true
+	case len(resources) == 0:
+		return "VM", true
+	case cloud.ComputeStack != "":
+		return cloud.ComputeStack, true
+	}
+	return "", false
 }
 
 // isK8sComputeStack is the is_k8s value a cloud is created with. The flag is
