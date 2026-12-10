@@ -83,7 +83,7 @@ func (r *WarmPoolResource) Schema(ctx context.Context, req resource.SchemaReques
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name.",
+				MarkdownDescription: "The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name. A pool re-created outside Terraform under the same name is a different pool: refresh drops the old entry from state, and apply fails until you rename it or import the replacement.",
 				PlanModifiers:       replace,
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(warmPoolNamePattern, warmPoolNameRule),

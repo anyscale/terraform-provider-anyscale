@@ -38,7 +38,7 @@ resource "anyscale_warm_pool" "gpu" {
 
 - `cloud_id` (String) The ID of the cloud that holds the pool (`cld_...`).
 - `instance_type` (String) The instance type of the pool's hosts, such as `g5.xlarge`.
-- `name` (String) The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name.
+- `name` (String) The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name. A pool re-created outside Terraform under the same name is a different pool: refresh drops the old entry from state, and apply fails until you rename it or import the replacement.
 
 ### Optional
 
