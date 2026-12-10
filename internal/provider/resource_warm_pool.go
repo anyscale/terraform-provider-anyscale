@@ -86,7 +86,7 @@ func (r *WarmPoolResource) Schema(ctx context.Context, req resource.SchemaReques
 				MarkdownDescription: "The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name.",
 				PlanModifiers:       replace,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(warmPoolNamePattern, "must be up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit"),
+					stringvalidator.RegexMatches(warmPoolNamePattern, warmPoolNameRule),
 					stringvalidator.NoneOf("new"),
 				},
 			},
@@ -195,8 +195,8 @@ func (r *WarmPoolResource) Read(ctx context.Context, req resource.ReadRequest, r
 	// adopts.
 	if !state.ID.IsNull() && state.ID.ValueString() != pool.ID {
 		resp.Diagnostics.AddWarning("Warm Pool Was Replaced Outside Terraform",
-			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Removing it from state; the next plan creates the configured pool.",
-				state.Name.ValueString(), state.ID.ValueString(), pool.ID))
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Removing it from state. Applying the configuration again fails while that pool holds the name: rename the pool in the configuration, or, if you mean to manage the replacement, import it with `terraform import <address> %s/%s`.",
+				state.Name.ValueString(), state.ID.ValueString(), pool.ID, pool.CloudID, pool.Name))
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -238,8 +238,8 @@ func (r *WarmPoolResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	case current.ID != state.ID.ValueString():
 		resp.Diagnostics.AddError("Warm Pool Was Replaced Outside Terraform",
-			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Nothing was changed. Run terraform plan again to create the configured pool.",
-				state.Name.ValueString(), state.ID.ValueString(), current.ID))
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Nothing was changed. Rename the pool in the configuration, or import the replacement with `terraform import <address> %s/%s` if you mean to manage it.",
+				state.Name.ValueString(), state.ID.ValueString(), current.ID, current.CloudID, current.Name))
 		return
 	}
 	body, ok := plan.toRequest(ctx, &resp.Diagnostics, false)
@@ -381,6 +381,5 @@ func (r *WarmPoolResource) cloudResourceName(ctx context.Context, pool *warmPool
 }
 
 var (
-	warmPoolNamePattern    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	warmPoolOneWordPattern = regexp.MustCompile(`^\S+$`)
 )
