@@ -1580,6 +1580,16 @@ func maskNodeFromPrior(ctx context.Context, apiNode types.Object, priorNode type
 		}
 	}
 
+	// `required_resources = {}` sets no hardware requirement, so commonNodeFieldsToAPI sends none
+	// and the API returns the attribute unset (a backend that does receive an all-null object
+	// also returns it unset). Keep the configured empty object, or Terraform reports the null
+	// as an inconsistent result after apply.
+	if priorRR, ok := priorAttrs["required_resources"].(types.Object); ok && isEmptyRequiredResources(priorRR) {
+		if apiRR, ok := masked["required_resources"].(types.Object); ok && apiRR.IsNull() {
+			masked["required_resources"] = priorRR
+		}
+	}
+
 	// resourceMapToAPI canonicalizes well-known resource keys to lowercase
 	// (cpu/gpu/memory/object_store_memory) before sending, so a configured
 	// "CPU" round-trips from the API as "cpu". Restore the user's casing here
@@ -1678,6 +1688,20 @@ func maskWorkerNodesFromPrior(ctx context.Context, apiWorkers types.List, priorW
 	listVal, listDiags := types.ListValue(apiWorkers.ElementType(ctx), masked)
 	diags.Append(listDiags...)
 	return listVal
+}
+
+// isEmptyRequiredResources reports a configured required_resources object with every attribute
+// null, which is what `required_resources = {}` decodes to.
+func isEmptyRequiredResources(o types.Object) bool {
+	if o.IsNull() || o.IsUnknown() {
+		return false
+	}
+	for _, v := range o.Attributes() {
+		if !v.IsNull() {
+			return false
+		}
+	}
+	return true
 }
 
 // nullValueOf returns a typed null value matching the type of v.
