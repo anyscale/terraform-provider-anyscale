@@ -432,8 +432,9 @@ Groups created by directory sync (SCIM) are owned by your identity provider. The
 manage them: importing one, or declaring members for it, fails with an error. Read them with the
 `anyscale_iam_user_group` data source (its `source` attribute is `scim`) and reference their IDs from
 other configuration. A group holding either identity-provider ID reports `scim`, and the
-backend refuses to edit it. A null `source` is a built-in group such as All Users (an older backend also reports it for a group
-without a recorded creator); such groups are treated as managed and can be imported.
+backend refuses to edit it. A built-in group such as All Users has a null `source`: Anyscale manages
+it, so read it with the data source rather than importing it. An ordinary group with no recorded
+creator (older backend) also reports null and is fully manageable.
 
 ### Destroying
 
