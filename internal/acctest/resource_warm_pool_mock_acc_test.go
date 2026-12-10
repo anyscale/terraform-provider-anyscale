@@ -124,6 +124,53 @@ func TestAccWarmPoolResource_MockDeletedOutOfBandRecreates(t *testing.T) {
 	})
 }
 
+// A pool of the state's name that now has another ID is a different pool:
+// refresh drops the resource instead of adopting it, the next apply creates
+// the configured pool, and neither an update nor a destroy touches the
+// unrelated one.
+func TestAccWarmPoolResource_MockReplacedPoolNotAdopted(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newWarmPoolMockServer(t)
+	var firstID, secondID string
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: warmPoolConfig(m, "  idle_timeout_seconds = 300\n"),
+				Check: func(*terraform.State) error {
+					firstID = m.poolID("tfacc-wp-mock")
+					m.takeCalls()
+					return nil
+				},
+			},
+			{
+				PreConfig: func() { m.replacePool("tfacc-wp-mock"); secondID = m.poolID("tfacc-wp-mock") },
+				Config:    warmPoolConfig(m, "  idle_timeout_seconds = 300\n"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(warmPoolAddr, plancheck.ResourceActionCreate),
+				}},
+				// The create finds the name taken by the other pool: the POST
+				// 409s, and the other pool is left alone.
+				ExpectError: regexp.MustCompile(`(?i)already has a warm pool|409`),
+			},
+			{
+				// With the other pool gone, the next apply creates ours.
+				PreConfig: func() { m.deletePool("tfacc-wp-mock"); m.takeCalls() },
+				Config:    warmPoolConfig(m, "  idle_timeout_seconds = 300\n"),
+				Check: func(*terraform.State) error {
+					if got := m.takeCalls(); fmt.Sprint(got) != "[POST]" {
+						return fmt.Errorf("calls = %v, want [POST]", got)
+					}
+					if id := m.poolID("tfacc-wp-mock"); id == firstID || id == secondID {
+						return fmt.Errorf("pool ID %s was reused", id)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
 // Import by "<cloud_id>/<name>" recovers every argument, including the cloud
 // resource name when the pool carries none (taken from the cloud's list).
 func TestAccWarmPoolResource_MockImport(t *testing.T) {

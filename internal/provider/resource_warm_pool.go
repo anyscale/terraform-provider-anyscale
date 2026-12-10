@@ -189,8 +189,32 @@ func (r *WarmPoolResource) Read(ctx context.Context, req resource.ReadRequest, r
 		AddAPIError(&resp.Diagnostics, "read warm pool", err)
 		return
 	}
+	// Pools are addressed by name, so a pool deleted and re-created under the
+	// same name is a different pool. Adopting it would point later updates and
+	// deletes at a pool this state never created. A first import has no ID and
+	// adopts.
+	if !state.ID.IsNull() && state.ID.ValueString() != pool.ID {
+		resp.Diagnostics.AddWarning("Warm Pool Was Replaced Outside Terraform",
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Removing it from state; the next plan creates the configured pool.",
+				state.Name.ValueString(), state.ID.ValueString(), pool.ID))
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	resp.Diagnostics.Append(state.fromAPI(ctx, pool, r.cloudResourceName(ctx, pool))...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// currentPoolMatches reads the pool of the state's name and reports whether it
+// still has the state's ID. gone is true when no pool has the name.
+func (r *WarmPoolResource) currentPoolMatches(ctx context.Context, state WarmPoolResourceModel) (current *warmPoolAPI, gone bool, err error) {
+	pool, err := getWarmPool(ctx, r.client, state.CloudID.ValueString(), state.Name.ValueString())
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, true, nil
+		}
+		return nil, false, err
+	}
+	return pool, false, nil
 }
 
 func (r *WarmPoolResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -203,6 +227,21 @@ func (r *WarmPoolResource) Update(ctx context.Context, req resource.UpdateReques
 	// Only the two limits can change; the rest of the body must repeat the
 	// pool as it is, or the API answers 409. Send the resolved cloud resource
 	// ID so the request matches whatever the pool holds.
+	current, gone, err := r.currentPoolMatches(ctx, state)
+	switch {
+	case err != nil:
+		AddAPIError(&resp.Diagnostics, "read warm pool before update", err)
+		return
+	case gone:
+		resp.Diagnostics.AddError("Warm Pool No Longer Exists",
+			fmt.Sprintf("Warm pool %q (%s) was deleted outside Terraform. Run terraform plan again to create it.", state.Name.ValueString(), state.ID.ValueString()))
+		return
+	case current.ID != state.ID.ValueString():
+		resp.Diagnostics.AddError("Warm Pool Was Replaced Outside Terraform",
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Nothing was changed. Run terraform plan again to create the configured pool.",
+				state.Name.ValueString(), state.ID.ValueString(), current.ID))
+		return
+	}
 	body, ok := plan.toRequest(ctx, &resp.Diagnostics, false)
 	if !ok {
 		return
@@ -222,6 +261,19 @@ func (r *WarmPoolResource) Delete(ctx context.Context, req resource.DeleteReques
 	var state WarmPoolResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	current, gone, err := r.currentPoolMatches(ctx, state)
+	switch {
+	case err != nil:
+		AddAPIError(&resp.Diagnostics, "read warm pool before delete", err)
+		return
+	case gone:
+		return
+	case current.ID != state.ID.ValueString():
+		resp.Diagnostics.AddWarning("Warm Pool Was Replaced Outside Terraform",
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. The pool in state is already gone, so nothing was deleted.",
+				state.Name.ValueString(), state.ID.ValueString(), current.ID))
 		return
 	}
 	if err := deleteWarmPool(ctx, r.client, state.CloudID.ValueString(), state.Name.ValueString()); err != nil {

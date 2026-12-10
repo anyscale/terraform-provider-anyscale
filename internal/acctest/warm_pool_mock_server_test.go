@@ -65,6 +65,23 @@ func (m *warmPoolMockServer) deletePool(name string) {
 	delete(m.pools, name)
 }
 
+// replacePool re-creates the named pool under a new ID, as a delete followed
+// by a create of the same name does outside Terraform.
+func (m *warmPoolMockServer) replacePool(name string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old := m.pools[name]
+	m.seq++
+	old["id"] = fmt.Sprintf("wp_%026d", m.seq)
+}
+
+func (m *warmPoolMockServer) poolID(name string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, _ := m.pools[name]["id"].(string)
+	return id
+}
+
 func (m *warmPoolMockServer) reply(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
