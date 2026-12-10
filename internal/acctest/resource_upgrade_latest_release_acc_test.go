@@ -37,22 +37,16 @@ const latestReleasedProviderVersion = "0.43.6"
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
 // (~/.terraformrc) would otherwise substitute the local build for the released one, so step 1
-// would run the build under test and the test would pass whatever version it names. An empty CLI
-// config file removes the override. The plugin cache is shared so the tests download the release
-// once. Tests using it must not run in parallel (t.Setenv).
+// would run the build under test and the test would pass whatever version it names; implied
+// filesystem mirrors could likewise supply a cached copy. An explicit CLI config with only
+// direct installation rules both out. Tests using it must not run in parallel (t.Setenv).
 func useReleasedProviderFromRegistry(t *testing.T) {
 	t.Helper()
 	cfg := filepath.Join(t.TempDir(), "terraform.rc")
-	if err := os.WriteFile(cfg, nil, 0o600); err != nil {
+	if err := os.WriteFile(cfg, []byte("provider_installation {\n  direct {}\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TF_CLI_CONFIG_FILE", cfg)
-
-	cache := filepath.Join(os.TempDir(), "tfp-acctest-plugin-cache")
-	if err := os.MkdirAll(cache, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("TF_PLUGIN_CACHE_DIR", cache)
 }
 
 // releasedProvider is the last released provider, installed from the Registry.
