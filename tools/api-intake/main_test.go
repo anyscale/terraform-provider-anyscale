@@ -211,3 +211,25 @@ func TestNativeSpecDiff(t *testing.T) {
 		t.Errorf("unmapped paths leaked: %q", got)
 	}
 }
+
+func TestSharedPrefixNarrowedByRoute(t *testing.T) {
+	regs := []Registration{
+		{Name: "a", Prefix: "/api/v2/scheduler", Routes: []string{"/config"}},
+		{Name: "b", Prefix: "/api/v2/scheduler", Routes: []string{"/events"}},
+		{Name: "c", Prefix: "/api/v2/scheduler"}, // routes live in a sub-router
+	}
+	names := func(ep string) string {
+		var n []string
+		for _, i := range servingRouters(regs, ep) {
+			n = append(n, regs[i].Name)
+		}
+		return strings.Join(n, ",")
+	}
+	if got := names("/api/v2/scheduler/config"); got != "a" {
+		t.Errorf("config -> %q, want a", got)
+	}
+	// No router declares the route: keep every prefix match.
+	if got := names("/api/v2/scheduler/queues"); got != "a,b,c" {
+		t.Errorf("queues -> %q, want a,b,c", got)
+	}
+}

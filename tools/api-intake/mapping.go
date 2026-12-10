@@ -238,6 +238,34 @@ func routerServes(reg *Registration, endpoint string) bool {
 	return false
 }
 
+// servingRouters returns the registrations that serve endpoint. When several
+// routers share a mount prefix, routes narrow them to the ones declaring a
+// matching path. If none declares one (the route may sit in a nested
+// sub-router), all prefix matches are kept: over-matching is the safe error.
+func servingRouters(regs []Registration, endpoint string) []int {
+	var byPrefix, byRoute []int
+	for i := range regs {
+		r := &regs[i]
+		if !hasPrefix(endpoint, r.Prefix) {
+			continue
+		}
+		if r.Prefix == apiPrefix && !routerServes(r, endpoint) {
+			continue
+		}
+		byPrefix = append(byPrefix, i)
+		for _, rt := range r.Routes {
+			if pathsMatch(endpoint, normalizeEndpoint(r.Prefix+rt)) {
+				byRoute = append(byRoute, i)
+				break
+			}
+		}
+	}
+	if len(byPrefix) > 1 && len(byRoute) > 0 {
+		return byRoute
+	}
+	return byPrefix
+}
+
 // buildMapping derives the endpoint to router to file map from the registry
 // at ref in the product repo and the provider source tree.
 func buildMapping(read readerFn, providerDir string) (*Mapping, error) {
@@ -254,15 +282,14 @@ func buildMapping(read readerFn, providerDir string) (*Mapping, error) {
 		return nil, err
 	}
 	m := &Mapping{Endpoints: eps, FileEndpoints: map[string]map[string]bool{}, EndpointRouters: map[string][]string{}}
+	filesOf := make([][]string, len(regs))
 	for i := range regs {
-		reg := &regs[i]
-		files := routerFiles(read, reg)
-		for _, ep := range eps {
-			if !routerServes(reg, ep) {
-				continue
-			}
-			m.EndpointRouters[ep] = append(m.EndpointRouters[ep], reg.Name)
-			for _, f := range files {
+		filesOf[i] = routerFiles(read, &regs[i])
+	}
+	for _, ep := range eps {
+		for _, i := range servingRouters(regs, ep) {
+			m.EndpointRouters[ep] = append(m.EndpointRouters[ep], regs[i].Name)
+			for _, f := range filesOf[i] {
 				if m.FileEndpoints[f] == nil {
 					m.FileEndpoints[f] = map[string]bool{}
 				}
