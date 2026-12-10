@@ -147,6 +147,7 @@ Optional:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported - any other key is rejected. Setting `ray.io/accelerator-type` to a non-TPU value requires `required_resources.gpu` to be set (> 0); setting it to a TPU value (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` value here or in `labels`.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--head_node--required_resources))
 - `resources` (Map of Number) The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.
+- `warm_pool` (String) Name of an `anyscale_warm_pool` in the same cloud for this node's nodes to run on, such as `anyscale_warm_pool.example.name`. Set `instance_type` to the pool's instance type. The pool sets the market and zones, and this node's `advanced_instance_config` applies over the pool's.
 
 <a id="nestedatt--head_node--cloud_deployment"></a>
 ### Nested Schema for `head_node.cloud_deployment`
@@ -209,6 +210,7 @@ Optional:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported - any other key is rejected. Setting `ray.io/accelerator-type` to a non-TPU value requires `required_resources.gpu` to be set (> 0); setting it to a TPU value (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` value here or in `labels`.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--head_node--required_resources))
 - `resources` (Map of Number) The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.
+- `warm_pool` (String) Name of an `anyscale_warm_pool` in the same cloud for this node's nodes to run on, such as `anyscale_warm_pool.example.name`. Set `instance_type` to the pool's instance type. The pool sets the market and zones, and this node's `advanced_instance_config` applies over the pool's.
 
 <a id="nestedatt--additional_resources--head_node--cloud_deployment"></a>
 ### Nested Schema for `additional_resources.head_node.cloud_deployment`
@@ -256,6 +258,7 @@ Optional:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported - any other key is rejected. Setting `ray.io/accelerator-type` to a non-TPU value requires `required_resources.gpu` to be set (> 0); setting it to a TPU value (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` value here or in `labels`.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--required_resources))
 - `resources` (Map of Number) The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.
+- `warm_pool` (String) Name of an `anyscale_warm_pool` in the same cloud for this node's nodes to run on, such as `anyscale_warm_pool.example.name`. Set `instance_type` to the pool's instance type. The pool sets the market and zones, and this node's `advanced_instance_config` applies over the pool's.
 
 <a id="nestedatt--additional_resources--worker_nodes--cloud_deployment"></a>
 ### Nested Schema for `additional_resources.worker_nodes.cloud_deployment`
@@ -304,6 +307,7 @@ Optional:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported - any other key is rejected. Setting `ray.io/accelerator-type` to a non-TPU value requires `required_resources.gpu` to be set (> 0); setting it to a TPU value (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` value here or in `labels`.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--worker_nodes--required_resources))
 - `resources` (Map of Number) The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.
+- `warm_pool` (String) Name of an `anyscale_warm_pool` in the same cloud for this node's nodes to run on, such as `anyscale_warm_pool.example.name`. Set `instance_type` to the pool's instance type. The pool sets the market and zones, and this node's `advanced_instance_config` applies over the pool's.
 
 <a id="nestedatt--worker_nodes--cloud_deployment"></a>
 ### Nested Schema for `worker_nodes.cloud_deployment`

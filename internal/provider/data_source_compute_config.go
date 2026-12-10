@@ -217,6 +217,10 @@ func (d *ComputeConfigDataSource) Schema(ctx context.Context, req datasource.Sch
 // identical, so the two cannot share a single schema.Attribute map.
 func dataSourceNodeAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
+		"warm_pool": schema.StringAttribute{
+			Computed:            true,
+			MarkdownDescription: "Name of the warm pool this node's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.",
+		},
 		"instance_type": schema.StringAttribute{
 			Computed:            true,
 			MarkdownDescription: "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP).",

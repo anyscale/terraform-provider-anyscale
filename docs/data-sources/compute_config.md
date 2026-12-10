@@ -126,6 +126,7 @@ Read-Only:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--head_node--required_resources))
 - `resources` (Map of Number) Logical resources available on this node.
+- `warm_pool` (String) Name of the warm pool this node's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.
 
 <a id="nestedatt--additional_resources--head_node--cloud_deployment"></a>
 ### Nested Schema for `additional_resources.head_node.cloud_deployment`
@@ -170,6 +171,7 @@ Read-Only:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--required_resources))
 - `resources` (Map of Number) Logical resources available on this node.
+- `warm_pool` (String) Name of the warm pool this node's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.
 
 <a id="nestedatt--additional_resources--worker_nodes--cloud_deployment"></a>
 ### Nested Schema for `additional_resources.worker_nodes.cloud_deployment`
@@ -211,6 +213,7 @@ Read-Only:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--head_node--required_resources))
 - `resources` (Map of Number) Logical resources available on this node.
+- `warm_pool` (String) Name of the warm pool this node's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.
 
 <a id="nestedatt--head_node--cloud_deployment"></a>
 ### Nested Schema for `head_node.cloud_deployment`
@@ -255,6 +258,7 @@ Read-Only:
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute.
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--worker_nodes--required_resources))
 - `resources` (Map of Number) Logical resources available on this node.
+- `warm_pool` (String) Name of the warm pool this node's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.
 
 <a id="nestedatt--worker_nodes--cloud_deployment"></a>
 ### Nested Schema for `worker_nodes.cloud_deployment`

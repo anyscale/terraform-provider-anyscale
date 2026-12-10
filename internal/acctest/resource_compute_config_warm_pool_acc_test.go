@@ -1,0 +1,225 @@
+package acctest
+
+// A node names a warm pool by name in warm_pool. The API stores and echoes the name on the
+// node, and omits the key when unset (the wire shape in the spec's ComputeNodeType and
+// WorkerNodeType). The mock below echoes the submitted config the same way and records what the
+// provider sent, so a test can assert the request as well as the state.
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+)
+
+type warmPoolMock struct {
+	mu     sync.Mutex
+	record map[string]any
+	// lastSent is the config of the last POST.
+	lastSent map[string]any
+}
+
+func newWarmPoolMock(t *testing.T, seed map[string]any) (*httptest.Server, *warmPoolMock) {
+	t.Helper()
+	m := &warmPoolMock{record: seed}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/compute_templates/search", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results": []any{}, "metadata": map[string]any{"total": 0, "next_paging_token": nil},
+		})
+	})
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/compute_templates/":
+			raw, _ := io.ReadAll(r.Body)
+			var req struct {
+				Name   string         `json:"name"`
+				Config map[string]any `json:"config"`
+			}
+			_ = json.Unmarshal(raw, &req)
+			m.lastSent = req.Config
+			m.record = map[string]any{
+				"id": "cpt_warmpool", "name": req.Name, "version": 1,
+				"created_at": "2026-12-10T00:00:00Z", "last_modified_at": "2026-12-10T00:00:00Z",
+				"archived_at": nil, "config": req.Config,
+			}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": m.record})
+		case r.Method == http.MethodGet && m.record != nil:
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": m.record})
+		case r.Method == http.MethodPost: // archive
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"detail": "not found"}})
+		}
+	}
+	mux.HandleFunc("/api/v2/compute_templates/", handler)
+	mux.HandleFunc("/api/v2/compute_templates", handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server, m
+}
+
+// sentNodeWarmPool returns the warm_pool key of the head node or of worker 0 in the last POST,
+// and whether the key was present at all.
+func (m *warmPoolMock) sentNodeWarmPool(head bool) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var node map[string]any
+	if head {
+		node, _ = m.lastSent["head_node_type"].(map[string]any)
+	} else if ws, ok := m.lastSent["worker_node_types"].([]any); ok && len(ws) > 0 {
+		node, _ = ws[0].(map[string]any)
+	}
+	v, present := node["warm_pool"]
+	s, _ := v.(string)
+	return s, present
+}
+
+func warmPoolConfig(serverURL, headPool, workerPool string) string {
+	attr := func(pool string) string {
+		if pool == "" {
+			return ""
+		}
+		return fmt.Sprintf("warm_pool = %q", pool)
+	}
+	return testAccProviderBlock(serverURL) + fmt.Sprintf(`
+resource "anyscale_compute_config" "test" {
+  name     = "tfacc-warmpool"
+  cloud_id = "cld_mock_warmpool"
+
+  head_node = {
+    instance_type = "m5.large"
+    %s
+  }
+
+  worker_nodes = [{
+    instance_type = "m5.xlarge"
+    min_nodes     = 0
+    max_nodes     = 2
+    %s
+  }]
+}
+`, attr(headPool), attr(workerPool))
+}
+
+// warm_pool is sent on the head and the worker exactly when set, stays in state, plans clean, and
+// a changed name is an in-place update that sends the new name.
+func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, m := newWarmPoolMock(t, nil)
+	sent := func(head bool, want string, wantPresent bool) resource.TestCheckFunc {
+		return func(*terraform.State) error {
+			got, present := m.sentNodeWarmPool(head)
+			if got != want || present != wantPresent {
+				return fmt.Errorf("sent warm_pool (head=%v) = %q present=%v, want %q present=%v", head, got, present, want, wantPresent)
+			}
+			return nil
+		}
+	}
+	const res = "anyscale_compute_config.test"
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: warmPoolConfig(server.URL, "head-pool", "gpu-pool"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(res, "head_node.warm_pool", "head-pool"),
+					resource.TestCheckResourceAttr(res, "worker_nodes.0.warm_pool", "gpu-pool"),
+					sent(true, "head-pool", true),
+					sent(false, "gpu-pool", true),
+				),
+			},
+			{
+				Config: warmPoolConfig(server.URL, "head-pool", "other-pool"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(res, "worker_nodes.0.warm_pool", "other-pool"),
+					sent(false, "other-pool", true),
+				),
+			},
+			{
+				// Removing the attribute omits the key rather than sending an empty name.
+				Config: warmPoolConfig(server.URL, "", ""),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr(res, "head_node.warm_pool"),
+					resource.TestCheckNoResourceAttr(res, "worker_nodes.0.warm_pool"),
+					sent(true, "", false),
+					sent(false, "", false),
+				),
+			},
+		},
+	})
+}
+
+func warmPoolSeed() map[string]any {
+	return map[string]any{
+		"id": "cpt_warmpool", "name": "tfacc-warmpool", "version": 1,
+		"created_at": "2026-12-10T00:00:00Z", "last_modified_at": "2026-12-10T00:00:00Z",
+		"archived_at": nil,
+		"config": map[string]any{
+			"cloud_id":       "cld_mock_warmpool",
+			"head_node_type": map[string]any{"name": "head", "instance_type": "m5.large", "warm_pool": "head-pool"},
+			"worker_node_types": []any{map[string]any{
+				"name": "m5.xlarge", "instance_type": "m5.xlarge", "min_workers": 0, "max_workers": 2,
+				"warm_pool": "gpu-pool",
+			}},
+		},
+	}
+}
+
+// Import recovers warm_pool, a plain user input the API echoes, and the config that sets it then
+// plans clean.
+func TestAccComputeConfigResource_WarmPoolImport_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, _ := newWarmPoolMock(t, warmPoolSeed())
+	cfg := warmPoolConfig(server.URL, "head-pool", "gpu-pool")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				ResourceName: "anyscale_compute_config.test", ImportState: true, ImportStateId: "cpt_warmpool",
+				ImportStatePersist: true, Config: cfg,
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					a := states[0].Attributes
+					if a["head_node.warm_pool"] != "head-pool" || a["worker_nodes.0.warm_pool"] != "gpu-pool" {
+						return fmt.Errorf("import recovered head=%q worker=%q, want head-pool and gpu-pool", a["head_node.warm_pool"], a["worker_nodes.0.warm_pool"])
+					}
+					return nil
+				},
+			},
+			{Config: cfg, PlanOnly: true},
+		},
+	})
+}
+
+// The data source reports warm_pool on the head and the workers.
+func TestAccComputeConfigDataSource_WarmPool_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, _ := newWarmPoolMock(t, warmPoolSeed())
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: testAccProviderBlock(server.URL) + `
+data "anyscale_compute_config" "test" {
+  id = "cpt_warmpool"
+}
+`,
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("data.anyscale_compute_config.test", "head_node.warm_pool", "head-pool"),
+				resource.TestCheckResourceAttr("data.anyscale_compute_config.test", "worker_nodes.0.warm_pool", "gpu-pool"),
+			),
+		}},
+	})
+}
