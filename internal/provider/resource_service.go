@@ -268,7 +268,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			"connection_ids": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Connection IDs for the new service version. Null (the default) keeps the attached connections, federated connection configs included; a list replaces all of them, and `[]` removes them all. Not refreshed, so that null keeps meaning \"leave them alone\"; read the live set from `primary_version.connection_ids`. Changing it rolls out a new version, which `IN_PLACE` rejects.",
+				MarkdownDescription: "Connection IDs for the new service version. Null (the default) keeps the attached connections, federated connection configs included; a list replaces all of them, and `[]` removes them all. Not refreshed, so null keeps meaning \"leave them alone\". `primary_version.connection_ids` omits federated configs, which this provider cannot re-attach: leave this null if the service has them. Changing it rolls out a new version, which `IN_PLACE` rejects.",
 			},
 
 			"version_name": schema.StringAttribute{
