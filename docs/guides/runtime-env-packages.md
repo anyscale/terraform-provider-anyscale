@@ -23,6 +23,10 @@ When the hash changes, the package plans an update with `uri` known after apply,
 service that references `uri` plans a rollout in the same plan. The object name is the hash
 (`pkg_<sha256>.zip`), so each distinct tree is a separate, immutable object.
 
+If Anyscale turns the cloud's project-bucket-path setting on or off after an upload, the next
+refresh re-uploads the package, so `uri` changes and whatever uses it updates once. Earlier URIs
+stay readable; no migration is needed.
+
 If files change between `plan` and `apply`, including when you apply a saved plan, the apply
 fails before uploading anything. Terraform reports this as "Provider produced inconsistent final
 plan" for `content_hash`. Run `terraform plan` again.
