@@ -38,15 +38,15 @@ resource "anyscale_warm_pool" "gpu" {
 
 - `cloud_id` (String) The ID of the cloud that holds the pool (`cld_...`).
 - `instance_type` (String) The instance type of the pool's hosts, such as `g5.xlarge`.
-- `name` (String) The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not `new`. Node groups select the pool by this name.
+- `name` (String) The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name.
 
 ### Optional
 
 - `advanced_instance_config` (String) Default cloud launch settings for the hosts, as JSON (use `jsonencode()`), including a capacity reservation or capacity block. It cannot set the instance type, market or zone. Must not be an empty object; omit it instead.
 - `cloud_resource` (String) The name of the cloud resource the hosts launch in. Omit it when only one of the cloud's cloud resources can hold a pool; the API then picks it and this reports its name.
-- `idle_timeout_seconds` (Number) How long a host may run no node before it is terminated, from 0 (terminate as soon as it is idle) to 86400. Defaults to 600.
+- `idle_timeout_seconds` (Number) How long a host may run without a node before it is terminated, from 0 (as soon as it is idle) to 86400. Defaults to 600.
 - `market` (String) `ON_DEMAND` (default) or `SPOT`. A head node cannot use a spot pool.
-- `max_host_age_seconds` (Number) A host older than this is terminated the next time it runs no node. No limit when unset.
+- `max_host_age_seconds` (Number) A host older than this is terminated the next time it is idle. No limit when unset.
 - `zones` (Set of String) The zones the hosts may launch in. Empty (default) lets the scheduler choose.
 
 ### Read-Only

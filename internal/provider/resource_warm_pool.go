@@ -83,7 +83,7 @@ func (r *WarmPoolResource) Schema(ctx context.Context, req resource.SchemaReques
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not `new`. Node groups select the pool by this name.",
+				MarkdownDescription: "The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name.",
 				PlanModifiers:       replace,
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(warmPoolNamePattern, "must be up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit"),
@@ -135,12 +135,12 @@ func (r *WarmPoolResource) Schema(ctx context.Context, req resource.SchemaReques
 				Optional:            true,
 				Computed:            true,
 				Default:             int64default.StaticInt64(600),
-				MarkdownDescription: "How long a host may run no node before it is terminated, from 0 (terminate as soon as it is idle) to 86400. Defaults to 600.",
+				MarkdownDescription: "How long a host may run without a node before it is terminated, from 0 (as soon as it is idle) to 86400. Defaults to 600.",
 				Validators:          []validator.Int64{int64validator.Between(0, 86400)},
 			},
 			"max_host_age_seconds": schema.Int64Attribute{
 				Optional:            true,
-				MarkdownDescription: "A host older than this is terminated the next time it runs no node. No limit when unset.",
+				MarkdownDescription: "A host older than this is terminated the next time it is idle. No limit when unset.",
 				Validators:          []validator.Int64{int64validator.Between(1, 2147483647)},
 			},
 		},
