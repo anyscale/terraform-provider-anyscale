@@ -19,16 +19,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-type warmPoolMock struct {
+type ccWarmPoolMock struct {
 	mu     sync.Mutex
 	record map[string]any
 	// lastSent is the config of the last POST.
 	lastSent map[string]any
 }
 
-func newWarmPoolMock(t *testing.T, seed map[string]any) (*httptest.Server, *warmPoolMock) {
+func newCCWarmPoolMock(t *testing.T, seed map[string]any) (*httptest.Server, *ccWarmPoolMock) {
 	t.Helper()
-	m := &warmPoolMock{record: seed}
+	m := &ccWarmPoolMock{record: seed}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v2/compute_templates/search", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
@@ -73,7 +73,7 @@ func newWarmPoolMock(t *testing.T, seed map[string]any) (*httptest.Server, *warm
 
 // sentNodeWarmPool returns the warm_pool key of the head node or of worker 0 in the last POST,
 // and whether the key was present at all.
-func (m *warmPoolMock) sentNodeWarmPool(head bool) (string, bool) {
+func (m *ccWarmPoolMock) sentNodeWarmPool(head bool) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var node map[string]any
@@ -87,7 +87,7 @@ func (m *warmPoolMock) sentNodeWarmPool(head bool) (string, bool) {
 	return s, present
 }
 
-func warmPoolConfig(serverURL, headPool, workerPool string) string {
+func ccWarmPoolConfig(serverURL, headPool, workerPool string) string {
 	attr := func(pool string) string {
 		if pool == "" {
 			return ""
@@ -118,7 +118,7 @@ resource "anyscale_compute_config" "test" {
 // a changed name is an in-place update that sends the new name.
 func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	server, m := newWarmPoolMock(t, nil)
+	server, m := newCCWarmPoolMock(t, nil)
 	sent := func(head bool, want string, wantPresent bool) resource.TestCheckFunc {
 		return func(*terraform.State) error {
 			got, present := m.sentNodeWarmPool(head)
@@ -133,7 +133,7 @@ func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: warmPoolConfig(server.URL, "head-pool", "gpu-pool"),
+				Config: ccWarmPoolConfig(server.URL, "head-pool", "gpu-pool"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(res, "head_node.warm_pool", "head-pool"),
 					resource.TestCheckResourceAttr(res, "worker_nodes.0.warm_pool", "gpu-pool"),
@@ -142,7 +142,7 @@ func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
 				),
 			},
 			{
-				Config: warmPoolConfig(server.URL, "head-pool", "other-pool"),
+				Config: ccWarmPoolConfig(server.URL, "head-pool", "other-pool"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(res, "worker_nodes.0.warm_pool", "other-pool"),
 					sent(false, "other-pool", true),
@@ -150,7 +150,7 @@ func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
 			},
 			{
 				// Removing the attribute omits the key rather than sending an empty name.
-				Config: warmPoolConfig(server.URL, "", ""),
+				Config: ccWarmPoolConfig(server.URL, "", ""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckNoResourceAttr(res, "head_node.warm_pool"),
 					resource.TestCheckNoResourceAttr(res, "worker_nodes.0.warm_pool"),
@@ -162,7 +162,7 @@ func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
 	})
 }
 
-func warmPoolSeed() map[string]any {
+func ccWarmPoolSeed() map[string]any {
 	return map[string]any{
 		"id": "cpt_warmpool", "name": "tfacc-warmpool", "version": 1,
 		"created_at": "2026-12-10T00:00:00Z", "last_modified_at": "2026-12-10T00:00:00Z",
@@ -182,8 +182,8 @@ func warmPoolSeed() map[string]any {
 // plans clean.
 func TestAccComputeConfigResource_WarmPoolImport_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	server, _ := newWarmPoolMock(t, warmPoolSeed())
-	cfg := warmPoolConfig(server.URL, "head-pool", "gpu-pool")
+	server, _ := newCCWarmPoolMock(t, ccWarmPoolSeed())
+	cfg := ccWarmPoolConfig(server.URL, "head-pool", "gpu-pool")
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -207,7 +207,7 @@ func TestAccComputeConfigResource_WarmPoolImport_MockServer(t *testing.T) {
 // The data source reports warm_pool on the head and the workers.
 func TestAccComputeConfigDataSource_WarmPool_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	server, _ := newWarmPoolMock(t, warmPoolSeed())
+	server, _ := newCCWarmPoolMock(t, ccWarmPoolSeed())
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -227,7 +227,7 @@ data "anyscale_compute_config" "test" {
 
 // sentAdditionalNodeWarmPool returns warm_pool on the head or worker 0 of the deployment_configs
 // entry named entry in the last POST.
-func (m *warmPoolMock) sentAdditionalNodeWarmPool(entry string, head bool) (string, bool) {
+func (m *ccWarmPoolMock) sentAdditionalNodeWarmPool(entry string, head bool) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	dcs, _ := m.lastSent["deployment_configs"].([]any)
@@ -249,7 +249,7 @@ func (m *warmPoolMock) sentAdditionalNodeWarmPool(entry string, head bool) (stri
 	return "", false
 }
 
-func warmPoolAdditionalConfig(serverURL, pool string) string {
+func ccWarmPoolAdditionalConfig(serverURL, pool string) string {
 	return testAccProviderBlock(serverURL) + fmt.Sprintf(`
 resource "anyscale_compute_config" "test" {
   name           = "tfacc-warmpool"
@@ -283,7 +283,7 @@ resource "anyscale_compute_config" "test" {
 // worker and read back into state.
 func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	server, m := newWarmPoolMock(t, nil)
+	server, m := newCCWarmPoolMock(t, nil)
 	sent := func(head bool, want string) resource.TestCheckFunc {
 		return func(*terraform.State) error {
 			if got, present := m.sentAdditionalNodeWarmPool("res-b", head); got != want || !present {
@@ -297,7 +297,7 @@ func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *test
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: warmPoolAdditionalConfig(server.URL, "extra-pool"),
+				Config: ccWarmPoolAdditionalConfig(server.URL, "extra-pool"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(res, "additional_resources.0.head_node.warm_pool", "extra-pool"),
 					resource.TestCheckResourceAttr(res, "additional_resources.0.worker_nodes.0.warm_pool", "extra-pool"),
@@ -313,17 +313,17 @@ func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *test
 // fails at plan time with the nested path, not at apply.
 func TestAccComputeConfigResource_WarmPoolAdditionalResourcesValidated_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	server, _ := newWarmPoolMock(t, nil)
+	server, _ := newCCWarmPoolMock(t, nil)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config:      warmPoolAdditionalConfig(server.URL, "Bad_Pool"),
+				Config:      ccWarmPoolAdditionalConfig(server.URL, "Bad_Pool"),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`(?s)Invalid warm_pool.*warm pool name`),
 			},
 			{
-				Config:      warmPoolAdditionalConfig(server.URL, ""),
+				Config:      ccWarmPoolAdditionalConfig(server.URL, ""),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`Invalid warm_pool`),
 			},
