@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -17,6 +18,13 @@ import (
 // from the create request and never changes, and compute_stack is derived from
 // the (absent) primary resource, so it reads VM whatever the cloud was created as.
 func newEmptyCloudMock(t *testing.T) (*httptest.Server, func() bool) {
+	t.Helper()
+	return newEmptyCloudMockFailing(t, nil)
+}
+
+// newEmptyCloudMockFailing is newEmptyCloudMock with a switch that makes the
+// resource list answer 500 while set.
+func newEmptyCloudMockFailing(t *testing.T, failList *atomic.Bool) (*httptest.Server, func() bool) {
 	t.Helper()
 	const id = "cld_emptyk8s_mock"
 	var (
@@ -53,6 +61,10 @@ func newEmptyCloudMock(t *testing.T) (*httptest.Server, func() bool) {
 		_, _ = fmt.Fprintf(w, `{"result": %s}`, cloud())
 	})
 	mux.HandleFunc("/api/v2/clouds/"+id+"/resources", func(w http.ResponseWriter, _ *http.Request) {
+		if failList != nil && failList.Load() {
+			http.Error(w, `{"error": "unavailable"}`, http.StatusInternalServerError)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
 	server := httptest.NewServer(mux)
@@ -130,6 +142,33 @@ func TestAccCloudResource_EmptyVMParentReadsVMResource(t *testing.T) {
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
+			},
+		},
+	})
+}
+
+// A transient resource-list failure must not move an empty K8S parent to the
+// API's VM: the refresh keeps the prior compute_stack, so the plan is empty.
+func TestAccCloudResource_EmptyK8SParentListFailureKeepsComputeStackResource(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	var failList atomic.Bool
+	server, _ := newEmptyCloudMockFailing(t, &failList)
+	cfg := emptyCloudConfig(server.URL, "K8S")
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg},
+			{
+				PreConfig: func() { failList.Store(true) },
+				Config:    cfg,
+				Check:     resource.TestCheckResourceAttr("anyscale_cloud.test", "compute_stack", "K8S"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+			{
+				PreConfig: func() { failList.Store(false) },
+				Config:    cfg,
 			},
 		},
 	})
