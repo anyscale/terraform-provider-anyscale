@@ -706,6 +706,10 @@ type ServiceVersionResult struct {
 	ProductionJobIDs []string        `json:"production_job_ids"`
 	ConnectionIDs    []string        `json:"connection_ids"`
 	RayServeConfig   json.RawMessage `json:"ray_serve_config"`
+	// RayGCSExternalStorageConfig and TracingConfig are not modelled in the resource schema. They
+	// are kept as the raw JSON the API returned so an IN_PLACE update can send them back unchanged.
+	RayGCSExternalStorageConfig json.RawMessage `json:"ray_gcs_external_storage_config"`
+	TracingConfig               json.RawMessage `json:"tracing_config"`
 }
 
 // ServiceStatusChecklistResult mirrors the backend's ServiceStatusChecklist. Modeled as lists
