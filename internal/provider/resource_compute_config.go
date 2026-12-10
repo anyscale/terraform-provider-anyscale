@@ -35,6 +35,7 @@ import (
 var _ resource.Resource = &ComputeConfigResource{}
 var _ resource.ResourceWithImportState = &ComputeConfigResource{}
 var _ resource.ResourceWithValidateConfig = &ComputeConfigResource{}
+var _ resource.ResourceWithModifyPlan = &ComputeConfigResource{}
 
 // NewComputeConfigResource returns a new compute config resource.
 func NewComputeConfigResource() resource.Resource {
@@ -507,10 +508,11 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "Labels to associate the node with for scheduling purposes.",
 		},
 		"required_labels": schema.MapAttribute{
-			ElementType:         types.StringType,
+			ElementType:         AcceleratorLabelType{},
 			Optional:            true,
-			Description:         "Required labels that must be present on the node for scheduling purposes. Only 'ray.io/accelerator-type' and 'ray.io/tpu-topology' are supported. A non-TPU accelerator type (here or in labels) and a GPU count above 0 in required_resources require each other; instance_type does not supply the GPU count.",
-			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. A non-TPU `ray.io/accelerator-type` (set here or in `labels`) and `required_resources.gpu` (> 0) require each other; `instance_type` does not supply the GPU count. A TPU type (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` here or in `labels`.",
+			PlanModifiers:       []planmodifier.Map{keepEquivalentAcceleratorLabels{}},
+			Description:         "Required labels that must be present on the node for scheduling purposes. Only 'ray.io/accelerator-type' and 'ray.io/tpu-topology' are supported. ray.io/accelerator-type is one model or, where the backend supports it, a set such as in(L4, A10G). A GPU accelerator type (here or in labels) and a GPU count above 0 in required_resources require each other; required_resources.accelerator also names the accelerator, and instance_type does not supply the GPU count.",
+			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. `ray.io/accelerator-type` is one model or, where the backend supports it, a set such as `in(L4, A10G)`. A GPU accelerator type (set here or in `labels`) and `required_resources.gpu` (> 0) require each other; `required_resources.accelerator` also names the accelerator, and `instance_type` does not supply the GPU count. A TPU type (starting with `TPU`) requires `required_resources.tpu` and `required_resources.tpu_hosts` (both > 0) plus a `ray.io/tpu-topology` here or in `labels`.",
 		},
 		"advanced_instance_config": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
@@ -940,16 +942,21 @@ func validateRequiredLabels(ctx context.Context, nodePath path.Path, requiredLab
 	return diags
 }
 
-// validateGPUAcceleratorConsistency mirrors the backend's check_gpu_accelerator_consistency, which
-// rejects, with a 422 at apply, a node whose GPU count and accelerator type are not set
-// together: a ray.io/accelerator-type with no GPU count, or a GPU count above 0 with no
-// ray.io/accelerator-type. It reads only what the node submits - required_resources.gpu, and the
-// type from required_labels, else labels - and never instance_type, so an unset gpu means
-// "no GPU" here exactly as it does there. A TPU accelerator type (starting with "TPU") is exempt
-// and validated by the TPU check in validateRequiredLabels.
+// validateGPUAcceleratorConsistency mirrors the part of the backend's
+// check_gpu_accelerator_consistency that every backend version enforces: a
+// ray.io/accelerator-type label with no GPU count, or a GPU count above 0 that names no
+// accelerator at all. It reads only what the node submits - required_resources.gpu, the label from
+// required_labels else labels, and required_resources.accelerator - and never instance_type, so an
+// unset gpu means "no GPU" here exactly as it does there. A label may be one model or a set such
+// as in(A10G,L4); either needs a GPU count. required_resources.accelerator names the accelerator
+// too, so a GPU count beside it alone passes: newer backends accept that and older ones answer
+// with their own error, which is a better arbiter than a plan-time guess. A label that disagrees
+// with required_resources.accelerator, a set beside either alias, and a malformed or TPU-named set
+// are also left to the API, whose answer differs between backend versions. A TPU accelerator type
+// (starting with "TPU") is exempt and validated by the TPU check in validateRequiredLabels.
 //
-// Anything not yet known - either label map, a label value, required_resources or gpu - defers
-// the check to a later plan rather than being read as absent or as zero.
+// Anything not yet known - either label map, a label value, required_resources, gpu or accelerator
+// - defers the check to a later plan rather than being read as absent or as zero.
 func validateGPUAcceleratorConsistency(ctx context.Context, nodePath path.Path, requiredLabels types.Map, labels types.Map, requiredResources types.Object) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -962,6 +969,7 @@ func validateGPUAcceleratorConsistency(ctx context.Context, nodePath path.Path, 
 	}
 
 	var gpu int64
+	aliasSet := false
 	switch {
 	case requiredResources.IsUnknown():
 		return diags
@@ -977,6 +985,10 @@ func validateGPUAcceleratorConsistency(ctx context.Context, nodePath path.Path, 
 		if !reqRes.GPU.IsNull() {
 			gpu = reqRes.GPU.ValueInt64()
 		}
+		if reqRes.Accelerator.IsUnknown() {
+			return diags
+		}
+		aliasSet = !reqRes.Accelerator.IsNull() && reqRes.Accelerator.ValueString() != ""
 	}
 
 	hasGPU, hasType := gpu > 0, acceleratorType != ""
@@ -990,7 +1002,7 @@ func validateGPUAcceleratorConsistency(ctx context.Context, nodePath path.Path, 
 				acceleratorType,
 			),
 		)
-	case hasGPU && !hasType:
+	case hasGPU && !hasType && !aliasSet:
 		diags.AddAttributeError(
 			nodePath.AtName("required_resources").AtName("gpu"),
 			"Missing Accelerator Type for GPU Count",
@@ -1020,7 +1032,7 @@ func firstLabel(key string, maps ...types.Map) (value string, from int, known bo
 		if !ok {
 			continue
 		}
-		str, isStr := v.(types.String)
+		str, isStr := labelElementString(v)
 		if !isStr || str.IsUnknown() {
 			return "", 0, false
 		}
@@ -2207,7 +2219,7 @@ func commonNodeFieldsToAPI(ctx context.Context, resources types.Map, requiredRes
 		labelsMap := make(map[string]interface{})
 		elements := labels.Elements()
 		for key, value := range elements {
-			if strVal, ok := value.(types.String); ok && !strVal.IsNull() {
+			if strVal, ok := labelElementString(value); ok && !strVal.IsNull() {
 				labelsMap[key] = strVal.ValueString()
 			}
 		}
@@ -2221,7 +2233,7 @@ func commonNodeFieldsToAPI(ctx context.Context, resources types.Map, requiredRes
 		requiredLabelsMap := make(map[string]interface{})
 		elements := requiredLabels.Elements()
 		for key, value := range elements {
-			if strVal, ok := value.(types.String); ok && !strVal.IsNull() {
+			if strVal, ok := labelElementString(value); ok && !strVal.IsNull() {
 				requiredLabelsMap[key] = strVal.ValueString()
 			}
 		}
@@ -2415,9 +2427,9 @@ func commonNodeAttrsFromAPI(ctx context.Context, apiMap map[string]interface{}) 
 	}
 
 	// required_labels uses the same shape/handling as labels.
-	requiredLabels := types.MapNull(types.StringType)
+	requiredLabels := types.MapNull(AcceleratorLabelType{})
 	if reqLbl, ok := apiMap["required_labels"].(map[string]interface{}); ok {
-		reqLabelsMap, reqLabelsDiags := InterfaceMapToString(ctx, reqLbl)
+		reqLabelsMap, reqLabelsDiags := interfaceMapToAcceleratorLabels(reqLbl)
 		diags.Append(reqLabelsDiags...)
 		requiredLabels = reqLabelsMap
 	}
@@ -2594,7 +2606,7 @@ func nodeConfigAttrTypes() map[string]attr.Type {
 		"resources":                types.MapType{ElemType: types.Float64Type},
 		"required_resources":       requiredResourcesObjectType(),
 		"labels":                   types.MapType{ElemType: types.StringType},
-		"required_labels":          types.MapType{ElemType: types.StringType},
+		"required_labels":          requiredLabelsMapType(),
 		"advanced_instance_config": jsontypes.NormalizedType{},
 		"flags":                    jsontypes.NormalizedType{},
 		"cloud_deployment":         cloudDeploymentObjectType(),

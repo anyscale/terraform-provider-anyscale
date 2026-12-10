@@ -1,5 +1,9 @@
 ```release-note:fixed
-resource/anyscale_compute_config: A GPU count in `required_resources.gpu` without a `ray.io/accelerator-type` in `required_labels` or `labels`, or an accelerator type without a GPU count, now fails at plan time instead of with an API error at apply. This now covers `labels`-only accelerator types and the nodes in `additional_resources`.
+resource/anyscale_compute_config: A GPU count in `required_resources.gpu` with no accelerator anywhere (`ray.io/accelerator-type` in `required_labels` or `labels`, or `required_resources.accelerator`), or an accelerator label without a GPU count, now fails at plan time instead of with an API error at apply. This covers `labels`-only accelerator types and the nodes in `additional_resources`. A GPU count beside `required_resources.accelerator` alone, an accelerator label that disagrees with it, and malformed sets are left to the API, whose rules differ between backend versions.
+```
+
+```release-note:fixed
+resource/anyscale_compute_config: An accelerator set in `required_labels` such as `in(L4, A10G)` no longer fails with "inconsistent result after apply" or plans a change when the API stores it as `in(A10G,L4)`; a differently ordered or spaced spelling of the same set, including one imported into a configuration, plans no change.
 ```
 
 ```release-note:fixed

@@ -23,6 +23,14 @@ func gpuReqRes(gpu types.Int64) types.Object {
 	})
 }
 
+func gpuReqResWithAccelerator(gpu types.Int64, accelerator types.String) types.Object {
+	return types.ObjectValueMust(requiredResourcesAttrTypes(), map[string]attr.Value{
+		"cpu": types.Int64Null(), "memory": MemoryQuantityValueNull(), "gpu": gpu,
+		"accelerator": accelerator, "tpu": types.Int64Null(), "tpu_hosts": types.Int64Null(),
+		"cpu_architecture": types.StringNull(),
+	})
+}
+
 func labelMap(kv map[string]attr.Value) types.Map {
 	return types.MapValueMust(types.StringType, kv)
 }
@@ -50,6 +58,8 @@ func TestValidateGPUAcceleratorConsistency(t *testing.T) {
 	nullMap := types.MapNull(types.StringType)
 	nullRes := types.ObjectNull(requiredResourcesAttrTypes())
 
+	set := labelMap(map[string]attr.Value{acceleratorKey: types.StringValue("in(L4, A10G)")})
+
 	tests := []struct {
 		name        string
 		reqLabels   types.Map
@@ -71,6 +81,17 @@ func TestValidateGPUAcceleratorConsistency(t *testing.T) {
 		{"type only in labels, required_resources not set", nullMap, t4, nullRes, "Missing GPU Count for Accelerator Type", "head_node.labels"},
 		{"type in required_labels, gpu zero", t4, nullMap, gpuReqRes(types.Int64Value(0)), "Missing GPU Count for Accelerator Type", "head_node.required_labels"},
 		{"required_labels empty type falls back to labels", emptyType, t4, nullRes, "Missing GPU Count for Accelerator Type", "head_node.labels"},
+
+		// required_resources.accelerator names the accelerator too, and a set is a label value:
+		// newer backends accept both, older ones answer at apply, so none fails the plan.
+		{"gpu set, accelerator alone", nullMap, nullMap, gpuReqResWithAccelerator(types.Int64Value(1), types.StringValue("L4")), "", ""},
+		{"gpu set, accelerator unknown", nullMap, nullMap, gpuReqResWithAccelerator(types.Int64Value(1), types.StringUnknown()), "", ""},
+		{"gpu set, empty accelerator string", nullMap, nullMap, gpuReqResWithAccelerator(types.Int64Value(1), types.StringValue("")), "Missing Accelerator Type for GPU Count", "head_node.required_resources.gpu"},
+		{"gpu set, label disagrees with accelerator", t4, nullMap, gpuReqResWithAccelerator(types.Int64Value(1), types.StringValue("L4")), "", ""},
+		{"gpu set, accelerator set in required_labels", set, nullMap, gpuReqResWithAccelerator(types.Int64Value(1), types.StringValue("L4")), "", ""},
+		{"gpu set, set in required_labels", set, nullMap, gpuReqRes(types.Int64Value(1)), "", ""},
+		{"set in required_labels, gpu null", set, nullMap, gpuReqRes(types.Int64Null()), "Missing GPU Count for Accelerator Type", "head_node.required_labels"},
+		{"accelerator alone, gpu null", nullMap, nullMap, gpuReqResWithAccelerator(types.Int64Null(), types.StringValue("L4")), "", ""},
 
 		// Neither set: an instance_type-only GPU node has no submitted GPU and no label.
 		{"neither, gpu null (instance_type supplies the GPUs)", nullMap, nullMap, gpuReqRes(types.Int64Null()), "", ""},
@@ -424,4 +445,49 @@ func TestTPUNodeWithUnknownResources_PassesPlanValidation(t *testing.T) {
 			t.Fatalf("unknown required_resources must defer: %v", diags)
 		}
 	})
+}
+
+// canonicalAcceleratorSet is the backend's stored form of an accelerator set: names sorted,
+// joined by a comma with no spaces, whitespace ignored, and one name alone for in(X). Anything
+// else compares as written.
+func TestCanonicalAcceleratorSet(t *testing.T) {
+	tests := map[string]string{
+		"in(L4, A10G)":     "in(A10G,L4)",
+		"in(A10G,L4)":      "in(A10G,L4)",
+		"in( L4 ,A10G )":   "in(A10G,L4)",
+		"in(T4,L4,A10G)":   "in(A10G,L4,T4)",
+		"in(L4)":           "L4",
+		"L4":               "L4",
+		"":                 "",
+		"in(L4,)":          "in(L4,)",
+		"in(L4, A10G":      "in(L4, A10G",
+		"!in(L4, A10G)":    "!in(L4, A10G)",
+		"TPU-V5E":          "TPU-V5E",
+		"in(a10g,L4)":      "in(L4,a10g)",
+		"in(L4, A10G, L4)": "in(A10G,L4,L4)",
+	}
+	for in, want := range tests {
+		if got := canonicalAcceleratorSet(in); got != want {
+			t.Errorf("canonicalAcceleratorSet(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAcceleratorLabelValueSemanticEquals(t *testing.T) {
+	eq := func(a, b string) bool {
+		got, diags := NewAcceleratorLabelValue(a).StringSemanticEquals(context.Background(), NewAcceleratorLabelValue(b))
+		if diags.HasError() {
+			t.Fatalf("diags: %v", diags)
+		}
+		return got
+	}
+	if !eq("in(L4, A10G)", "in(A10G,L4)") {
+		t.Error("a re-spelled set must be equal to its stored form")
+	}
+	if eq("in(L4, A10G)", "in(A10G,T4)") {
+		t.Error("different sets must differ")
+	}
+	if eq("L4", "T4") {
+		t.Error("different single models must differ")
+	}
 }
