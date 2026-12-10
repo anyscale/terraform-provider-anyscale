@@ -151,8 +151,6 @@ resource "anyscale_service" "test" {
 				PreConfig: func() { assertInPlaceCarried(t, client, serviceID, address) },
 				Config:    cfg("2"),
 				PlanOnly:  true,
-
-				ExpectNonEmptyPlan: true,
 			},
 		},
 	})
