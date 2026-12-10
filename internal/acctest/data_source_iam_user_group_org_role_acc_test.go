@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
@@ -92,20 +91,17 @@ func testAccLogRevokedOrgRoleEvidence(t *testing.T) resource.TestCheckFunc {
 		t.Logf("evidence: data source organization_role attributes in state: base_role=%q additional_roles=%q",
 			ds.Primary.Attributes["organization_role.base_role"], ds.Primary.Attributes["organization_role.additional_roles.#"])
 		path := fmt.Sprintf("/api/v2/role_bindings/organization/%s/principals/user_group/%s?count=50", org.Primary.Attributes["id"], g.Primary.ID)
-		for i := 0; i < 6; i++ {
-			rs, rsBody := userGroupAPI(t, "GET", "/api/v2/iam_migration/release_state", nil)
-			var state struct {
-				Result struct {
-					State                 string `json:"state"`
-					CreatedOnRoleBindings bool   `json:"created_on_role_bindings"`
-				} `json:"result"`
-			}
-			_ = json.Unmarshal(rsBody, &state)
-			ls, lsBody := userGroupAPI(t, "GET", path, nil)
-			t.Logf("evidence[%d]: release_state status=%d state=%q created_on_role_bindings=%v (body %q); listing status=%d len=%d head=%q",
-				i, rs, state.Result.State, state.Result.CreatedOnRoleBindings, truncateBody(string(rsBody), 120), ls, len(lsBody), truncateBody(string(lsBody), 300))
-			time.Sleep(5 * time.Second)
+		rs, rsBody := userGroupAPI(t, "GET", "/api/v2/iam_migration/release_state", nil)
+		var state struct {
+			Result struct {
+				State                 string `json:"state"`
+				CreatedOnRoleBindings bool   `json:"created_on_role_bindings"`
+			} `json:"result"`
 		}
+		_ = json.Unmarshal(rsBody, &state)
+		ls, lsBody := userGroupAPI(t, "GET", path, nil)
+		t.Logf("evidence: release_state status=%d state=%q created_on_role_bindings=%v (body %q); listing status=%d len=%d head=%q",
+			rs, state.Result.State, state.Result.CreatedOnRoleBindings, truncateBody(string(rsBody), 120), ls, len(lsBody), truncateBody(string(lsBody), 300))
 		return nil
 	}
 }

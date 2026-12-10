@@ -389,7 +389,7 @@ func (m *userGroupMockServer) serveRoleBindingPrincipalList(w http.ResponseWrite
 	}
 	m.reply(w, http.StatusOK, map[string]any{
 		"results":  []any{},
-		"metadata": map[string]any{"next_paging_token": nil},
+		"metadata": map[string]any{"total": 0, "total_is_lower_bound": false, "next_paging_token": nil},
 	})
 }
 
