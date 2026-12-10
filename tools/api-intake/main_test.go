@@ -350,6 +350,7 @@ func TestSpecDiffAgainstStoredSnapshot(t *testing.T) {
 	c.Since = head
 	c.Offline = false
 	c.DryRun = true
+	c.NativeDiff = true // the rows asserted below are the native engine's
 	live := `{"paths":{
 	  "/api/v2/policy/cloud/{id}":{"get":{"r":{"$ref":"#/components/schemas/P"}}},
 	  "/api/v2/clouds/{id}/resources":{"get":{"r":{"$ref":"#/components/schemas/P"}}}},
@@ -424,5 +425,32 @@ func TestBadSpecKeepsSnapshotAndCheckpoint(t *testing.T) {
 	last, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
 	if strings.TrimSpace(string(last)) != head {
 		t.Errorf("checkpoint advanced after a failed spec step: %q", last)
+	}
+}
+
+// A failed snapshot write is a visible error and must leave last-seen alone.
+func TestSnapshotWriteFailureLeavesCheckpoint(t *testing.T) {
+	c, head := setup(t)
+	c.Offline = false
+	c.NativeDiff = true
+	write(t, c.State, "last-seen", head+"\n")
+	write(t, c.Product, "backend/server/api/base/models/cloud_base.py", "x = 9\n")
+	commitAll(t, c.Product, "newer commit")
+	// A directory where the snapshot file belongs makes the rename fail.
+	if err := os.MkdirAll(filepath.Join(c.State, "openapi.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"paths":{}}`))
+	}))
+	defer srv.Close()
+	c.SpecURL = srv.URL
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code == 0 || !strings.Contains(errb.String(), "writing snapshot") {
+		t.Errorf("want a visible error, got code %d stderr %q", code, errb.String())
+	}
+	last, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
+	if strings.TrimSpace(string(last)) != head {
+		t.Errorf("checkpoint advanced after a failed snapshot write: %q", last)
 	}
 }

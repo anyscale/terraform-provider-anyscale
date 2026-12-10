@@ -33,7 +33,7 @@ import (
 
 type config struct {
 	Product, Provider, Ref, Since, State, SpecURL string
-	DryRun, Offline, MapOnly                      bool
+	DryRun, Offline, MapOnly, NativeDiff          bool
 	// Fetch, when set, runs before the ref is pinned. main sets it unless offline.
 	Fetch func(dir string) error
 }
@@ -54,6 +54,7 @@ func main() {
 	fs.StringVar(&c.SpecURL, "spec-url", defaultSpecURL, "live OpenAPI spec URL")
 	fs.BoolVar(&c.DryRun, "dry-run", false, "do not write state")
 	fs.BoolVar(&c.Offline, "offline", false, "no network: skip fetch, gh and the live spec")
+	fs.BoolVar(&c.NativeDiff, "native-diff", false, "use the built-in spec diff even when oasdiff is on PATH")
 	fs.BoolVar(&c.MapOnly, "map", false, "print the endpoint to router map and exit")
 	_ = fs.Parse(os.Args[1:])
 	if !c.Offline && !c.MapOnly {
@@ -146,11 +147,13 @@ func run(c config, stdout, stderr io.Writer) int {
 	if !c.DryRun && specOK {
 		if snapshot != nil {
 			if err := writeAtomic(filepath.Join(c.State, "openapi.json"), snapshot); err != nil {
-				fmt.Fprintln(stderr, "warning: writing snapshot:", err)
+				fmt.Fprintln(stderr, "error: writing snapshot; last-seen left unchanged:", err)
+				return 1
 			}
 		}
 		if err := writeAtomic(filepath.Join(c.State, "last-seen"), []byte(head+"\n")); err != nil {
-			fmt.Fprintln(stderr, "warning: writing last-seen:", err)
+			fmt.Fprintln(stderr, "error: writing last-seen:", err)
+			return 1
 		}
 	}
 	return 0
@@ -406,7 +409,7 @@ func specChanges(c config, m *Mapping, stderr io.Writer) (rows []string, snapsho
 		return nil, live, true
 	}
 	var lines []string
-	if bin, lerr := exec.LookPath("oasdiff"); lerr == nil {
+	if bin, lerr := exec.LookPath("oasdiff"); lerr == nil && !c.NativeDiff {
 		lines, err = oasdiffRows(bin, old, live, m)
 	} else {
 		lines, err = nativeDiff(old, live, m)
