@@ -211,6 +211,7 @@ func (p *AnyscaleProvider) Resources(ctx context.Context) []func() resource.Reso
 		NewSchedulerConfigResource,
 		NewSystemClusterResource,
 		NewIAMUserGroupResource,
+		NewWarmPoolResource,
 		NewIAMUserGroupMembersResource,
 		NewIAMRoleGrantResource,
 		NewIAMRoleBindingResource,
