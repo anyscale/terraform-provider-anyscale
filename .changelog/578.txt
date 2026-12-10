@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_compute_config: `required_resources = {}` on a node no longer fails apply with "inconsistent result after apply"; the empty object stays in state.
+```
