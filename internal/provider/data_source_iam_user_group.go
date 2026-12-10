@@ -109,7 +109,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"organization_role": schema.SingleNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "The group's organization role. In an organization that uses role bindings it is read from the group's role bindings and reports only the `owner`, `collaborator` and image-reader roles; otherwise it reflects the organization's legacy permissions. Null when the group has none.",
+				MarkdownDescription: "The group's organization role. In a converted organization it is read from the group's role bindings and reports only the `owner`, `collaborator` and image-reader roles; otherwise it reflects the organization's legacy permissions. Null when the group has none.",
 				Attributes: map[string]schema.Attribute{
 					"base_role": schema.StringAttribute{
 						Computed:            true,
@@ -181,25 +181,35 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
-	// In an organization that uses role bindings, the group's organization
-	// roles are the bindings it holds. The legacy organization_permissions
-	// field is frozen there, so it can be stale or absent. A legacy
-	// organization never has these bindings, so its value is unchanged.
+	// In a converted organization the group's organization roles are the
+	// bindings it holds, and the legacy organization_permissions is a frozen
+	// pre-conversion snapshot. A readable bindings list does not prove
+	// conversion (role bindings are a separate per-organization Beta), so the
+	// release state decides which source is authoritative.
 	rolePerms := group.OrganizationPermissions
+	converted := organizationIsMigrated(ctx, d.client)
 	bindings, bindingsErr := listRoleBindingsForPrincipal(ctx, d.client,
 		roleBindingResourceOrganization, group.OrgID, roleBindingPrincipalUserGroup, groupID)
 	switch {
 	case bindingsErr == nil:
-		if fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings); ok {
+		if converted {
+			// Authoritative: no recognised binding means no role, never the
+			// frozen legacy value.
+			rolePerms, _ = userGroupOrganizationRoleFromBindings(bindings)
+		} else if fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings); ok {
 			rolePerms = fromBindings
 		}
 	case isHTTPStatus(bindingsErr, http.StatusForbidden),
 		isRoleBindingsDisabled(bindingsErr),
 		isHTTPStatus(bindingsErr, http.StatusNotImplemented):
-		// No permission to read the bindings, or the feature is off. Keep the
-		// legacy value; this is the pre-role-bindings path.
+		// Bindings unreadable: no permission, or the feature is off. Keep the
+		// legacy value.
 		tflog.Debug(ctx, "Organization role bindings not readable; using legacy organization_permissions",
 			map[string]any{"user_group_id": groupID, "error": bindingsErr.Error()})
+		if converted {
+			resp.Diagnostics.AddWarning("Organization Role Is a Pre-Conversion Snapshot",
+				fmt.Sprintf("The organization uses role bindings, but the bindings of user group %q could not be read, so organization_role is the pre-conversion snapshot and may be out of date. Reading role bindings needs manage-IAM permission on the organization.", groupID))
+		}
 	default:
 		AddAPIError(&resp.Diagnostics, "read user group organization role bindings", bindingsErr)
 		return
@@ -262,8 +272,7 @@ func userGroupOrganizationRoleValue(perms *userGroupOrganizationPermsAPI) (types
 // userGroupOrganizationRoleFromBindings maps the group's organization-scope
 // role bindings to the organization_role value, in the legacy vocabulary.
 // owner wins over collaborator, and the image readers keep the backend's
-// order. ok is false when no binding uses one of the reported roles, so the
-// caller keeps the legacy organization_permissions value instead.
+// order. ok is false when no binding uses one of the reported roles.
 func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*userGroupOrganizationPermsAPI, bool) {
 	var hasOwner, hasCollaborator, hasImageReader, hasImageReaderNoBase bool
 	for _, binding := range bindings {
@@ -299,4 +308,25 @@ func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*user
 		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader_no_base_images")
 	}
 	return perms, true
+}
+
+// organizationIsMigrated reports whether the organization is converted to role
+// bindings, from GET /api/v2/iam_migration/release_state, which any member can
+// read. A failed lookup reports false: the caller then behaves as it does for
+// an unconverted organization.
+func organizationIsMigrated(ctx context.Context, client *Client) bool {
+	resp, err := DoRequestAndParse[iamReleaseStateResponse](ctx, client, "GET",
+		"/api/v2/iam_migration/release_state", nil, http.StatusOK)
+	if err != nil {
+		tflog.Debug(ctx, "Could not read the organization release state; treating it as not converted",
+			map[string]any{"error": err.Error()})
+		return false
+	}
+	return resp.Result.State == "migrated"
+}
+
+type iamReleaseStateResponse struct {
+	Result struct {
+		State string `json:"state"`
+	} `json:"result"`
 }

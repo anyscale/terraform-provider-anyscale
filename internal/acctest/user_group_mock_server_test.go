@@ -71,6 +71,9 @@ type userGroupMockServer struct {
 	// answers with, measured on the real API as "Permission denied." for an
 	// identity that does not manage IAM on the organization.
 	createForbidden string
+	// releaseState is what GET /api/v2/iam_migration/release_state returns
+	// as state; empty means "legacy".
+	releaseState string
 }
 
 type userGroupMockGroup struct {
@@ -203,6 +206,12 @@ func (m *userGroupMockServer) setScoped(v bool) {
 	m.scoped = v
 }
 
+func (m *userGroupMockServer) setReleaseState(state string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releaseState = state
+}
+
 func (m *userGroupMockServer) setVanishOnWrite(v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -306,6 +315,14 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(path, "/api/v2/organization_collaborators") && r.Method == http.MethodGet:
 		m.serveCollaborators(w, r)
+	case path == "/api/v2/iam_migration/release_state" && r.Method == http.MethodGet:
+		state := m.releaseState
+		if state == "" {
+			state = "legacy"
+		}
+		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{
+			"state": state, "created_on_role_bindings": false,
+		}})
 	case strings.HasPrefix(path, "/api/v2/role_bindings/") && r.Method == http.MethodGet:
 		// The user group data source reads the group's organization-scope role
 		// bindings. This mock models a legacy organization, where the group

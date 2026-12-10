@@ -57,6 +57,23 @@ data "anyscale_iam_user_group" "test" {
 `, name)
 }
 
+// testAccUserGroupOrgRoleRevokedConfig is the same group after both grants are
+// revoked: no role bindings remain, so the data source must report none
+// rather than the frozen pre-conversion value.
+func testAccUserGroupOrgRoleRevokedConfig(name string) string {
+	return fmt.Sprintf(`
+resource "anyscale_iam_user_group" "test" {
+  name = %q
+}
+
+data "anyscale_organization" "test" {}
+
+data "anyscale_iam_user_group" "test" {
+  id = anyscale_iam_user_group.test.id
+}
+`, name)
+}
+
 // testAccCheckUserGroupRoleBindingsGone verifies the group is deleted and owns
 // no organization role bindings: the group delete retires its bindings, so
 // nothing may be left over.
@@ -118,6 +135,14 @@ func TestAccIAMUserGroupDataSource_ConvertedOrgRoleBindings(t *testing.T) {
 					statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
 						tfjsonpath.New("organization_role").AtMapKey("additional_roles"),
 						knownvalue.ListExact([]knownvalue.Check{knownvalue.StringExact("image_reader")})),
+				},
+			},
+			{
+				// Revoking every grant must read null, not the frozen legacy value.
+				Config: testAccUserGroupOrgRoleRevokedConfig(name),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
+						tfjsonpath.New("organization_role"), knownvalue.Null()),
 				},
 			},
 		},

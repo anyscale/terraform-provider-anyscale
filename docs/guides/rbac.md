@@ -390,10 +390,10 @@ group may access. Grant a group a role on a cloud, project, or the organization 
 Anyscale console or API, so adding or removing members can grant or revoke real access. A group's
 organization roles (`base_role`) are not managed by this provider.
 
-In an organization that uses role bindings, the
-[`anyscale_iam_user_group`](../data-sources/iam_user_group.md) data source reads `organization_role`
-from the group's role bindings. If every one of those roles is later revoked from the group, the data
-source falls back to the frozen pre-conversion value instead of reporting none.
+In a converted organization, the [`anyscale_iam_user_group`](../data-sources/iam_user_group.md) data
+source reads `organization_role` from the group's role bindings, so it is `null` once every
+`owner`, `collaborator` and image-reader role is revoked. If the token cannot read the bindings
+(reading them needs manage-IAM), the data source keeps the pre-conversion value and warns.
 
 ### Members must already be in the organization
 

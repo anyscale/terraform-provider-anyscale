@@ -240,3 +240,129 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleOwnerWins(t *testing.T) {
 		}},
 	})
 }
+
+// Converted organization (release_state "migrated"): the bindings list is
+// authoritative, and the frozen legacy value must never come back.
+
+// migratedGroup seeds a group in a migrated organization whose frozen legacy
+// organization_permissions still reads collaborator.
+func (m *userGroupOrgRoleMock) migratedGroup(name string) string {
+	m.ug.setReleaseState("migrated")
+	groupID := m.seedGroup(name)
+	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader"})
+	return groupID
+}
+
+func expectNoOrganizationRole() []statecheck.StateCheck {
+	return []statecheck.StateCheck{statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
+		tfjsonpath.New("organization_role"), knownvalue.Null())}
+}
+
+// A revoked last binding reads null, not the frozen collaborator value.
+func TestAccIAMUserGroupDataSource_MockMigratedEmptyBindingsIsNull(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.migratedGroup("tfacc-ug-role-migrated-empty")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectNoOrganizationRole(),
+		}},
+	})
+}
+
+// Bindings that map to no reported role also read null.
+func TestAccIAMUserGroupDataSource_MockMigratedUnrecognizedBindingsIsNull(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.migratedGroup("tfacc-ug-role-migrated-unmapped")
+	m.grant(groupID, "rol_custom0000000000000000000a")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectNoOrganizationRole(),
+		}},
+	})
+}
+
+// A migrated organization whose bindings the caller cannot read keeps the
+// legacy value. The warning is asserted in
+// TestAccIAMUserGroupDataSource_MockMigratedForbiddenWarns, since
+// resource.Test does not surface warnings.
+func TestAccIAMUserGroupDataSource_MockMigratedForbiddenKeepsLegacy(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.migratedGroup("tfacc-ug-role-migrated-forbidden")
+	m.rb.setListingStatus(http.StatusForbidden)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator", "image_reader"),
+		}},
+	})
+}
+
+// A legacy organization with an empty bindings list keeps the legacy value:
+// an empty list there is not a revocation.
+func TestAccIAMUserGroupDataSource_MockLegacyEmptyBindingsKeepsLegacy(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-legacy-empty")
+	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader"})
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator", "image_reader"),
+		}},
+	})
+}
+
+// A migrating organization is not yet converted: an empty list keeps the
+// legacy value.
+func TestAccIAMUserGroupDataSource_MockMigratingEmptyBindingsKeepsLegacy(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-migrating-empty")
+	m.ug.setReleaseState("migrating")
+	m.setLegacyPermissions(groupID, "collaborator", nil)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator"),
+		}},
+	})
+}
+
+// The 403-on-migrated fallback warns that the value is the pre-conversion
+// snapshot and that reading bindings needs manage-IAM. Driven through the
+// terraform CLI because resource.Test does not surface warnings.
+func TestAccIAMUserGroupDataSource_MockMigratedForbiddenWarns(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.migratedGroup("tfacc-ug-role-migrated-warns")
+	m.rb.setListingStatus(http.StatusForbidden)
+
+	run := cliDevWorkspace(t, m.dataSourceConfig(groupID))
+	lines, out, err := run("plan", "-json")
+	if err != nil {
+		t.Fatalf("plan failed: %v\n%s", err, out)
+	}
+	snapshot := regexp.MustCompile(`(?s)pre-conversion.*manage-IAM`)
+	for _, l := range lines {
+		if l.Type == "diagnostic" && l.Diagnostic.Severity == "warning" &&
+			snapshot.MatchString(l.Diagnostic.Detail) {
+			return
+		}
+	}
+	t.Errorf("want a warning naming the pre-conversion snapshot and manage-IAM; got %v", cliDiagnostics(lines, "warning"))
+}
