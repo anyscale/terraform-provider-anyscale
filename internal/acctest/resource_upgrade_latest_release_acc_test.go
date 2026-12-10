@@ -8,6 +8,12 @@
 // version comes from the Terraform Registry, so these tests need network access to
 // registry.terraform.io.
 //
+// What they catch: plan-visible regressions, such as a changed default, a new RequiresReplace,
+// or a plan modifier that stops absorbing a value the released version stored. What they do not
+// catch: a computed-only attribute renamed or dropped, because Terraform discards state
+// attributes the schema no longer has and plans no change. Follow-up: statecheck.CompareValue
+// between step 1 and step 2 on the computed attributes that matter.
+//
 // Step 1 uses ExternalProviders and step 2 ProtoV6ProviderFactories because a test step takes
 // one or the other. The PreApply check on step 2 is the point of the test: it plans the old
 // state against the new schema before anything is applied.
@@ -15,15 +21,39 @@ package acctest
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
-// latestReleasedProviderVersion is the provider release the upgrade tests start from. Bump it
-// when a release ships so the tests always cover the upgrade users actually perform.
+// latestReleasedProviderVersion is the provider release the upgrade tests start from. It is
+// bumped by hand, as a step of the release checklist, when a release ships, so the tests always
+// cover the upgrade users actually perform.
 const latestReleasedProviderVersion = "0.43.6"
+
+// useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
+// Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
+// (~/.terraformrc) would otherwise substitute the local build for the released one, so step 1
+// would run the build under test and the test would pass whatever version it names. An empty CLI
+// config file removes the override. The plugin cache is shared so the tests download the release
+// once. Tests using it must not run in parallel (t.Setenv).
+func useReleasedProviderFromRegistry(t *testing.T) {
+	t.Helper()
+	cfg := filepath.Join(t.TempDir(), "terraform.rc")
+	if err := os.WriteFile(cfg, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TF_CLI_CONFIG_FILE", cfg)
+
+	cache := filepath.Join(os.TempDir(), "tfp-acctest-plugin-cache")
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TF_PLUGIN_CACHE_DIR", cache)
+}
 
 // releasedProvider is the last released provider, installed from the Registry.
 func releasedProvider() map[string]resource.ExternalProvider {
@@ -55,6 +85,7 @@ func upgradeSteps(cfg string) []resource.TestStep {
 
 func TestAccProjectResource_UpgradeFromLatestRelease(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
+	useReleasedProviderFromRegistry(t)
 	server := newMockProjectServer(t)
 	cfg := testAccProviderBlock(server.URL) + fmt.Sprintf(`
 resource "anyscale_project" "test" {
@@ -69,6 +100,7 @@ resource "anyscale_project" "test" {
 
 func TestAccComputeConfigResource_UpgradeFromLatestRelease(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
+	useReleasedProviderFromRegistry(t)
 	server := newMockComputeConfigServer(t)
 	cfg := testAccProviderBlock(server.URL) + fmt.Sprintf(`
 resource "anyscale_compute_config" "test" {
@@ -98,6 +130,7 @@ resource "anyscale_compute_config" "test" {
 
 func TestAccServiceResource_UpgradeFromLatestRelease(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
+	useReleasedProviderFromRegistry(t)
 	m := newPkgMockBackend(t)
 	m.services = &pkgMockService{}
 	cfg := testAccProviderBlock(m.server.URL) + `
@@ -121,6 +154,7 @@ resource "anyscale_service" "test" {
 
 func TestAccCloudResource_UpgradeFromLatestRelease(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
+	useReleasedProviderFromRegistry(t)
 	server, _ := newMockCloudCreateTimeServer(t)
 	cfg := testAccProviderBlock(server.URL) + `
 resource "anyscale_cloud" "test" {
