@@ -203,6 +203,14 @@ func (m *userGroupMockServer) setScoped(v bool) {
 	m.scoped = v
 }
 
+// setSource changes the source the API reports for a group, as the backend
+// does when a group newly counts as directory-synced.
+func (m *userGroupMockServer) setSource(groupID string, source *string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.groups[groupID].Source = source
+}
+
 func (m *userGroupMockServer) setVanishOnWrite(v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
