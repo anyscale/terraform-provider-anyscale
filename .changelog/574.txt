@@ -1,0 +1,3 @@
+```release-note:changed
+guides/rbac: Explain that a user group holding either identity-provider ID reports `source` as `scim`, and what a null `source` means.
+```
