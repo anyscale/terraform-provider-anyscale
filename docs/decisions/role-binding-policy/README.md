@@ -2,7 +2,7 @@
 
 **Status: approved for build (2026-11-04).** Base `dfda4f2`. Wire facts are either **measured**
 (logged on a premerge converted org with role bindings on, 2026-11-04) or **traced** (read off
-product `origin/master` `f00cd95`, not observed live). Each fact says which.
+product `origin/master`, not observed live). Each fact says which.
 
 ## What it manages
 

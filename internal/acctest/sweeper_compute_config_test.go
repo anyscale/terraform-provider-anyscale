@@ -36,7 +36,18 @@ type sweepComputeConfigListResponse struct {
 	Results  []sweepComputeConfigResult `json:"results"`
 	Metadata struct {
 		NextPagingToken *string `json:"next_paging_token"`
+		Total           *int64  `json:"total"`
 	} `json:"metadata"`
+}
+
+// logComputeSearchGap logs when a search returned fewer rows than metadata.total counted. The
+// backend omits a compute config it can no longer load (it still counts in total), so the sweep
+// cannot see, and cannot archive, those rows. A no-op when total is absent or matches.
+func logComputeSearchGap(total *int64, rows int) {
+	if total != nil && *total > int64(rows) {
+		log.Printf("[sweep:anyscale_compute_config] WARNING: search counted %d compute config(s) but returned %d; the %d the backend could not load were not swept",
+			*total, rows, *total-int64(rows))
+	}
 }
 
 func sweepComputeConfigs(_ string) error {
@@ -164,7 +175,8 @@ func searchComputeConfigsByContains(ctx context.Context, client *provider.Client
 		return nil, fmt.Errorf("marshal compute config search payload: %w", err)
 	}
 
-	return provider.PaginatedRequestWithBody(
+	var total *int64
+	results, err := provider.PaginatedRequestWithBody(
 		ctx, client, "POST", "/api/v2/compute_templates/search",
 		url.Values{"count": []string{"100"}}, body,
 		func(respBody []byte) ([]sweepComputeConfigResult, *string, error) {
@@ -172,9 +184,15 @@ func searchComputeConfigsByContains(ctx context.Context, client *provider.Client
 			if err := json.Unmarshal(respBody, &page); err != nil {
 				return nil, nil, fmt.Errorf("parse compute config search response: %w", err)
 			}
+			total = page.Metadata.Total
 			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
+	if err != nil {
+		return nil, err
+	}
+	logComputeSearchGap(total, len(results))
+	return results, nil
 }
 
 func sweepArchiveComputeConfig(ctx context.Context, client *provider.Client, c sweepComputeConfigResult) error {

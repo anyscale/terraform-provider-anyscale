@@ -221,3 +221,49 @@ func TestAPIErrorDetail_RetriedRead(t *testing.T) {
 		}
 	})
 }
+
+// TestBackendErrorDetail_Envelopes pins backendErrorDetail against the bodies
+// api/v2 really sends. The 422 body is the one GET /api/v2/user_groups/?count=999
+// returned: error.detail is a LIST of structured errors and the readable
+// sentence is error.message. Decoding detail as a string failed on it, so every
+// 422 surfaced as a raw JSON dump.
+//
+// Mutation check: reverting backendErrorDetail to decode only a string
+// error.detail flips the 422 subtests red.
+func TestBackendErrorDetail_Envelopes(t *testing.T) {
+	const live422 = `{"error":{"detail":[{"type":"less_than_equal","loc":["query","count"],"msg":"Input should be less than or equal to 50","input":"999","ctx":{"le":50}}],"message":"query.count: Input should be less than or equal to 50"}}`
+	for _, tc := range []struct {
+		name   string
+		body   string
+		want   string
+		wantOK bool
+	}{
+		{"422 list detail uses message", live422, "query.count: Input should be less than or equal to 50", true},
+		{"string detail", `{"error":{"detail":"Permission denied"}}`, "Permission denied", true},
+		{"message wins over string detail", `{"error":{"detail":"a","message":"b"}}`, "b", true},
+		{"list detail with no message", `{"error":{"detail":[{"msg":"x"}]}}`, "", false},
+		{"empty detail", `{"error":{"detail":""}}`, "", false},
+		{"not an envelope", `{"detail":"nope"}`, "", false},
+		{"not json", `<html>`, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := backendErrorDetail(tc.body)
+			if ok != tc.wantOK || got != tc.want {
+				t.Fatalf("backendErrorDetail = (%q, %v), want (%q, %v)", got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+// A 422 through AddAPIError must show the backend's sentence, not the raw body.
+func TestAddAPIError_422ShowsMessage(t *testing.T) {
+	var diags diag.Diagnostics
+	AddAPIError(&diags, "list user groups", &UnexpectedStatusError{
+		StatusCode: 422,
+		Body:       `{"error":{"detail":[{"type":"less_than_equal","loc":["query","count"],"msg":"Input should be less than or equal to 50"}],"message":"query.count: Input should be less than or equal to 50"}}`,
+	})
+	got := diags[0].Detail()
+	if !strings.Contains(got, "query.count: Input should be less than or equal to 50") || strings.Contains(got, `"detail"`) {
+		t.Fatalf("diagnostic = %q, want the backend message without the raw JSON", got)
+	}
+}
