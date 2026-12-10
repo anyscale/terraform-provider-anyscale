@@ -109,7 +109,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"organization_role": schema.SingleNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "The group's organization role. In a converted organization it is read from the group's role bindings and reports only the `owner`, `collaborator` and image-reader roles; otherwise it reflects the organization's legacy permissions. Null when the group has none.",
+				MarkdownDescription: "The group's organization role. Reports only the `owner`, `collaborator` and image-reader roles. In a converted organization it comes from the group's role bindings alone; otherwise from a recognized role binding if the group has one, else from the organization's legacy permissions. Null when the group has none.",
 				Attributes: map[string]schema.Attribute{
 					"base_role": schema.StringAttribute{
 						Computed:            true,
