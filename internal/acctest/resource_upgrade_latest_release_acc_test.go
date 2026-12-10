@@ -11,8 +11,11 @@
 // What they catch: plan-visible regressions, such as a changed default, a new RequiresReplace,
 // or a plan modifier that stops absorbing a value the released version stored. What they do not
 // catch: a computed-only attribute renamed or dropped, because Terraform discards state
-// attributes the schema no longer has and plans no change. Follow-up: statecheck.CompareValue
-// between step 1 and step 2 on the computed attributes that matter.
+// attributes the schema no longer has and plans no change. upgradeSteps closes that gap for the
+// attributes each test names (the ID and the key computed attributes): statecheck.CompareValue
+// with compare.ValuesSame requires each to read the same after the upgrade as before it.
+// The lists are hand-picked: a new computed attribute that matters must be added to that
+// resource's upgradeSteps list, or the comparison does not cover it.
 //
 // Step 1 uses ExternalProviders and step 2 ProtoV6ProviderFactories because a test step takes
 // one or the other. The PreApply check on step 2 is the point of the test: it plans the old
@@ -25,8 +28,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-testing/compare"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 // latestReleasedProviderVersion is the provider release the upgrade tests start from. It is
@@ -62,12 +68,22 @@ func releasedProvider() map[string]resource.ExternalProvider {
 }
 
 // upgradeSteps returns the two steps every upgrade test shares: apply cfg with the released
-// provider, then plan the same cfg with the current build and require an empty plan.
-func upgradeSteps(cfg string) []resource.TestStep {
+// provider, then plan the same cfg with the current build and require an empty plan. Each of
+// attrs, on the resource at addr, must also hold the same value after the upgrade as the
+// released provider stored: a computed attribute the build renames, drops or recomputes
+// differently changes no plan, so only the comparison sees it. A null attribute must stay null.
+func upgradeSteps(cfg, addr string, attrs ...string) []resource.TestStep {
+	var before, after []statecheck.StateCheck
+	for _, attr := range attrs {
+		comparer := statecheck.CompareValue(compare.ValuesSame())
+		before = append(before, comparer.AddStateValue(addr, tfjsonpath.New(attr)))
+		after = append(after, comparer.AddStateValue(addr, tfjsonpath.New(attr)))
+	}
 	return []resource.TestStep{
 		{
 			ExternalProviders: releasedProvider(),
 			Config:            cfg,
+			ConfigStateChecks: before,
 		},
 		{
 			ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -75,6 +91,7 @@ func upgradeSteps(cfg string) []resource.TestStep {
 			ConfigPlanChecks: resource.ConfigPlanChecks{
 				PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 			},
+			ConfigStateChecks: after,
 		},
 	}
 }
@@ -91,7 +108,7 @@ resource "anyscale_project" "test" {
 }
 `, UniqueName(t, "upgrade-project"))
 
-	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg)})
+	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_project.test", "id", "created_at", "creator_id", "directory_name", "is_default", "last_used_cloud_id")})
 }
 
 func TestAccComputeConfigResource_UpgradeFromLatestRelease(t *testing.T) {
@@ -121,7 +138,7 @@ resource "anyscale_compute_config" "test" {
 }
 `, UniqueName(t, "upgrade-cc"))
 
-	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg)})
+	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_compute_config.test", "id", "config_id", "created_at", "name_version", "version")})
 }
 
 func TestAccServiceResource_UpgradeFromLatestRelease(t *testing.T) {
@@ -145,7 +162,7 @@ resource "anyscale_service" "test" {
   }
 }
 `
-	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg)})
+	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_service.test", "id", "cloud_id", "created_at", "creator_id", "hostname", "base_url", "current_state", "goal_state")})
 }
 
 func TestAccCloudResource_UpgradeFromLatestRelease(t *testing.T) {
@@ -177,5 +194,5 @@ resource "anyscale_cloud" "test" {
   }
 }
 `
-	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg)})
+	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_cloud.test", "id", "cloud_resource_id", "is_empty_cloud")})
 }
