@@ -195,7 +195,7 @@ func (r *WarmPoolResource) Read(ctx context.Context, req resource.ReadRequest, r
 	// adopts.
 	if !state.ID.IsNull() && state.ID.ValueString() != pool.ID {
 		resp.Diagnostics.AddWarning("Warm Pool Was Replaced Outside Terraform",
-			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Removing it from state. Applying the configuration again fails while that pool holds the name: rename the pool in the configuration, or, to manage the replacement, run `terraform state rm <address>` if it is still in state, then `terraform import <address> %s/%s`.",
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Applying the configuration fails while that pool holds the name: rename the pool in the configuration, or, to manage the replacement, run `terraform state rm <resource address>` if the old entry is still in state, then `terraform import <resource address> %s/%s`.",
 				state.Name.ValueString(), state.ID.ValueString(), pool.ID, pool.CloudID, pool.Name))
 		resp.State.RemoveResource(ctx)
 		return
@@ -238,7 +238,7 @@ func (r *WarmPoolResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	case current.ID != state.ID.ValueString():
 		resp.Diagnostics.AddError("Warm Pool Was Replaced Outside Terraform",
-			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Nothing was changed. Rename the pool in the configuration, or, to manage the replacement, run `terraform state rm <address>` first, then `terraform import <address> %s/%s`.",
+			fmt.Sprintf("Warm pool %q in state has ID %s, but the pool of that name is now %s. Nothing was changed. Rename the pool in the configuration, or, to manage the replacement, run `terraform state rm <resource address>` first, then `terraform import <resource address> %s/%s`.",
 				state.Name.ValueString(), state.ID.ValueString(), current.ID, current.CloudID, current.Name))
 		return
 	}
