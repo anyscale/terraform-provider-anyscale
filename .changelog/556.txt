@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_cloud: Destroy now detaches a machine pool from every cloud resource it is attached through, not only the cloud's primary resource. Previously a pool attached through a secondary resource stayed attached and the cloud delete failed.
+```

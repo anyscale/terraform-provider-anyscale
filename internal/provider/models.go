@@ -694,18 +694,20 @@ type ServiceObservabilityURLsResult struct {
 // Deliberately absent: ray_gcs_external_storage_config, tracing_config - niche/advanced per-version
 // configs, scoped out as a documented gap, follow up on demand.
 type ServiceVersionResult struct {
-	ID               string          `json:"id"`
-	CreatedAt        string          `json:"created_at"`
-	Version          string          `json:"version"`
-	CurrentState     string          `json:"current_state"`
-	Weight           int64           `json:"weight"`
-	CurrentWeight    *int64          `json:"current_weight"`
-	TargetWeight     *int64          `json:"target_weight"`
-	BuildID          string          `json:"build_id"`
-	ComputeConfigID  string          `json:"compute_config_id"`
-	ProductionJobIDs []string        `json:"production_job_ids"`
-	ConnectionIDs    []string        `json:"connection_ids"`
-	RayServeConfig   json.RawMessage `json:"ray_serve_config"`
+	ID               string   `json:"id"`
+	CreatedAt        string   `json:"created_at"`
+	Version          string   `json:"version"`
+	CurrentState     string   `json:"current_state"`
+	Weight           int64    `json:"weight"`
+	CurrentWeight    *int64   `json:"current_weight"`
+	TargetWeight     *int64   `json:"target_weight"`
+	BuildID          string   `json:"build_id"`
+	ComputeConfigID  string   `json:"compute_config_id"`
+	ProductionJobIDs []string `json:"production_job_ids"`
+	ConnectionIDs    []string `json:"connection_ids"`
+	// ConnectionConfigIDs are the version's federated connection configs; ConnectionIDs excludes them.
+	ConnectionConfigIDs []string        `json:"connection_config_ids"`
+	RayServeConfig      json.RawMessage `json:"ray_serve_config"`
 }
 
 // ServiceStatusChecklistResult mirrors the backend's ServiceStatusChecklist. Modeled as lists
