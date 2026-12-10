@@ -1,8 +1,12 @@
 ```
 release-note:changed
-provider: Detaching a machine pool now always requires update permission on the cloud (Anyscale no longer exempts it), so `terraform destroy` of an `anyscale_cloud` needs that permission too.
+provider: Detaching a machine pool requires update permission on the cloud (Anyscale no longer exempts it), so destroying an `anyscale_cloud` with machine pools attached needs that permission to detach them.
 ```
 ```
 release-note:changed
-resource/anyscale_cloud: Destroying a hosted cloud Anyscale runs for you (`anymgd-`) with deletion protection on returns a 409 and needs Anyscale support to turn protection off; destroying an `anyscale_cloud_resource` of that cloud fails the same way.
+resource/anyscale_cloud: Destroying a hosted cloud Anyscale runs for you (`anymgd-`) that has deletion protection on returns a 409 until Anyscale support turns protection off.
+```
+```
+release-note:changed
+resource/anyscale_cloud_resource: On a hosted cloud with deletion protection on, removing a secondary resource, or the primary's load-balancer teardown when it is issued, is refused with a 409 the same way.
 ```
