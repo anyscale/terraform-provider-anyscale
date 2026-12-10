@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -303,6 +304,28 @@ func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *test
 					sent(true, "extra-pool"),
 					sent(false, "extra-pool"),
 				),
+			},
+		},
+	})
+}
+
+// ValidateConfig reaches the nodes of additional_resources entries: a bad warm_pool name there
+// fails at plan time with the nested path, not at apply.
+func TestAccComputeConfigResource_WarmPoolAdditionalResourcesValidated_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server, _ := newWarmPoolMock(t, nil)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      warmPoolAdditionalConfig(server.URL, "Bad_Pool"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid warm_pool.*warm pool name`),
+			},
+			{
+				Config:      warmPoolAdditionalConfig(server.URL, ""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Invalid warm_pool`),
 			},
 		},
 	})

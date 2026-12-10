@@ -8,7 +8,6 @@ import (
 	"log"
 	"math"
 	"net/http"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -660,6 +659,7 @@ func (r *ComputeConfigResource) ValidateConfig(ctx context.Context, req resource
 	}
 
 	resp.Diagnostics.Append(validateCloudResourceUniqueness(ctx, data)...)
+	resp.Diagnostics.Append(validateAdditionalResourceWarmPools(ctx, data.AdditionalResources)...)
 
 	if data.WorkerNodes.IsNull() || data.WorkerNodes.IsUnknown() {
 		return
@@ -985,11 +985,52 @@ func validateWorkerNodeBounds(workerPath path.Path, minNodes, maxNodes types.Int
 	return diags
 }
 
-// warmPoolNamePattern is the grammar of a warm pool name, which the backend enforces when a pool
-// is created (validate_warm_pool_name): up to 63 lowercase letters, digits and hyphens, starting
-// and ending with a letter or digit. A node can only name an existing pool, so a value outside
-// it, including the empty string, can never match one.
-var warmPoolNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+// validateAdditionalResourceWarmPools runs validateWarmPool on the head and worker nodes of every
+// additional_resources entry, which ValidateConfig's per-node checks do not otherwise reach.
+// Entries, nodes and lists that are not yet known are skipped. Diagnostics carry the nested
+// attribute path.
+func validateAdditionalResourceWarmPools(ctx context.Context, additional types.List) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if additional.IsNull() || additional.IsUnknown() {
+		return diags
+	}
+	for i, v := range additional.Elements() {
+		obj, ok := v.(types.Object)
+		if !ok || obj.IsNull() || obj.IsUnknown() {
+			continue
+		}
+		var entry AdditionalResourceModel
+		if d := obj.As(ctx, &entry, basetypes.ObjectAsOptions{}); d.HasError() {
+			diags.Append(d...)
+			continue
+		}
+		entryPath := path.Root("additional_resources").AtListIndex(i)
+		if !entry.HeadNode.IsNull() && !entry.HeadNode.IsUnknown() {
+			var head NodeConfigModel
+			if d := entry.HeadNode.As(ctx, &head, basetypes.ObjectAsOptions{}); d.HasError() {
+				diags.Append(d...)
+			} else {
+				diags.Append(validateWarmPool(entryPath.AtName("head_node"), head.WarmPool, head.InstanceType)...)
+			}
+		}
+		if entry.WorkerNodes.IsNull() || entry.WorkerNodes.IsUnknown() {
+			continue
+		}
+		for j, wv := range entry.WorkerNodes.Elements() {
+			wobj, ok := wv.(types.Object)
+			if !ok || wobj.IsNull() || wobj.IsUnknown() {
+				continue
+			}
+			var worker WorkerNodeConfigModel
+			if d := wobj.As(ctx, &worker, basetypes.ObjectAsOptions{}); d.HasError() {
+				diags.Append(d...)
+				continue
+			}
+			diags.Append(validateWarmPool(entryPath.AtName("worker_nodes").AtListIndex(j), worker.WarmPool, worker.InstanceType)...)
+		}
+	}
+	return diags
+}
 
 // validateWarmPool checks a node's warm_pool: the name grammar, and that instance_type is set
 // beside it, which the backend's check_warm_pool_has_instance_type requires. Whether the pool
@@ -1003,7 +1044,7 @@ func validateWarmPool(nodePath path.Path, warmPool, instanceType types.String) d
 		diags.AddAttributeError(
 			nodePath.AtName("warm_pool"),
 			"Invalid warm_pool",
-			fmt.Sprintf("warm_pool %q is not a warm pool name: a name is up to 63 lowercase letters, digits and hyphens, and starts and ends with a letter or digit. Set it to the name of an anyscale_warm_pool, or remove it.", warmPool.ValueString()),
+			fmt.Sprintf("warm_pool %q is not a valid warm pool name: a name %s. Set it to the name of an anyscale_warm_pool, or remove it.", warmPool.ValueString(), warmPoolNameRule),
 		)
 	}
 	if !instanceType.IsUnknown() && (instanceType.IsNull() || instanceType.ValueString() == "") {
