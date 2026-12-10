@@ -700,3 +700,36 @@ resource "anyscale_runtime_env_package" "test" {
 		}},
 	})
 }
+
+// TestAccRuntimeEnvPackageResource_projectIDChangeReplaces: project_id decides where the package
+// is stored, so changing it plans a replace, not an in-place update.
+func TestAccRuntimeEnvPackageResource_projectIDChangeReplaces(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newPkgMockBackend(t)
+	dir := t.TempDir()
+	writePkgFixture(t, dir, "v1")
+	cfg := func(project string) string {
+		return testAccProviderBlock(m.server.URL) + fmt.Sprintf(`
+resource "anyscale_runtime_env_package" "test" {
+  source_dir = %q
+  cloud_id   = %q
+  project_id = %q
+}
+`, dir, pkgMockCloudID, project)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg("prj_first")},
+			{
+				Config: cfg("prj_second"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("anyscale_runtime_env_package.test", plancheck.ResourceActionReplace),
+					},
+				},
+			},
+		},
+	})
+}
