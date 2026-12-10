@@ -55,6 +55,16 @@ resource "anyscale_cloud" "gcp_example" {
   }
 }
 
+# Empty K8S parent, resources attached separately with
+# anyscale_cloud_resource. compute_stack is required here: the
+# cloud's Kubernetes flag is fixed when the parent is created.
+resource "anyscale_cloud" "k8s_parent" {
+  name           = "my-k8s-cloud"
+  cloud_provider = "AWS"
+  region         = "us-west-2"
+  compute_stack  = "K8S"
+}
+
 # AWS EKS (Kubernetes)
 resource "anyscale_cloud" "eks_example" {
   name           = "my-eks-cloud"
