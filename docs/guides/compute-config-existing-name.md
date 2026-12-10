@@ -47,7 +47,9 @@ Import the latest version of the config, then edit and apply.
 3. Edit the configuration to the values you want and apply. The apply publishes the next version of
    the same config (version N+1, same `name`); the previous versions stay in the history.
 
-Import binds to the exact version you give it, not to the latest one, so import the latest. See
+Import binds to the exact version you give it, not to the latest one, so import the latest: importing an
+older version and applying publishes a new latest version built from your configuration, which overwrites any
+newer version's changes. See
 [Importing an existing compute config](./compute-config.md#importing-an-existing-compute-config) for
 the import IDs and what import recovers.
 
