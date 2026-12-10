@@ -2158,10 +2158,13 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 	var defaultResource *CloudDeploymentResult
 	if err != nil {
 		tflog.Warn(ctx, "Failed to list cloud resources; skipping Computed-field backfill and compute_stack correction this read", map[string]any{"cloud_id": cloudID, "error": err.Error()})
-		// compute_stack (see below): no resources available to consult this
-		// read, fall back to the cloud-level derived value.
-		if cloudResp.Result.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(cloudResp.Result.ComputeStack)
+		// compute_stack: no resources to consult this read. Keep the prior
+		// value, since the API's own value is VM for an empty K8S cloud.
+		if stack, ok := computeStackOnListFailure(cloudResp.Result, state.ComputeStack); ok {
+			state.ComputeStack = types.StringValue(stack)
+		}
+		if driftDiags != nil {
+			driftDiags.AddWarning("Could not list cloud resources", fmt.Sprintf("compute_stack was not refreshed for cloud %s: %s", cloudID, err))
 		}
 	} else {
 		r.backfillComputedCloudFields(state, resources)
@@ -2249,6 +2252,23 @@ func readComputeStack(cloud CloudResult, resources []CloudDeploymentResult, prim
 		return "K8S", true
 	case len(resources) == 0:
 		return "VM", true
+	case cloud.ComputeStack != "":
+		return cloud.ComputeStack, true
+	}
+	return "", false
+}
+
+// computeStackOnListFailure picks compute_stack when the resource list is
+// unavailable. A known prior value is kept: the API reports VM for an empty
+// K8S cloud, so adopting it would plan a replacement. With no prior value
+// (import, create), is_k8s decides, and VM from the API is never adopted for
+// an is_k8s cloud.
+func computeStackOnListFailure(cloud CloudResult, prior types.String) (string, bool) {
+	switch {
+	case !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() != "":
+		return prior.ValueString(), true
+	case cloud.IsK8s:
+		return "K8S", true
 	case cloud.ComputeStack != "":
 		return cloud.ComputeStack, true
 	}
