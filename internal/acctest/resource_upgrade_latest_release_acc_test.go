@@ -47,6 +47,8 @@ func useReleasedProviderFromRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("TF_CLI_CONFIG_FILE", cfg)
+	// An inherited plugin cache would be honored and populated by the test run.
+	t.Setenv("TF_PLUGIN_CACHE_DIR", "")
 }
 
 // releasedProvider is the last released provider, installed from the Registry.
