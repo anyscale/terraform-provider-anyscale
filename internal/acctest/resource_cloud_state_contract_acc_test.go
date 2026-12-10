@@ -41,7 +41,7 @@ func TestAccCloudResource_ListRowsCarryEnumState(t *testing.T) {
 	rows, err := provider.PaginatedRequest(context.Background(), client, "/api/v2/clouds", nil,
 		func(body []byte) ([]row, *string, error) {
 			var page struct {
-				Results  []row `json:"results"`
+				Results  *[]row `json:"results"`
 				Metadata struct {
 					NextPagingToken *string `json:"next_paging_token"`
 				} `json:"metadata"`
@@ -49,10 +49,17 @@ func TestAccCloudResource_ListRowsCarryEnumState(t *testing.T) {
 			if err := json.Unmarshal(body, &page); err != nil {
 				return nil, nil, fmt.Errorf("parse clouds page: %w", err)
 			}
-			return page.Results, page.Metadata.NextPagingToken, nil
+			if page.Results == nil {
+				return nil, nil, fmt.Errorf("clouds page has no results key")
+			}
+			return *page.Results, page.Metadata.NextPagingToken, nil
 		})
 	if err != nil {
 		t.Fatalf("list clouds: %v", err)
+	}
+
+	if len(rows) == 0 {
+		t.Skip("SKIP(no-evidence): the token lists no clouds, so there is no `state` to check")
 	}
 
 	seen := map[string]int{}
