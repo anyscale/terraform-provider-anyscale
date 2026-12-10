@@ -127,7 +127,11 @@ func pyImports(read readerFn, src string) []string {
 	return out
 }
 
-func isModelFile(rel string) bool { return strings.Contains(rel, "/models/") }
+// isModelFile limits the import walk to API-layer model modules; database and
+// shared-utils models are storage detail, imported by nearly everything.
+func isModelFile(rel string) bool {
+	return strings.Contains(rel, "/api/") && strings.Contains(rel, "/models/")
+}
 
 // routerFiles returns a router's own file plus the model modules it reaches,
 // following imports from model modules into further model modules.
