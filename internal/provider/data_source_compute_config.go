@@ -219,7 +219,7 @@ func dataSourceNodeAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"warm_pool": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Name of the warm pool this node's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.",
+			MarkdownDescription: "Name of the warm pool this node group's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.",
 		},
 		"instance_type": schema.StringAttribute{
 			Computed:            true,

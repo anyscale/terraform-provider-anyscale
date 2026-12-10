@@ -8,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -452,8 +453,8 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 		},
 		"warm_pool": schema.StringAttribute{
 			Optional:            true,
-			Description:         "Name of an anyscale_warm_pool in the same cloud for this node's nodes to run on. Set instance_type to the pool's instance type.",
-			MarkdownDescription: "Name of an `anyscale_warm_pool` in the same cloud for this node's nodes to run on, such as `anyscale_warm_pool.example.name`. Set `instance_type` to the pool's instance type. The pool sets the market and zones, and this node's `advanced_instance_config` applies over the pool's.",
+			Description:         "Name of an anyscale_warm_pool in the same cloud for this node group's nodes to run on: up to 63 lowercase letters, digits and hyphens. Set instance_type to the pool's instance type.",
+			MarkdownDescription: "Name of an `anyscale_warm_pool` in the same cloud for this node group's nodes to run on, such as `anyscale_warm_pool.example.name`: up to 63 lowercase letters, digits and hyphens. Set `instance_type` to the pool's instance type.",
 		},
 		"resources": schema.MapAttribute{
 			// Optional only: the backend never fills it in when omitted, so
@@ -802,6 +803,7 @@ func validateNodeConfig(ctx context.Context, nodePath path.Path, node NodeConfig
 	var diags diag.Diagnostics
 	diags.Append(validateWholeNumberCustomResources(nodePath.AtName("resources"), node.Resources)...)
 	diags.Append(validateInstanceTypeXORRequiredResources(nodePath, node.InstanceType, node.RequiredResources)...)
+	diags.Append(validateWarmPool(nodePath, node.WarmPool, node.InstanceType)...)
 	diags.Append(validateRequiredLabels(ctx, nodePath, node.RequiredLabels, node.Labels, node.RequiredResources)...)
 	return diags
 }
@@ -978,6 +980,37 @@ func validateWorkerNodeBounds(workerPath path.Path, minNodes, maxNodes types.Int
 			workerPath.AtName("max_nodes"),
 			"Invalid max_nodes",
 			fmt.Sprintf("max_nodes (%d) must be greater than or equal to min_nodes (%d).", max, min),
+		)
+	}
+	return diags
+}
+
+// warmPoolNamePattern is the grammar of a warm pool name, which the backend enforces when a pool
+// is created (validate_warm_pool_name): up to 63 lowercase letters, digits and hyphens, starting
+// and ending with a letter or digit. A node can only name an existing pool, so a value outside
+// it, including the empty string, can never match one.
+var warmPoolNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// validateWarmPool checks a node's warm_pool: the name grammar, and that instance_type is set
+// beside it, which the backend's check_warm_pool_has_instance_type requires. Whether the pool
+// exists, is in the cloud, or has this instance type is left to the API. Unknown values defer.
+func validateWarmPool(nodePath path.Path, warmPool, instanceType types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if warmPool.IsNull() || warmPool.IsUnknown() {
+		return diags
+	}
+	if !warmPoolNamePattern.MatchString(warmPool.ValueString()) {
+		diags.AddAttributeError(
+			nodePath.AtName("warm_pool"),
+			"Invalid warm_pool",
+			fmt.Sprintf("warm_pool %q is not a warm pool name: a name is up to 63 lowercase letters, digits and hyphens, and starts and ends with a letter or digit. Set it to the name of an anyscale_warm_pool, or remove it.", warmPool.ValueString()),
+		)
+	}
+	if !instanceType.IsUnknown() && (instanceType.IsNull() || instanceType.ValueString() == "") {
+		diags.AddAttributeError(
+			nodePath.AtName("instance_type"),
+			"Missing instance_type for warm_pool",
+			"warm_pool is set, so instance_type must also be set to the pool's instance type.",
 		)
 	}
 	return diags

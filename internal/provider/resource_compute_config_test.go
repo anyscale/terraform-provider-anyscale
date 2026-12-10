@@ -9,6 +9,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 )
@@ -920,5 +922,76 @@ func TestCommonNodeAttrsFromAPI_HeadWorkerParity(t *testing.T) {
 	}
 	if strings.Contains(flagsStr.ValueString(), "cloud_deployment") {
 		t.Errorf("commonNodeAttrsFromAPI() flags = %v, should have cloud_deployment stripped out", flagsStr.ValueString())
+	}
+}
+
+// warm_pool is a pool name (the backend's validate_warm_pool_name grammar) and needs an
+// instance_type beside it (check_warm_pool_has_instance_type). The empty string is refused at
+// plan time: the API drops it and a read would return null, an inconsistent result after apply.
+func TestValidateWarmPool(t *testing.T) {
+	str, null, unknown := types.StringValue, types.StringNull(), types.StringUnknown()
+	tests := []struct {
+		name         string
+		pool, itype  types.String
+		wantSummary  string
+		wantPathName string
+	}{
+		{"valid", str("gpu-pool"), str("m5.large"), "", ""},
+		{"single character", str("a"), str("m5.large"), "", ""},
+		{"digits first", str("1pool"), str("m5.large"), "", ""},
+		{"63 characters", str(strings.Repeat("a", 63)), str("m5.large"), "", ""},
+		{"unset", null, str("m5.large"), "", ""},
+		{"unknown pool", unknown, str("m5.large"), "", ""},
+		{"empty string", str(""), str("m5.large"), "Invalid warm_pool", "warm_pool"},
+		{"64 characters", str(strings.Repeat("a", 64)), str("m5.large"), "Invalid warm_pool", "warm_pool"},
+		{"uppercase", str("GPU-pool"), str("m5.large"), "Invalid warm_pool", "warm_pool"},
+		{"underscore", str("gpu_pool"), str("m5.large"), "Invalid warm_pool", "warm_pool"},
+		{"leading hyphen", str("-pool"), str("m5.large"), "Invalid warm_pool", "warm_pool"},
+		{"trailing hyphen", str("pool-"), str("m5.large"), "Invalid warm_pool", "warm_pool"},
+		{"instance_type null", str("gpu-pool"), null, "Missing instance_type for warm_pool", "instance_type"},
+		{"instance_type empty", str("gpu-pool"), str(""), "Missing instance_type for warm_pool", "instance_type"},
+		{"instance_type unknown defers", str("gpu-pool"), unknown, "", ""},
+		{"no pool, no instance_type", null, null, "", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			diags := validateWarmPool(path.Root("head_node"), tc.pool, tc.itype)
+			if tc.wantSummary == "" {
+				if len(diags) != 0 {
+					t.Fatalf("want no diagnostics, got %v", diags)
+				}
+				return
+			}
+			if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != tc.wantSummary {
+				t.Fatalf("want one %q error, got %v", tc.wantSummary, diags)
+			}
+			if wp, ok := diags.Errors()[0].(diag.DiagnosticWithPath); !ok || wp.Path().String() != "head_node."+tc.wantPathName {
+				t.Errorf("path = %v, want head_node.%s", diags.Errors()[0], tc.wantPathName)
+			}
+		})
+	}
+}
+
+// validateNodeConfig runs the warm_pool check for every node it covers.
+func TestValidateNodeConfigRunsWarmPoolCheck(t *testing.T) {
+	node := emptyNodeForWarmPool()
+	node.WarmPool = types.StringValue("")
+	diags := validateNodeConfig(context.Background(), path.Root("head_node"), node)
+	if len(diags.Errors()) != 1 || diags.Errors()[0].Summary() != "Invalid warm_pool" {
+		t.Fatalf("want one Invalid warm_pool error, got %v", diags)
+	}
+}
+
+func emptyNodeForWarmPool() NodeConfigModel {
+	return NodeConfigModel{
+		InstanceType:           types.StringValue("m5.large"),
+		WarmPool:               types.StringNull(),
+		Resources:              types.MapNull(types.Float64Type),
+		RequiredResources:      types.ObjectNull(requiredResourcesAttrTypes()),
+		Labels:                 types.MapNull(types.StringType),
+		RequiredLabels:         types.MapNull(types.StringType),
+		AdvancedInstanceConfig: jsontypes.NewNormalizedNull(),
+		Flags:                  jsontypes.NewNormalizedNull(),
+		CloudDeployment:        types.ObjectNull(cloudDeploymentAttrTypes()),
 	}
 }
