@@ -247,3 +247,34 @@ func TestCloudResourceDelete_404ConfirmsAgainstList(t *testing.T) {
 		})
 	}
 }
+
+// VERIFICATION_FAILED is the backend's terminal failure state (CloudState); the
+// payload carries it with status "ready". The wait used to look only for
+// "failed"/"FAILED", so a cloud in this state was polled until the create
+// timeout. The context deadline below stands in for that timeout: the wait must
+// return the failure after the first poll, not the deadline error.
+//
+// Mutation check: dropping the VERIFICATION_FAILED comparison in
+// waitForCloudReady makes this return context.DeadlineExceeded (or hang to the
+// deadline) and fail.
+func TestWaitForCloudReady_VerificationFailedIsTerminal(t *testing.T) {
+	const cloudID = "cld_verifyfail"
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(w, `{"result": {"id": %q, "status": "ready", "state": "VERIFICATION_FAILED"}}`, cloudID)
+	}))
+	t.Cleanup(server.Close)
+
+	client := NewClientWithToken(server.URL, "test-token")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	err := waitForCloudReady(ctx, client, cloudID, time.Minute)
+	if err == nil || !strings.Contains(err.Error(), "VERIFICATION_FAILED") {
+		t.Fatalf("waitForCloudReady = %v, want a failure naming VERIFICATION_FAILED", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("GET calls = %d, want 1 (terminal state must not be polled again)", got)
+	}
+}

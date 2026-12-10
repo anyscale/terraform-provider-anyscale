@@ -110,11 +110,11 @@ func (d *CloudDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 	}
 	attributes["is_empty_cloud"] = schema.BoolAttribute{
 		Computed:            true,
-		MarkdownDescription: "Whether this is an empty cloud (created without embedded resource configuration).",
+		MarkdownDescription: "Whether this is an empty cloud (created without embedded resource configuration). Null for an Anyscale-hosted cloud, which has no resources to list.",
 	}
 	attributes["cloud_resource_id"] = schema.StringAttribute{
 		Computed:            true,
-		MarkdownDescription: "The unique cloud resource ID assigned by Anyscale for this cloud's default resource. This is what you pass to the Anyscale operator during installation for a K8S cloud. Null for a genuinely empty cloud (no resources attached yet).",
+		MarkdownDescription: "The unique cloud resource ID assigned by Anyscale for this cloud's default resource. This is what you pass to the Anyscale operator during installation for a K8S cloud. Null for an empty cloud (no resources attached yet) and for an Anyscale-hosted cloud.",
 	}
 	// Uniform attribute name with the plural anyscale_clouds data source's
 	// own lineage_tracking_enabled/aggregated_logs_enabled - this data
@@ -245,6 +245,14 @@ func (d *CloudDataSource) readCloudIntoModel(ctx context.Context, cloudID string
 	// does: no resources attached at all means the empty-cloud pattern is in
 	// effect; the default/primary resource (if any) carries the resource ID.
 	resources, err := listCloudResources(ctx, d.client, cloudID)
+	if err != nil && isHostedCloudResourcesError(err) {
+		// An Anyscale-hosted cloud has no resources to list; the backend rejects the
+		// listing with a 400 rather than returning an empty page. Report the
+		// resource-derived attributes as unknown (null) instead of failing the read.
+		config.IsEmptyCloud = types.BoolNull()
+		config.CloudResourceID = types.StringNull()
+		return nil
+	}
 	if err != nil {
 		return err
 	}
