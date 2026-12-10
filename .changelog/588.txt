@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_service: Fix an in-place update failing with "non-ray-serve config has been altered" when the live version has `ray_gcs_external_storage_config` or `tracing_config` set outside Terraform; both are now carried forward.
+```
