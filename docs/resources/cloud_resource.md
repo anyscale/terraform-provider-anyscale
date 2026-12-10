@@ -3,12 +3,12 @@
 page_title: "anyscale_cloud_resource Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages an Anyscale Cloud Resource deployment, which attaches infrastructure configuration to an existing Anyscale Cloud. A cloud's primary resource cannot be replaced: a change that would replace it fails at plan time. On an AWS or GCP VM cloud, destroying the primary resource, which includes removing its block or renaming it without a moved block, tears down the cloud's service load balancers and marks the cloud DELETING, which cannot be undone. A hosted cloud Anyscale runs for you (name starts with anymgd-) can have deletion protection, which refuses with a 409 the removal of a secondary resource, and the primary's load-balancer teardown when it is issued, until Anyscale support turns protection off. See Deleting a cloud ../guides/cloud-resources.md#deleting-a-cloud.
+  Manages an Anyscale Cloud Resource deployment, which attaches infrastructure configuration to an existing Anyscale Cloud. A cloud's primary resource cannot be replaced: a change that would replace it fails at plan time. On an AWS or GCP VM cloud, destroying the primary resource, which includes removing its block or renaming it without a moved block, tears down the cloud's service load balancers and marks the cloud DELETING, which cannot be undone. A deletion-protected hosted cloud (anymgd-) refuses resource removal with a 409. See Deleting a cloud ../guides/cloud-resources.md#deleting-a-cloud.
 ---
 
 # anyscale_cloud_resource (Resource)
 
-Manages an Anyscale Cloud Resource deployment, which attaches infrastructure configuration to an existing Anyscale Cloud. A cloud's primary resource cannot be replaced: a change that would replace it fails at plan time. On an AWS or GCP VM cloud, destroying the primary resource, which includes removing its block or renaming it without a `moved` block, tears down the cloud's service load balancers and marks the cloud `DELETING`, which cannot be undone. A hosted cloud Anyscale runs for you (name starts with `anymgd-`) can have deletion protection, which refuses with a 409 the removal of a secondary resource, and the primary's load-balancer teardown when it is issued, until Anyscale support turns protection off. See [Deleting a cloud](../guides/cloud-resources.md#deleting-a-cloud).
+Manages an Anyscale Cloud Resource deployment, which attaches infrastructure configuration to an existing Anyscale Cloud. A cloud's primary resource cannot be replaced: a change that would replace it fails at plan time. On an AWS or GCP VM cloud, destroying the primary resource, which includes removing its block or renaming it without a `moved` block, tears down the cloud's service load balancers and marks the cloud `DELETING`, which cannot be undone. A deletion-protected hosted cloud (`anymgd-`) refuses resource removal with a 409. See [Deleting a cloud](../guides/cloud-resources.md#deleting-a-cloud).
 
 ## Example Usage
 

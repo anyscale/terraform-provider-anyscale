@@ -296,6 +296,10 @@ out, fix what the error names (or raise `timeouts.delete`) and run `terraform de
 marked `DELETING`, which cannot be undone. If the error says clusters are still running, terminate them first.
 Kubernetes primaries and clouds with no resource skip the teardown.
 
+Anyscale can turn deletion protection on for a cloud it runs for you (its name starts with `anymgd-`).
+While it is on, removing a secondary resource, the primary's load-balancer teardown when it is issued,
+and deleting the cloud are refused with a 409; Anyscale support turns protection off.
+
 So destroying a primary `anyscale_cloud_resource` deletes its cloud. A change that would replace one fails at plan
 time; replace the cloud instead (`terraform apply -replace=anyscale_cloud.<name>`). Terraform cannot catch removing
 the block, renaming it without a `moved` block, `-replace` or taint on it, or `destroy -target`: each starts the
