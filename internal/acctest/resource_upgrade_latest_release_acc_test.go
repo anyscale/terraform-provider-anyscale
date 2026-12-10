@@ -14,6 +14,8 @@
 // attributes the schema no longer has and plans no change. upgradeSteps closes that gap for the
 // attributes each test names (the ID and the key computed attributes): statecheck.CompareValue
 // with compare.ValuesSame requires each to read the same after the upgrade as before it.
+// The lists are hand-picked: a new computed attribute that matters must be added to that
+// resource's upgradeSteps list, or the comparison does not cover it.
 //
 // Step 1 uses ExternalProviders and step 2 ProtoV6ProviderFactories because a test step takes
 // one or the other. The PreApply check on step 2 is the point of the test: it plans the old
