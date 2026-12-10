@@ -50,7 +50,9 @@ its name for good: archiving retires the name for that cloud, so it cannot be re
 Declare the resource under a name that cloud has never used.
 
 Creating under a `(name, cloud_id)` that a live config already holds is refused too, rather than adding a
-version to that config; import the existing config, or choose another name.
+version to that config: import its latest version, edit it, and apply to publish the next version, or
+choose another name. See [Compute Config: Adopting an Existing
+Name](./compute-config-existing-name.md).
 
 ## Renaming a compute config, or changing its cloud
 

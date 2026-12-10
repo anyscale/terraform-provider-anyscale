@@ -1,11 +1,11 @@
 package acctest
 
 // Create must not take over a compute config lineage it did not create.
-// The create request always sends new_version=true, and the backend answers
-// that for an existing (name, cloud) with version N+1 of the existing lineage
-// (201, no error), so before the check in Create an apply under a name made by
-// the CLI or console silently adopted that config and a later destroy archived
-// it. Behavior recorded in docs/decisions/r18-compute-config-lineage-g1-log.md:
+// A create sent with new_version=true gets version N+1 of an existing
+// (name, cloud) lineage (201, no error) instead of an error, so before the
+// check in Create an apply under a name made by the CLI or console silently
+// adopted that config and a later destroy archived it. Behavior recorded in
+// docs/decisions/compute-config-lineage/README.md:
 //
 //   - live lineage, same name+cloud: POST returns 201 with version 2.
 //   - archived lineage: POST returns 409 {"error":{"detail":"Compute config with

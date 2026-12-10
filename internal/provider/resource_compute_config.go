@@ -238,8 +238,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				Description:         "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails: to publish a new version of that config, import its latest version, edit the configuration and apply (see the Adopting an existing compute config name guide). Destroying an imported config archives every version, and its name cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
-				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails: to publish a new version of that config, import its latest version, edit the configuration and apply (see [Adopting an existing compute config name](../guides/compute-config-existing-name.md)). Destroying an imported config archives every version, and its name cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
+				Description:         "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see the Adopting an existing compute config name guide). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
+				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see [Adopting an existing compute config name](../guides/compute-config-existing-name.md)). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -1251,12 +1251,14 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	// Refuse a name that already has a live lineage in this cloud. The create
-	// request always sends new_version=true, which the backend answers with
-	// version N+1 of an existing (name, cloud) lineage instead of an error, so
-	// without this check an apply would silently take over a config created by
-	// the CLI, the console or another state, and destroy would then archive it.
-	// A failed lookup stops the apply rather than skipping the check.
+	// Refuse a name that already has a live lineage in this cloud. Sent with
+	// new_version=true, a create extends an existing (name, cloud) lineage: the
+	// backend answers with version N+1 instead of an error, so without this check
+	// an apply would silently take over a config created by the CLI, the console
+	// or another state, and destroy would then archive it. A failed lookup stops
+	// the apply rather than skipping the check. The request itself goes out with
+	// new_version=false (below), so a lineage created after this lookup is
+	// refused too.
 	existing, err := findLiveComputeConfigLineage(ctx, r.client, plan.Name.ValueString(), plan.CloudID.ValueString(), &resp.Diagnostics)
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "check whether the compute config name is already in use", err)
@@ -1270,7 +1272,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 					"To publish a new version of it, import its latest version "+
 					"(`terraform import anyscale_compute_config.<name> %s`), edit the configuration, and apply: "+
 					"the apply publishes the next version of the same config. "+
-					"Destroying an imported config archives every version, and its name cannot be reused. "+
+					"Destroying this config archives every version, and its name cannot be reused. "+
 					"Otherwise choose a different name. "+
 					"See https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/compute-config-existing-name.",
 				plan.Name.ValueString(), plan.CloudID.ValueString(), int64(existing.Version), existing.ID, existing.ID,

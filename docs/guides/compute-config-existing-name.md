@@ -51,7 +51,7 @@ Import binds to the exact version you give it, not to the latest one, so import 
 [Importing an existing compute config](./compute-config.md#importing-an-existing-compute-config) for
 the import IDs and what import recovers.
 
-## Destroying an imported config archives every version
+## Destroying the config archives every version
 
 Destroy and replace archive the whole config, not just the version Terraform tracks: every version
 under that name, including ones created outside Terraform, is archived together. An archived config

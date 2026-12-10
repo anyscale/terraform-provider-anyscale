@@ -1,7 +1,7 @@
-# R18 G1: compute config lineage behavior (raw log)
+# Compute config lineage: recorded API behavior (raw log)
 
-Probe against `https://console.anyscale.com/api/v2` in the test org, on the static test cloud,
-using one throwaway name. Everything created was archived at the end (steps cleanup, C1: no
+Probes against `https://console.anyscale.com/api/v2` in the test org, on the static test cloud,
+each with one throwaway name. Everything created was archived at the end (steps cleanup, C1: no
 non-archived rows remain). Ids of users, the org and the cloud are redacted; response bodies
 are otherwise verbatim.
 
