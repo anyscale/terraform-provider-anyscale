@@ -96,6 +96,7 @@ type AdditionalResourceModel struct {
 // NodeConfigModel describes a node configuration.
 type NodeConfigModel struct {
 	InstanceType           types.String         `tfsdk:"instance_type"`
+	WarmPool               types.String         `tfsdk:"warm_pool"`
 	Resources              types.Map            `tfsdk:"resources"`                // Map of Float64
 	RequiredResources      types.Object         `tfsdk:"required_resources"`       // RequiredResourcesModel
 	Labels                 types.Map            `tfsdk:"labels"`                   // Map of String
@@ -449,6 +450,11 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 			Required:            true,
 			Description:         "Cloud provider instance type (e.g., m5.2xlarge on AWS, n2-standard-8 on GCP). Use 'custom' when required_resources is provided.",
 			MarkdownDescription: "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP). Use `custom` when `required_resources` is provided.",
+		},
+		"warm_pool": schema.StringAttribute{
+			Optional:            true,
+			Description:         "Name of an anyscale_warm_pool in the same cloud, for this node group's nodes to run on (for example anyscale_warm_pool.example.name). A name is up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit. Set instance_type to the pool's instance type.",
+			MarkdownDescription: "Name of an `anyscale_warm_pool` in the same cloud, for this node group's nodes to run on (for example `anyscale_warm_pool.example.name`). A name is up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit. Set `instance_type` to the pool's instance type.",
 		},
 		"resources": schema.MapAttribute{
 			// Optional only: the backend never fills it in when omitted, so
@@ -848,6 +854,7 @@ func validateNodeConfig(ctx context.Context, nodePath path.Path, node NodeConfig
 	var diags diag.Diagnostics
 	diags.Append(validateWholeNumberCustomResources(nodePath.AtName("resources"), node.Resources)...)
 	diags.Append(validateInstanceTypeXORRequiredResources(nodePath, node.InstanceType, node.RequiredResources)...)
+	diags.Append(validateWarmPool(nodePath, node.WarmPool, node.InstanceType)...)
 	diags.Append(validateRequiredLabels(ctx, nodePath, node.RequiredLabels, node.Labels, node.RequiredResources)...)
 	diags.Append(validateGPUAcceleratorConsistency(ctx, nodePath, node.RequiredLabels, node.Labels, node.RequiredResources)...)
 	return diags
@@ -1116,6 +1123,31 @@ func validateWorkerNodeBounds(workerPath path.Path, minNodes, maxNodes types.Int
 			workerPath.AtName("max_nodes"),
 			"Invalid max_nodes",
 			fmt.Sprintf("max_nodes (%d) must be greater than or equal to min_nodes (%d).", max, min),
+		)
+	}
+	return diags
+}
+
+// validateWarmPool checks a node's warm_pool: the name grammar, and that instance_type is set
+// beside it, which the backend's check_warm_pool_has_instance_type requires. Whether the pool
+// exists, is in the cloud, or has this instance type is left to the API. Unknown values defer.
+func validateWarmPool(nodePath path.Path, warmPool, instanceType types.String) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if warmPool.IsNull() || warmPool.IsUnknown() {
+		return diags
+	}
+	if !warmPoolNamePattern.MatchString(warmPool.ValueString()) {
+		diags.AddAttributeError(
+			nodePath.AtName("warm_pool"),
+			"Invalid warm_pool",
+			fmt.Sprintf("warm_pool %q is not a valid warm pool name: a name %s. Set it to the name of an anyscale_warm_pool, or remove it.", warmPool.ValueString(), warmPoolNameRule),
+		)
+	}
+	if !instanceType.IsUnknown() && (instanceType.IsNull() || instanceType.ValueString() == "") {
+		diags.AddAttributeError(
+			nodePath.AtName("instance_type"),
+			"Missing instance_type for warm_pool",
+			"warm_pool is set, so instance_type must also be set to the pool's instance type.",
 		)
 	}
 	return diags
@@ -1716,7 +1748,7 @@ func maskNodeFromPrior(ctx context.Context, apiNode types.Object, priorNode type
 	priorAttrs := priorNode.Attributes()
 	masked := apiNode.Attributes()
 
-	for _, name := range []string{"resources", "required_resources", "labels", "required_labels", "advanced_instance_config", "flags", "cloud_deployment"} {
+	for _, name := range []string{"warm_pool", "resources", "required_resources", "labels", "required_labels", "advanced_instance_config", "flags", "cloud_deployment"} {
 		if prior, ok := priorAttrs[name]; ok && prior != nil && prior.IsNull() {
 			if apiVal, ok := masked[name]; ok {
 				masked[name] = nullValueOf(apiVal)
@@ -2315,8 +2347,17 @@ func nodeConfigToAPI(ctx context.Context, nodeObj types.Object) (map[string]inte
 
 	config["name"] = "head"
 	config["instance_type"] = node.InstanceType.ValueString()
+	setWarmPool(config, node.WarmPool)
 
 	return config, nil
+}
+
+// setWarmPool sends warm_pool only when set: the API drops an unset key, and an empty string is
+// not a pool name.
+func setWarmPool(config map[string]interface{}, warmPool types.String) {
+	if !warmPool.IsNull() && !warmPool.IsUnknown() && warmPool.ValueString() != "" {
+		config["warm_pool"] = warmPool.ValueString()
+	}
 }
 
 // workerNodeConfigToAPI converts a worker_node object to API format
@@ -2339,6 +2380,7 @@ func workerNodeConfigToAPI(ctx context.Context, workerObj types.Object) (map[str
 	// Start with base node config
 	instanceType := worker.InstanceType.ValueString()
 	config["instance_type"] = instanceType
+	setWarmPool(config, worker.WarmPool)
 
 	// Add worker-specific fields with API translations
 	// Name: Default to instance type if not provided (per CLI behavior).
@@ -2402,6 +2444,11 @@ func commonNodeAttrsFromAPI(ctx context.Context, apiMap map[string]interface{}) 
 	instanceType := types.StringNull()
 	if it, ok := apiMap["instance_type"].(string); ok {
 		instanceType = types.StringValue(it)
+	}
+
+	warmPool := types.StringNull()
+	if wp, ok := apiMap["warm_pool"].(string); ok && wp != "" {
+		warmPool = types.StringValue(wp)
 	}
 
 	// Extract resources (logical resources)
@@ -2471,6 +2518,7 @@ func commonNodeAttrsFromAPI(ctx context.Context, apiMap map[string]interface{}) 
 
 	return map[string]attr.Value{
 		"instance_type":            instanceType,
+		"warm_pool":                warmPool,
 		"resources":                resources,
 		"required_resources":       requiredResources,
 		"labels":                   labels,
@@ -2603,6 +2651,7 @@ func cloudDeploymentAttrTypes() map[string]attr.Type {
 func nodeConfigAttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
 		"instance_type":            types.StringType,
+		"warm_pool":                types.StringType,
 		"resources":                types.MapType{ElemType: types.Float64Type},
 		"required_resources":       requiredResourcesObjectType(),
 		"labels":                   types.MapType{ElemType: types.StringType},
