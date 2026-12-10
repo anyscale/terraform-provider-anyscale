@@ -174,7 +174,16 @@ func TestAccIAMUserGroupDataSource_ConvertedOrgRoleBindings(t *testing.T) {
 				},
 			},
 			{
-				// Revoking every grant must read null, not the frozen legacy value.
+				// Revoke every grant. The data source no longer depends on the
+				// grants, so Terraform reads it during this step's plan, before
+				// they are destroyed: its state here is the pre-revoke value and
+				// is not checked.
+				Config: testAccUserGroupOrgRoleRevokedConfig(name),
+			},
+			{
+				// The next step's plan re-reads the data source after the
+				// revoke. No grants remain, so it must read null, not the
+				// frozen legacy value.
 				Config: testAccUserGroupOrgRoleRevokedConfig(name),
 				Check:  testAccLogRevokedOrgRoleEvidence(t),
 				ConfigStateChecks: []statecheck.StateCheck{
