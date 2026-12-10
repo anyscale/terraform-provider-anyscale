@@ -1,3 +1,3 @@
 ```release-note:changed
-resource/anyscale_compute_config: Creating a config under a name that already exists in the cloud now fails instead of adopting the existing lineage; import the existing config, or choose a new name.
+resource/anyscale_compute_config: Creating a config under a name that already exists in the cloud now fails instead of adopting the existing lineage; import the existing config's latest version, edit it and apply to publish the next version, or choose a new name. See the new "Compute Config: Adopting an Existing Name" guide.
 ```

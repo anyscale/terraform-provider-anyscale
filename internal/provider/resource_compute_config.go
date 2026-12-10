@@ -238,8 +238,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				Description:         "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails; import the existing one instead. The name of a destroyed (archived) config cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
-				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails; import the existing one instead. The name of a destroyed (archived) config cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
+				Description:         "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails: to publish a new version of that config, import its latest version, edit the configuration and apply (see the Adopting an existing compute config name guide). Destroying an imported config archives every version, and its name cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
+				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating a config under a name that already exists in the cloud fails: to publish a new version of that config, import its latest version, edit the configuration and apply (see [Adopting an existing compute config name](../guides/compute-config-existing-name.md)). Destroying an imported config archives every version, and its name cannot be reused. Changing this replaces the resource: a rename cannot be applied to the existing config and must create a new one.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -1267,9 +1267,12 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 			fmt.Sprintf(
 				"A compute config named %q already exists in cloud %q (latest version %d, config_id %s), "+
 					"so creating one would add a version to it instead of creating a new config. "+
-					"To manage the existing config with Terraform, import it: "+
-					"`terraform import anyscale_compute_config.<name> %s`. "+
-					"Otherwise choose a different name.",
+					"To publish a new version of it, import its latest version "+
+					"(`terraform import anyscale_compute_config.<name> %s`), edit the configuration, and apply: "+
+					"the apply publishes the next version of the same config. "+
+					"Destroying an imported config archives every version, and its name cannot be reused. "+
+					"Otherwise choose a different name. "+
+					"See https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/compute-config-existing-name.",
 				plan.Name.ValueString(), plan.CloudID.ValueString(), int64(existing.Version), existing.ID, existing.ID,
 			))
 		return
