@@ -1,0 +1,4 @@
+```
+release-note:added
+resource/anyscale_runtime_env_package: Add optional `project_id`, sent on upload and refresh so the package is stored under the project folder on clouds whose bucket is organized by project.
+```

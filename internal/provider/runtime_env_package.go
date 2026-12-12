@@ -373,6 +373,7 @@ type cloudDataBucketPresignedURLRequest struct {
 	FileName        string  `json:"file_name"`
 	AccessMode      string  `json:"access_mode"`
 	CloudResourceID *string `json:"cloud_resource_id,omitempty"`
+	ProjectID       *string `json:"project_id,omitempty"`
 }
 
 // Access modes for RequestRuntimeEnvPackageURL.
@@ -387,8 +388,10 @@ const presignedURLSchemeHTTP = "http"
 // RequestRuntimeEnvPackageURL asks the control plane for a presigned URL for a runtime_env
 // package object. cloudResourceID may be empty for the cloud's primary resource. The server
 // probes the object on every call, so FileExists is live (except for url_scheme smart_open,
-// where it is always false).
-func RequestRuntimeEnvPackageURL(ctx context.Context, client *Client, cloudID, cloudResourceID, fileName, accessMode string) (*CloudDataBucketPresignedURL, error) {
+// where it is always false). projectID may be empty; when set the backend places the object
+// under that project's folder if the cloud's bucket is organized by project (as the CLI's
+// working_dir upload does), and ignores it otherwise.
+func RequestRuntimeEnvPackageURL(ctx context.Context, client *Client, cloudID, cloudResourceID, projectID, fileName, accessMode string) (*CloudDataBucketPresignedURL, error) {
 	reqBody := cloudDataBucketPresignedURLRequest{
 		FileType:   runtimeEnvPackageFileType,
 		FileName:   fileName,
@@ -396,6 +399,9 @@ func RequestRuntimeEnvPackageURL(ctx context.Context, client *Client, cloudID, c
 	}
 	if cloudResourceID != "" {
 		reqBody.CloudResourceID = &cloudResourceID
+	}
+	if projectID != "" {
+		reqBody.ProjectID = &projectID
 	}
 	body, err := MarshalRequestBody(reqBody)
 	if err != nil {
