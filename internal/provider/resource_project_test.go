@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -275,7 +276,8 @@ func TestProjectResourceDelete_409Detection(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
-			_, _ = w.Write([]byte(`{"detail":"Project has active clusters"}`))
+			// The backend answers 409 for a project that still has jobs or services.
+			_, _ = w.Write([]byte(`{"error":{"detail":"You cannot delete a project unless it has no jobs or services"}}`))
 		}))
 		defer server.Close()
 
@@ -287,6 +289,12 @@ func TestProjectResourceDelete_409Detection(t *testing.T) {
 		}
 		if !diagsContainSummary(diags, "Project Has Active Resources") {
 			t.Errorf("expected 'Project Has Active Resources' diagnostic, got: %v", diags)
+		}
+		// Terminated-but-unarchived jobs and services still block the delete, so the
+		// advice must say to archive or delete their records, not only to terminate.
+		if detail := diags.Errors()[0].Detail(); !strings.Contains(detail, "unarchived jobs or services") ||
+			!strings.Contains(detail, "archive or delete") {
+			t.Errorf("the 409 diagnostic must name unarchived jobs and services and say to archive or delete them, got: %s", detail)
 		}
 	})
 

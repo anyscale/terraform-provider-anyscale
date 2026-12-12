@@ -404,14 +404,14 @@ func (r *ProjectResource) Delete(ctx context.Context, req resource.DeleteRequest
 		if isHTTPStatus(err, http.StatusConflict) {
 			resp.Diagnostics.AddError(
 				"Project Has Active Resources",
-				fmt.Sprintf("Cannot delete project %s: it still has running clusters or workspaces. Terminate all clusters and workspaces in this project, then retry. (%s)", projectID, err.Error()),
+				fmt.Sprintf("Cannot delete project %s: it still has unarchived jobs or services. Terminated ones count until their records are archived or deleted, so terminate them, archive or delete those records, then retry. (%s)", projectID, err.Error()),
 			)
 			return
 		}
 		if isKnownNonTransient403(err) {
 			resp.Diagnostics.AddError(
 				"Project Has Active Resources",
-				fmt.Sprintf("Cannot delete project %s: it still has running jobs or services. Terminate all jobs and services in this project, then retry. (%s)", projectID, err.Error()),
+				fmt.Sprintf("Cannot delete project %s: it still has unarchived jobs or services. Terminated ones count until their records are archived or deleted, so terminate them, archive or delete those records, then retry. (%s)", projectID, err.Error()),
 			)
 			return
 		}

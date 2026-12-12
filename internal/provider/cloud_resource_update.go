@@ -241,8 +241,9 @@ func isAnyscaleManaged(live *CloudDeploymentResult) bool {
 }
 
 const anyscaleManagedCloudUpdateRefusal = "This change cannot be made in place on a cloud created with `anyscale cloud setup`. " +
-	"The Anyscale API refuses every update to an Anyscale-managed cloud resource. Registered clouds " +
-	"(`anyscale cloud register`) and Kubernetes clouds can be updated in place."
+	"The Anyscale API refuses updates to an Anyscale-managed cloud resource, except adding MemoryDB (AWS) " +
+	"or Memorystore (GCP). Registered clouds (`anyscale cloud register`) and Kubernetes clouds can be " +
+	"updated in place."
 
 // addCloudResourceUpdateError turns a failed resources PUT into a designed diagnostic. The
 // refusals the backend can raise all arrive as the same opaque 400, so they are told apart by
