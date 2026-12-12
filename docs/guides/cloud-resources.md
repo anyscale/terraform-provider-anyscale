@@ -281,7 +281,10 @@ resource "anyscale_cloud" "this" {
 ```
 
 Deleting an `anyscale_cloud` resource first attempts to detach any machine pools attached to it, then
-deletes the cloud itself. If a detach fails, the delete still goes ahead and the apply reports a warning
+deletes the cloud itself. Detaching now always requires update permission on the cloud, so a destroy
+run by a principal that can manage machine pools but not update the cloud leaves any attached pools
+in place. If a
+detach fails, the delete still goes ahead and the apply reports a warning
 (naming the pool if one failed to detach, or saying the machine pools could not be listed); if the
 delete then fails because a pool is still attached, detach it with the Anyscale CLI or console and
 apply again.
@@ -292,6 +295,10 @@ primary `anyscale_cloud_resource` is. `timeouts { delete }` (default `30m`) boun
 out, fix what the error names (or raise `timeouts.delete`) and run `terraform destroy` again. The cloud is already
 marked `DELETING`, which cannot be undone. If the error says clusters are still running, terminate them first.
 Kubernetes primaries and clouds with no resource skip the teardown.
+
+Anyscale can turn deletion protection on for a cloud it runs for you (its name starts with `anymgd-`).
+While it is on, removing a secondary resource, the primary's load-balancer teardown when it is issued,
+and deleting the cloud are refused with a 409; Anyscale support turns protection off.
 
 So destroying a primary `anyscale_cloud_resource` deletes its cloud. A change that would replace one fails at plan
 time; replace the cloud instead (`terraform apply -replace=anyscale_cloud.<name>`). Terraform cannot catch removing

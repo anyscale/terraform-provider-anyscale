@@ -3,12 +3,12 @@
 page_title: "anyscale_cloud Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same name already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.
+  Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same name already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage. A deletion-protected hosted cloud (anymgd-) fails destroy with a 409; see Deleting a cloud ../guides/cloud-resources.md#deleting-a-cloud.
 ---
 
 # anyscale_cloud (Resource)
 
-Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.
+Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage. A deletion-protected hosted cloud (`anymgd-`) fails destroy with a 409; see [Deleting a cloud](../guides/cloud-resources.md#deleting-a-cloud).
 
 ## Example Usage
 
