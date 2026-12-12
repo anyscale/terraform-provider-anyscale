@@ -1,0 +1,8 @@
+```
+release-note:changed
+provider: The services guide notes that traffic policy, GCS fault-tolerance settings and tracing are not modelled and are not carried forward on a rollout. GCS fault tolerance is on by default only when the cloud resource the version runs on has Redis registered, so on such a resource a disabled fault tolerance comes back enabled and a custom Redis address is not carried forward.
+```
+```
+release-note:changed
+provider: The compute config guide states that a new version is a full specification, so a field the resource does not model resets to the backend default, as with a CLI-driven version.
+```
