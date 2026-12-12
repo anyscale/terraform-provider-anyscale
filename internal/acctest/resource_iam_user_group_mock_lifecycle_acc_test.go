@@ -506,6 +506,40 @@ resource "anyscale_iam_user_group_members" "test" {
 	}
 }
 
+// TestAccIAMUserGroupResource_MockManagedGroupReportedSCIM: a group already
+// under management that the backend newly reports as "scim" (it holds a
+// directory group ID) fails the refresh and sends no write. The backend
+// refuses writes to such a group with a 409 whatever source it reports, so
+// stopping at Read does not take away anything that worked. Reporting "user"
+// again, as an older backend does, refreshes normally.
+func TestAccIAMUserGroupResource_MockManagedGroupReportedSCIM(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupMockServer(t)
+	cfg := ugMockConfig(m, "tfacc-ug-mock-flip")
+	user, scim := "user", "scim"
+	flip := func(source *string) func() {
+		return func() {
+			if id := m.groupIDByName("tfacc-ug-mock-flip"); id != "" {
+				m.setSource(id, source)
+			}
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: cfg},
+			{
+				PreConfig:   flip(&scim),
+				Config:      cfg,
+				ExpectError: regexp.MustCompile(`(?i)identity\s+provider`),
+			},
+			// Back to "user" so the destroy refresh can run.
+			{PreConfig: flip(&user), Config: cfg},
+		},
+	})
+}
+
 // TestAccIAMUserGroupResource_MockDuplicateName: a 409 from create surfaces the
 // existing group's ID in a ready-to-run import command, and create is sent
 // exactly once.
