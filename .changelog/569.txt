@@ -1,0 +1,4 @@
+```
+release-note:fixed
+data-source/anyscale_iam_user_group: Read `organization_role` from the group's organization role bindings in a converted organization, so the value is no longer stale after conversion and is `null` once every role is revoked. If the bindings cannot be read, the pre-conversion value is kept with a warning.
+```
