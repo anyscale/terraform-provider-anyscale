@@ -1,0 +1,3 @@
+```release-note:new-resource
+resource/anyscale_warm_pool: Manage a cloud's warm pools.
+```

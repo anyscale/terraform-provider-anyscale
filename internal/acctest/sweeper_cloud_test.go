@@ -17,7 +17,7 @@ import (
 func init() {
 	resource.AddTestSweepers("anyscale_cloud", &resource.Sweeper{
 		Name:         "anyscale_cloud",
-		Dependencies: []string{"anyscale_project", "anyscale_compute_config"},
+		Dependencies: []string{"anyscale_project", "anyscale_compute_config", "anyscale_warm_pool"},
 		F:            sweepClouds,
 	})
 }
