@@ -532,8 +532,25 @@ func (d *ComputeConfigDataSource) Read(ctx context.Context, req datasource.ReadR
 	var eff effectiveComputeConfig
 	if len(configData.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(configData)
+		// A lone entry named only by id is resolved like import does: null
+		// means "the cloud's primary resource", so a non-default id must
+		// come back as its name.
+		singleName, resolveErr := resolveSingleIDOnlyPrimaryName(ctx, d.client, configData.CloudID, configData.DeploymentConfigs)
+		if resolveErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", resolveErr.Error())
+			return
+		}
+		if singleName != "" {
+			eff.CloudDeployment = singleName
+		}
 		config.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
+		filledEntries, _, _, fillErr := fillCloudDeploymentNames(ctx, d.client, configData.CloudID, configData.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		configData.DeploymentConfigs = filledEntries
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(configData.DeploymentConfigs, "", nil, nil)
 		if !ok {
 			AddConfigError(&resp.Diagnostics, "Ambiguous Multi-Resource Compute Config",
