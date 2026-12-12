@@ -65,7 +65,7 @@ output "cloud_external_id" {
 ### Optional
 
 - `id` (String) The unique identifier of the cloud. Either `id` or `name` must be specified.
-- `name` (String) The name of the cloud. Either `id` or `name` must be specified. If multiple clouds have the same name, the most recently created one will be returned.
+- `name` (String) The name of the cloud. Either `id` or `name` must be specified. A `DELETING` or `DELETED` cloud is not matched. If multiple live clouds have the same name, the most recently created one is returned.
 
 ### Read-Only
 

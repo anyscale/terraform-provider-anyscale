@@ -106,7 +106,7 @@ func (d *CloudDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 	attributes["name"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
-		MarkdownDescription: "The name of the cloud. Either `id` or `name` must be specified. If multiple clouds have the same name, the most recently created one will be returned.",
+		MarkdownDescription: "The name of the cloud. Either `id` or `name` must be specified. A `DELETING` or `DELETED` cloud is not matched. If multiple live clouds have the same name, the most recently created one is returned.",
 	}
 	attributes["is_empty_cloud"] = schema.BoolAttribute{
 		Computed:            true,
@@ -277,7 +277,7 @@ func (d *CloudDataSource) findCloudByName(ctx context.Context, name string) (str
 	}
 
 	matchedCloudID := PickMostRecentMatch(ctx, "cloud", name, results,
-		func(c CloudResult) bool { return c.Name == name },
+		func(c CloudResult) bool { return c.Name == name && resolvableByName(c) },
 		func(c CloudResult) string { return c.ID },
 		func(c CloudResult) string { return c.CreatedAt },
 	)
