@@ -105,7 +105,7 @@ output "compute_config_id" {
 
 - `cloud_id` (String) The ID of the Anyscale cloud to use for launching clusters. The cloud is immutable once set: changing it to a genuinely different cloud is rejected at apply time. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).
 - `head_node` (Attributes) Configuration for the head node of the cluster. (see [below for nested schema](#nestedatt--head_node))
-- `name` (String) The name of the compute config. Changing this replaces the resource: Anyscale compute configs are looked up by name, so a rename cannot be applied to the existing config and must create a new one.
+- `name` (String) The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see [Adopting an existing compute config name](../guides/compute-config-existing-name.md)). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.
 
 ### Optional
 
