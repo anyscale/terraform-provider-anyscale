@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_service: Restarting a terminated service with `connection_ids` unset no longer detaches its federated connection configs.
+```

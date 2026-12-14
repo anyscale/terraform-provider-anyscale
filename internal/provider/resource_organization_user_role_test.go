@@ -66,6 +66,11 @@ type mockOrgUserRoleServer struct {
 	// in the detail, which is exactly what the real backend sends and exactly what
 	// no acceptance-test fixture had ever produced before this test existed.
 	selfModification bool
+
+	// directoryManaged, when true, makes both write endpoints answer 409 with the text a
+	// directory-synced organization's backend sends for a member its identity provider
+	// manages. A roles-endpoint 501 still takes precedence so the legacy fallback can be reached.
+	directoryManaged bool
 }
 
 // orgUserRoleMemberFixture is one organization member's backend state. Named with the
@@ -264,6 +269,11 @@ func (s *mockOrgUserRoleServer) handleSetRoles(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if s.directoryManaged {
+		writeDirectoryManagedConflict(w)
+		return
+	}
+
 	if s.selfModification {
 		// Real backend text, confirmed against
 		// organization_collaborators_service.py's _validate_user_for_role_change
@@ -298,6 +308,11 @@ func (s *mockOrgUserRoleServer) handleSetPermissionLevel(w http.ResponseWriter, 
 	_ = json.Unmarshal(raw, &body)
 	captured := body
 	s.lastLegacyBody = &captured
+
+	if s.directoryManaged {
+		writeDirectoryManagedConflict(w)
+		return
+	}
 
 	if s.selfModification {
 		w.WriteHeader(http.StatusForbidden)
@@ -1250,4 +1265,137 @@ func TestSameStringSet_CountsMultiplicity(t *testing.T) {
 			t.Errorf("%s: sameStringSet = %v, want %v", tc.name, got, tc.same)
 		}
 	}
+}
+
+func writeDirectoryManagedConflict(w http.ResponseWriter) {
+	w.WriteHeader(http.StatusConflict)
+	_, _ = fmt.Fprint(w, directoryManagedUser409)
+}
+
+// A member the organization's identity provider manages cannot be changed through the API: both
+// write endpoints answer 409 "This user is managed by your identity provider...". Each Create
+// write path - the roles endpoint for declared deny_roles, the roles endpoint for a base_role
+// alone, and the legacy endpoint it falls back to on a 501 - must route that 409 through
+// collaboratorErrorDiagnosticDetail so the practitioner is told where the change has to be made.
+//
+// Mutation check: replacing collaboratorErrorDiagnosticDetail(err) with extractAPIErrorDetail(err)
+// at any one of the three call sites fails the matching subtest.
+func TestOrganizationUserRoleCreate_DirectoryManagedMemberPointsAtIdentityProvider(t *testing.T) {
+	tests := []struct {
+		name        string
+		denyRoles   types.List
+		roles501    bool
+		wantSummary string
+	}{
+		{"deny_roles declared (roles endpoint)", orgDenyRolesList("image_reader"), false, "Could Not Set Organization Roles"},
+		{"base_role only (roles endpoint)", types.ListUnknown(types.StringType), false, "Could Not Set Organization Roles"},
+		{"base_role only, roles API off (legacy endpoint)", types.ListUnknown(types.StringType), true, "Could Not Set Organization Base Role"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			httpServer, mock := newMockOrgUserRoleServer(t)
+			r := &OrganizationUserRoleResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+			mock.seedMember("synced@example.com", "ide_synced", "usr_synced", "collaborator", nil)
+			mock.directoryManaged = true
+			mock.rolesEndpoint501 = tc.roles501
+
+			_, diags := runOrganizationUserRoleCreate(t, r, OrganizationUserRoleResourceModel{
+				Email:      types.StringValue("synced@example.com"),
+				BaseRole:   types.StringValue("owner"),
+				DenyRoles:  tc.denyRoles,
+				IdentityID: types.StringUnknown(),
+				UserID:     types.StringUnknown(),
+			})
+			assertDirectoryManagedDiagnostic(t, diags, tc.wantSummary)
+		})
+	}
+}
+
+func assertDirectoryManagedDiagnostic(t *testing.T, diags diag.Diagnostics, wantSummary string) {
+	t.Helper()
+	if !diags.HasError() {
+		t.Fatal("expected an error when the backend refuses a directory-managed member, got none")
+	}
+	for _, d := range diags.Errors() {
+		if d.Summary() != wantSummary {
+			continue
+		}
+		for _, want := range []string{
+			"This user is managed by your identity provider. Change or remove them there.",
+			"make the change in your identity provider",
+		} {
+			if !strings.Contains(d.Detail(), want) {
+				t.Errorf("detail missing %q:\n%s", want, d.Detail())
+			}
+		}
+		return
+	}
+	t.Fatalf("no error with summary %q in: %v", wantSummary, diags)
+}
+
+// Update reaches the same write through writeOrganizationRole, so a directory-managed member
+// gets the same pointer on an in-place role change.
+//
+// Mutation check: as above, at the roles-endpoint call site.
+func TestOrganizationUserRoleUpdate_DirectoryManagedMemberPointsAtIdentityProvider(t *testing.T) {
+	httpServer, mock := newMockOrgUserRoleServer(t)
+	ctx := context.Background()
+	r := &OrganizationUserRoleResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+	mock.seedMember("synced@example.com", "ide_synced", "usr_synced", "collaborator", nil)
+	mock.directoryManaged = true
+
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+
+	model := OrganizationUserRoleResourceModel{
+		Email:      types.StringValue("synced@example.com"),
+		BaseRole:   types.StringValue("owner"),
+		DenyRoles:  orgDenyRolesList("image_reader"),
+		IdentityID: types.StringValue("ide_synced"),
+		UserID:     types.StringValue("usr_synced"),
+	}
+	plan := tfsdk.Plan{Schema: schemaResp.Schema}
+	state := tfsdk.State{Schema: schemaResp.Schema}
+	config := tfsdk.Plan{Schema: schemaResp.Schema}
+	if d := plan.Set(ctx, &model); d.HasError() {
+		t.Fatalf("plan fixture: %v", d)
+	}
+	prior := model
+	prior.BaseRole = types.StringValue("collaborator")
+	if d := state.Set(ctx, &prior); d.HasError() {
+		t.Fatalf("state fixture: %v", d)
+	}
+	if d := config.Set(ctx, &model); d.HasError() {
+		t.Fatalf("config fixture: %v", d)
+	}
+
+	resp := &resource.UpdateResponse{State: state}
+	r.Update(ctx, resource.UpdateRequest{
+		Plan:   plan,
+		State:  state,
+		Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: config.Raw},
+	}, resp)
+
+	assertDirectoryManagedDiagnostic(t, resp.Diagnostics, "Could Not Set Organization Roles")
+}
+
+// Destroy clears declared deny_roles through the same roles endpoint, so it gets the same
+// pointer for a directory-managed member.
+//
+// Mutation check: replacing collaboratorErrorDiagnosticDetail(err) with extractAPIErrorDetail(err)
+// in deleteOrganizationRole fails this test.
+func TestOrganizationUserRoleDelete_DirectoryManagedMemberPointsAtIdentityProvider(t *testing.T) {
+	httpServer, mock := newMockOrgUserRoleServer(t)
+	r := &OrganizationUserRoleResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+	mock.seedMember("synced@example.com", "ide_synced", "usr_synced", "owner", []string{"image_reader"})
+	mock.directoryManaged = true
+
+	state := OrganizationUserRoleResourceModel{
+		Email:    types.StringValue("synced@example.com"),
+		UserID:   types.StringValue("usr_synced"),
+		BaseRole: types.StringValue("owner"),
+	}
+
+	diags := r.deleteOrganizationRole(context.Background(), state, true)
+	assertDirectoryManagedDiagnostic(t, diags, "Could Not Clear Organization Deny Roles")
 }

@@ -268,7 +268,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			"connection_ids": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Connection IDs for the new service version. Null (the default) keeps the attached connections; `[]` removes them all. Not refreshed, so that null keeps meaning \"leave them alone\"; read the live set from `primary_version.connection_ids`. Changing it rolls out a new version, which `IN_PLACE` rejects.",
+				MarkdownDescription: "Connection IDs for the new service version. Null (the default) keeps the attached connections, federated connection configs included; a list replaces all of them, and `[]` removes them all. Not refreshed, so null keeps meaning \"leave them alone\". `primary_version.connection_ids` omits federated configs, which this provider cannot re-attach: leave this null if the service has them. Changing it rolls out a new version, which `IN_PLACE` rejects.",
 			},
 
 			"version_name": schema.StringAttribute{
@@ -1463,8 +1463,10 @@ func (r *ServiceResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	requestPlan := plan
+	var restartFederated []string
 	if restart {
-		if !r.prepareServiceRestart(ctx, &state, &requestPlan, timeout, &resp.Diagnostics) {
+		var ok bool
+		if restartFederated, ok = r.prepareServiceRestart(ctx, &state, &requestPlan, timeout, &resp.Diagnostics); !ok {
 			return
 		}
 	}
@@ -1473,6 +1475,9 @@ func (r *ServiceResource) Update(ctx context.Context, req resource.UpdateRequest
 	if err != nil {
 		AddConfigError(&resp.Diagnostics, "Invalid Service Configuration", err.Error())
 		return
+	}
+	if len(restartFederated) > 0 {
+		applyBody.ConnectionConfigIDs = &restartFederated
 	}
 
 	// The config deployed before a canary is held, so a later deploy back to it can be told apart.
@@ -1619,24 +1624,42 @@ func serviceAuthTokenMissingDetail(serviceID string) string {
 // prepareServiceRestart readies a PUT /apply that restarts a terminated service. The backend
 // restarts only a fully TERMINATED service (409 while still terminating), accepts only a standard
 // deploy for it, and does not carry the previous version's connections forward on that path, so
-// a null connection_ids ("leave connections alone") sends the last version's set explicitly.
-// requestPlan is the apply body source only; state keeps the configured values.
-func (r *ServiceResource) prepareServiceRestart(ctx context.Context, state, requestPlan *ServiceResourceModel, timeout time.Duration, diags *diag.Diagnostics) bool {
+// a null connection_ids ("leave connections alone") sends the last version's connections
+// explicitly: connection_ids on requestPlan, and the federated connection_config_ids as the
+// returned list, which the apply body carries beside it. The response keeps the two apart and the
+// backend replaces every attached connection whenever either is sent, so resending only
+// connection_ids would detach the federated ones. requestPlan is the apply body source only;
+// state keeps the configured values.
+func (r *ServiceResource) prepareServiceRestart(ctx context.Context, state, requestPlan *ServiceResourceModel, timeout time.Duration, diags *diag.Diagnostics) (federated []string, ok bool) {
 	if state.CurrentState.ValueString() != serviceStateTerminated {
 		if _, err := waitForServiceState(ctx, r.client, state.ID.ValueString(), serviceStateTerminated, timeout); err != nil {
 			AddAPIError(diags, "wait for service termination before restart", err)
-			return false
+			return nil, false
 		}
 	}
 
 	requestPlan.RolloutStrategy = types.StringValue(serviceRolloutStrategyRollout)
 
-	if requestPlan.ConnectionIDs.IsNull() && !state.PrimaryVersion.IsNull() && !state.PrimaryVersion.IsUnknown() {
-		if live, ok := state.PrimaryVersion.Attributes()["connection_ids"].(types.List); ok && !live.IsNull() && !live.IsUnknown() {
-			requestPlan.ConnectionIDs = live
-		}
+	if !requestPlan.ConnectionIDs.IsNull() {
+		return nil, true
 	}
-	return true
+	live, err := getServiceByID(ctx, r.client, state.ID.ValueString())
+	if err != nil {
+		AddAPIError(diags, "read the service's connections before restart", err)
+		return nil, false
+	}
+	if live.PrimaryVersion == nil {
+		return nil, true
+	}
+	if live.PrimaryVersion.ConnectionIDs != nil {
+		ids, d := types.ListValueFrom(ctx, types.StringType, live.PrimaryVersion.ConnectionIDs)
+		diags.Append(d...)
+		if d.HasError() {
+			return nil, false
+		}
+		requestPlan.ConnectionIDs = ids
+	}
+	return live.PrimaryVersion.ConnectionConfigIDs, true
 }
 
 // Delete terminates the service, waits for termination to land, then deletes the record.
@@ -1809,6 +1832,10 @@ type applyServiceRequest struct {
 	// []=explicitly remove all - a plain slice cannot represent that distinction once
 	// marshaled, and omitempty on a non-nil pointer to an empty slice still emits "[]".
 	ConnectionIDs *[]string `json:"connection_ids,omitempty"`
+	// ConnectionConfigIDs carries federated connection configs. It is set only on a restart that
+	// preserves the live connections: otherwise the backend takes the connection_ids list as the
+	// whole set, so it is not a configurable input.
+	ConnectionConfigIDs *[]string `json:"connection_config_ids,omitempty"`
 	// Version is the new version's name; omitted, the backend generates one.
 	Version *string `json:"version,omitempty"`
 	// CanaryPercent holds the new version at this traffic share; omitted, the rollout completes.

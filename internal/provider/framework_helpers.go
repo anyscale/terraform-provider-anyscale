@@ -315,3 +315,19 @@ func clientFromProviderData(providerData any, summary string, diags *diag.Diagno
 	}
 	return client, true
 }
+
+// interfaceMapToAcceleratorLabels is InterfaceMapToString for a required_labels map, whose
+// elements are AcceleratorLabelValue.
+func interfaceMapToAcceleratorLabels(input map[string]interface{}) (types.Map, diag.Diagnostics) {
+	elements := make(map[string]attr.Value, len(input))
+	for key, value := range input {
+		if value == nil {
+			continue
+		}
+		elements[key] = NewAcceleratorLabelValue(fmt.Sprintf("%v", value))
+	}
+	if len(elements) == 0 {
+		return types.MapNull(AcceleratorLabelType{}), nil
+	}
+	return types.MapValue(AcceleratorLabelType{}, elements)
+}

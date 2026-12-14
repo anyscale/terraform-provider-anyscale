@@ -35,6 +35,9 @@ import (
 type outcomeVersion struct {
 	ID, Name, ImportPath string
 	ConnectionIDs        []string
+	// ConnectionConfigIDs are the federated connection configs, reported apart from ConnectionIDs
+	// the way the backend does; nil renders null.
+	ConnectionConfigIDs []string
 	// BuildID is the version's build; "" means bld_outcome.
 	BuildID string
 	// RoutePrefix, when set, is added to the stored application the way the backend may enrich
@@ -397,6 +400,7 @@ func outcomeVersionJSON(v outcomeVersion, state string) string {
 	if v.ConnectionIDs == nil {
 		conns = []byte("[]")
 	}
+	configConns, _ := json.Marshal(v.ConnectionConfigIDs) // nil marshals to null
 	buildID := v.BuildID
 	if buildID == "" {
 		buildID = "bld_outcome"
@@ -414,9 +418,9 @@ func outcomeVersionJSON(v outcomeVersion, state string) string {
 	return fmt.Sprintf(`{
 		"id": %q, "created_at": "2026-01-01T00:00:00Z", "version": %q,
 		"current_state": %q, "weight": 100, "target_weight": %s, "current_weight": %s, "build_id": %q,
-		"compute_config_id": "cpt_outcome", "production_job_ids": [], "connection_ids": %s,
+		"compute_config_id": "cpt_outcome", "production_job_ids": [], "connection_ids": %s, "connection_config_ids": %s,
 		"ray_serve_config": {"applications": [{"import_path": %q%s}]}
-	}`, v.ID, v.Name, state, weightJSON(v.TargetWeight), weightJSON(v.CurrentWeight), buildID, conns, v.ImportPath, routePrefix)
+	}`, v.ID, v.Name, state, weightJSON(v.TargetWeight), weightJSON(v.CurrentWeight), buildID, conns, configConns, v.ImportPath, routePrefix)
 }
 
 func (m *outcomeMock) render(s outcomeSnapshot) string {

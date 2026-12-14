@@ -2,7 +2,7 @@
 
 **Status: implemented. Gate 2 closed (mock `resource.Test`, Terraform 1.17.0); Gate 1 closed
 (real API, 2026-10-28).** Builds on `docs/decisions/service-rollout-outcome` (version tracking, rolled-back
-revert, restart). Product monorepo traced at `278babb437`.
+revert, restart). Product monorepo traced at design time.
 
 | # | Input | Decision |
 |---|---|---|

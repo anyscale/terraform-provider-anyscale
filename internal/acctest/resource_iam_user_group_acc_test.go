@@ -34,6 +34,25 @@ resource "anyscale_iam_user_group" "test" {
 // returns the status and body.
 func userGroupAPI(t *testing.T, method, path string, payload any) (int, []byte) {
 	t.Helper()
+	return userGroupAPICtx(context.Background(), t, method, path, payload)
+}
+
+// userGroupAPICtx is userGroupAPI bounded by ctx: a request still in flight
+// when ctx ends fails with the context's error instead of running on for the
+// client's own per-attempt and retry budget.
+func userGroupAPICtx(ctx context.Context, t *testing.T, method, path string, payload any) (int, []byte) {
+	t.Helper()
+	status, out, err := userGroupDo(ctx, t, method, path, payload)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	return status, out
+}
+
+// userGroupDo is userGroupAPICtx returning the request error instead of
+// failing the test, for a caller that treats ctx ending as an outcome.
+func userGroupDo(ctx context.Context, t *testing.T, method, path string, payload any) (int, []byte, error) {
+	t.Helper()
 	skipIfCredentialsWithheld(t)
 	client, err := GetTestClient()
 	if err != nil {
@@ -47,13 +66,13 @@ func userGroupAPI(t *testing.T, method, path string, payload any) (int, []byte) 
 		}
 		body = bytes.NewReader(b)
 	}
-	resp, err := client.DoRequest(context.Background(), method, path, body)
+	resp, err := client.DoRequest(ctx, method, path, body)
 	if err != nil {
-		t.Fatalf("%s %s: %v", method, path, err)
+		return 0, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	out, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, out
+	return resp.StatusCode, out, nil
 }
 
 // createUserGroupOutOfBand creates a group directly through the API and

@@ -166,6 +166,11 @@ func (r *OrganizationInvitationResource) Create(ctx context.Context, req resourc
 			)
 			return
 		}
+		if strings.Contains(strings.ToLower(detail), directorySyncedInvitationFragment) {
+			summary, d := directorySyncedInvitationDiagnostic(plan.Email.ValueString(), detail)
+			resp.Diagnostics.AddError(summary, d)
+			return
+		}
 		AddAPIError(&resp.Diagnostics, "create invitation", err)
 		return
 	}
