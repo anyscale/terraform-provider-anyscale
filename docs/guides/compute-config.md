@@ -45,7 +45,14 @@ to archive a single version in isolation — archiving a name always takes its e
 
 If a compute config is archived outside Terraform — through the Anyscale CLI or web console — the next
 `plan` or `apply` detects this and removes it from state, the same as any other resource that
-disappears out from under Terraform; it then plans to create it fresh rather than erroring.
+disappears out from under Terraform. The create that follows then fails, because an archived config keeps
+its name for good: archiving retires the name for that cloud, so it cannot be reused or re-imported.
+Declare the resource under a name that cloud has never used.
+
+Creating under a `(name, cloud_id)` that a live config already holds is refused too, rather than adding a
+version to that config: import its latest version, edit it, and apply to publish the next version, or
+choose another name. See [Compute Config: Adopting an Existing
+Name](./compute-config-existing-name.md).
 
 ## Renaming a compute config, or changing its cloud
 
