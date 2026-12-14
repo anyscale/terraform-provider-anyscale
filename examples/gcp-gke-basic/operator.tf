@@ -27,8 +27,11 @@ resource "helm_release" "anyscale_operator" {
   values = [
     yamlencode({
       global = {
-        # The helm key is "cloudDeploymentId", but it takes the cloud RESOURCE id (cldrsrc_...).
-        cloudDeploymentId = anyscale_cloud.primary.cloud_resource_id
+        # The helm key is "cloudDeploymentId", but it takes the cloud RESOURCE id (cldrsrc_...)
+        # of the resource this operator serves. Referencing it also orders the release after
+        # that resource exists. The parent cloud's cloud_resource_id is null during
+        # the apply that creates them.
+        cloudDeploymentId = anyscale_cloud_resource.primary.cloud_resource_id
         cloudProvider     = "gcp"
         auth = {
           iamIdentity = google_service_account.gke_nodes.email
