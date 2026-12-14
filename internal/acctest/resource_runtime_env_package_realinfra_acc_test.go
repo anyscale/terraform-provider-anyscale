@@ -97,7 +97,7 @@ func TestAccRuntimeEnvPackageResource_RealInfra(t *testing.T) {
 	ctx := context.Background()
 
 	// READ for an object that does not exist.
-	missing, err := provider.RequestRuntimeEnvPackageURL(ctx, client, cloud.ID, "", "tfacc-gate1-probe-missing.zip", provider.CloudDataBucketRead)
+	missing, err := provider.RequestRuntimeEnvPackageURL(ctx, client, cloud.ID, "", "", "tfacc-gate1-probe-missing.zip", provider.CloudDataBucketRead)
 	if err != nil {
 		t.Fatalf("READ (missing object): %v", err)
 	}
@@ -134,7 +134,7 @@ resource "anyscale_runtime_env_package" "test" {
 						return fmt.Errorf("uri %q / relative_path %q / content_hash %q disagree", a["uri"], a["relative_path"], a["content_hash"])
 					}
 					// The object now exists, and its bytes are the package.
-					got, err := provider.RequestRuntimeEnvPackageURL(ctx, client, cloud.ID, "", "pkg_"+a["content_hash"]+".zip", provider.CloudDataBucketRead)
+					got, err := provider.RequestRuntimeEnvPackageURL(ctx, client, cloud.ID, "", "", "pkg_"+a["content_hash"]+".zip", provider.CloudDataBucketRead)
 					if err != nil {
 						return err
 					}
@@ -239,7 +239,7 @@ func checkForeignCloudResourceRefused(t *testing.T, ctx context.Context, client 
 	if foreign == "" {
 		foreign, label = "cldrsrc_tfaccdoesnotexist", "a nonexistent resource (no other cloud in this org)"
 	}
-	_, err = provider.RequestRuntimeEnvPackageURL(ctx, client, cloudID, foreign, "tfacc-gate1-probe-foreign.zip", provider.CloudDataBucketWrite)
+	_, err = provider.RequestRuntimeEnvPackageURL(ctx, client, cloudID, foreign, "", "tfacc-gate1-probe-foreign.zip", provider.CloudDataBucketWrite)
 	if !errors.Is(err, provider.ErrNotFound) {
 		t.Fatalf("%s was not refused with 404: %v", label, err)
 	}
@@ -276,7 +276,7 @@ func probeOtherCloudKinds(t *testing.T, ctx context.Context, client *provider.Cl
 		default:
 			continue
 		}
-		p, err := provider.RequestRuntimeEnvPackageURL(ctx, client, c.ID, "", "tfacc-gate1-probe-missing.zip", provider.CloudDataBucketRead)
+		p, err := provider.RequestRuntimeEnvPackageURL(ctx, client, c.ID, "", "", "tfacc-gate1-probe-missing.zip", provider.CloudDataBucketRead)
 		if err != nil {
 			t.Logf("%s %s/%s: error: %v", label, c.Provider, c.ComputeStack, err)
 			continue
