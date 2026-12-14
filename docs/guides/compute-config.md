@@ -208,10 +208,13 @@ one based on your intent. Check the import result against what you expect before
 
 The API may return an entry with only a cloud resource ID and no deployment name: a config created
 outside Terraform can have entries like that, for example one that targets a resource by ID, and a
-config with `additional_resources` but no top-level `cloud_resource` has them too. Apply, read, import
-and the data source resolve those IDs to cloud resource names from the cloud's resources before placing the
-entries, and fail if an ID is not a resource of the cloud (for example a deleted one) or the cloud's
-resources cannot be listed; importing an unset primary would silently mean the default resource.
+config with `additional_resources` but no top-level `cloud_resource` has them too. Import and the data
+source resolve those IDs; apply and read do too for a config with `additional_resources`. In that shape,
+all four fail if an ID is not a resource of the cloud (for example a deleted one) or the cloud's
+resources cannot be listed. With one entry, only import and the data source look the ID up. Import fails
+in those same cases, since importing an unset primary would silently mean the default resource. The data
+source, which runs on every plan, reports `cloud_resource` as null with a warning when the resource is
+gone or you lack read access to the cloud.
 
 When the primary is named only by ID and is the cloud's default resource, import leaves `cloud_resource`
 unset, since an unset value already means the default. A named primary, or an ID-only one that is not the

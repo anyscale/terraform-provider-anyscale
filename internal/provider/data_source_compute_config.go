@@ -113,7 +113,7 @@ func (d *ComputeConfigDataSource) Schema(ctx context.Context, req datasource.Sch
 			},
 			"cloud_resource": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The name of the cloud resource this compute config targets, matching the resource's `cloud_resource` attribute. Null when it targets the cloud's primary resource. On a config without `additional_resources`, it can also be null, with a warning, when that cloud resource has been removed or you lack read access to the cloud.",
+				MarkdownDescription: "The name of the cloud resource this compute config targets, matching the resource's `cloud_resource` attribute. Null when a config without `additional_resources` targets the cloud's default resource; with `additional_resources` the name is reported. It can also be null, with a warning, when a config without `additional_resources` names a resource that has been removed or that you lack read access to.",
 			},
 			"config_id": schema.StringAttribute{
 				Computed:            true,
