@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.45.0] - 2026-12-14
+
+### Breaking Changes
+
+- resource/anyscale_compute_config: Creating a config under a name that already exists in the cloud now fails instead of adopting the existing lineage; import the existing config's latest version, edit it and apply to publish the next version, or choose a new name. See the new "Compute Config: Adopting an Existing Name" guide.
+
+### Added
+
+- resource/anyscale_runtime_env_package: Add optional `project_id`, sent on upload and refresh so the package is stored under the project folder on clouds whose bucket is organized by project.
+
+### Changed
+
+- provider: The services guide now states what a `ROLLOUT` resets: traffic policy, tracing and fault tolerance go back to Anyscale's defaults, because a new version is built only from what Terraform manages. Fault tolerance needs Redis and is on wherever the cloud resource has it configured, so a setting you turned off or a custom Redis address does not survive a rollout.
+- provider: The compute config guide states that a new version is a full specification, so a field the resource does not model resets to the backend default, as with a CLI-driven version.
+- resource/anyscale_project: The diagnostic for a delete refused with a 409 now names jobs and services, not only clusters and workspaces, as what must be terminated first.
+- resource/anyscale_cloud_resource: The refusal for an in-place change to an Anyscale-managed cloud resource now says that adding MemoryDB (AWS) or Memorystore (GCP) is one of the changes the API allows.
+- provider: The RBAC guide explains that a user group holding either identity-provider ID reports `source` as `scim`, and what a null `source` means.
+- provider: Detaching a machine pool requires update permission on the cloud (Anyscale no longer exempts it), so destroying an `anyscale_cloud` with machine pools attached needs that permission to detach them.
+- resource/anyscale_cloud: Destroying a hosted cloud Anyscale runs for you (`anymgd-`) that has deletion protection on returns a 409 until Anyscale support turns protection off.
+- resource/anyscale_cloud_resource: On a hosted cloud with deletion protection on, removing a secondary resource, or the primary's load-balancer teardown when it is issued, is refused with a 409 the same way.
+
+### Fixed
+
+- resource/anyscale_cloud: Create finishes instead of silently stopping when Anyscale refuses auto_add_user during a conversion to role bindings and deleting the just-created cloud also fails.
+- resource/anyscale_iam_organization_user: In a directory-synced organization, an invitation refused with "syncs its users from your identity provider" now explains that the identity provider owns membership, instead of a generic invite error.
+- resource/anyscale_iam_organization_invitation: In a directory-synced organization, an invitation refused with "syncs its users from your identity provider" now explains that the identity provider owns membership, instead of a generic API error.
+- resource/anyscale_organization_user_role: A write refused because the member is "managed by your identity provider" now says the change must be made in the identity provider.
+- resource/anyscale_cloud: Destroy now detaches a machine pool from every cloud resource it is attached through, not only the cloud's primary resource. Previously a pool attached through a secondary resource stayed attached and the cloud delete failed.
+- resource/anyscale_compute_config: A GPU count in `required_resources.gpu` with no accelerator anywhere (`ray.io/accelerator-type` in `required_labels` or `labels`, or `required_resources.accelerator`), or an accelerator label without a GPU count, now fails at plan time instead of with an API error at apply. This covers `labels`-only accelerator types and the nodes in `additional_resources`. A GPU count beside `required_resources.accelerator` alone, an accelerator label that disagrees with it, and malformed sets are left to the API, whose rules differ between backend versions.
+- resource/anyscale_compute_config: An accelerator set in `required_labels` such as `in(L4, A10G)` no longer fails with "inconsistent result after apply" or plans a change when the API stores it as `in(A10G,L4)`; a differently ordered spelling of the same set, or `in(L4)` for `L4`, including one imported into a configuration, plans no change. A malformed spelling, such as two spaces after a comma, still plans a change and reaches the API.
+- resource/anyscale_compute_config: A TPU node no longer fails at plan time with an incomplete-configuration error while its `required_resources`, `required_labels` or `labels` values are still unknown, so a configuration that derives them from another resource can plan; a value that is known to be missing still fails.
+- resource/anyscale_service: Restarting a terminated service with `connection_ids` unset no longer detaches its federated connection configs.
+- resource/anyscale_cloud: A Kubernetes cloud (`compute_stack = "K8S"`) is now created with `is_k8s` set, and an empty cloud reads its `compute_stack` from `is_k8s`, so a K8S parent created before its resources no longer plans a replacement. Previously every Kubernetes cloud the provider created was registered as non-Kubernetes. The value is stored once at creation and no API changes it: split-layout K8S clouds created before this fix have `is_k8s = false` permanently, and fixing one means setting `compute_stack = "K8S"` on the parent `anyscale_cloud`, which replaces the cloud.
+- resource/anyscale_cloud_access: Report a converted organization's refusal of the group-policy check as the converted-organization error instead of a "could not confirm" warning.
+- resource/anyscale_cloud: Show the backend's own message when a deletion-protected cloud refuses the delete-time state change, instead of a raw JSON body.
+- resource/anyscale_compute_config: `required_resources = {}` on a node no longer fails apply with "inconsistent result after apply"; the empty object stays in state.
+
+### Security
+
+- provider: Build with Go 1.27.5 and golang.org/x/net v0.64.0 to address GO-2026-7051 and GO-2026-7052 in the HTTP client.
+
 ## [0.43.6] - 2026-12-03
 
 ### Changed
@@ -1525,7 +1566,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.43.6...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.45.0
 [0.43.6]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.6
 [0.43.5]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.5
 [0.43.4]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.4
