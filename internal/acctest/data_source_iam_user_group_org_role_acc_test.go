@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -22,6 +23,76 @@ import (
 //	TF_ACC=1 ANYSCALE_TEST_ORG_MODE=converted go test ./internal/acctest/ \
 //	  -run '^TestAccIAMUserGroupDataSource_ConvertedOrgRoleBindings$' -v
 
+// The built-in organization roles the data source maps by ID (the
+// organizationRoleID* constants in the provider package, which are
+// unexported). The provider matches by ID because role names drift, so the
+// test grants by ID too and never resolves a role by name.
+const (
+	testOrgRoleIDOwner             = "rol_zdti5dxw7jy7bsekx179sfe13b"
+	testOrgRoleIDCollaborator      = "rol_jvjurnh6uirmia57i65h915be5"
+	testOrgRoleIDImageReader       = "rol_watexuwhbi81t7wyjdxmt5ry9a"
+	testOrgRoleIDImageReaderNoBase = "rol_8jv54fbmikzb6yapuhs9usyjng"
+)
+
+// testAccLogOrgRoleIDNames is the design-time evidence for the IDs above: one
+// read-only listing of the organization's assignable roles, logging the name
+// (and archived state, which the listing omits by design) each ID carries. It
+// fails the test naming any ID the listing lacks.
+func testAccLogOrgRoleIDNames(t *testing.T) {
+	t.Helper()
+	want := map[string]string{
+		testOrgRoleIDOwner:             "owner",
+		testOrgRoleIDCollaborator:      "collaborator",
+		testOrgRoleIDImageReader:       "image_reader",
+		testOrgRoleIDImageReaderNoBase: "image_reader_no_base_images",
+	}
+	type role struct {
+		ID         string  `json:"id"`
+		Name       string  `json:"name"`
+		BuiltIn    bool    `json:"built_in"`
+		ArchivedAt *string `json:"archived_at"`
+	}
+	found := map[string]role{}
+	token := ""
+	for page := 0; page < 20; page++ {
+		path := "/api/v2/roles/?include_built_in=true&count=50"
+		if token != "" {
+			path += "&paging_token=" + url.QueryEscape(token)
+		}
+		status, body := userGroupAPI(t, "GET", path, nil)
+		if status != http.StatusOK {
+			t.Fatalf("GET %s: status %d: %s", path, status, truncateBody(string(body), 200))
+		}
+		var resp struct {
+			Results  []role `json:"results"`
+			Metadata struct {
+				NextPagingToken *string `json:"next_paging_token"`
+			} `json:"metadata"`
+		}
+		if err := json.Unmarshal(body, &resp); err != nil {
+			t.Fatalf("parse roles listing: %v", err)
+		}
+		for _, r := range resp.Results {
+			found[r.ID] = r
+		}
+		if resp.Metadata.NextPagingToken == nil || *resp.Metadata.NextPagingToken == "" {
+			break
+		}
+		token = *resp.Metadata.NextPagingToken
+	}
+	for id, label := range want {
+		r, ok := found[id]
+		if !ok {
+			t.Fatalf("role ID %s (%s) is not in the organization's roles listing", id, label)
+		}
+		archived := "no"
+		if r.ArchivedAt != nil {
+			archived = *r.ArchivedAt
+		}
+		t.Logf("evidence: role %s (%s) is named %q built_in=%v archived_at=%s", id, label, r.Name, r.BuiltIn, archived)
+	}
+}
+
 func testAccUserGroupOrgRoleBindingsConfig(name string) string {
 	return fmt.Sprintf(`
 resource "anyscale_iam_user_group" "test" {
@@ -30,23 +101,15 @@ resource "anyscale_iam_user_group" "test" {
 
 data "anyscale_organization" "test" {}
 
-data "anyscale_iam_role" "collaborator" {
-  name = "Organization collaborator"
-}
-
-data "anyscale_iam_role" "image_reader" {
-  name = "Image reader"
-}
-
 resource "anyscale_iam_role_grant" "collaborator" {
   user_group_id   = anyscale_iam_user_group.test.id
-  role_id         = data.anyscale_iam_role.collaborator.id
+  role_id         = %q
   organization_id = data.anyscale_organization.test.id
 }
 
 resource "anyscale_iam_role_grant" "image_reader" {
   user_group_id   = anyscale_iam_user_group.test.id
-  role_id         = data.anyscale_iam_role.image_reader.id
+  role_id         = %q
   organization_id = data.anyscale_organization.test.id
 }
 
@@ -54,7 +117,7 @@ data "anyscale_iam_user_group" "test" {
   id         = anyscale_iam_user_group.test.id
   depends_on = [anyscale_iam_role_grant.collaborator, anyscale_iam_role_grant.image_reader]
 }
-`, name)
+`, name, testOrgRoleIDCollaborator, testOrgRoleIDImageReader)
 }
 
 // testAccUserGroupOrgRoleRevokedConfig is the same group after both grants are
@@ -151,6 +214,7 @@ func TestAccIAMUserGroupDataSource_ConvertedOrgRoleBindings(t *testing.T) {
 	skipUnlessTestOrgMode(t, testOrgModeConverted, "role binding writes answer 409 until the organization converts")
 	PreCheck(t)
 	skipIfRoleBindingsDisabled(t)
+	testAccLogOrgRoleIDNames(t)
 
 	name := UniqueName(t, "ug-role")
 	resource.Test(t, resource.TestCase{
