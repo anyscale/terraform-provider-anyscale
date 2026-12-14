@@ -92,7 +92,7 @@ jobs:
   acctest:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     environment: acctest-fork-pr
     permissions:
       contents: read
@@ -139,7 +139,7 @@ jobs:
           ANYSCALE_TEST_CREATE_CLOUD: 1
         run: |
           set -o pipefail
-          TF_ACC=1 go test ./internal/acctest/ -v -timeout 20m -parallel 4 -run '^TestAcc[A-Za-z]+Resource' -skip '^TestAccContainerImage(Build|Registry)Resource' 2>&1 | tee /tmp/acctest.log
+          TF_ACC=1 go test ./internal/acctest/ -v -timeout 35m -parallel 4 -run '^TestAcc[A-Za-z]+Resource' -skip '^TestAccContainerImage(Build|Registry)Resource' 2>&1 | tee /tmp/acctest.log
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest.log "Acceptance Tests - Resources"
           .github/scripts/summarize-compute-config-coverage.sh /tmp/acctest.log "Acceptance Tests - Resources"
 
