@@ -51,6 +51,10 @@ func newTwoCloudComputeConfigMockServer(t *testing.T, cloudAID, cloudBID, config
 	// redirect is followed is not consistent across Go versions/http.Client
 	// configs).
 	computeTemplatesCreateHandler := func(w http.ResponseWriter, r *http.Request) {
+		// Create looks the name up before it POSTs; no config holds it here.
+		if serveEmptyComputeConfigSearch(w, r) {
+			return
+		}
 		switch r.Method {
 		case http.MethodPost:
 			w.WriteHeader(http.StatusCreated)

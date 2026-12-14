@@ -1,9 +1,9 @@
 # Design: `anyscale_cloud` create must not leave a tainted cloud for a refused setting
 
 **Status: approved by the user 2026-11-02. Gate 1-1 closed (real API, 2026-11-02); Gate 1-2 ships on the source trace. Gate 2 not started.** WORKBENCH #41edca48.
-Product monorepo read-only; backend facts traced at product `origin/master` `fb1dbaef97d`
-(2026-11-02). The local product checkout's default branch predates the converted-organization
-guard, so trace that ref, not the working tree.
+Product monorepo read-only; backend facts traced at product `origin/master` (2026-11-02). The
+local product checkout's default branch predates the converted-organization guard, so trace
+`origin/master`, not the working tree.
 
 ## Problem
 
@@ -22,8 +22,9 @@ tells the user to run `terraform untaint`.
 ## Backend facts (source trace)
 
 - `CreateCloud.auto_add_user` exists, but the create path forces it to `false` in a converted
-  organization and in a directory-synced one (`clouds_resource.py` around `:613-639` and
-  `:827-849` at `fb1dbaef97d`), silently. Sending it in the `POST` would turn the taint into
+  organization and in a directory-synced one (`clouds_resource.py`: the `workos_directory_id`
+  check and the `converted` guard in `create_cloud_without_permissions` and `create_empty_cloud`),
+  silently. Sending it in the `POST` would turn the taint into
   "inconsistent result after apply", and would change behavior for directory-synced organizations,
   whose post-create `PUT` is not refused today.
 - No read-only signal of the organization's mode exists for plan time:

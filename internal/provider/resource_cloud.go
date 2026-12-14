@@ -154,7 +154,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 		// resource_cloud_upgrade.go's v3->v4 UpgradeState and CHANGELOG.md
 		// for the full rationale and migration note.
 		Version:             4,
-		MarkdownDescription: "Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.",
+		MarkdownDescription: "Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage. A deletion-protected hosted cloud (`anymgd-`) fails destroy with a 409; see [Deleting a cloud](../guides/cloud-resources.md#deleting-a-cloud).",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -187,7 +187,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			"compute_stack": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the compute stack of the cloud's primary resource as reported by the API (typically VM).",
+				MarkdownDescription: "Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the primary resource's stack (typically VM). Kubernetes status is fixed at creation: for a K8S cloud whose resources attach separately, set `K8S` here on the parent. Changing it replaces the cloud.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
@@ -858,6 +858,8 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Provider:       provider,
 		Region:         region,
 		Credentials:    credentials,
+		ComputeStack:   computeStack,
+		IsK8s:          isK8sComputeStack(computeStack),
 		IsPrivateCloud: plan.IsPrivateCloud.ValueBool(),
 	}
 
@@ -993,22 +995,13 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	failedSettings := map[string]bool{}
 	setting, settingErr := r.applyCreateCloudSettings(ctx, cloudID, &plan, failedSettings)
 	if settingErr != nil {
-		if setting == "auto_add_user" && isOrgConvertingConflict(settingErr) {
-			// Same rollback as a converted-org refusal - the cloud is
-			// deleted and removed from state, nothing is left behind - but
-			// the diagnostic says to wait, not to migrate: the refusal ends
-			// when the conversion does. When the rollback delete itself
-			// fails, the helper has already added the exit-(b) warning.
-			r.undoCreateRefusedAutoAddUserConverting(ctx, cloudID, settingErr, resp)
-			return
-		}
-		if setting == "auto_add_user" && isOrgConvertedConflict(settingErr) {
-			if r.undoCreateRefusedAutoAddUser(ctx, cloudID, settingErr, resp) {
+		if refusal := autoAddUserRefusalFor(setting, settingErr); refusal != nil {
+			if r.undoCreateRefusedAutoAddUser(ctx, cloudID, settingErr, refusal, resp) {
 				return
 			}
-			// The rollback delete failed; undoCreateRefusedAutoAddUser has
-			// already added the exit-(b) warning. Finish the create with the
-			// configured (refused) value recorded in state.
+			// The rollback delete failed; the helper has already added the
+			// exit-(b) warning. Finish the create with the configured
+			// (refused) value recorded in state.
 		} else if delErr := r.deleteJustCreatedCloud(ctx, cloudID); delErr == nil {
 			resp.State.RemoveResource(ctx)
 			resp.Diagnostics.AddError("Cloud Not Created",
@@ -1078,47 +1071,69 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// undoCreateRefusedAutoAddUser handles an organization converted to role bindings refusing
-// auto_add_user on a cloud Create just made. The refusal is deterministic, so leaving the cloud
-// in state as an ERROR would taint it and the next apply would replace it. Instead the cloud is
-// deleted and removed from state, and the next apply after the config fix is an ordinary
-// create. Reports whether the cloud was deleted and removed from state: when even the delete
-// fails, the caller takes exit (b) instead - a warning, the create finishes, and the recorded
-// configured value surfaces the conflict again on the next plan as an update (which errors
-// without tainting, the same as Update's converted-org path).
-func (r *CloudResource) undoCreateRefusedAutoAddUser(ctx context.Context, cloudID string, refusal error, resp *resource.CreateResponse) bool {
-	if delErr := r.deleteJustCreatedCloud(ctx, cloudID); delErr == nil {
-		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused", map[string]any{"id": cloudID})
-		resp.State.RemoveResource(ctx)
-		addOrgConvertedError(&resp.Diagnostics, refusal, "The cloud was not created: Terraform deleted the cloud it had just "+
-			"created because Anyscale refused auto_add_user. Set auto_add_user = false or remove it from the configuration, then apply again.")
-		return true
-	} else {
-		tflog.Error(ctx, "Failed to delete the cloud after auto_add_user was refused", map[string]any{"id": cloudID, "error": delErr.Error()})
-		addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", refusal,
-			fmt.Sprintf("Anyscale refuses auto_add_user in this organization, and rolling the create back by deleting the cloud also failed (%s)", extractAPIErrorDetail(delErr)))
-		return false
-	}
+// autoAddUserRefusal is the wording of one 409 the API answers auto_add_user
+// with in Create. Both cases roll the create back the same way; only the
+// message differs, so retiring a case means deleting its value.
+type autoAddUserRefusal struct {
+	addError func(*diag.Diagnostics, error, string)
+	// outcome closes the error once the cloud was deleted.
+	outcome string
+	// warnReason opens the warning when the rollback delete also failed.
+	warnReason string
 }
 
-// undoCreateRefusedAutoAddUserConverting is undoCreateRefusedAutoAddUser's
-// converting twin: the same rollback - delete the just-created cloud, remove
-// it from state, error with the diagnostic, or fall back to the same warning
-// when the delete itself fails - but the message says to wait out the
-// conversion instead of pointing at the replacement surface, because the
-// refusal is temporary.
-func (r *CloudResource) undoCreateRefusedAutoAddUserConverting(ctx context.Context, cloudID string, refusal error, resp *resource.CreateResponse) bool {
+var (
+	// The organization has converted: say to drop auto_add_user.
+	convertedAutoAddUserRefusal = &autoAddUserRefusal{
+		addError: addOrgConvertedError,
+		outcome: "The cloud was not created: Terraform deleted the cloud it had just " +
+			"created because Anyscale refused auto_add_user. Set auto_add_user = false or remove it from the configuration, then apply again.",
+		warnReason: "Anyscale refuses auto_add_user in this organization",
+	}
+	// A conversion is running: say to wait it out, the refusal is temporary.
+	convertingAutoAddUserRefusal = &autoAddUserRefusal{
+		addError: addOrgConvertingError,
+		outcome: "The cloud was not created: Terraform deleted the cloud it had just " +
+			"created because Anyscale refuses auto_add_user while its conversion to role bindings runs. Retry once the conversion finishes.",
+		warnReason: "Anyscale refuses auto_add_user while its conversion runs",
+	}
+)
+
+// autoAddUserRefusalFor returns the refusal wording when err is an
+// organization-mode 409 on auto_add_user, else nil.
+func autoAddUserRefusalFor(setting string, err error) *autoAddUserRefusal {
+	if setting != "auto_add_user" {
+		return nil
+	}
+	switch {
+	case isOrgConvertingConflict(err):
+		return convertingAutoAddUserRefusal
+	case isOrgConvertedConflict(err):
+		return convertedAutoAddUserRefusal
+	}
+	return nil
+}
+
+// undoCreateRefusedAutoAddUser handles an organization refusing auto_add_user
+// on a cloud Create just made. The refusal is deterministic, so leaving the
+// cloud in state as an ERROR would taint it and the next apply would replace
+// it. Instead the cloud is deleted and removed from state, and the next apply
+// after the config fix is an ordinary create. Reports whether the cloud was
+// deleted and removed from state: when even the delete fails, the caller takes
+// exit (b) instead - a warning, the create finishes, and the recorded
+// configured value surfaces the conflict again on the next plan as an update
+// (which errors without tainting, the same as Update's path).
+func (r *CloudResource) undoCreateRefusedAutoAddUser(ctx context.Context, cloudID string, cause error, refusal *autoAddUserRefusal, resp *resource.CreateResponse) bool {
 	delErr := r.deleteJustCreatedCloud(ctx, cloudID)
 	if delErr == nil {
-		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused while converting", map[string]any{"id": cloudID})
+		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused", map[string]any{"id": cloudID})
 		resp.State.RemoveResource(ctx)
-		addOrgConvertingError(&resp.Diagnostics, refusal, "The cloud was not created: Terraform deleted the cloud it had just "+
-			"created because Anyscale refuses auto_add_user while its conversion to role bindings runs. Retry once the conversion finishes.")
+		refusal.addError(&resp.Diagnostics, cause, refusal.outcome)
 		return true
 	}
 	tflog.Error(ctx, "Failed to delete the cloud after auto_add_user was refused", map[string]any{"id": cloudID, "error": delErr.Error()})
-	addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", refusal,
-		fmt.Sprintf("Anyscale refuses auto_add_user while its conversion runs, and rolling the create back by deleting the cloud also failed (%s)", extractAPIErrorDetail(delErr)))
+	addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", cause,
+		fmt.Sprintf("%s, and rolling the create back by deleting the cloud also failed (%s)", refusal.warnReason, extractAPIErrorDetail(delErr)))
 	return false
 }
 
@@ -1688,7 +1703,14 @@ func (r *CloudResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 // errListMachinePools marks a detach failure that happened before any pool was identified.
 var errListMachinePools = errors.New("failed to list machine pools")
 
-// detachMachinePoolsFromCloud detaches all machine pools attached to the given cloud.
+// detachMachinePoolsFromCloud detaches every machine pool attached to the given
+// cloud, once per cloud resource the pool is attached through.
+//
+// A detach request without cloud_resource_id only detaches the cloud's primary
+// resource, so a pool attached through a secondary resource would stay attached
+// and block the cloud delete. The pool list reports the attachments per cloud
+// as cloud_resource_ids; a pool that lists the cloud without any resource ids
+// gets one request without cloud_resource_id, the primary-resource form.
 func (r *CloudResource) detachMachinePoolsFromCloud(ctx context.Context, cloudID string) error {
 	tflog.Debug(ctx, "Listing machine pools to check for attachments", map[string]any{"cloud_id": cloudID})
 
@@ -1711,38 +1733,49 @@ func (r *CloudResource) detachMachinePoolsFromCloud(ctx context.Context, cloudID
 			continue
 		}
 
-		tflog.Info(ctx, "Detaching machine pool from cloud", map[string]any{
-			"pool":     pool.MachinePoolName,
-			"cloud_id": cloudID,
-		})
-
-		detachReq := DetachMachinePoolFromCloudRequest{
-			MachinePoolName: pool.MachinePoolName,
-			CloudID:         cloudID,
+		// Unique, in list order. A nil entry is the primary-resource request.
+		var targets []*string
+		for _, id := range slices.Compact(slices.Clone(pool.CloudResourceIDs[cloudID])) {
+			targets = append(targets, &id)
+		}
+		if len(targets) == 0 {
+			targets = []*string{nil}
 		}
 
-		reqBody, err := MarshalRequestBody(detachReq)
-		if err != nil {
-			return fmt.Errorf("failed to marshal detach request: %w", err)
-		}
+		for _, resourceID := range targets {
+			fields := map[string]any{
+				"pool":     pool.MachinePoolName,
+				"cloud_id": cloudID,
+			}
+			if resourceID != nil {
+				fields["cloud_resource_id"] = *resourceID
+			}
+			tflog.Info(ctx, "Detaching machine pool from cloud", fields)
 
-		_, err = DoRequestRaw(
-			ctx,
-			r.client,
-			"POST",
-			"/api/v2/machine_pools/detach",
-			reqBody,
-			http.StatusOK,
-			http.StatusNotFound,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to detach machine pool %s: %w", pool.MachinePoolName, err)
-		}
+			reqBody, err := MarshalRequestBody(DetachMachinePoolFromCloudRequest{
+				MachinePoolName: pool.MachinePoolName,
+				CloudID:         cloudID,
+				CloudResourceID: resourceID,
+			})
+			if err != nil {
+				return fmt.Errorf("failed to marshal detach request: %w", err)
+			}
 
-		tflog.Info(ctx, "Machine pool detached from cloud", map[string]any{
-			"pool":     pool.MachinePoolName,
-			"cloud_id": cloudID,
-		})
+			_, err = DoRequestRaw(
+				ctx,
+				r.client,
+				"POST",
+				"/api/v2/machine_pools/detach",
+				reqBody,
+				http.StatusOK,
+				http.StatusNotFound,
+			)
+			if err != nil {
+				return fmt.Errorf("failed to detach machine pool %s: %w", pool.MachinePoolName, err)
+			}
+
+			tflog.Info(ctx, "Machine pool detached from cloud", fields)
+		}
 	}
 
 	return nil
@@ -2156,10 +2189,13 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 	var defaultResource *CloudDeploymentResult
 	if err != nil {
 		tflog.Warn(ctx, "Failed to list cloud resources; skipping Computed-field backfill and compute_stack correction this read", map[string]any{"cloud_id": cloudID, "error": err.Error()})
-		// compute_stack (see below): no resources available to consult this
-		// read, fall back to the cloud-level derived value.
-		if cloudResp.Result.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(cloudResp.Result.ComputeStack)
+		// compute_stack: no resources to consult this read. Keep the prior
+		// value, since the API's own value is VM for an empty K8S cloud.
+		if stack, ok := computeStackOnListFailure(cloudResp.Result, state.ComputeStack); ok {
+			state.ComputeStack = types.StringValue(stack)
+		}
+		if driftDiags != nil {
+			driftDiags.AddWarning("Could not list cloud resources", fmt.Sprintf("compute_stack was not refreshed for cloud %s: %s", cloudID, err))
 		}
 	} else {
 		r.backfillComputedCloudFields(state, resources)
@@ -2190,10 +2226,8 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 		if defaultResource == nil && len(resources) == 1 {
 			defaultResource = &resources[0]
 		}
-		if defaultResource != nil && defaultResource.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(defaultResource.ComputeStack)
-		} else if cloudResp.Result.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(cloudResp.Result.ComputeStack)
+		if stack, ok := readComputeStack(cloudResp.Result, resources, defaultResource); ok {
+			state.ComputeStack = types.StringValue(stack)
 		}
 
 		// Same defaultResource this block already resolved for
@@ -2234,4 +2268,47 @@ func (r *CloudResource) backfillComputedCloudFields(state *CloudResourceModel, r
 	// resource (see the schema description) - set unconditionally, same as
 	// resource_cloud_resource.go's own Read path, no IsNull/empty guard needed.
 	state.CloudResourceID = types.StringValue(defaultResource.CloudResourceID)
+}
+
+// readComputeStack picks the compute_stack a read reports. A primary resource
+// wins. A cloud with no resources has nothing to derive a stack from, and the
+// API reports its compute_stack as VM whatever it was created with, so the
+// stored is_k8s flag decides: without it, a K8S parent created ahead of its
+// resources would read back VM and plan a replacement.
+func readComputeStack(cloud CloudResult, resources []CloudDeploymentResult, primary *CloudDeploymentResult) (string, bool) {
+	switch {
+	case primary != nil && primary.ComputeStack != "":
+		return primary.ComputeStack, true
+	case len(resources) == 0 && cloud.IsK8s:
+		return "K8S", true
+	case len(resources) == 0:
+		return "VM", true
+	case cloud.ComputeStack != "":
+		return cloud.ComputeStack, true
+	}
+	return "", false
+}
+
+// computeStackOnListFailure picks compute_stack when the resource list is
+// unavailable. A known prior value is kept: the API reports VM for an empty
+// K8S cloud, so adopting it would plan a replacement. With no prior value
+// (import, create), is_k8s decides, and VM from the API is never adopted for
+// an is_k8s cloud.
+func computeStackOnListFailure(cloud CloudResult, prior types.String) (string, bool) {
+	switch {
+	case !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() != "":
+		return prior.ValueString(), true
+	case cloud.IsK8s:
+		return "K8S", true
+	case cloud.ComputeStack != "":
+		return cloud.ComputeStack, true
+	}
+	return "", false
+}
+
+// isK8sComputeStack is the is_k8s value a cloud is created with. The flag is
+// stored once at creation and never changes, so an empty cloud (no compute
+// stack yet) is created false.
+func isK8sComputeStack(computeStack string) bool {
+	return strings.EqualFold(computeStack, "K8S")
 }

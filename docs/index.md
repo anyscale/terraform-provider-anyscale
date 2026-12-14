@@ -112,6 +112,7 @@ Concepts & Reference:
 - [RBAC: Roles Across Organizations, Clouds, and Projects](guides/rbac.md) - how access control is split across the organization, cloud, and project scopes.
 - [Cloud Resources: Provider Support, Naming, and Known Limitations](guides/cloud-resources.md) - cloud provider support and naming differences between the Cloud resources and data sources.
 - [Compute Config: Versioning, Identity, and Write-Only Fields](guides/compute-config.md) - the versioning model and identity attributes behind the schema table.
+- [Compute Config: Adopting an Existing Name](guides/compute-config-existing-name.md) - what to do when a create is refused because the name already exists in the cloud.
 - [Container Images: Build vs. Register, Identity, and Lifecycle](guides/container-images.md) - build vs. register workflows and the `name_version` identifier.
 - [Anyscale Scheduler: Per-Identity Rules and Deny-by-Default](guides/scheduler-config.md) - a per-identity priority-tier example and the deny-by-default consequence of a missing catch-all scheduling rule.
 - [Services: Deploy, Roll Out, Stop](guides/services.md) - what triggers a rollout, what a failed one does, and how to stop, restart and import a service.

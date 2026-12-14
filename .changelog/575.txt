@@ -1,0 +1,9 @@
+```
+release-note:fixed
+resource/anyscale_cloud_access: Report a converted organization's refusal of the group-policy check as the converted-organization error instead of a "could not confirm" warning.
+```
+
+```
+release-note:fixed
+resource/anyscale_cloud: Show the backend's own message when a deletion-protected cloud refuses the delete-time state change, instead of a raw JSON body.
+```

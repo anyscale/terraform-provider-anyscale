@@ -51,6 +51,7 @@ type RuntimeEnvPackageResourceModel struct {
 	Excludes         types.List   `tfsdk:"excludes"`
 	CloudID          types.String `tfsdk:"cloud_id"`
 	CloudResourceIDs types.List   `tfsdk:"cloud_resource_ids"`
+	ProjectID        types.String `tfsdk:"project_id"`
 	ContentHash      types.String `tfsdk:"content_hash"`
 	URI              types.String `tfsdk:"uri"`
 	RelativePath     types.String `tfsdk:"relative_path"`
@@ -99,6 +100,12 @@ func (r *RuntimeEnvPackageResource) Schema(ctx context.Context, req resource.Sch
 					listvalidator.UniqueValues(),
 					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
 				},
+			},
+			"project_id": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "Project the package belongs to, like the Anyscale CLI's project option. Only on a cloud whose bucket is organized by project is the package stored under that project's folder (and `relative_path` includes it); otherwise it is ignored. Changing it replaces the resource.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"content_hash": schema.StringAttribute{
 				Computed:            true,
@@ -265,7 +272,7 @@ func (r *RuntimeEnvPackageResource) upload(ctx context.Context, plan *RuntimeEnv
 	fileName := runtimeEnvPackageFileName(contentHash)
 	var first *CloudDataBucketPresignedURL
 	for _, target := range targets {
-		info, err := RequestRuntimeEnvPackageURL(ctx, r.client, cloudID, target, fileName, CloudDataBucketWrite)
+		info, err := RequestRuntimeEnvPackageURL(ctx, r.client, cloudID, target, plan.ProjectID.ValueString(), fileName, CloudDataBucketWrite)
 		if err != nil {
 			AddAPIError(diags, "request an upload URL for "+describePackageTarget(cloudID, target), err)
 			return
@@ -330,7 +337,7 @@ func (r *RuntimeEnvPackageResource) Read(ctx context.Context, req resource.ReadR
 	cloudID := state.CloudID.ValueString()
 	fileName := runtimeEnvPackageFileName(state.ContentHash.ValueString())
 	for _, target := range targets {
-		info, err := RequestRuntimeEnvPackageURL(ctx, r.client, cloudID, target, fileName, CloudDataBucketRead)
+		info, err := RequestRuntimeEnvPackageURL(ctx, r.client, cloudID, target, state.ProjectID.ValueString(), fileName, CloudDataBucketRead)
 		if err != nil {
 			if errors.Is(err, ErrNotFound) {
 				tflog.Warn(ctx, "Cloud or cloud resource not found; removing package from state", map[string]any{"target": describePackageTarget(cloudID, target)})

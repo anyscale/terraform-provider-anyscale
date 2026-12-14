@@ -32,6 +32,10 @@ func newComputeConfigIDServer(t *testing.T) (*int32, *httptest.Server) {
 
 	mux := http.NewServeMux()
 	computeTemplates := func(w http.ResponseWriter, r *http.Request) {
+		// Create looks the name up before it POSTs; no config holds it here.
+		if serveEmptyComputeConfigSearch(w, r) {
+			return
+		}
 		switch r.Method {
 		case http.MethodPost:
 			var req struct {
