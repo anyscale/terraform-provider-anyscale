@@ -275,14 +275,11 @@ does not set, such as `max_uptime_timeout_sec`, gRPC routing, or environment var
 first rollout from Terraform. Set `grpc_service_names` and `env_vars` to match before the first
 apply.
 
-The resource models no traffic policy, GCS fault-tolerance settings or tracing. A rollout sends only
-what the resource models, so a value set earlier through the CLI or console is not carried forward and
-the new version gets the backend default. For GCS fault tolerance, the default is on only when the
-cloud resource the version runs on has Redis registered (`aws_config.memorydb_*`,
-`gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`). On such a cloud resource a service
-whose fault tolerance was disabled comes back enabled, and a custom Redis address is not carried
-forward: the version uses the registered one. Without registered Redis, the version has no fault
-tolerance.
+Traffic policy, GCS fault tolerance and tracing are not modelled either, so a `ROLLOUT` resets them
+too: the new version splits traffic evenly, has no tracing, and has fault tolerance on each cluster
+whose cloud resource has Redis registered (`aws_config.memorydb_*`, `gcp_config.memorystore_*` or
+`kubernetes_config.redis_endpoint`), using that Redis. A disabled setting or a custom Redis address is
+lost.
 
 ## Timeouts
 
