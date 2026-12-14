@@ -42,7 +42,7 @@ mappings, and generated Registry-compatible docs.
 - The product monorepo `~/projects/anyscale/product` is **read-only reference**: read it to
   understand API surface/models; never edit, commit, build, test or run tooling there; never propose
   changes to it. One exception: the agent AGENTS.md names may update the checkout (`git fetch`/
-  `git pull`) so traces and the API intake tool read current code. Nobody else changes it.
+  `git pull --ff-only`) so traces and the API intake tool read current code. Nobody else changes it.
 - **Trace both halves of the backend.** API code lives in
   `~/projects/anyscale/product/backend/server/api`; the CLI at
   `~/projects/anyscale/product/frontend/cli/anyscale` (`commands/`, `controllers/`). Behavior is
@@ -531,6 +531,10 @@ colleague's account or any identity whose role you can't afford to have changed.
 - **New resource type that creates real backend state → add
   `internal/acctest/sweeper_<type>_test.go`** following `sweeper_project_test.go`. If it lives under
   a cloud, add it to the cloud sweeper's `Dependencies` so it sweeps first.
+- **Never delete or terminate a resource your run did not create.** The test org is shared with CI
+  and every other run, so a recent `tfacc-*` record is most likely someone's live test. Record the
+  IDs your run creates and clean up only those; leaked records are the sweeper's job, and its 2h age
+  guard exists so it never races a live test.
 - Example-based targets wrap apply/destroy in a bash EXIT trap, so destroy fires on apply failure or
   ctrl-C. If you still suspect a leak, run `make sweep-dry-run`.
 
