@@ -35,6 +35,7 @@ func expectApplyConfigJSON(m *outcomeMock, i int, want string) resource.TestChec
 // config.protocols.grpc; removing them sends gRPC disabled and rolls out; switching between null
 // and [] sends the same request, so it does not deploy.
 func TestAccServiceResource_GrpcServiceNamesSent_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-grpc"

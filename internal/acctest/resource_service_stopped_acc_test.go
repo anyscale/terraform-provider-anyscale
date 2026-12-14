@@ -80,6 +80,7 @@ func planUpdatesStopped(want bool) []plancheck.PlanCheck {
 // TERMINATED and keeps the id; stopped = false restarts the same id with a new version through
 // a standard PUT /apply. Each transition plans an in-place update.
 func TestAccServiceResource_StopAndRestartResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-cycle"
@@ -377,6 +378,7 @@ func TestAccServiceResource_ImportStoppedServiceResource(t *testing.T) {
 // version to roll back to, so state keeps the configured values and the next plan is empty; if
 // Anyscale then terminates the service, the refresh plans another restart.
 func TestAccServiceResource_StoppedRestartFailsResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-restart-fails"
