@@ -679,7 +679,6 @@ func TestAccServiceResource_CanaryPercentUnconfirmedFailureNotRolledBack(t *test
 // canary stays this resource's hold: removing canary_percent then re-sends the held config
 // without it, which finishes the rollout.
 func TestAccServiceResource_CanaryPercentCutoverNotCompletedThenNullFinishes(t *testing.T) {
-	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	t.Cleanup(provider.SetServiceCutoverGraceForTest(time.Millisecond))
 
