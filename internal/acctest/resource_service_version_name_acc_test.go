@@ -65,6 +65,7 @@ func versionNameLine(name string) string {
 // TestAccServiceResource_VersionNameSentAndRefreshed_MockServer: a configured name is sent as
 // `version`, recorded from primary_version.version, and changing it alone rolls out.
 func TestAccServiceResource_VersionNameSentAndRefreshed_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version"
@@ -105,6 +106,7 @@ func TestAccServiceResource_VersionNameSentAndRefreshed_MockServer(t *testing.T)
 // current name (not unknown) and sends nothing (Gate 2: ModifyPlan may restore the state value
 // the framework marked unknown).
 func TestAccServiceResource_VersionNameOmittedStable_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version-generated"
@@ -196,6 +198,7 @@ func TestAccServiceResource_VersionNameUnchangedWithDeployRejected(t *testing.T)
 // change plans again, and re-applying the failed version's name gets an attribute error naming
 // the rule instead of the backend's CLI-worded 409.
 func TestAccServiceResource_VersionNameReuseTranslated_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version-reuse"

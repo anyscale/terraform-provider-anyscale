@@ -505,6 +505,7 @@ resource "anyscale_service" "test" {
 // never runs, so a follow-up RefreshState step asserts the id is in state, and the terminate
 // count after resource.Test proves the end-of-test destroy found a record to destroy.
 func TestAccServiceResource_CreateWaitTimeoutPreservesID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_g2_orphan_prevention"

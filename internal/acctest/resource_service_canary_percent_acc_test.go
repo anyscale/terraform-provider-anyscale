@@ -394,6 +394,7 @@ func canaryApplyBodyCheck(m *outcomeMock, i int, wantPercent any, wantImportPath
 // canary moves), and every step plans empty afterwards. The first hold reports a null
 // current_weight before settling: null is not settled, even at 0.
 func TestAccServiceResource_CanaryPercentHoldShiftComplete(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-flow"
@@ -569,6 +570,7 @@ func TestAccServiceResource_CanaryPercentFailedHoldRollsBack(t *testing.T) {
 // Deploying back to the pre-canary config with a new version_name is not a revert: the
 // rollback restores the old version under its old name, so the new name needs the PUT.
 func TestAccServiceResource_CanaryPercentRevertWithNewNameDeploys(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-revert-name"
@@ -607,6 +609,7 @@ func TestAccServiceResource_CanaryPercentRevertWithNewNameDeploys(t *testing.T) 
 // canary_percent = 100 cuts all traffic over at once; where Anyscale completes the rollout the
 // apply waits for it and ends on the new version.
 func TestAccServiceResource_CanaryPercentCutoverCompletes(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-cutover"
@@ -642,6 +645,7 @@ func TestAccServiceResource_CanaryPercentCutoverCompletes(t *testing.T) {
 // A single error reading of the canary version, with its checklist row not in error, is not a
 // failure: rolling back is destructive. A canary that recovers is held as planned.
 func TestAccServiceResource_CanaryPercentUnconfirmedFailureNotRolledBack(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-blip"
@@ -675,6 +679,7 @@ func TestAccServiceResource_CanaryPercentUnconfirmedFailureNotRolledBack(t *test
 // canary stays this resource's hold: removing canary_percent then re-sends the held config
 // without it, which finishes the rollout.
 func TestAccServiceResource_CanaryPercentCutoverNotCompletedThenNullFinishes(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	t.Cleanup(provider.SetServiceCutoverGraceForTest(time.Millisecond))
 
@@ -744,6 +749,7 @@ func TestAccServiceResource_CanaryPercentCutoverFailureRollsBack(t *testing.T) {
 // A service-level error can end the cutover wait one poll before the canary's own checklist row
 // confirms the failure. The apply keeps polling briefly and still rolls the canary back.
 func TestAccServiceResource_CanaryPercentCutoverFailureConfirmedLate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-cutover-late"

@@ -45,6 +45,7 @@ func serviceRolloutJSON(id, name, projectID, currentState, versionID, version st
 // TestAccServiceResource_UpdateSkipsApplyWhenOnlyTimeoutChanges covers the OPPOSITE case - a
 // change that must NOT trigger a redeploy.
 func TestAccServiceResource_UpdateRedeploysAndConverges(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_rollout_converge"
@@ -213,6 +214,7 @@ resource "anyscale_service" "test" {
 // update step - only ray_serve_config differs between the two configs, honoring the ModifyPlan
 // invariant that IN_PLACE permits changing only that field.
 func TestAccServiceResource_InPlaceUpdateConverges(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_inplace_converge"
