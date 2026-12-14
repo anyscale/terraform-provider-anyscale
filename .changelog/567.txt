@@ -3,7 +3,7 @@ data-source/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELET
 ```
 
 ```release-note:fixed
-resource/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELETING` or `DELETED`, so create no longer adopts a cloud that is shutting down or gone; a cloud in `CREATING` still resolves.
+resource/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELETING` or `DELETED`, so create no longer adopts a cloud that is shutting down; until that cloud's deletion finishes, creating one with the same name fails with the API's "already exists" error. A cloud in `CREATING` still resolves.
 ```
 
 ```release-note:fixed
