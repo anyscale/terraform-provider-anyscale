@@ -25,5 +25,8 @@
         }
       ]
     }
+  },
+  "gates": {
+    "release": "^(court-)?tfp-shipwright(-[0-9]+)?$"
   }
 }

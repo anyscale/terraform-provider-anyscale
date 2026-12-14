@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.43.6] - 2026-12-03
+
+### Changed
+
+- provider: The services guide documents that a create or update fails at once on an error state a failing version or status-checklist component confirms, that an unconfirmed one is bounded to 5 minutes while the primary and any canary version are running, that a delete ignores error states, and that shifting a held canary's traffic share below 100% follows none of these rules (a shift to 100% completes the rollout).
+- resource/anyscale_system_cluster: The description now states that a secondary cloud resource gets its own System Cluster only when the cloud's multi-resource System Cluster support is enabled, replacing an outdated statement that it never would.
+
+### Fixed
+
+- data-source/anyscale_iam_user_group: Fails with each match's `id` and `source` when `name` matches more than one group, instead of silently returning one of them; select by `id`.
+- provider: API validation (422) errors now show the backend's message instead of the raw JSON body.
+- data-source/anyscale_cloud: Reading an Anyscale-hosted cloud no longer fails; `is_empty_cloud` and `cloud_resource_id` are null.
+- resource/anyscale_cloud_resource: A cloud that enters the `VERIFICATION_FAILED` state now fails the create immediately instead of waiting for the create timeout.
+- data-source/anyscale_compute_config: Warns when the Anyscale API counts more matching compute configs than it returns (rows the backend can no longer load).
+
 ## [0.43.5] - 2026-12-01
 
 ### Changed
@@ -1510,7 +1525,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.43.5...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.43.6...HEAD
+[0.43.6]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.6
 [0.43.5]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.5
 [0.43.4]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.4
 [0.43.3]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.3

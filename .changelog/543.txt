@@ -1,3 +1,0 @@
-```release-note:fixed
-data-source/anyscale_iam_user_group: Fails with each match's `id` and `source` when `name` matches more than one group, instead of silently returning one of them; select by `id`.
-```
