@@ -680,7 +680,7 @@ func (r *CloudResourceResource) rejectK8sResourceOnNonK8sEmptyParent(ctx context
 	// and dependents of the parent (anyscale_cloud_access, ...) are replaced
 	// with it, so the message tells the user to review the plan rather than
 	// claiming the replacement is free.
-	reviewNote := "Review the replacement plan first: resources that reference the parent (for example anyscale_cloud_access) are replaced too."
+	reviewNote := "Review the replacement plan first: some resources that reference the parent, such as anyscale_cloud_access, are replaced too."
 	if len(resources) > 0 {
 		reviewNote += " Replacing the parent also removes its machine-pool (PCP) resources."
 	}

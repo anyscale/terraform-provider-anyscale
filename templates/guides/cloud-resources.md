@@ -42,7 +42,7 @@ Kubernetes (`compute_stack = "K8S"`) is supported for AWS, GCP, and Azure, via e
 **multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both
 with `compute_stack = "K8S"`: the cloud's Kubernetes flag is set only when the parent is created, and clouds
 created without it have it off permanently, so fixing one means setting `compute_stack = "K8S"` on the parent,
-which replaces the cloud and anything that references it, such as `anyscale_cloud_access`). Adding a `K8S` `anyscale_cloud_resource` to a parent created without the flag, when it has no resources besides machine-pool ones, is refused
+which replaces the cloud and some resources that reference it, such as `anyscale_cloud_access`). Adding a `K8S` `anyscale_cloud_resource` to a parent created without the flag, when it has no resources besides machine-pool ones, is refused
 before anything is created. If one apply creates both a `VM` and a `K8S` resource on an empty parent, the `K8S` one
 can be refused because the `VM` one is not registered yet; apply again. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
 for cluster requirements and how `kubernetes_config`'s fields map to the Anyscale Operator installation.
