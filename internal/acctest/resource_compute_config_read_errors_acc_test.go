@@ -53,6 +53,10 @@ func newReadErrorsMockServer(t *testing.T) (*httptest.Server, *readErrorsMockSer
 	// 301-redirect a bare-path request, and whether that redirect is followed
 	// is not portable across Go versions/http.Client configs).
 	computeTemplatesHandler := func(w http.ResponseWriter, r *http.Request) {
+		// Create looks the name up before it POSTs; no config holds it here.
+		if serveEmptyComputeConfigSearch(w, r) {
+			return
+		}
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/compute_templates/":
 			state.mu.Lock()
