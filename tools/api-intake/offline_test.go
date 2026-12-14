@@ -25,6 +25,9 @@ func TestGitCmdEnvAndAllowlist(t *testing.T) {
 			t.Errorf("git env missing %s", want)
 		}
 	}
+	if len(cmd.Args) < 2 || cmd.Args[1] != "--no-lazy-fetch" {
+		t.Errorf("git args %v must start with the global --no-lazy-fetch option", cmd.Args)
+	}
 	for _, a := range [][]string{{"submodule", "update", "--remote"}, {"fetch"}, {"clone", "x"}, {}} {
 		if _, err := gitCmd(".", a...); err == nil {
 			t.Errorf("git %v must be rejected", a)
@@ -32,6 +35,24 @@ func TestGitCmdEnvAndAllowlist(t *testing.T) {
 		if _, err := gitExec(".", a...); err == nil {
 			t.Errorf("gitExec %v must be rejected", a)
 		}
+	}
+}
+
+func TestGitVersionFloor(t *testing.T) {
+	for v, wantErr := range map[string]bool{
+		"git version 2.44.0":                 true,
+		"git version 2.44.9\n":               true,
+		"git version 1.99.0":                 true,
+		"git version 2.45.0":                 false,
+		"git version 2.50.1 (Apple Git-155)": false,
+		"git version 3.0.0":                  false,
+	} {
+		if err := checkGitVersionString(v); (err != nil) != wantErr {
+			t.Errorf("%q: err=%v, wantErr=%v", v, err, wantErr)
+		}
+	}
+	if err := checkGitVersionString("nonsense"); err == nil {
+		t.Error("unparseable version must be rejected")
 	}
 }
 

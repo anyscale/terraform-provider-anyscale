@@ -91,10 +91,12 @@ func gitCmd(dir string, args ...string) (*exec.Cmd, error) {
 	if len(args) == 0 || !allowedGit[args[0]] {
 		return nil, fmt.Errorf("git subcommand %v is not on the read-only allowlist", args)
 	}
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	// A partial clone lazily fetches missing blobs from its promisor remote on
 	// any object read. GIT_NO_LAZY_FETCH makes that a read error instead, so
-	// no git call here can touch the network.
+	// no git call here can touch the network. The global --no-lazy-fetch option
+	// says the same thing, and a git that predates it fails with "unknown
+	// option" rather than silently ignoring the env var.
+	cmd := exec.Command("git", append([]string{"--no-lazy-fetch", "-C", dir}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0")
 	return cmd, nil
 }
@@ -109,15 +111,21 @@ func defaultStateDir() string {
 	return filepath.Join(filepath.Dir(strings.TrimSpace(out)), ".court", "intake")
 }
 
-// minGit is the first git release that honors GIT_NO_LAZY_FETCH. An older git
-// would ignore it and silently allow lazy fetches.
-const minGitMajor, minGitMinor = 2, 44
+// minGit is the first git release that honors GIT_NO_LAZY_FETCH and accepts
+// --no-lazy-fetch (2.45.0). An older git would ignore the env var and silently
+// allow lazy fetches.
+const minGitMajor, minGitMinor = 2, 45
 
 func checkGitVersion() error {
 	out, err := git(".", "version")
 	if err != nil {
 		return err
 	}
+	return checkGitVersionString(out)
+}
+
+// checkGitVersionString applies the version floor to `git version` output.
+func checkGitVersionString(out string) error {
 	var maj, min int
 	if _, err := fmt.Sscanf(strings.TrimSpace(out), "git version %d.%d", &maj, &min); err != nil {
 		return fmt.Errorf("cannot parse git version %q", strings.TrimSpace(out))
