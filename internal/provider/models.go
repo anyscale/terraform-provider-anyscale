@@ -691,8 +691,9 @@ type ServiceObservabilityURLsResult struct {
 // this is a Computed (read-only) field with no HCL-authoring side, so a plain JSON-text passthrough
 // avoids both an unnecessary typed model and a re-marshal step.
 //
-// Deliberately absent: ray_gcs_external_storage_config, tracing_config - niche/advanced per-version
-// configs, scoped out as a documented gap, follow up on demand.
+// ray_gcs_external_storage_config and tracing_config are carried as raw JSON, not modelled as
+// typed fields or exposed in any schema: they are not Terraform arguments, but the live primary
+// version's values are sent back unchanged on an IN_PLACE update so the update does not drop them.
 type ServiceVersionResult struct {
 	ID               string   `json:"id"`
 	CreatedAt        string   `json:"created_at"`
