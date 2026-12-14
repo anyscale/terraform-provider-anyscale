@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse guard for `gh pr ready`. Only the court's hand may mark a PR
-# ready for review, and only after the test officer passes it and the
-# cross-reviewer has no findings (see AGENTS.md, "Hard gates"). Converting
+# ready for review, and only once the author, the hand and the cross-reviewer
+# agree on the PR's head commit (see AGENTS.md, "Hard gates"). Converting
 # back to a draft (--undo) is always allowed.
 #
 # Only commands the shell would run count: heredoc bodies and single-quoted
@@ -20,5 +20,5 @@ fi
 if [[ "${CRYSTL_SHARD:-}" =~ ^tfp-hand(-[0-9]+)?$ ]]; then
   exit 0
 fi
-echo "Only the court's hand marks a PR ready for review, after the test officer passes it and the cross-reviewer has no findings. Leave it as a draft and tell the hand." >&2
+echo "Only the court's hand marks a PR ready for review, once the author, the hand and the cross-reviewer agree on its head commit. Leave it as a draft and tell the hand it is ready, with the head commit, the test officer's verdict and the CI result." >&2
 exit 2

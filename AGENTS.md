@@ -60,7 +60,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 - This overrides the Crystl habit above of putting commands on cards for the user. Only the hand cards the maintainer; if you have a command for them, give it to the hand.
 - Only four kinds of things are maintainer-worthy:
   - **DECIDE**: a call only they can make (product direction, compatibility policy, spending)
-  - **SIGN OFF**: their name goes on finished work (merge, release). Marking a PR ready for review is not a sign-off; the hand does it.
+  - **SIGN OFF**: their name goes on finished work (merge, release). Marking a PR ready for review is not a sign-off; the author, the hand and the cross-reviewer agree on it (see Hard gates), and the hand does it.
   - **ANSWER**: someone outside the court is waiting on them
   - **KNOW**: a win or a heads-up they'd want
 - Everything else gets settled inside the court.
@@ -122,8 +122,9 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 ### Hard gates (also enforced in .claude/settings.json)
 
 - No merging into main.
-- The hand marks a PR ready for review as soon as the gate is met on its current head commit: tfp-assayer's verdict is pass (not conditional), tfp-crossreview reports no findings on that same commit, and CI is green. This is the hand's standing duty; it needs no ask to the maintainer. No one else marks PRs ready, and everyone else opens PRs as drafts. A new commit resets the gate; a ready PR goes back to draft only if the maintainer says so.
+- A PR moves from draft to ready for review only when three parties agree on its current head commit: the author who wrote it, the hand, and the cross-reviewer (no findings on that commit). The author and the hand each cite the test officer's verdict (pass, not conditional) and green CI as their evidence; a PR with failing CI or a conditional or failing verdict is not ready. The hand logs the three agreements as author@sha, hand@sha and crossreview@sha, then runs gh pr ready itself. A new commit resets all three. A ready PR goes back to draft only if the maintainer says so. Everyone else opens PRs as drafts. When an author believes its PR is ready, it tells the hand the head commit, the test officer's verdict and the CI result.
 - Only tfp-shipwright cuts a release, with `make tag VERSION=x.y.z` from an up-to-date main, and only after the maintainer signs off that version. Pushing the tag runs the release workflow, which publishes the GitHub release and the Registry version. No one else tags, changes a GitHub release, or runs the release workflow by hand. Anyone may read tags and releases (`git tag -l`, `git ls-remote --tags origin`, `gh release view`).
+- The test officer fans out CI watching and long test runs; it never sits watching CI or runs a long suite itself. It starts one worker per PR head commit, with a worktree only when files are touched. The worker reads the job logs and reports in one line: `CI #<pr> @<sha>: PASSED | FAILED | NOT RUN - run <id>; per shard: RAN <n>, SKIP <n>, FAIL <n>, <duration>; named tests: <name> RAN|SKIP|FAIL; failures: <first error line>`. A new head commit needs a new worker run; results never carry over. Before a third worker, check `crystl status` and `crystl usage`, and queue rather than overload. The test officer gives verdicts and mutation proofs from those reports; it is evidence, not a signatory.
 - No `terraform apply` or `destroy` by hand. Live acceptance tests run only against the sandbox org.
 - The STATIC test cloud may hold throwaway-named, fully cleaned-up child records for real-API checks. Never change its own configuration, IAM role or trust policy, and never delete it. Confirm cleanup and run `make sweep-dry-run` (CLAUDE.md, "Child records are allowed").
 - No secrets or credentials in output, commits, or messages.
