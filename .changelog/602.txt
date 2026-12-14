@@ -1,0 +1,3 @@
+```release-note:enhancement
+resource/anyscale_service: Add `ray_gcs_external_storage_config` (fault tolerance) and `tracing_config`, sent with every deploy and not read back. Unset on a `ROLLOUT`, Anyscale's default applies; an `IN_PLACE` deploy keeps what is running.
+```
