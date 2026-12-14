@@ -701,8 +701,9 @@ type ServiceObservabilityURLsResult struct {
 // this is a Computed (read-only) field with no HCL-authoring side, so a plain JSON-text passthrough
 // avoids both an unnecessary typed model and a re-marshal step.
 //
-// Deliberately absent: ray_gcs_external_storage_config, tracing_config - niche/advanced per-version
-// configs, scoped out as a documented gap, follow up on demand.
+// ray_gcs_external_storage_config and tracing_config are carried as raw JSON, not modelled as
+// typed fields or exposed in any schema: they are not Terraform arguments, but the live primary
+// version's values are sent back unchanged on an IN_PLACE update so the update does not drop them.
 type ServiceVersionResult struct {
 	ID               string   `json:"id"`
 	CreatedAt        string   `json:"created_at"`
@@ -718,6 +719,10 @@ type ServiceVersionResult struct {
 	// ConnectionConfigIDs are the version's federated connection configs; ConnectionIDs excludes them.
 	ConnectionConfigIDs []string        `json:"connection_config_ids"`
 	RayServeConfig      json.RawMessage `json:"ray_serve_config"`
+	// RayGCSExternalStorageConfig and TracingConfig are not modelled in the resource schema. They
+	// are kept as the raw JSON the API returned so an IN_PLACE update can send them back unchanged.
+	RayGCSExternalStorageConfig json.RawMessage `json:"ray_gcs_external_storage_config"`
+	TracingConfig               json.RawMessage `json:"tracing_config"`
 }
 
 // ServiceStatusChecklistResult mirrors the backend's ServiceStatusChecklist. Modeled as lists
