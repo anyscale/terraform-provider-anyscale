@@ -260,3 +260,56 @@ func TestBaselineFileReadFailureStopsAndKeepsCheckpoint(t *testing.T) {
 		t.Errorf("checkpoint advanced to %s", got)
 	}
 }
+
+// fakeGitVersion installs a git seam that answers `git version` with v and
+// fails every other command, recording each invocation.
+func fakeGitVersion(t *testing.T, v string) *[][]string {
+	t.Helper()
+	var calls [][]string
+	orig := git
+	git = func(dir string, args ...string) (string, error) {
+		calls = append(calls, args)
+		if args[0] == "version" {
+			return v, nil
+		}
+		return "", errors.New("stop: fake git")
+	}
+	t.Cleanup(func() { git = orig })
+	return &calls
+}
+
+// run() must enforce the git floor before any other git command: below 2.45
+// the no-lazy-fetch env var and option are ignored, so a lazy fetch could
+// happen.
+func TestRunRejectsOldGitBeforeAnyOtherCommand(t *testing.T) {
+	calls := fakeGitVersion(t, "git version 2.44.9\n")
+	var out, errb bytes.Buffer
+	if code := run(config{Product: t.TempDir(), Provider: t.TempDir(), Ref: "HEAD", State: t.TempDir()}, &out, &errb); code != 1 {
+		t.Fatalf("exit %d, want 1", code)
+	}
+	if !strings.Contains(errb.String(), "too old") {
+		t.Errorf("stderr %q lacks the too-old error", errb.String())
+	}
+	for _, a := range *calls {
+		if a[0] != "version" {
+			t.Errorf("git %v ran despite an old git", a)
+		}
+	}
+	if len(*calls) == 0 {
+		t.Error("run never asked for the git version")
+	}
+}
+
+func TestRunProceedsPastGitFloor(t *testing.T) {
+	calls := fakeGitVersion(t, "git version 2.45.0\n")
+	var out, errb bytes.Buffer
+	if code := run(config{Product: t.TempDir(), Provider: t.TempDir(), Ref: "HEAD", State: t.TempDir()}, &out, &errb); code != 1 {
+		t.Fatalf("exit %d, want 1 from the fake failing the next git step", code)
+	}
+	if strings.Contains(errb.String(), "too old") {
+		t.Errorf("2.45.0 rejected: %s", errb.String())
+	}
+	if len(*calls) < 2 || (*calls)[0][0] != "version" || (*calls)[1][0] == "version" {
+		t.Errorf("run did not reach a git step after the version check: %v", *calls)
+	}
+}
