@@ -71,6 +71,20 @@ func TestCloudNameMatchers_SkipDeletingClouds(t *testing.T) {
 				}
 			})
 
+			t.Run("only a DELETED cloud is not found", func(t *testing.T) {
+				got, err := m.find(t, cloudListServer(t, [3]string{"cld_deleted", "DELETED", created}))
+				if got != "" {
+					t.Fatalf("resolved %q, want no match", got)
+				}
+				// The resolver reports not-found as an error; the two finders as ("", nil).
+				if m.name == "ResolveCloudNameToID" && (err == nil || !strings.Contains(err.Error(), "no cloud found")) {
+					t.Fatalf("err = %v, want \"no cloud found\"", err)
+				}
+				if m.name != "ResolveCloudNameToID" && err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+			})
+
 			t.Run("ACTIVE resolves", func(t *testing.T) {
 				got, err := m.find(t, cloudListServer(t, [3]string{"cld_active", "ACTIVE", created}))
 				if err != nil || got != "cld_active" {
