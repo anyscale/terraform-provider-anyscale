@@ -453,8 +453,8 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 		},
 		"warm_pool": schema.StringAttribute{
 			Optional:            true,
-			Description:         "Name of an anyscale_warm_pool in the same cloud. Set instance_type to the pool's instance type. See Warm pools in the Compute Config guide.",
-			MarkdownDescription: "Name of an `anyscale_warm_pool` in the same cloud. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools).",
+			Description:         "Name of an anyscale_warm_pool that already exists in the same cloud; apply fails otherwise. Set instance_type to the pool's instance type. See Warm pools in the Compute Config guide.",
+			MarkdownDescription: "Name of an [`anyscale_warm_pool`](warm_pool.md) that already exists in the same cloud; apply fails otherwise. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools).",
 		},
 		"resources": schema.MapAttribute{
 			// Optional only: the backend never fills it in when omitted, so
