@@ -47,8 +47,8 @@ If a compute config is archived outside Terraform — through the Anyscale CLI o
 `plan` or `apply` detects this and removes it from state, the same as any other resource that
 disappears out from under Terraform; it then plans to create it fresh rather than erroring.
 
-A new version is a full specification: any field this resource does not model is not sent, and the
-backend applies its default, the same as a CLI-driven version.
+A new version is a full specification: Terraform sends only the fields this resource manages, and
+Anyscale sets the rest to its defaults, the same as a CLI-driven version.
 
 ## Renaming a compute config, or changing its cloud
 
