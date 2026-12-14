@@ -106,7 +106,7 @@ func (d *CloudDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 	attributes["name"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
-		MarkdownDescription: "The name of the cloud. Either `id` or `name` must be specified. A `DELETING` or `DELETED` cloud is not matched. If multiple live clouds have the same name, the most recently created one is returned.",
+		MarkdownDescription: "The name of the cloud. Either `id` or `name` must be specified. See [Looking a cloud up by name](../guides/cloud-resources.md#looking-a-cloud-up-by-name).",
 	}
 	attributes["is_empty_cloud"] = schema.BoolAttribute{
 		Computed:            true,

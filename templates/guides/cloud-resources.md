@@ -99,6 +99,14 @@ The other mutable fields on `anyscale_cloud` — `auto_add_user`, `lineage_track
 endpoint, called only when its value actually changes. System Cluster is managed by
 `anyscale_system_cluster`.
 
+## Looking a cloud up by name
+
+A cloud's `name` is unique among clouds that are not deleted, so a lookup by name can match at most one cloud. A cloud that is `DELETING` has not finished deleting, so it still holds its name.
+
+Creating an `anyscale_cloud` whose `name` already exists adopts that cloud into Terraform state instead of making a duplicate, which is how an interrupted create recovers. A `DELETING` cloud is not adopted: create fails with a 409 saying the name is taken, until its deletion finishes.
+
+The same name is looked up by the `anyscale_cloud` data source and by the `cloud_name` filter on the compute config, project and service data sources. All of them skip a cloud that is `DELETING` or `DELETED`, so a name held only by a cloud that is shutting down reports no cloud found. A cloud in `CREATING` still matches.
+
 ## Kubernetes operator status
 
 `anyscale_cloud_resource` exposes three Computed attributes sourced from the Anyscale Operator running

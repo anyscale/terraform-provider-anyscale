@@ -154,7 +154,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 		// resource_cloud_upgrade.go's v3->v4 UpgradeState and CHANGELOG.md
 		// for the full rationale and migration note.
 		Version:             4,
-		MarkdownDescription: "Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a live cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate; a cloud that is `DELETING` or `DELETED` is never adopted. If more than one live cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage. A deletion-protected hosted cloud (`anymgd-`) fails destroy with a 409; see [Deleting a cloud](../guides/cloud-resources.md#deleting-a-cloud).",
+		MarkdownDescription: "Manages an Anyscale Cloud, using either the all-in-one pattern (embedded configs) or the empty-cloud pattern (resources attached with `anyscale_cloud_resource`). Creating it can adopt an existing cloud instead of duplicating it; see [Looking a cloud up by name](../guides/cloud-resources.md#looking-a-cloud-up-by-name).",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -187,7 +187,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			"compute_stack": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the primary resource's stack (typically VM). Kubernetes status is fixed at creation: for a K8S cloud whose resources attach separately, set `K8S` here on the parent. Changing it replaces the cloud.",
+				MarkdownDescription: "Compute stack type: `VM` or `K8S`. Required with an embedded config (`aws_config`, `gcp_config`, or `kubernetes_config`). When omitted, this reflects the primary resource's stack (typically `VM`). Changing it replaces the cloud.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
