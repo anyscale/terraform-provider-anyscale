@@ -1,0 +1,3 @@
+```release-note:fixed
+resource/anyscale_cloud: `cloud_resource_id` is now filled in on an empty parent cloud once its primary `anyscale_cloud_resource` exists, as its description says; it was null for the life of a multi-resource cloud. Anything that reads the attribute sees the value appear once, after the next refresh.
+```

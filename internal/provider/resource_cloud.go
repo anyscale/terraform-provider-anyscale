@@ -2242,31 +2242,25 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 	return defaultResource, nil
 }
 
-// backfillComputedCloudFields fills in is_empty_cloud and cloud_resource_id
-// from the cloud's resources. Both are Computed,
-// so the provider may set them at any time without risking a
-// plan-consistency error - unlike the non-Computed config blocks, which this function
-// deliberately does not touch (see ImportState).
+// backfillComputedCloudFields sets is_empty_cloud and cloud_resource_id from the cloud's attached
+// resources. It leaves the non-Computed config blocks alone; ImportState and the adopt path fill
+// those.
 //
-// is_empty_cloud is sticky: it's derived from "zero resources attached" only
-// while still null/unknown (a fresh import never ran Create, so it starts
-// that way); once resolved - true OR false - it is never re-derived. Without
-// this, an intentionally-empty cloud that later gets a anyscale_cloud_resource
-// attached would flip empty->non-empty on its next refresh.
+// The two fields do not share a rule. is_empty_cloud is sticky: resolveIsEmptyCloud derives it
+// only while it is still null or unknown, and never re-derives it after that (see its comment for
+// why). cloud_resource_id is not - it is set from the primary resource whenever one exists, since
+// an empty parent's primary resource is attached later and the attribute is documented as
+// populated for both patterns.
 func (r *CloudResource) backfillComputedCloudFields(state *CloudResourceModel, resources []CloudDeploymentResult) {
 	state.IsEmptyCloud = resolveIsEmptyCloud(state.IsEmptyCloud, len(resources))
-	if state.IsEmptyCloud.ValueBool() {
-		return
-	}
 
 	defaultResource := findDefaultInCloudResources(resources)
 	if defaultResource == nil {
 		return
 	}
 
-	// cloud_resource_id is stable and confirmed non-empty on any real default
-	// resource (see the schema description) - set unconditionally, same as
-	// resource_cloud_resource.go's own Read path, no IsNull/empty guard needed.
+	// Set unconditionally: a default resource always has an ID, so no empty-string guard is
+	// needed, and resource_cloud_resource.go's Read path does the same.
 	state.CloudResourceID = types.StringValue(defaultResource.CloudResourceID)
 }
 
