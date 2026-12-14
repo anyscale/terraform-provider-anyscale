@@ -63,50 +63,6 @@ func TestResolveCloudNameToID(t *testing.T) {
 		}
 	})
 
-	t.Run("multiple clouds with same name - returns most recent", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{
-				"results": [
-					{
-						"id": "cloud-old",
-						"name": "duplicate-cloud",
-						"provider": "aws",
-						"created_at": "2024-01-01T00:00:00Z"
-					},
-					{
-						"id": "cloud-new",
-						"name": "duplicate-cloud",
-						"provider": "aws",
-						"created_at": "2024-01-15T00:00:00Z"
-					},
-					{
-						"id": "cloud-middle",
-						"name": "duplicate-cloud",
-						"provider": "aws",
-						"created_at": "2024-01-10T00:00:00Z"
-					}
-				],
-				"metadata": {
-					"total": 3,
-					"next_paging_token": null
-				}
-			}`))
-		}))
-		defer server.Close()
-
-		client := NewClientWithToken(server.URL, "test-token")
-
-		cloudID, err := ResolveCloudNameToID(ctx, client, "duplicate-cloud")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if cloudID != "cloud-new" {
-			t.Errorf("expected most recent cloud ID 'cloud-new', got '%s'", cloudID)
-		}
-	})
-
 	t.Run("cloud not found", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)

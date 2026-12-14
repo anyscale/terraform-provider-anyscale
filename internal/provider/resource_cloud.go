@@ -669,58 +669,15 @@ func regionRequiredForCreateError(region string) (summary, detail string, hasErr
 	return "Region Could Not Be Determined", "region could not be determined; set region explicitly on the anyscale_cloud.", true
 }
 
-// multipleCloudsWithNameError signals findCloudByName's ambiguity case: 2+ clouds share the
-// given name, and the adopt path must hard-stop rather than guess which one to attach
-// Terraform management to. Distinguished from findCloudByName's other errors (network, parse,
-// non-2xx) via errors.As, not string-matching, so Create() can treat this case as a hard error
-// while still treating everything else as the existing lenient "warn and fall through to a
-// fresh create" case.
-//
-// Every other by-name site in this provider (data_source_cloud.go, cloud_helpers.go's
-// ResolveCloudNameToID, data_source_compute_config.go, api_helpers.go's PickMostRecentMatch
-// itself) warns and silently picks the most recent match. This is deliberately the one
-// exception: this lookup gates an ADOPT decision (Create attaches Terraform management to
-// whatever ID comes back), so picking the wrong one among duplicates means silently managing
-// the wrong live cloud - higher stakes than a read.
-type multipleCloudsWithNameError struct {
-	name string
-	ids  []string
-}
-
-func (e *multipleCloudsWithNameError) Error() string {
-	return fmt.Sprintf(
-		"found %d clouds named %q (ids: %s); refusing to guess which one to adopt - delete or "+
-			"rename the duplicates, or if this create is recovering an interrupted apply, "+
-			"import the specific cloud you intend to manage with "+
-			"`terraform import anyscale_cloud.<name> <id>`",
-		len(e.ids), e.name, strings.Join(e.ids, ", "),
-	)
-}
-
 // findCloudByName looks for an existing cloud with the given name across every page of
-// GET /api/v2/clouds. Returns ("", nil) if no cloud has this name, (id, nil) if exactly one
-// does, or a *multipleCloudsWithNameError if 2+ do.
+// GET /api/v2/clouds. Returns ("", nil) if no resolvable cloud has this name. Cloud names are
+// unique among non-deleted clouds, so at most one can match.
 func (r *CloudResource) findCloudByName(ctx context.Context, name string) (string, error) {
 	results, err := listAllClouds(ctx, r.client, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to list clouds: %w", err)
 	}
-
-	var matchIDs []string
-	for _, cloud := range results {
-		if cloud.Name == name && resolvableByName(cloud) {
-			matchIDs = append(matchIDs, cloud.ID)
-		}
-	}
-
-	switch len(matchIDs) {
-	case 0:
-		return "", nil
-	case 1:
-		return matchIDs[0], nil
-	default:
-		return "", &multipleCloudsWithNameError{name: name, ids: matchIDs}
-	}
+	return cloudIDByName(results, name), nil
 }
 
 // Create creates the resource and sets the initial Terraform state.
@@ -769,11 +726,7 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	// Check if a cloud with this name already exists (handles interrupted creates)
 	existingCloudID, err := r.findCloudByName(ctx, name)
-	var ambiguousCloudErr *multipleCloudsWithNameError
-	if errors.As(err, &ambiguousCloudErr) {
-		resp.Diagnostics.AddError("Multiple Clouds Found", ambiguousCloudErr.Error())
-		return
-	} else if err != nil {
+	if err != nil {
 		// Fail closed: creating without knowing whether a cloud with this name exists would
 		// turn a transient list failure into a duplicate cloud instead of an adoption.
 		AddAPIError(&resp.Diagnostics, fmt.Sprintf("check for an existing cloud named %q before creating one; no cloud was created, retry the apply", name), err)

@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -27,16 +26,13 @@ func cloudListServer(t *testing.T, rows ...[3]string) *Client {
 	return NewClientWithToken(server.URL, "test-token")
 }
 
-// A DELETING cloud is going away. A name must not resolve to it - least of all when it is newer
-// than a live cloud of the same name, which is the one the "most recent wins" rule would pick.
-// CREATING stays resolvable: an interrupted apply leaves its cloud there and anyscale_cloud adopts
-// it by name.
+// A DELETING cloud is going away, and it still holds its name (only DELETED frees it, and the API
+// never lists DELETED rows), so a lone DELETING cloud is what a lookup can actually meet. A name
+// must not resolve to it. CREATING stays resolvable: an interrupted apply leaves its cloud there
+// and anyscale_cloud adopts it by name.
 //
-// Mutation checks, one per matcher: removing the resolvableByName condition from
-// ResolveCloudNameToID, CloudDataSource.findCloudByName or CloudResource.findCloudByName fails the
-// "newer DELETING duplicate" and "only DELETING" subtests of that matcher (and of the resource
-// matcher also the multiple-match error it would raise). Making resolvableByName return true fails
-// all three.
+// Mutation check: making resolvableByName return true fails the "only a DELETING cloud is not
+// found" subtest of every matcher.
 type cloudNameMatcher struct {
 	name string
 	// find returns the matched id ("" for none) and the error.
@@ -58,31 +54,11 @@ func cloudNameMatchers() []cloudNameMatcher {
 }
 
 func TestCloudNameMatchers_SkipDeletingClouds(t *testing.T) {
-	const older, newer = "2024-01-01T00:00:00Z", "2024-06-01T00:00:00Z"
+	const created = "2024-06-01T00:00:00Z"
 	for _, m := range cloudNameMatchers() {
 		t.Run(m.name, func(t *testing.T) {
-			t.Run("newer DELETING duplicate loses to the older ACTIVE cloud", func(t *testing.T) {
-				got, err := m.find(t, cloudListServer(t,
-					[3]string{"cld_active", "ACTIVE", older},
-					[3]string{"cld_deleting", "DELETING", newer},
-				))
-				if err != nil || got != "cld_active" {
-					t.Fatalf("got (%q, %v), want (cld_active, nil)", got, err)
-				}
-			})
-
-			t.Run("newer DELETED duplicate loses to the older ACTIVE cloud", func(t *testing.T) {
-				got, err := m.find(t, cloudListServer(t,
-					[3]string{"cld_active", "ACTIVE", older},
-					[3]string{"cld_deleted", "DELETED", newer},
-				))
-				if err != nil || got != "cld_active" {
-					t.Fatalf("got (%q, %v), want (cld_active, nil)", got, err)
-				}
-			})
-
 			t.Run("only a DELETING cloud is not found", func(t *testing.T) {
-				got, err := m.find(t, cloudListServer(t, [3]string{"cld_deleting", "DELETING", newer}))
+				got, err := m.find(t, cloudListServer(t, [3]string{"cld_deleting", "DELETING", created}))
 				if got != "" {
 					t.Fatalf("resolved %q, want no match", got)
 				}
@@ -95,28 +71,20 @@ func TestCloudNameMatchers_SkipDeletingClouds(t *testing.T) {
 				}
 			})
 
+			t.Run("ACTIVE resolves", func(t *testing.T) {
+				got, err := m.find(t, cloudListServer(t, [3]string{"cld_active", "ACTIVE", created}))
+				if err != nil || got != "cld_active" {
+					t.Fatalf("got (%q, %v), want (cld_active, nil)", got, err)
+				}
+			})
+
 			t.Run("CREATING stays resolvable", func(t *testing.T) {
-				got, err := m.find(t, cloudListServer(t, [3]string{"cld_creating", "CREATING", newer}))
+				got, err := m.find(t, cloudListServer(t, [3]string{"cld_creating", "CREATING", created}))
 				if err != nil || got != "cld_creating" {
 					t.Fatalf("got (%q, %v), want (cld_creating, nil)", got, err)
 				}
 			})
 		})
-	}
-}
-
-// The adopting finder still refuses an ambiguous name between live clouds; only DELETING and
-// DELETED ones are ignored.
-func TestCloudResourceFindCloudByName_StillRefusesTwoLiveClouds(t *testing.T) {
-	c := cloudListServer(t,
-		[3]string{"cld_a", "ACTIVE", "2024-01-01T00:00:00Z"},
-		[3]string{"cld_b", "CREATING", "2024-02-01T00:00:00Z"},
-		[3]string{"cld_gone", "DELETING", "2024-03-01T00:00:00Z"},
-	)
-	_, err := (&CloudResource{client: c}).findCloudByName(context.Background(), "shared-name")
-	var multi *multipleCloudsWithNameError
-	if !errors.As(err, &multi) || len(multi.ids) != 2 {
-		t.Fatalf("err = %v, want a multipleCloudsWithNameError over the two live clouds", err)
 	}
 }
 

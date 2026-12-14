@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -110,8 +109,7 @@ func objectFullyKnown(ctx context.Context, obj attr.Value) bool {
 }
 
 // cloudNameLookup resolves a cloud name to the ID of the existing cloud that
-// Create would adopt: ("", nil) when none exists, a *multipleCloudsWithNameError
-// when several do.
+// Create would adopt: ("", nil) when none exists.
 type cloudNameLookup func(ctx context.Context, name string) (string, error)
 
 // validateEmbeddedCreateConfig is the plan-time form of
@@ -122,8 +120,8 @@ type cloudNameLookup func(ctx context.Context, name string) (string, error)
 // Create adopts an existing cloud of the same name before it runs these checks,
 // so a plan that would otherwise fail is exempt when that cloud exists. The
 // lookup runs only when a check would fail, so a valid config costs no API
-// call. A lookup that fails or finds several clouds fails the plan with the
-// error Create would raise, rather than guessing that the cloud is absent.
+// call. A lookup that fails fails the plan rather than guessing that the
+// cloud is absent.
 // lookup is nil when the provider client is not configured yet (its own
 // settings are unknown at plan time); the failing check is then skipped.
 func validateEmbeddedCreateConfig(ctx context.Context, data *CloudResourceModel, lookup cloudNameLookup) diag.Diagnostics {
@@ -157,10 +155,7 @@ func validateEmbeddedCreateConfig(ctx context.Context, data *CloudResourceModel,
 	}
 
 	existingID, err := lookup(ctx, data.Name.ValueString())
-	var ambiguous *multipleCloudsWithNameError
 	switch {
-	case errors.As(err, &ambiguous):
-		diags.AddError("Multiple Clouds Found", ambiguous.Error())
 	case err != nil:
 		diags.AddError("Cloud Lookup Failed",
 			fmt.Sprintf("Cannot tell whether a cloud named %q already exists (Create adopts one instead of creating, "+

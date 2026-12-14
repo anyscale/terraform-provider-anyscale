@@ -443,12 +443,6 @@ resource "anyscale_compute_config" "west_config" {
 - Check you have access to the cloud in your Anyscale account
 - Ensure authentication is properly configured
 
-**"Multiple clouds with same name"**
-- This is a warning, not an error
-- The most recently created cloud will be used
-- Consider using ID lookup for more precise control
-- Or rename clouds to be unique
-
 **"No compute config found"**
 - Verify the config exists and isn't archived
 - Anonymous configs can only be looked up by ID

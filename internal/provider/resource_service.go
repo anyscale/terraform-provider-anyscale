@@ -929,10 +929,9 @@ func (r *ServiceResource) Create(ctx context.Context, req resource.CreateRequest
 
 	// Create-adoption guard: PUT /apply is create-or-update keyed by (name, project_id) with
 	// no id in the path, so without this check a fresh `terraform apply` would silently take
-	// over an unrelated pre-existing service rather than creating a new one. Same
-	// error-on-collision stance as findCloudByName's adopt-path ruling, but stricter: ANY
-	// match errors here (not just 2+), since adopting even a single match risks reconfiguring
-	// someone else's running service, unlike a cloud recovering its own interrupted create.
+	// over an unrelated pre-existing service rather than creating a new one. ANY match errors
+	// here, since adopting even a single match risks reconfiguring someone else's running
+	// service, unlike a cloud recovering its own interrupted create.
 	existingMatches, err := findExistingServiceIDs(ctx, r.client, name, projectID, "")
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "check for existing service", err)

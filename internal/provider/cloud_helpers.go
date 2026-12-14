@@ -239,18 +239,30 @@ func listAllClouds(ctx context.Context, client *Client, params url.Values) ([]Cl
 }
 
 // resolvableByName reports whether a cloud may be the answer to a lookup by name. A cloud in
-// DELETING or DELETED is going away or gone, so a name must not resolve to it: it could hide a
-// live cloud of the same name that is older, or hand a lookup an ID that is about to disappear.
-// Every other state stays resolvable, notably CREATING - an interrupted apply leaves its cloud
-// there, and anyscale_cloud adopts it by name - and any state added later, which is why this is
-// a denylist rather than a server-side state filter. Applied by the by-name lookups only; listings
-// (listAllClouds itself, anyscale_clouds) keep every cloud.
+// DELETING or DELETED is going away or gone, so a name must not resolve to it: a lookup would
+// otherwise hand back an ID that is about to disappear. Every other state stays resolvable,
+// notably CREATING - an interrupted apply leaves its cloud there, and anyscale_cloud adopts it by
+// name - and any state added later, which is why this is a denylist rather than a server-side
+// state filter. Applied by the by-name lookups only; listings (listAllClouds itself,
+// anyscale_clouds) keep every cloud.
 func resolvableByName(c CloudResult) bool {
 	return c.State != "DELETING" && c.State != "DELETED"
 }
 
-// ResolveCloudNameToID converts a cloud name to a cloud ID by querying the Anyscale API.
-// If multiple clouds have the same name, it returns the most recently created one.
+// cloudIDByName returns the ID of the cloud named name, or "" if none matches. Cloud names are
+// unique per organization among non-deleted clouds, so at most one resolvable cloud can match;
+// the first is returned.
+func cloudIDByName(clouds []CloudResult, name string) string {
+	for _, c := range clouds {
+		if c.Name == name && resolvableByName(c) {
+			return c.ID
+		}
+	}
+	return ""
+}
+
+// ResolveCloudNameToID converts a cloud name to a cloud ID by querying the Anyscale API. It
+// returns an error if no resolvable cloud has that name.
 //
 // This function consolidates the cloud name resolution logic that was previously
 // duplicated across multiple resources and data sources.
@@ -273,13 +285,7 @@ func ResolveCloudNameToID(ctx context.Context, client *Client, cloudName string)
 		return "", fmt.Errorf("failed to list clouds: %w", err)
 	}
 
-	// Find matching cloud(s), picking the most recently created on a name collision
-	matchedCloudID := PickMostRecentMatch(ctx, "cloud", cloudName, results,
-		func(c CloudResult) bool { return c.Name == cloudName && resolvableByName(c) },
-		func(c CloudResult) string { return c.ID },
-		func(c CloudResult) string { return c.CreatedAt },
-	)
-
+	matchedCloudID := cloudIDByName(results, cloudName)
 	if matchedCloudID == "" {
 		return "", fmt.Errorf("no cloud found with name '%s'", cloudName)
 	}
