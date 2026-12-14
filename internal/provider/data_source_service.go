@@ -229,13 +229,13 @@ func (d *ServiceDataSource) Read(ctx context.Context, req datasource.ReadRequest
 
 // findServiceByName resolves a service by exact name, optionally narrowed by projectID/cloudID.
 //
-// Unlike PickMostRecentMatch (used by every other by-name lookup in this provider - cloud,
-// project, compute config, container image), this errors on more than one exact match rather than
+// Unlike PickMostRecentMatch (used by the other by-name lookups whose names can repeat - project,
+// compute config, container image), this errors on more than one exact match rather than
 // silently picking the most recent. Service names are unique only within a project
 // (backend Service model: project_id and name are independent required columns with no
 // organization-wide uniqueness), so two different projects each holding an identically-named
-// service is a normal, expected state - not an accidental collision the way a duplicate cloud or
-// project name would be. Silently resolving to "the most recent one" would let an unrelated
+// service is a normal, expected state - not an accidental collision the way a duplicate project
+// name would be. Silently resolving to "the most recent one" would let an unrelated
 // team's later same-named deploy quietly re-point an existing data source at a different service
 // on the next refresh.
 func (d *ServiceDataSource) findServiceByName(ctx context.Context, name, projectID, cloudID string) (string, error) {

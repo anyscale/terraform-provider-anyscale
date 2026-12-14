@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -101,83 +100,6 @@ func TestFindCloudByName_ExactMatchOnPageTwo(t *testing.T) {
 	}
 }
 
-// TestFindCloudByName_MultipleExactMatchesReturnsError is the regression proof
-// for the ambiguity bug: the old findCloudByName silently returned the first
-// matching cloud with no warning. Because this is an ADOPT path (the returned
-// ID gets Terraform-managed as if it were the thing just created), silently
-// picking among duplicates risks managing the wrong live cloud - so this must
-// hard error, not silently pick like the read-side PickMostRecentMatch would.
-func TestFindCloudByName_MultipleExactMatchesReturnsError(t *testing.T) {
-	const searchName = "tfacc-dup-cloud"
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		resp := CloudsListResponse{Results: []CloudResult{
-			{ID: "cld_a", Name: searchName, CreatedAt: "2024-01-01T00:00:00Z"},
-			{ID: "cld_b", Name: searchName, CreatedAt: "2024-06-01T00:00:00Z"},
-		}}
-		_ = json.NewEncoder(w).Encode(resp)
-	}))
-	defer server.Close()
-
-	r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
-
-	id, err := r.findCloudByName(context.Background(), searchName)
-	if err == nil {
-		t.Fatalf("expected an ambiguity error, got id %q with nil error", id)
-	}
-	if id != "" {
-		t.Errorf("expected empty id alongside the error, got %q", id)
-	}
-	var ambigErr *multipleCloudsWithNameError
-	if !errors.As(err, &ambigErr) {
-		t.Fatalf("expected *multipleCloudsWithNameError, got %T: %v", err, err)
-	}
-	if len(ambigErr.ids) != 2 {
-		t.Errorf("expected 2 ids captured, got %d: %v", len(ambigErr.ids), ambigErr.ids)
-	}
-}
-
-// TestFindCloudByName_MultipleExactMatchesAcrossPagesReturnsError proves
-// matches accumulate across the full paginated result set before the
-// ambiguity decision is made, not just within a single page's results slice.
-func TestFindCloudByName_MultipleExactMatchesAcrossPagesReturnsError(t *testing.T) {
-	const searchName = "tfacc-dup-cloud-paged"
-	requestCount := 0
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requestCount++
-		w.Header().Set("Content-Type", "application/json")
-
-		if requestCount == 1 {
-			resp := CloudsListResponse{Results: []CloudResult{
-				{ID: "cld_page1", Name: searchName, CreatedAt: "2024-01-01T00:00:00Z"},
-			}}
-			next := "page-2-token"
-			resp.Metadata.NextPagingToken = &next
-			_ = json.NewEncoder(w).Encode(resp)
-			return
-		}
-
-		resp := CloudsListResponse{Results: []CloudResult{
-			{ID: "cld_page2", Name: searchName, CreatedAt: "2024-02-01T00:00:00Z"},
-		}}
-		_ = json.NewEncoder(w).Encode(resp)
-	}))
-	defer server.Close()
-
-	r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
-
-	_, err := r.findCloudByName(context.Background(), searchName)
-	var ambigErr *multipleCloudsWithNameError
-	if !errors.As(err, &ambigErr) {
-		t.Fatalf("expected ambiguity error spanning both pages, got %T: %v", err, err)
-	}
-	if requestCount != 2 {
-		t.Fatalf("expected both pages to be walked before the ambiguity decision, got %d requests", requestCount)
-	}
-}
-
 // TestFindCloudByName_NoMatchReturnsEmptyNilError confirms the 0-match
 // baseline is unchanged: Create()'s adopt check must keep falling through to
 // a fresh create when no cloud has this name.
@@ -221,15 +143,11 @@ func TestFindCloudByName_ExactlyOneMatchReturnsID(t *testing.T) {
 	}
 }
 
-// TestCreate_MultipleExistingCloudsProducesResourceLevelDiagnostic proves the
-// ambiguity error actually reaches Create()'s diagnostics, not just that
-// findCloudByName computes it correctly in isolation. A wiring mistake (e.g.
-// checking errors.Is against the wrong value, or a typo in the pointer type)
-// would not be caught by the findCloudByName-only tests above - it would only
-// surface here, at the call site. Also proves Create() hard-stops before
-// attempting to POST a second, now-duplicate cloud.
-func TestCreate_MultipleExistingCloudsProducesResourceLevelDiagnostic(t *testing.T) {
-	const name = "tfacc-dup-adopt-cloud"
+// TestCloudResourceCreate_LoneDeletingCloudIsNotAdopted: a DELETING cloud still holds its name
+// (only DELETED frees it), so a lone one is the shape a by-name lookup can really meet. Create must
+// not adopt it, falls through to POST, and surfaces the backend's 409 for the taken name.
+func TestCloudResourceCreate_LoneDeletingCloudIsNotAdopted(t *testing.T) {
+	const name = "tfacc-deleting-holds-name"
 
 	postCreateCalled := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -237,16 +155,14 @@ func TestCreate_MultipleExistingCloudsProducesResourceLevelDiagnostic(t *testing
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
 			w.Header().Set("Content-Type", "application/json")
 			resp := CloudsListResponse{Results: []CloudResult{
-				{ID: "cld_a", Name: name, CreatedAt: "2024-01-01T00:00:00Z"},
-				{ID: "cld_b", Name: name, CreatedAt: "2024-06-01T00:00:00Z"},
+				{ID: "cld_deleting", Name: name, State: "DELETING", CreatedAt: "2024-01-01T00:00:00Z"},
 			}}
 			_ = json.NewEncoder(w).Encode(resp)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
-			// Must NOT be reached: an ambiguity error must hard-stop Create
-			// before it attempts to create a second, now-duplicate cloud.
 			postCreateCalled = true
-			w.WriteHeader(http.StatusCreated)
-			_, _ = fmt.Fprintf(w, `{"result": {"id": "cld_new", "name": %q}}`, name)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = fmt.Fprintf(w, `{"error": {"detail": "Cloud with name %s already exists"}}`, name)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -254,7 +170,9 @@ func TestCreate_MultipleExistingCloudsProducesResourceLevelDiagnostic(t *testing
 	}))
 	defer server.Close()
 
-	r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
+	client := NewClientWithToken(server.URL, "test-token")
+	client.SetRetrySleep(func(context.Context, time.Duration) error { return nil })
+	r := &CloudResource{client: client}
 	plan := CloudResourceModel{
 		Name:             types.StringValue(name),
 		AWSConfig:        types.ObjectNull(awsConfigAttrTypes()),
@@ -266,16 +184,19 @@ func TestCreate_MultipleExistingCloudsProducesResourceLevelDiagnostic(t *testing
 		Timeouts:         timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{"create": types.StringType, "delete": types.StringType})},
 	}
 
-	_, diags := runCloudResourceCreate(t, r, plan)
+	state, diags := runCloudResourceCreate(t, r, plan)
 
 	if !diags.HasError() {
-		t.Fatal("expected a resource-level diagnostic on ambiguous adopt, got none")
+		t.Fatal("expected the backend's 409 to surface, got no error")
 	}
-	if !diagsContainSummary(diags, "Multiple Clouds Found") {
-		t.Errorf("expected a 'Multiple Clouds Found' diagnostic, got: %v", diags)
+	if !postCreateCalled {
+		t.Error("Create must POST: a DELETING cloud is not adopted")
 	}
-	if postCreateCalled {
-		t.Error("Create must not attempt to POST a new cloud when the adopt lookup is ambiguous")
+	if got := fmt.Sprint(diags); !strings.Contains(got, "already exists") {
+		t.Errorf("diagnostic should carry the backend's 409 detail, got: %v", diags)
+	}
+	if state.ID.ValueString() == "cld_deleting" {
+		t.Error("Create adopted the DELETING cloud")
 	}
 }
 
