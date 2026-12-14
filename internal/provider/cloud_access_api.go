@@ -235,6 +235,8 @@ func cloudAutoAddUserEnabled(ctx context.Context, client *Client, cloudID string
 // project, so the cost is one request per project, never one per
 // (project, member).
 func listProjectCollaborators(ctx context.Context, client *Client, projectID string) ([]ProjectCollaboratorResult, error) {
+	// No count parameter: the backend reports total as the post-filter length and never returns a
+	// next_paging_token, so a count would silently truncate the list.
 	return PaginatedRequest(
 		ctx, client, fmt.Sprintf("/api/v2/projects/%s/collaborators/users", projectID), nil,
 		func(body []byte) ([]ProjectCollaboratorResult, *string, error) {

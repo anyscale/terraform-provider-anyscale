@@ -246,6 +246,8 @@ func (d *ProjectDataSource) findProjectByName(ctx context.Context, name string, 
 // Pages through every page rather than just the first, so a project with
 // more collaborators than fit on one page doesn't silently drop the rest.
 func (d *ProjectDataSource) getCollaborators(ctx context.Context, projectID string) ([]ProjectDataSourceCollaboratorModel, error) {
+	// No count parameter: the backend reports total as the post-filter length and never returns a
+	// next_paging_token, so a count would silently truncate the list.
 	results, err := PaginatedRequest(
 		ctx, d.client, fmt.Sprintf("/api/v2/projects/%s/collaborators/users", projectID), nil,
 		func(body []byte) ([]ProjectCollaboratorResult, *string, error) {
