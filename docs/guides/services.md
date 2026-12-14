@@ -276,10 +276,11 @@ first rollout from Terraform. Set `grpc_service_names` and `env_vars` to match b
 apply.
 
 Traffic policy, GCS fault tolerance and tracing are not modelled either, so a `ROLLOUT` resets them
-too: the new version splits traffic evenly, has no tracing, and has fault tolerance on each cluster
-whose cloud resource has Redis registered (`aws_config.memorydb_*`, `gcp_config.memorystore_*` or
-`kubernetes_config.redis_endpoint`), using that Redis. A disabled setting or a custom Redis address is
-lost.
+too: the new version spreads traffic evenly across its clusters, has no tracing, and has fault
+tolerance on each cluster whose cloud resource has Redis registered (`aws_config.memorydb_*`,
+`gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`), using that Redis. Fault tolerance
+you disabled comes back on where Redis is registered, and a custom Redis address is replaced by the
+registered one.
 
 ## Timeouts
 
