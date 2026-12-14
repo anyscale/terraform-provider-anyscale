@@ -3,12 +3,12 @@
 page_title: "anyscale_warm_pool Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages a warm pool: VM hosts of one instance type that a cloud keeps ready, so a cluster whose node group names the pool starts on a running host. Only idle_timeout_seconds and max_host_age_seconds change in place; changing any other argument replaces the pool. Deleting a pool terminates its idle hosts, and each busy host once its node ends. The API rejects pools on Anyscale-hosted clouds, clouds that do not run on VMs or are not AWS or GCP, and instance types using an old GCP GPU name.
+  Manages a warm pool: VM hosts of one instance type that a cloud keeps ready, so a cluster whose node group names the pool starts on a running host. Use a pool by naming it in a node group's warm_pool on anyscale_compute_config ../resources/compute_config.md. Only idle_timeout_seconds and max_host_age_seconds change in place; changing any other argument replaces the pool. Deleting a pool terminates its idle hosts, and each busy host once its node ends. The API rejects pools on Anyscale-hosted clouds, clouds that do not run on VMs or are not AWS or GCP, and instance types using an old GCP GPU name.
 ---
 
 # anyscale_warm_pool (Resource)
 
-Manages a warm pool: VM hosts of one instance type that a cloud keeps ready, so a cluster whose node group names the pool starts on a running host. Only `idle_timeout_seconds` and `max_host_age_seconds` change in place; changing any other argument replaces the pool. Deleting a pool terminates its idle hosts, and each busy host once its node ends. The API rejects pools on Anyscale-hosted clouds, clouds that do not run on VMs or are not AWS or GCP, and instance types using an old GCP GPU name.
+Manages a warm pool: VM hosts of one instance type that a cloud keeps ready, so a cluster whose node group names the pool starts on a running host. Use a pool by naming it in a node group's `warm_pool` on [`anyscale_compute_config`](../resources/compute_config.md). Only `idle_timeout_seconds` and `max_host_age_seconds` change in place; changing any other argument replaces the pool. Deleting a pool terminates its idle hosts, and each busy host once its node ends. The API rejects pools on Anyscale-hosted clouds, clouds that do not run on VMs or are not AWS or GCP, and instance types using an old GCP GPU name.
 
 ## Example Usage
 
@@ -37,7 +37,7 @@ resource "anyscale_warm_pool" "gpu" {
 ### Required
 
 - `cloud_id` (String) The ID of the cloud that holds the pool (`cld_...`).
-- `instance_type` (String) The instance type of the pool's hosts, such as `g5.xlarge`.
+- `instance_type` (String) The pool's host instance type, such as `g5.xlarge`. A node group that names this pool must set `instance_type` to the same value.
 - `name` (String) The pool's name, unique in the cloud: up to 63 lowercase letters, digits and hyphens, starting and ending with a letter or digit, and not the reserved name `new`. Node groups select the pool by this name. A pool re-created outside Terraform under the same name is a different pool: refresh drops the old entry from state, and apply fails until you rename it or import the replacement.
 
 ### Optional
