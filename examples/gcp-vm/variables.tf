@@ -78,9 +78,9 @@ variable "is_private_cloud" {
 }
 
 variable "auto_add_user" {
-  description = "Whether to automatically add users"
+  description = "Whether to automatically add users. Set true in legacy orgs only; orgs converted to role bindings reject it at apply."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "compute_stack" {
