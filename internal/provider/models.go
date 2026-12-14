@@ -11,6 +11,16 @@ type CreateCloudRequest struct {
 	Region      string `json:"region,omitempty"`
 	Credentials string `json:"credentials,omitempty"`
 
+	// ComputeStack is sent when known, as the CLI does. The API derives the
+	// stack from the primary cloud resource on read, so this is only a hint.
+	ComputeStack string `json:"compute_stack,omitempty"`
+
+	// IsK8s must be set here: it is stored once at creation, no API changes it
+	// afterwards, and the control plane branches on the stored value (per-cloud
+	// DNS, session and dashboard queries). Always sent, never omitted, matching
+	// the CLI's register path.
+	IsK8s bool `json:"is_k8s"`
+
 	// IsPrivateCloud must be set here: the backend has no route to change it
 	// after creation (update_cloud_sql_alchemy takes no such parameter), so
 	// this POST is the only place it can ever be set - never omitempty,
@@ -694,18 +704,20 @@ type ServiceObservabilityURLsResult struct {
 // Deliberately absent: ray_gcs_external_storage_config, tracing_config - niche/advanced per-version
 // configs, scoped out as a documented gap, follow up on demand.
 type ServiceVersionResult struct {
-	ID               string          `json:"id"`
-	CreatedAt        string          `json:"created_at"`
-	Version          string          `json:"version"`
-	CurrentState     string          `json:"current_state"`
-	Weight           int64           `json:"weight"`
-	CurrentWeight    *int64          `json:"current_weight"`
-	TargetWeight     *int64          `json:"target_weight"`
-	BuildID          string          `json:"build_id"`
-	ComputeConfigID  string          `json:"compute_config_id"`
-	ProductionJobIDs []string        `json:"production_job_ids"`
-	ConnectionIDs    []string        `json:"connection_ids"`
-	RayServeConfig   json.RawMessage `json:"ray_serve_config"`
+	ID               string   `json:"id"`
+	CreatedAt        string   `json:"created_at"`
+	Version          string   `json:"version"`
+	CurrentState     string   `json:"current_state"`
+	Weight           int64    `json:"weight"`
+	CurrentWeight    *int64   `json:"current_weight"`
+	TargetWeight     *int64   `json:"target_weight"`
+	BuildID          string   `json:"build_id"`
+	ComputeConfigID  string   `json:"compute_config_id"`
+	ProductionJobIDs []string `json:"production_job_ids"`
+	ConnectionIDs    []string `json:"connection_ids"`
+	// ConnectionConfigIDs are the version's federated connection configs; ConnectionIDs excludes them.
+	ConnectionConfigIDs []string        `json:"connection_config_ids"`
+	RayServeConfig      json.RawMessage `json:"ray_serve_config"`
 }
 
 // ServiceStatusChecklistResult mirrors the backend's ServiceStatusChecklist. Modeled as lists

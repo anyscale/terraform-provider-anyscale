@@ -1,6 +1,6 @@
 # Design: exposing cloud configuration on the `anyscale_cloud` data source
 
-**Status: design, ungated.** Measured at `7496dec`. Unlike the sibling designs in this directory
+**Status: design, ungated.** Measured against the current source. Unlike the sibling designs in this directory
 this one needs no live capture — every fact below is read off code already in the repository, and
 the one external dependency (what the deployment endpoint returns) is already consumed by shipped
 code paths.

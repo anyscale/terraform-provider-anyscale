@@ -296,6 +296,10 @@ func TestAccServiceResource_CloudMatchSkipsOnUnknownComputeConfigID(t *testing.T
 	// 301-redirect a bare-path request, and whether that redirect is followed
 	// is not portable across Go versions/http.Client configs).
 	computeTemplatesHandler := func(w http.ResponseWriter, r *http.Request) {
+		// Create looks the name up before it POSTs; no config holds it here.
+		if serveEmptyComputeConfigSearch(w, r) {
+			return
+		}
 		if r.Method == http.MethodPost {
 			// Echo the real request's config back (rather than a hand-built stub) so every
 			// computed attribute resource_compute_config.go expects to populate from the
