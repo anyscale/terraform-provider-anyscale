@@ -526,15 +526,16 @@ colleague's account or any identity whose role you can't afford to have changed.
   hardcode literal names; concurrent CI runs collide. Legacy `tf-test-`/`tfprovider-` prefixes are
   still swept for compatibility but must not be used in new code.
 - Sweepers in `internal/acctest/sweeper_*.go` delete resources matching a sweepable prefix that are
-  older than `ANYSCALE_SWEEP_MIN_AGE` (default 2h) — the age guard prevents racing live tests. A
-  daily job (`.github/workflows/sweep.yml`) runs `make sweep` at 03:00 UTC against the test org.
+  older than `ANYSCALE_SWEEP_MIN_AGE` (default 2h) — the age guard reduces the risk of racing live tests but does not
+  rule it out. A daily job (`.github/workflows/sweep.yml`) runs `make sweep` at 03:00 UTC against the test org.
 - **New resource type that creates real backend state → add
   `internal/acctest/sweeper_<type>_test.go`** following `sweeper_project_test.go`. If it lives under
   a cloud, add it to the cloud sweeper's `Dependencies` so it sweeps first.
 - **Never delete or terminate a resource your run did not create.** The test org is shared with CI
   and every other run, so a recent `tfacc-*` record is most likely someone's live test. Record the
-  IDs your run creates and clean up only those; leaked records are the sweeper's job, and its 2h age
-  guard exists so it never races a live test.
+  IDs your run creates and clean up only those; leaked records are the sweeper's job. Its 2h age
+  guard reduces the risk of racing a live test but cannot rule it out: a test can run longer than 2h
+  or keep using a record it created earlier.
 - Example-based targets wrap apply/destroy in a bash EXIT trap, so destroy fires on apply failure or
   ctrl-C. If you still suspect a leak, run `make sweep-dry-run`.
 

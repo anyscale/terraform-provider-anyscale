@@ -126,12 +126,12 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 - Only tfp-shipwright cuts a release, with `make tag VERSION=x.y.z` from an up-to-date main, and only after the maintainer signs off that version. Pushing the tag runs the release workflow, which publishes the GitHub release and the Registry version. No one else tags, changes a GitHub release, or runs the release workflow by hand. Anyone may read tags and releases (`git tag -l`, `git ls-remote --tags origin`, `gh release view`).
 - No `terraform apply` or `destroy` by hand. Live acceptance tests run only against the sandbox org.
 - The STATIC test cloud may hold throwaway-named, fully cleaned-up child records for real-API checks. Never change its own configuration, IAM role or trust policy, and never delete it. Confirm cleanup and run `make sweep-dry-run` (CLAUDE.md, "Child records are allowed").
-- Never delete or terminate a resource you did not create in this session, in any org or cloud; leaked tfacc-* records are the sweeper's (CLAUDE.md, "Naming and sweepers").
 - No secrets or credentials in output, commits, or messages.
 - Everything else: use judgment, then say what you did.
 
 ### Working rules
 
+- Never delete or terminate a resource you did not create in this session, in any org or cloud; leaked tfacc-* records are the sweeper's (CLAUDE.md, "Naming and sweepers").
 - The test officer fans out CI watching and long test runs; it never sits watching CI or runs a long suite itself. It starts one worker per PR head commit, with a worktree only when files are touched. The worker reads the job logs and reports in one line: `CI #<pr> @<sha>: PASSED | FAILED | NOT RUN - run <id>; per shard: RAN <n>, SKIP <n>, FAIL <n>, <duration>; named tests: <name> RAN|SKIP|FAIL; failures: <first error line>`. A new head commit needs a new worker run; results never carry over. Before a third worker, check `crystl status` and `crystl usage`, and queue rather than overload. The test officer gives verdicts and mutation proofs from those reports; it is evidence, not a signatory.
 
 ### Scope
