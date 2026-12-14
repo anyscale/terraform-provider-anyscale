@@ -43,15 +43,18 @@
       "Bash(~\/go\/bin\/tfplugindocs:*)",
       "Bash(gh auth status:*)",
       "Bash(cd:*)",
-      "Bash(gh pr ready:*)"
+      "Bash(gh pr ready:*)",
+      "Bash(git tag:*)",
+      "Bash(git ls-remote:*)",
+      "Bash(gh release view:*)",
+      "Bash(gh release list:*)",
+      "Bash(make tag:*)"
     ],
     "deny" : [
       "Bash(terraform apply:*)",
       "Bash(terraform destroy:*)",
       "Bash(gh pr merge:*)",
-      "Bash(gh release:*)",
       "Bash(gh workflow run:*)",
-      "Bash(git tag:*)",
       "Bash(git push --force:*)",
       "Bash(git push -f:*)",
       "Bash(git push origin main:*)",
@@ -71,6 +74,10 @@
           {
             "type" : "command",
             "command" : "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/pr-ready-gate.sh"
+          },
+          {
+            "type" : "command",
+            "command" : "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/release-gate.sh"
           }
         ]
       }

@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_cloud: Create finishes instead of silently stopping when Anyscale refuses auto_add_user during a conversion to role bindings and deleting the just-created cloud also fails.
+```

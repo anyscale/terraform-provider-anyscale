@@ -245,7 +245,7 @@ func dataSourceNodeAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "Labels associated with the node for scheduling purposes.",
 		},
 		"required_labels": schema.MapAttribute{
-			ElementType:         types.StringType,
+			ElementType:         AcceleratorLabelType{},
 			Computed:            true,
 			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute.",
 		},

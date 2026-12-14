@@ -297,7 +297,8 @@ terraform import anyscale_service.example service2_abc123
 
 The ID is the service ID. After import, `ray_serve_config` holds the live version's config
 (possibly normalized by Anyscale), so the first plan shows any difference from yours. A
-`connection_ids` list equal to the live set is not a change. `image_uri` and
+`connection_ids` list equal to the live set is not a change, but that set omits federated
+connection configs, so declaring the list detaches them on the next rollout. `image_uri` and
 `registry_login_secret` are null, so a configuration that sets them plans one in-place update that
 changes nothing on Anyscale. `grpc_service_names` and `env_vars` are also null, but declaring
 either rolls out a new version, which is what writes them. See

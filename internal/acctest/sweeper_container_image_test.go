@@ -134,10 +134,11 @@ func sweepContainerImages(_ string) error {
 // cluster_environments/search endpoint (POST, pagination inside the body) this
 // used to call. include_archived=true is passed so already-archived rows are
 // still visible for the alreadyArchivedCount bookkeeping below; there is no
-// api/v2 include_anonymous filter (unlike ext/v0), but that is harmless here
-// since sweepContainerImages already filters out c.Anonymous/c.IsDefault
-// client-side -- the only effect of its absence is more rows to filter
-// client-side, never fewer, so it cannot cause a silent-truncation leak.
+// api/v2 include_anonymous filter (unlike ext/v0): the list omits anonymous
+// environments (such as those built from an image URI) and includes default
+// ones. So c.Anonymous never matches here and c.IsDefault does the filtering;
+// anonymous environments are not visible to this sweeper at all, and they carry
+// no sweepable name prefix to match on anyway.
 func searchContainerImagesByContains(ctx context.Context, client *provider.Client, contains string) ([]provider.ApplicationTemplateResult, error) {
 	params := url.Values{}
 	params.Set("name_contains", contains)

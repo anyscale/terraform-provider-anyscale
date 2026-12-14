@@ -45,7 +45,14 @@ to archive a single version in isolation — archiving a name always takes its e
 
 If a compute config is archived outside Terraform — through the Anyscale CLI or web console — the next
 `plan` or `apply` detects this and removes it from state, the same as any other resource that
-disappears out from under Terraform; it then plans to create it fresh rather than erroring.
+disappears out from under Terraform. The create that follows then fails, because an archived config keeps
+its name for good: archiving retires the name for that cloud, so it cannot be reused or re-imported.
+Declare the resource under a name that cloud has never used.
+
+Creating under a `(name, cloud_id)` that a live config already holds is refused too, rather than adding a
+version to that config: import its latest version, edit it, and apply to publish the next version, or
+choose another name. See [Compute Config: Adopting an Existing
+Name](./compute-config-existing-name.md).
 
 ## Renaming a compute config, or changing its cloud
 
@@ -90,6 +97,25 @@ and it's easy to reach for the wrong one:
   alongside `instance_type = "custom"`; it doesn't apply to a concrete instance type like `m5.2xlarge`.
 
 They aren't interchangeable, and setting one doesn't imply anything about the other.
+
+## Accelerators and GPUs
+
+`ray.io/accelerator-type` says what the node must run on. It is one model (`L4`) or, where the
+backend supports it, a set (`in(L4, A10G)`). A set stored in another order, or `in(L4)` for `L4`, is
+the same value and plans no change. Put it in `required_labels` or in `labels`: the two are read
+together, and `required_labels` wins when both name one. `ray.io/tpu-topology` is the only other
+supported key; anything else is rejected at plan time.
+
+An accelerator type and a count have to agree:
+
+- A GPU accelerator type (anything not starting with `TPU`) goes with `required_resources.gpu` above
+  0. `required_resources.accelerator` also names the accelerator, and `instance_type` never supplies
+  a GPU count.
+- A TPU type goes with `required_resources.tpu` and `required_resources.tpu_hosts` above 0, plus a
+  `ray.io/tpu-topology` in `required_labels` or `labels`.
+
+The rules are the same on `head_node`, each `worker_nodes` entry and each `additional_resources`
+entry.
 
 ## Worker group names must be unique
 

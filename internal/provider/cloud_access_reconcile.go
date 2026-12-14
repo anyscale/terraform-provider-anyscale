@@ -503,6 +503,14 @@ func reconcileCloudAccess(
 			)
 			return result, diags
 		case cloudAccessGroupPolicyUndetermined:
+			// A converted organization refuses this read with the same 409 as
+			// the collaborator reads: not an inconclusive check, the
+			// converted-organization outcome. A backend without that refusal
+			// never sends it and falls through to the warning as before.
+			if isOrgConvertedConflict(err) {
+				result.OrgConvertedRead = err
+				return result, diags
+			}
 			diags.AddWarning(
 				"Could Not Confirm This Cloud Has No Group Policy Binding",
 				fmt.Sprintf("This resource could not determine whether cloud %s carries a group policy binding before "+
