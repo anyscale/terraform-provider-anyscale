@@ -97,6 +97,10 @@ type ServiceResourceModel struct {
 	GRPCServiceNames      types.List `tfsdk:"grpc_service_names"`
 	EnvVars               types.Map  `tfsdk:"env_vars"`
 
+	// Per-version settings sent on every deploy and never read back (service_gcs_tracing.go).
+	RayGCSExternalStorageConfig types.Object `tfsdk:"ray_gcs_external_storage_config"`
+	TracingConfig               types.Object `tfsdk:"tracing_config"`
+
 	// Computed outputs. The four nested-object fields are typed as types.Object rather than the
 	// concrete ServiceObservabilityURLsModel/ServiceVersionModel/ServiceStatusChecklistModel
 	// structs the data sources use for the SAME shape: a plain Go
@@ -307,6 +311,8 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 				Optional:            true,
 				MarkdownDescription: "Environment variables Anyscale sets for Ray on the service's cluster nodes. Unlike the Anyscale CLI, this does not also copy them into each application's `runtime_env`; set those in `ray_serve_config`. Not refreshed: the API does not return it. Changing it rolls out a new version.",
 			},
+			"ray_gcs_external_storage_config": serviceRayGCSSchemaAttribute(),
+			"tracing_config":                  serviceTracingSchemaAttribute(),
 
 			// ─── Computed outputs (reused from the anyscale_service data source's model - see
 			// service_conversion.go and populateServiceResourceModelComputed below) ───
@@ -1256,6 +1262,7 @@ func serviceDeployFieldsChanged(plan, state *ServiceResourceModel) bool {
 		serviceAuthChanged(plan, state) ||
 		serviceStringCollectionChanged(plan.GRPCServiceNames, state.GRPCServiceNames) ||
 		serviceStringCollectionChanged(plan.EnvVars, state.EnvVars) ||
+		serviceGCSTracingChanged(plan, state) ||
 		!plan.VersionName.Equal(state.VersionName)
 }
 
@@ -1303,7 +1310,9 @@ func serviceAuthChanged(plan, state *ServiceResourceModel) bool {
 }
 
 // serviceInPlaceFrozenChanges lists the deploy fields (serviceDeployFieldsChanged) a plan changes
-// that IN_PLACE cannot apply: all of them except ray_serve_config. The IN_PLACE backend path
+// that IN_PLACE cannot apply: all of them except ray_serve_config. Removing ray_gcs_external_storage_config
+// or tracing_config is not one: an IN_PLACE deploy keeps the live value (carryLiveServiceConfigForInPlace),
+// while adding or changing one is refused by the backend and so rejected here. The IN_PLACE backend path
 // (services_dao.upgrade_service_in_place) rejects a changed build, compute config or connection
 // set, and silently ignores the rest (description, and everything in the service config).
 func serviceInPlaceFrozenChanges(plan, state *ServiceResourceModel) []string {
@@ -1332,6 +1341,12 @@ func serviceInPlaceFrozenChanges(plan, state *ServiceResourceModel) []string {
 	}
 	if serviceStringCollectionChanged(plan.EnvVars, state.EnvVars) {
 		changed = append(changed, "env_vars")
+	}
+	if !plan.RayGCSExternalStorageConfig.IsNull() && !plan.RayGCSExternalStorageConfig.Equal(state.RayGCSExternalStorageConfig) {
+		changed = append(changed, "ray_gcs_external_storage_config")
+	}
+	if !plan.TracingConfig.IsNull() && !plan.TracingConfig.Equal(state.TracingConfig) {
+		changed = append(changed, "tracing_config")
 	}
 	if !plan.VersionName.Equal(state.VersionName) {
 		changed = append(changed, "version_name")
@@ -1670,16 +1685,19 @@ func (r *ServiceResource) prepareServiceRestart(ctx context.Context, state, requ
 	return live.PrimaryVersion.ConnectionConfigIDs, true
 }
 
-// carryLiveServiceConfigForInPlace copies the live primary version's ray_gcs_external_storage_config
-// and tracing_config into an IN_PLACE apply body. The backend refuses an in-place upgrade whose
-// non-ray-serve config differs from the live version's ("non-ray-serve config has been altered"),
-// and this resource does not manage either field, so a service whose version has them set outside
-// Terraform would otherwise fail every in-place update. A null or absent live GCS config is sent as
-// {"enable": false}: the backend stores disabled fault tolerance as null but recomputes the default
-// (enabled, with the cloud's registered Redis) for an omitted field, which would then differ from
-// the live null. A null tracing config stays out of the request (omitted maps to null).
-// ROLLOUT is unaffected: it deploys the config it is sent.
+// carryLiveServiceConfigForInPlace fills an IN_PLACE apply body's ray_gcs_external_storage_config
+// and tracing_config from the live primary version for each one the plan leaves unset; a set
+// attribute is sent as written. The backend refuses an in-place upgrade whose non-ray-serve config
+// differs from the live version's ("non-ray-serve config has been altered"), so an unset attribute
+// must resend what is running. A null or absent live GCS config is sent as {"enable": false}: the
+// backend stores disabled fault tolerance as null but recomputes the default (enabled, with the
+// cloud's registered Redis) for an omitted field, which would then differ from the live null. A null
+// tracing config stays out of the request (omitted maps to null). ROLLOUT never calls this: an
+// unset attribute omits the key and gets Anyscale's default.
 func carryLiveServiceConfigForInPlace(ctx context.Context, client *Client, serviceID string, body *applyServiceRequest) error {
+	if body.RayGCSExternalStorageConfig != nil && body.TracingConfig != nil {
+		return nil
+	}
 	live, err := getServiceByID(ctx, client, serviceID)
 	if err != nil {
 		return err
@@ -1687,11 +1705,15 @@ func carryLiveServiceConfigForInPlace(ctx context.Context, client *Client, servi
 	if live.PrimaryVersion == nil {
 		return nil
 	}
-	body.RayGCSExternalStorageConfig = nonNullRawJSON(live.PrimaryVersion.RayGCSExternalStorageConfig)
 	if body.RayGCSExternalStorageConfig == nil {
-		body.RayGCSExternalStorageConfig = json.RawMessage(`{"enable":false}`)
+		body.RayGCSExternalStorageConfig = nonNullRawJSON(live.PrimaryVersion.RayGCSExternalStorageConfig)
+		if body.RayGCSExternalStorageConfig == nil {
+			body.RayGCSExternalStorageConfig = json.RawMessage(`{"enable":false}`)
+		}
 	}
-	body.TracingConfig = nonNullRawJSON(live.PrimaryVersion.TracingConfig)
+	if body.TracingConfig == nil {
+		body.TracingConfig = nonNullRawJSON(live.PrimaryVersion.TracingConfig)
+	}
 	return nil
 }
 
@@ -1850,12 +1872,11 @@ func (r *ServiceResource) ImportState(ctx context.Context, req resource.ImportSt
 // Helper functions
 
 // applyServiceRequest mirrors the wire fields of the backend's ApplyProductionServiceV2Model
-// this resource actually sends. Fields deliberately not modeled (ray_gcs_external_storage_config,
-// tracing_config, auto_complete_rollout, traffic_percent) are omitted from the request - matching
-// Go's zero-value/omitempty behavior - so the backend applies its own defaults, rather than this
-// provider re-deriving or freezing them. The one exception is an IN_PLACE update, where
-// ray_gcs_external_storage_config and tracing_config are copied from the live primary version
-// (see carryLiveServiceConfigForInPlace). canary_percent is modeled and sent only when set;
+// this resource actually sends. Fields deliberately not modeled (auto_complete_rollout,
+// traffic_percent) are omitted from the request - matching Go's zero-value/omitempty behavior - so
+// the backend applies its own defaults, rather than this provider re-deriving or freezing them.
+// ray_gcs_external_storage_config and tracing_config are sent when configured; an IN_PLACE update
+// fills an unset one from the live primary version (see carryLiveServiceConfigForInPlace). canary_percent is modeled and sent only when set;
 // omitted, the rollout completes.
 //
 // tags is deliberately NOT one of these fields even though the backend model accepts one: this
@@ -1884,9 +1905,9 @@ type applyServiceRequest struct {
 	// CanaryPercent holds the new version at this traffic share; omitted, the rollout completes.
 	CanaryPercent *int64                `json:"canary_percent,omitempty"`
 	Config        *serviceConfigRequest `json:"config"`
-	// RayGCSExternalStorageConfig and TracingConfig are not Terraform arguments. They are sent
-	// only on an IN_PLACE update, copied from the live primary version, because the backend
-	// rejects an in-place upgrade whose non-ray-serve config differs from the live version's.
+	// RayGCSExternalStorageConfig and TracingConfig are the ray_gcs_external_storage_config and
+	// tracing_config attributes as written, or absent when unset. An IN_PLACE update fills an unset
+	// one from the live primary version (carryLiveServiceConfigForInPlace).
 	RayGCSExternalStorageConfig json.RawMessage `json:"ray_gcs_external_storage_config,omitempty"`
 	TracingConfig               json.RawMessage `json:"tracing_config,omitempty"`
 }
@@ -2008,6 +2029,15 @@ func buildApplyServiceRequest(ctx context.Context, plan *ServiceResourceModel) (
 
 	body.Config, err = serviceConfigFromModel(ctx, plan)
 	if err != nil {
+		return nil, err
+	}
+
+	// A set attribute is sent as written. Unset, the key is omitted so Anyscale's default
+	// applies; an IN_PLACE update then carries the live value instead (Update).
+	if body.RayGCSExternalStorageConfig, err = serviceRayGCSRequest(ctx, plan.RayGCSExternalStorageConfig); err != nil {
+		return nil, err
+	}
+	if body.TracingConfig, err = serviceTracingRequest(ctx, plan.TracingConfig); err != nil {
 		return nil, err
 	}
 

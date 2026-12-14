@@ -286,6 +286,8 @@ func withPriorServiceDeployFields(m, prior ServiceResourceModel) ServiceResource
 	m.QueryAuthTokenEnabled = prior.QueryAuthTokenEnabled
 	m.GRPCServiceNames = prior.GRPCServiceNames
 	m.EnvVars = prior.EnvVars
+	m.RayGCSExternalStorageConfig = prior.RayGCSExternalStorageConfig
+	m.TracingConfig = prior.TracingConfig
 	m.VersionName = prior.VersionName
 	return m
 }
