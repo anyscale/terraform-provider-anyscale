@@ -11,6 +11,16 @@ type CreateCloudRequest struct {
 	Region      string `json:"region,omitempty"`
 	Credentials string `json:"credentials,omitempty"`
 
+	// ComputeStack is sent when known, as the CLI does. The API derives the
+	// stack from the primary cloud resource on read, so this is only a hint.
+	ComputeStack string `json:"compute_stack,omitempty"`
+
+	// IsK8s must be set here: it is stored once at creation, no API changes it
+	// afterwards, and the control plane branches on the stored value (per-cloud
+	// DNS, session and dashboard queries). Always sent, never omitted, matching
+	// the CLI's register path.
+	IsK8s bool `json:"is_k8s"`
+
 	// IsPrivateCloud must be set here: the backend has no route to change it
 	// after creation (update_cloud_sql_alchemy takes no such parameter), so
 	// this POST is the only place it can ever be set - never omitempty,
