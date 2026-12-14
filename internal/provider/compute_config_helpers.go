@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -490,6 +491,36 @@ func resolveSingleIDOnlyPrimaryName(ctx context.Context, client *Client, cloudID
 		return name, nil
 	}
 	return "", nil
+}
+
+// resolveSingleIDOnlyPrimaryNameForRead is resolveSingleIDOnlyPrimaryName for
+// the data source, which refreshes on every plan (destroy included) and so must
+// not fail on a compute config that outlived its cloud resource. An id that is
+// no longer a resource of the cloud, or a resource list the token may not read
+// (403), yields "" plus a warning for the caller to surface; any other list
+// error (5xx, network) is still returned as an error.
+func resolveSingleIDOnlyPrimaryNameForRead(ctx context.Context, client *Client, configName, cloudID string, entries []cloudDeploymentComputeConfig) (name, warning string, err error) {
+	if len(entries) != 1 || entries[0].CloudDeployment != "" || entries[0].CloudResourceID == "" {
+		return "", "", nil
+	}
+	resourceID := entries[0].CloudResourceID
+	resources, err := listCloudResources(ctx, client, cloudID)
+	if err != nil {
+		if isHTTPStatus(err, http.StatusForbidden) {
+			return "", fmt.Sprintf("Compute config %q targets cloud resource %q, whose name could not be resolved without read access to cloud %q, so cloud_resource is null.", configName, resourceID, cloudID), nil
+		}
+		return "", "", fmt.Errorf("failed to list the resources of cloud %q to name the deployment_configs entries: %w", cloudID, err)
+	}
+	for _, res := range resources {
+		if res.CloudResourceID != resourceID {
+			continue
+		}
+		if res.IsDefault {
+			return "", "", nil
+		}
+		return res.Name, "", nil
+	}
+	return "", fmt.Sprintf("Compute config %q targets cloud resource %q, which is no longer a resource of cloud %q, so cloud_resource is null. Clusters cannot start from this config until it targets an existing resource.", configName, resourceID, cloudID), nil
 }
 
 // findLiveComputeConfigLineage returns the latest version of the non-archived

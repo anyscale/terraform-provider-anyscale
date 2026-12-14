@@ -552,8 +552,9 @@ func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDefault_MockServer(
 	})
 }
 
-// A single id-only entry whose id is not a resource of the cloud is an error
-// naming the id, not a null cloud_resource.
+// A single id-only entry whose id is no longer a resource of the cloud (the
+// config outlived it) does not fail the read: a data source refreshes on every
+// plan, destroy included, so cloud_resource is null and a warning says why.
 func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDangling_MockServer(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 
@@ -562,8 +563,24 @@ func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDangling_MockServer
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config:      testAccProviderBlock(server.URL) + idOnlyDataSourceConfig,
-			ExpectError: regexp.MustCompile(`cldrsrc_gone`),
+			Config: testAccProviderBlock(server.URL) + idOnlyDataSourceConfig,
+			Check:  resource.TestCheckNoResourceAttr("data.anyscale_compute_config.test", "cloud_resource"),
+		}},
+	})
+}
+
+// A 403 on the cloud's resource list (a token without read access to the
+// cloud) likewise leaves cloud_resource null rather than failing the read.
+func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryForbiddenList_MockServer(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	server, _ := newIDOnlyMockFull(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")), "cldrsrc_ccc", http.StatusForbidden)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: testAccProviderBlock(server.URL) + idOnlyDataSourceConfig,
+			Check:  resource.TestCheckNoResourceAttr("data.anyscale_compute_config.test", "cloud_resource"),
 		}},
 	})
 }

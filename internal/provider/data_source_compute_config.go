@@ -113,7 +113,7 @@ func (d *ComputeConfigDataSource) Schema(ctx context.Context, req datasource.Sch
 			},
 			"cloud_resource": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The name of the cloud resource this compute config targets, matching the resource's `cloud_resource` attribute. Null if the compute config targets the cloud's primary resource rather than a specific named one - the API never backfills this to the primary resource's name, so null is the only value a primary-resource compute config ever reports here.",
+				MarkdownDescription: "The name of the cloud resource this compute config targets, matching the resource's `cloud_resource` attribute. Null when it targets the cloud's primary resource, or when its cloud resource has been removed or cannot be read; a warning says which.",
 			},
 			"config_id": schema.StringAttribute{
 				Computed:            true,
@@ -534,11 +534,16 @@ func (d *ComputeConfigDataSource) Read(ctx context.Context, req datasource.ReadR
 		eff = resolveEffectiveComputeConfig(configData)
 		// A lone entry named only by id is resolved like import does: null
 		// means "the cloud's primary resource", so a non-default id must
-		// come back as its name.
-		singleName, resolveErr := resolveSingleIDOnlyPrimaryName(ctx, d.client, configData.CloudID, configData.DeploymentConfigs)
+		// come back as its name. Unlike import, a resource that no longer
+		// exists or cannot be listed (403) only warns: this read runs on
+		// every plan, destroy included.
+		singleName, warning, resolveErr := resolveSingleIDOnlyPrimaryNameForRead(ctx, d.client, resultData.Name, configData.CloudID, configData.DeploymentConfigs)
 		if resolveErr != nil {
 			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", resolveErr.Error())
 			return
+		}
+		if warning != "" {
+			resp.Diagnostics.AddWarning("Compute Config Cloud Resource Unresolved", warning)
 		}
 		if singleName != "" {
 			eff.CloudDeployment = singleName
