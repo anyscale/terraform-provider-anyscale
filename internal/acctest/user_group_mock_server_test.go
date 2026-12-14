@@ -71,6 +71,11 @@ type userGroupMockServer struct {
 	// answers with, measured on the real API as "Permission denied." for an
 	// identity that does not manage IAM on the organization.
 	createForbidden string
+	// releaseState is what GET /api/v2/iam_migration/release_state returns
+	// as state; empty means "legacy".
+	releaseState string
+	// releaseStateStatus, when set, is the failing status release_state answers with.
+	releaseStateStatus int
 }
 
 type userGroupMockGroup struct {
@@ -203,6 +208,18 @@ func (m *userGroupMockServer) setScoped(v bool) {
 	m.scoped = v
 }
 
+func (m *userGroupMockServer) setReleaseState(state string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releaseState = state
+}
+
+func (m *userGroupMockServer) setReleaseStateStatus(status int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.releaseStateStatus = status
+}
+
 func (m *userGroupMockServer) setVanishOnWrite(v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -306,6 +323,24 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(path, "/api/v2/organization_collaborators") && r.Method == http.MethodGet:
 		m.serveCollaborators(w, r)
+	case path == "/api/v2/iam_migration/release_state" && r.Method == http.MethodGet:
+		if m.releaseStateStatus != 0 {
+			m.fail(w, m.releaseStateStatus, "release state unavailable")
+			return
+		}
+		state := m.releaseState
+		if state == "" {
+			state = "legacy"
+		}
+		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{
+			"state": state, "created_on_role_bindings": false,
+		}})
+	case strings.HasPrefix(path, "/api/v2/role_bindings/") && r.Method == http.MethodGet:
+		// The user group data source reads the group's organization-scope role
+		// bindings. This mock models a legacy organization, where the group
+		// holds none, so the page is always empty. Tests that need bindings
+		// serve the role_bindings API from roleBindingMockServer.
+		m.serveRoleBindingPrincipalList(w, r)
 	case path == base+"/" && r.Method == http.MethodGet:
 		m.serveList(w, r)
 	case path == base+"/" && r.Method == http.MethodPost:
@@ -341,6 +376,21 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		m.t.Errorf("mock: unexpected request %s %s", r.Method, r.URL.String())
 		m.fail(w, http.StatusNotFound, "Not Found")
 	}
+}
+
+// serveRoleBindingPrincipalList answers the data source's organization-scope
+// principal listing with an empty page: in a legacy organization a group holds
+// no role bindings, so the data source keeps the legacy organization_permissions.
+func (m *userGroupMockServer) serveRoleBindingPrincipalList(w http.ResponseWriter, r *http.Request) {
+	if !strings.Contains(r.URL.Path, "/principals/user_group/") {
+		m.t.Errorf("mock: unexpected role_bindings request %s %s", r.Method, r.URL.String())
+		m.fail(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	m.reply(w, http.StatusOK, map[string]any{
+		"results":  []any{},
+		"metadata": map[string]any{"total": 0, "total_is_lower_bound": false, "next_paging_token": nil},
+	})
 }
 
 func (m *userGroupMockServer) serveList(w http.ResponseWriter, r *http.Request) {

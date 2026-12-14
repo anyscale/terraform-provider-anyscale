@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 var (
@@ -50,6 +52,17 @@ var userGroupOrganizationRoleAttrTypes = map[string]attr.Type{
 	"base_role":        types.StringType,
 	"additional_roles": types.ListType{ElemType: types.StringType},
 }
+
+// The role IDs the role bindings API returns for the roles this attribute
+// reports. Match by ID, never by name: names are not stable (the owner role
+// was renamed to "Admin"). Any other role is ignored, because this attribute
+// speaks only the legacy role vocabulary.
+const (
+	organizationRoleIDOwner             = "rol_zdti5dxw7jy7bsekx179sfe13b"
+	organizationRoleIDCollaborator      = "rol_jvjurnh6uirmia57i65h915be5"
+	organizationRoleIDImageReader       = "rol_watexuwhbi81t7wyjdxmt5ry9a"
+	organizationRoleIDImageReaderNoBase = "rol_8jv54fbmikzb6yapuhs9usyjng"
+)
 
 func (d *IAMUserGroupDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_iam_user_group"
@@ -96,7 +109,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"organization_role": schema.SingleNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "The organization-level role granted to the group. Null when the group has none.",
+				MarkdownDescription: "The group's organization role: `owner`, `collaborator` and image-reader roles only. In a converted organization it comes from the group's role bindings; otherwise from a recognized binding if there is one, else the legacy permissions. If the bindings cannot be read or conversion status is unknown, it may be the pre-conversion snapshot, with a warning. Null when the group has none.",
 				Attributes: map[string]schema.Attribute{
 					"base_role": schema.StringAttribute{
 						Computed:            true,
@@ -168,6 +181,53 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
+	// In a converted organization the group's organization roles are the
+	// bindings it holds, and the legacy organization_permissions is a frozen
+	// pre-conversion snapshot. A readable bindings list does not prove
+	// conversion (role bindings are a separate per-organization Beta), so the
+	// release state decides which source is authoritative.
+	rolePerms := group.OrganizationPermissions
+	state, stateErr := organizationReleaseState(ctx, d.client)
+	bindings, bindingsErr := listRoleBindingsForPrincipal(ctx, d.client,
+		roleBindingResourceOrganization, group.OrgID, roleBindingPrincipalUserGroup, groupID)
+	// warnLegacy is set when the output falls back to the legacy permissions
+	// without knowing the organization is unconverted.
+	warnLegacy := false
+	switch {
+	case bindingsErr == nil:
+		fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings)
+		switch {
+		case ok:
+			rolePerms = fromBindings
+		case state == releaseStateMigrated:
+			// Authoritative: no recognised binding means no role, never the
+			// frozen legacy value.
+			rolePerms = nil
+		case state == releaseStateUnknown:
+			warnLegacy = true
+		}
+	case isHTTPStatus(bindingsErr, http.StatusForbidden),
+		isRoleBindingsDisabled(bindingsErr),
+		isHTTPStatus(bindingsErr, http.StatusNotImplemented):
+		// Bindings unreadable: no permission, or the feature is off. Keep the
+		// legacy value.
+		tflog.Debug(ctx, "Organization role bindings not readable; using legacy organization_permissions",
+			map[string]any{"user_group_id": groupID, "error": bindingsErr.Error()})
+		warnLegacy = state != releaseStateLegacy
+	default:
+		AddAPIError(&resp.Diagnostics, "read user group organization role bindings", bindingsErr)
+		return
+	}
+	switch {
+	case !warnLegacy:
+	case state == releaseStateMigrated:
+		resp.Diagnostics.AddWarning("Organization Role Is a Pre-Conversion Snapshot",
+			fmt.Sprintf("The organization uses role bindings, but the bindings of user group %q could not be read, so organization_role is the pre-conversion snapshot and may be out of date. Reading role bindings needs manage-IAM permission on the organization.", groupID))
+	default:
+		resp.Diagnostics.AddWarning("Organization Conversion Status Could Not Be Read",
+			fmt.Sprintf("Whether the organization uses role bindings could not be read (%s), so organization_role for user group %q may be the pre-conversion snapshot.", stateErr, groupID))
+	}
+
 	members, _, err := getUserGroupMembers(ctx, d.client, groupID)
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "read user group members", err)
@@ -186,7 +246,7 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 	memberList, diags := types.ListValue(types.ObjectType{AttrTypes: userGroupMemberAttrTypes}, memberValues)
 	resp.Diagnostics.Append(diags...)
 
-	role, diags := userGroupOrganizationRoleValue(group.OrganizationPermissions)
+	role, diags := userGroupOrganizationRoleValue(rolePerms)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -220,4 +280,79 @@ func userGroupOrganizationRoleValue(perms *userGroupOrganizationPermsAPI) (types
 		"base_role":        types.StringPointerValue(perms.BaseRole),
 		"additional_roles": list,
 	})
+}
+
+// userGroupOrganizationRoleFromBindings maps the group's organization-scope
+// role bindings to the organization_role value, in the legacy vocabulary.
+// owner wins over collaborator, and the image readers keep the backend's
+// order. ok is false when no binding uses one of the reported roles.
+func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*userGroupOrganizationPermsAPI, bool) {
+	var hasOwner, hasCollaborator, hasImageReader, hasImageReaderNoBase bool
+	for _, binding := range bindings {
+		switch binding.RoleID {
+		case organizationRoleIDOwner:
+			hasOwner = true
+		case organizationRoleIDCollaborator:
+			hasCollaborator = true
+		case organizationRoleIDImageReader:
+			hasImageReader = true
+		case organizationRoleIDImageReaderNoBase:
+			hasImageReaderNoBase = true
+		}
+	}
+	if !hasOwner && !hasCollaborator && !hasImageReader && !hasImageReaderNoBase {
+		return nil, false
+	}
+	perms := &userGroupOrganizationPermsAPI{}
+	switch {
+	case hasOwner:
+		owner := "owner"
+		perms.BaseRole = &owner
+	case hasCollaborator:
+		collaborator := "collaborator"
+		perms.BaseRole = &collaborator
+	}
+	// The backend orders the image readers image_reader then
+	// image_reader_no_base_images; booleans deduplicate repeated roles.
+	if hasImageReader {
+		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader")
+	}
+	if hasImageReaderNoBase {
+		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader_no_base_images")
+	}
+	return perms, true
+}
+
+type releaseStateKind int
+
+const (
+	releaseStateUnknown releaseStateKind = iota
+	releaseStateLegacy
+	releaseStateMigrated
+)
+
+// organizationReleaseState reads GET /api/v2/iam_migration/release_state,
+// which any member can read. "migrated" is converted; "legacy" and
+// "migrating" are not. A failed lookup or any other state is unknown, with an error.
+func organizationReleaseState(ctx context.Context, client *Client) (releaseStateKind, error) {
+	resp, err := DoRequestAndParse[iamReleaseStateResponse](ctx, client, "GET",
+		"/api/v2/iam_migration/release_state", nil, http.StatusOK)
+	if err != nil {
+		tflog.Debug(ctx, "Could not read the organization release state",
+			map[string]any{"error": err.Error()})
+		return releaseStateUnknown, err
+	}
+	switch resp.Result.State {
+	case "migrated":
+		return releaseStateMigrated, nil
+	case "legacy", "migrating":
+		return releaseStateLegacy, nil
+	}
+	return releaseStateUnknown, fmt.Errorf("unexpected release state %q", resp.Result.State)
+}
+
+type iamReleaseStateResponse struct {
+	Result struct {
+		State string `json:"state"`
+	} `json:"result"`
 }
