@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - provider: The services guide now states what a `ROLLOUT` resets: traffic policy, tracing and fault tolerance go back to Anyscale's defaults, because a new version is built only from what Terraform manages. Fault tolerance needs Redis and is on wherever the cloud resource has it configured, so a setting you turned off or a custom Redis address does not survive a rollout.
 - provider: The compute config guide states that a new version is a full specification, so a field the resource does not model resets to the backend default, as with a CLI-driven version.
-- resource/anyscale_project: The diagnostic for a delete refused with a 409 or 403 now names unarchived jobs or services, not clusters and workspaces, and says terminated ones count until their records are archived.
+- resource/anyscale_project: When Anyscale refuses a delete because the project still has jobs or services (a 409, or a 403 that says so), the error now names unarchived jobs or services, not clusters and workspaces, and says terminated ones count until their records are archived.
 - resource/anyscale_cloud_resource: The refusal for an in-place change to an Anyscale-managed cloud resource now says that adding MemoryDB (AWS) or Memorystore (GCP) is one of the changes the API allows.
 - provider: The RBAC guide explains that a user group holding either identity-provider ID reports `source` as `scim`, and what a null `source` means.
 - provider: Detaching a machine pool requires update permission on the cloud (Anyscale no longer exempts it), so destroying an `anyscale_cloud` with machine pools attached needs that permission to detach them.
