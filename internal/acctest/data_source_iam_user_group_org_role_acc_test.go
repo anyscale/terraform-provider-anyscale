@@ -36,10 +36,12 @@ const (
 
 // testAccLogOrgRoleIDNames is the design-time evidence for the IDs above: one
 // read-only listing of the organization's assignable roles, logging the name
-// (and archived state, which the listing omits by design) each ID carries. The
-// image reader role is listed as "Deny image operation" by design. It fails
-// the test naming any ID the test grants that the listing lacks; the others
-// are logged as missing.
+// (and archived state, which the listing omits by design) each ID carries.
+// Names are logged, never asserted: they drift, so the match is by ID.
+// (MANAGED_ROLE_NAMES in managed_user_groups.py names the image reader role
+// "Deny image operation" and BASE_IMAGE_DENY_ROLE_ID "Deny base image
+// operation".) It fails the test naming any ID the test grants that the
+// listing lacks; the others are logged as missing.
 func testAccLogOrgRoleIDNames(t *testing.T) {
 	t.Helper()
 	want := map[string]string{

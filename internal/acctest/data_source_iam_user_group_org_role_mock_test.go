@@ -122,7 +122,7 @@ func expectOrganizationRole(baseRole string, additional ...string) []statecheck.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleFromBindings(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-binding")
+	groupID := m.migratedGroup("tfacc-ug-role-binding")
 	m.grant(groupID, mockOrgRoleCollaboratorID)
 
 	resource.Test(t, resource.TestCase{
@@ -154,7 +154,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyWhenListEmpty(t *te
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnForbidden(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-forbidden")
+	groupID := m.migratedGroup("tfacc-ug-role-forbidden")
 	m.setLegacyPermissions(groupID, "collaborator", nil)
 	m.rb.setListingStatus(http.StatusForbidden)
 
@@ -172,7 +172,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnForbidden(t *test
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotFound(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-not-found")
+	groupID := m.migratedGroup("tfacc-ug-role-not-found")
 	m.setLegacyPermissions(groupID, "collaborator", nil)
 	m.rb.setListingStatus(http.StatusNotFound)
 
@@ -190,7 +190,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotFound(t *testi
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotImplemented(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-not-implemented")
+	groupID := m.migratedGroup("tfacc-ug-role-not-implemented")
 	m.setLegacyPermissions(groupID, "collaborator", nil)
 	m.rb.setListingStatus(http.StatusNotImplemented)
 
@@ -207,7 +207,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotImplemented(t 
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleErrorOnServerError(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-server-error")
+	groupID := m.migratedGroup("tfacc-ug-role-server-error")
 	m.setLegacyPermissions(groupID, "collaborator", nil)
 	m.rb.setListingStatus(http.StatusInternalServerError)
 
@@ -225,7 +225,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleErrorOnServerError(t *tes
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleOwnerWins(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-owner")
+	groupID := m.migratedGroup("tfacc-ug-role-owner")
 	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader_no_base_images"})
 	m.grant(groupID, mockOrgRoleCollaboratorID)
 	m.grant(groupID, mockOrgRoleOwnerID)
@@ -246,7 +246,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleOwnerWins(t *testing.T) {
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleNoBaseImageReader(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-no-base")
+	groupID := m.migratedGroup("tfacc-ug-role-no-base")
 	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader"})
 	m.grant(groupID, mockOrgRoleCollaboratorID)
 	m.grant(groupID, mockOrgRoleImageReaderID)
@@ -264,7 +264,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleNoBaseImageReader(t *test
 func TestAccIAMUserGroupDataSource_MockOrganizationRolePlainImageReader(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
-	groupID := m.seedGroup("tfacc-ug-role-plain-reader")
+	groupID := m.migratedGroup("tfacc-ug-role-plain-reader")
 	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader_no_base_images"})
 	m.grant(groupID, mockOrgRoleCollaboratorID)
 	m.grant(groupID, mockOrgRoleImageReaderID)
@@ -291,6 +291,26 @@ func TestAccIAMUserGroupDataSource_MockMigratedBaseImageDenyAloneIsNull(t *testi
 		Steps: []resource.TestStep{{
 			Config:            m.dataSourceConfig(groupID),
 			ConfigStateChecks: expectNoOrganizationRole(),
+		}},
+	})
+}
+
+// The base-image deny beside a base role, without the image reader, is
+// ignored: the group reads as the plain base role. Unlike the deny alone
+// (whose result is null either way), this reaches additional_roles, so it
+// pins that the deny never maps to image_reader_no_base_images by itself.
+func TestAccIAMUserGroupDataSource_MockMigratedBaseImageDenyBesideBaseRoleIgnored(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.migratedGroup("tfacc-ug-role-deny-beside-base")
+	m.grant(groupID, mockOrgRoleCollaboratorID)
+	m.grant(groupID, mockOrgRoleBaseImageDenyID)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator"),
 		}},
 	})
 }
@@ -461,15 +481,57 @@ func TestAccIAMUserGroupDataSource_MockUnknownStateEmptyBindingsWarns(t *testing
 	}
 }
 
-// release_state fails but a recognized binding exists: the binding is used,
-// with no warning.
-func TestAccIAMUserGroupDataSource_MockUnknownStateRecognizedBindingNoWarning(t *testing.T) {
+// release_state fails but a recognized binding exists: the bindings are not
+// trusted without knowing the organization is converted, so the legacy value
+// stays, with the conversion-status warning.
+func TestAccIAMUserGroupDataSource_MockUnknownStateRecognizedBindingIgnored(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-unknown-bound")
 	m.setLegacyPermissions(groupID, "owner", nil)
 	m.grant(groupID, mockOrgRoleCollaboratorID)
 	m.ug.setReleaseStateStatus(http.StatusServiceUnavailable)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("owner"),
+		}},
+	})
+
+	run := cliDevWorkspace(t, m.dataSourceConfig(groupID))
+	lines, out, err := run("plan", "-json")
+	if err != nil {
+		t.Fatalf("plan failed: %v\n%s", err, out)
+	}
+	if !hasWarning(lines, regexp.MustCompile(`Conversion Status Could Not Be Read`)) {
+		t.Errorf("want a conversion-status warning; got %v", cliDiagnostics(lines, "warning"))
+	}
+	if n := m.rb.listingCount(); n != 0 {
+		t.Errorf("bindings route called %d times with unknown release state; want 0", n)
+	}
+}
+
+// legacyWithRecognizedBindings seeds a group whose bindings route would
+// return recognised owner and image reader bindings that contradict its
+// legacy organization_permissions, in the given release state. In a legacy
+// or migrating organization those are direct Beta grants and must not
+// override organization_permissions.
+func (m *userGroupOrgRoleMock) legacyWithRecognizedBindings(name, state string) string {
+	groupID := m.seedGroup(name)
+	m.ug.setReleaseState(state)
+	m.setLegacyPermissions(groupID, "collaborator", nil)
+	m.grant(groupID, mockOrgRoleOwnerID)
+	m.grant(groupID, mockOrgRoleImageReaderID)
+	return groupID
+}
+
+func testRecognizedBindingsIgnored(t *testing.T, state string) {
+	t.Helper()
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.legacyWithRecognizedBindings("tfacc-ug-role-"+state+"-bound", state)
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -484,9 +546,23 @@ func TestAccIAMUserGroupDataSource_MockUnknownStateRecognizedBindingNoWarning(t 
 	if err != nil {
 		t.Fatalf("plan failed: %v\n%s", err, out)
 	}
-	if hasWarning(lines, regexp.MustCompile(`(?i)conversion`)) {
-		t.Errorf("a recognized binding must not warn; got %v", cliDiagnostics(lines, "warning"))
+	if hasWarning(lines, regexp.MustCompile(`Pre-Conversion|Conversion Status`)) {
+		t.Errorf("a %s organization must not warn; got %v", state, cliDiagnostics(lines, "warning"))
 	}
+	if n := m.rb.listingCount(); n != 0 {
+		t.Errorf("bindings route called %d times in a %s organization; want 0", n, state)
+	}
+}
+
+// A legacy organization reads organization_permissions even when the
+// bindings route would return recognised owner and image reader bindings.
+func TestAccIAMUserGroupDataSource_MockLegacyIgnoresRecognizedBindings(t *testing.T) {
+	testRecognizedBindingsIgnored(t, "legacy")
+}
+
+// The same while migrating: nothing about permissions changes until commit.
+func TestAccIAMUserGroupDataSource_MockMigratingIgnoresRecognizedBindings(t *testing.T) {
+	testRecognizedBindingsIgnored(t, "migrating")
 }
 
 // A 200 whose state is not one the provider knows is unknown, not legacy:

@@ -111,7 +111,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"organization_role": schema.SingleNestedAttribute{
 				Computed:            true,
-				MarkdownDescription: "The group's organization role: `owner`, `collaborator` and image-reader roles only. In a converted organization it comes from the group's role bindings; otherwise from a recognized binding if there is one, else the legacy permissions. If the bindings cannot be read or conversion status is unknown, it may be the pre-conversion snapshot, with a warning. Null when the group has none.",
+				MarkdownDescription: "The group's organization role: `owner`, `collaborator` and image-reader roles only. In a converted organization it comes from the group's role bindings; otherwise from the legacy organization permissions. If the bindings cannot be read or conversion status is unknown, it may be a pre-conversion snapshot, with a warning. Null when the group has none.",
 				Attributes: map[string]schema.Attribute{
 					"base_role": schema.StringAttribute{
 						Computed:            true,
@@ -183,42 +183,47 @@ func (d *IAMUserGroupDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
-	// In a converted organization the group's organization roles are the
-	// bindings it holds, and the legacy organization_permissions is a frozen
-	// pre-conversion snapshot. A readable bindings list does not prove
-	// conversion (role bindings are a separate per-organization Beta), so the
-	// release state decides which source is authoritative.
+	// Which source is authoritative depends on the release state alone; a
+	// readable bindings list does not prove conversion (role bindings are a
+	// separate per-organization Beta).
+	//
+	//   - migrated: the group's bindings are its organization roles and
+	//     organization_permissions is a frozen pre-conversion snapshot, used
+	//     only when the bindings cannot be read.
+	//   - legacy or migrating: organization_permissions, and the bindings
+	//     route is not called. set_user_group_roles (user_groups_service.py)
+	//     writes permissions_organizations and managed-group membership, not
+	//     org-scope binding rows, so any binding a group holds here is a
+	//     direct Beta grant outside the legacy vocabulary and must not
+	//     override it. Nothing about permissions changes until the commit
+	//     (OrganizationReleaseState in iam_migration.py).
+	//   - unknown: organization_permissions with a warning; the bindings are
+	//     not trusted without knowing the organization is converted.
 	rolePerms := group.OrganizationPermissions
 	state, stateErr := organizationReleaseState(ctx, d.client)
-	bindings, bindingsErr := listRoleBindingsForPrincipal(ctx, d.client,
-		roleBindingResourceOrganization, group.OrgID, roleBindingPrincipalUserGroup, groupID)
 	// warnLegacy is set when the output falls back to the legacy permissions
 	// without knowing the organization is unconverted.
-	warnLegacy := false
-	switch {
-	case bindingsErr == nil:
-		fromBindings, ok := userGroupOrganizationRoleFromBindings(bindings)
+	warnLegacy := state == releaseStateUnknown
+	if state == releaseStateMigrated {
+		bindings, bindingsErr := listRoleBindingsForPrincipal(ctx, d.client,
+			roleBindingResourceOrganization, group.OrgID, roleBindingPrincipalUserGroup, groupID)
 		switch {
-		case ok:
+		case bindingsErr == nil:
+			// No recognised binding means no role, never the frozen legacy
+			// value.
+			fromBindings, _ := userGroupOrganizationRoleFromBindings(bindings)
 			rolePerms = fromBindings
-		case state == releaseStateMigrated:
-			// Authoritative: no recognised binding means no role, never the
-			// frozen legacy value.
-			rolePerms = nil
-		case state == releaseStateUnknown:
+		case isHTTPStatus(bindingsErr, http.StatusForbidden),
+			isRoleBindingsDisabled(bindingsErr),
+			isHTTPStatus(bindingsErr, http.StatusNotImplemented):
+			// Bindings unreadable: no permission, or the feature is off.
+			tflog.Debug(ctx, "Organization role bindings not readable; using legacy organization_permissions",
+				map[string]any{"user_group_id": groupID, "error": bindingsErr.Error()})
 			warnLegacy = true
+		default:
+			AddAPIError(&resp.Diagnostics, "read user group organization role bindings", bindingsErr)
+			return
 		}
-	case isHTTPStatus(bindingsErr, http.StatusForbidden),
-		isRoleBindingsDisabled(bindingsErr),
-		isHTTPStatus(bindingsErr, http.StatusNotImplemented):
-		// Bindings unreadable: no permission, or the feature is off. Keep the
-		// legacy value.
-		tflog.Debug(ctx, "Organization role bindings not readable; using legacy organization_permissions",
-			map[string]any{"user_group_id": groupID, "error": bindingsErr.Error()})
-		warnLegacy = state != releaseStateLegacy
-	default:
-		AddAPIError(&resp.Diagnostics, "read user group organization role bindings", bindingsErr)
-		return
 	}
 	switch {
 	case !warnLegacy:
@@ -286,9 +291,10 @@ func userGroupOrganizationRoleValue(perms *userGroupOrganizationPermsAPI) (types
 
 // userGroupOrganizationRoleFromBindings maps the group's organization-scope
 // role bindings to the organization_role value, in the legacy vocabulary.
-// owner wins over collaborator. The image reader role (a deny-only overlay,
-// listed by the API as "Deny image operation") reads as image_reader; with the
-// base-image deny beside it, it reads as image_reader_no_base_images. The
+// owner wins over collaborator. The image reader role (MANAGED_ROLE_NAMES in
+// managed_user_groups.py names it "Deny image operation") reads as
+// image_reader; with the base-image deny beside it (BASE_IMAGE_DENY_ROLE_ID,
+// "Deny base image operation"), it reads as image_reader_no_base_images. The
 // base-image deny alone has no legacy name and is ignored. ok is false when
 // no binding uses one of the reported roles.
 func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*userGroupOrganizationPermsAPI, bool) {
