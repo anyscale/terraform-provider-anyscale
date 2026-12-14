@@ -483,7 +483,9 @@ test-gcp-vm-basic: build ## Test GCP VM basic (all-in-one pattern)
 test-gcp-vm-full: build ## Test GCP VM full (split pattern + Filestore + Memorystore)
 	@echo "==> Testing gcp-vm-full scenario..."
 	@SUFFIX=$(SCENARIO_SUFFIX); \
-	  export TF_VAR_cloud_name=tfacc-gcp-vm-full-$$SUFFIX TF_VAR_common_prefix=gvf-$$(printf %s "$$SUFFIX" | shasum | cut -c1-8)- TF_VAR_enable_filestore=true TF_VAR_enable_memorystore=true TF_VAR_vpc_public_subnet_cidr=10.103.0.0/16; \
+	  HASH=$$(printf %s "$$SUFFIX" | { shasum 2>/dev/null || sha1sum 2>/dev/null || cksum 2>/dev/null; } | cut -c1-8); \
+	  case "$$HASH" in ""|*[!0-9a-f]*) echo "error: could not derive a per-run prefix: need shasum, sha1sum or cksum on PATH" >&2; exit 1;; esac; \
+	  export TF_VAR_cloud_name=tfacc-gcp-vm-full-$$SUFFIX TF_VAR_common_prefix=gvf-$$HASH- TF_VAR_enable_filestore=true TF_VAR_enable_memorystore=true TF_VAR_vpc_public_subnet_cidr=10.103.0.0/16; \
 	  .github/scripts/scenario-test.sh $(BINARY_NAME) examples/gcp-vm $(BUILD_DIR)/gcp-vm-full-$$SUFFIX.tfstate
 
 .PHONY: apply-gcp-vm-basic
