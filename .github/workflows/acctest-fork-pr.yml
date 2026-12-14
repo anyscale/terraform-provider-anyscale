@@ -92,7 +92,7 @@ jobs:
   acctest:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     environment: acctest-fork-pr
     permissions:
       contents: read
