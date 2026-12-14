@@ -1674,8 +1674,11 @@ func (r *ServiceResource) prepareServiceRestart(ctx context.Context, state, requ
 // and tracing_config into an IN_PLACE apply body. The backend refuses an in-place upgrade whose
 // non-ray-serve config differs from the live version's ("non-ray-serve config has been altered"),
 // and this resource does not manage either field, so a service whose version has them set outside
-// Terraform would otherwise fail every in-place update. A null or absent field stays out of the
-// request. ROLLOUT is unaffected: it deploys the config it is sent.
+// Terraform would otherwise fail every in-place update. A null or absent live GCS config is sent as
+// {"enable": false}: the backend stores disabled fault tolerance as null but recomputes the default
+// (enabled, with the cloud's registered Redis) for an omitted field, which would then differ from
+// the live null. A null tracing config stays out of the request (omitted maps to null).
+// ROLLOUT is unaffected: it deploys the config it is sent.
 func carryLiveServiceConfigForInPlace(ctx context.Context, client *Client, serviceID string, body *applyServiceRequest) error {
 	live, err := getServiceByID(ctx, client, serviceID)
 	if err != nil {
@@ -1685,6 +1688,9 @@ func carryLiveServiceConfigForInPlace(ctx context.Context, client *Client, servi
 		return nil
 	}
 	body.RayGCSExternalStorageConfig = nonNullRawJSON(live.PrimaryVersion.RayGCSExternalStorageConfig)
+	if body.RayGCSExternalStorageConfig == nil {
+		body.RayGCSExternalStorageConfig = json.RawMessage(`{"enable":false}`)
+	}
 	body.TracingConfig = nonNullRawJSON(live.PrimaryVersion.TracingConfig)
 	return nil
 }

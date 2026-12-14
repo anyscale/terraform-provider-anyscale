@@ -180,13 +180,14 @@ func TestAccServiceResource_InPlaceCarriesLiveGCSAndTracing(t *testing.T) {
 		})
 }
 
-// TestAccServiceResource_InPlaceOmitsNullLiveGCSAndTracing: with both fields null on the live
-// version, an IN_PLACE update sends neither (not a JSON null).
-func TestAccServiceResource_InPlaceOmitsNullLiveGCSAndTracing(t *testing.T) {
+// TestAccServiceResource_InPlaceDisablesNullLiveGCSOmitsTracing: with both fields null on the live
+// version, an IN_PLACE update sends {"enable":false} for GCS (so the backend does not re-enable
+// the default) and no tracing_config.
+func TestAccServiceResource_InPlaceDisablesNullLiveGCSOmitsTracing(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	runInPlaceCarryCase(t, "svc_inplace_null", "", "",
 		`  rollout_strategy = "IN_PLACE"`, func(body map[string]json.RawMessage) error {
-			if err := wantNoField(body, "ray_gcs_external_storage_config"); err != nil {
+			if err := wantRawField(body, "ray_gcs_external_storage_config", `{"enable":false}`); err != nil {
 				return err
 			}
 			return wantNoField(body, "tracing_config")
