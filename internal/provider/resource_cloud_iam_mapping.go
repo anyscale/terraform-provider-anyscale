@@ -125,7 +125,7 @@ func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.Schem
 			"rules": schema.ListNestedAttribute{
 				Optional: true,
 				MarkdownDescription: "The mapping's rules, evaluated in order: the first match wins, so order is " +
-					"configuration - reordering rules whose selectors overlap changes which IAM identity a workload " +
+					"configuration - any reorder shows as a plan diff, and with overlapping selectors it also changes which IAM identity a workload " +
 					"receives. Omit this attribute to declare that the cloud has no IAM mapping; a mapping added " +
 					"outside Terraform then shows as drift. `rules = []` is rejected at plan time: `null` is the only " +
 					"way to say \"no mapping\", so an empty list would never converge.",
