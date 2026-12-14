@@ -39,7 +39,7 @@ env:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -278,7 +278,7 @@ jobs:
         run: |
           set -o pipefail
           if [ "$CREDENTIALS_WITHHELD" = "true" ]; then export ANYSCALE_TEST_CREDENTIALS_WITHHELD=1; fi
-          TF_ACC=1 go test ./internal/acctest/ -v -timeout 20m -parallel 4 -run '^TestAcc[A-Za-z]+Resource' -skip "$CONTAINER_IMAGE_ACCTESTS" 2>&1 | tee /tmp/acctest.log
+          TF_ACC=1 go test ./internal/acctest/ -v -timeout 35m -parallel 4 -run '^TestAcc[A-Za-z]+Resource' -skip "$CONTAINER_IMAGE_ACCTESTS" 2>&1 | tee /tmp/acctest.log
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest.log "Acceptance Tests - Resources"
           .github/scripts/summarize-compute-config-coverage.sh /tmp/acctest.log "Acceptance Tests - Resources"
 

@@ -418,12 +418,10 @@ func sweepDeleteProject(ctx context.Context, client *provider.Client, p sweepPro
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 
-	switch resp.StatusCode {
-	case 200, 202, 204, 404:
+	if sweepDeleteStatusOK(resp.StatusCode) {
 		log.Printf("[sweep:anyscale_project] DELETE OK %s (%s): status=%d", p.ID, p.Name, resp.StatusCode)
 		return nil
-	default:
-		log.Printf("[sweep:anyscale_project] DELETE FAILED %s (%s): status=%d body=%s", p.ID, p.Name, resp.StatusCode, truncateBody(string(body), 256))
-		return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 	}
+	log.Printf("[sweep:anyscale_project] DELETE FAILED %s (%s): status=%d body=%s", p.ID, p.Name, resp.StatusCode, truncateBody(string(body), 256))
+	return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 }
