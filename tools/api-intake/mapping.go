@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -84,22 +85,31 @@ func parseRegistry(src string) []Registration {
 
 func moduleFile(mod string) string { return strings.ReplaceAll(mod, ".", "/") + ".py" }
 
+// errNotInRef marks a file that does not exist at the ref. Every other reader
+// error means a tracked file could not be read and must stop the run.
+var errNotInRef = errors.New("not in ref")
+
 // readerFn returns the content of a repo-relative file, or an error.
 type readerFn func(rel string) (string, error)
 
-// fileExists-style resolution of a dotted module to a file that reader can read.
-func resolveModule(read readerFn, mod string) (string, string, bool) {
+// resolveModule resolves a dotted module to a file the reader can read. A
+// candidate absent at the ref is skipped; any other read error is returned.
+func resolveModule(read readerFn, mod string) (string, string, bool, error) {
 	for _, cand := range []string{moduleFile(mod), strings.ReplaceAll(mod, ".", "/") + "/__init__.py"} {
-		if s, err := read(cand); err == nil {
-			return cand, s, true
+		s, err := read(cand)
+		if err == nil {
+			return cand, s, true, nil
+		}
+		if !errors.Is(err, errNotInRef) {
+			return "", "", false, err
 		}
 	}
-	return "", "", false
+	return "", "", false, nil
 }
 
 // pyImports lists backend modules a python source imports, including
 // "from pkg import mod" where pkg.mod is itself a module.
-func pyImports(read readerFn, src string) []string {
+func pyImports(read readerFn, src string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	add := func(m string) {
@@ -120,12 +130,16 @@ func pyImports(read readerFn, src string) []string {
 				continue
 			}
 			sub := m[1] + "." + f[0]
-			if _, _, ok := resolveModule(read, sub); ok {
+			_, _, ok, err := resolveModule(read, sub)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
 				add(sub)
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // isModelFile limits the import walk to API-layer model modules; database and
@@ -136,10 +150,13 @@ func isModelFile(rel string) bool {
 
 // routerFiles returns a router's own file plus the model modules it reaches,
 // following imports from model modules into further model modules.
-func routerFiles(read readerFn, reg *Registration) []string {
+func routerFiles(read readerFn, reg *Registration) ([]string, error) {
 	src, err := read(reg.File)
+	if errors.Is(err, errNotInRef) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	for _, m := range routeRe.FindAllStringSubmatch(src, -1) {
 		reg.Routes = append(reg.Routes, m[1])
@@ -150,8 +167,15 @@ func routerFiles(read readerFn, reg *Registration) []string {
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
-		for _, mod := range pyImports(read, cur) {
-			rel, body, ok := resolveModule(read, mod)
+		mods, err := pyImports(read, cur)
+		if err != nil {
+			return nil, err
+		}
+		for _, mod := range mods {
+			rel, body, ok, err := resolveModule(read, mod)
+			if err != nil {
+				return nil, err
+			}
 			if !ok || visited[rel] || !isModelFile(rel) {
 				continue
 			}
@@ -160,7 +184,7 @@ func routerFiles(read readerFn, reg *Registration) []string {
 			queue = append(queue, body)
 		}
 	}
-	return files
+	return files, nil
 }
 
 // providerEndpoints scans non-test Go files for /api/v2 string literals.
@@ -293,7 +317,9 @@ func buildMapping(read readerFn, providerDir string) (*Mapping, error) {
 	m := &Mapping{Endpoints: eps, FileEndpoints: map[string]map[string]bool{}, EndpointRouters: map[string][]string{}, Bases: map[string]bool{}}
 	filesOf := make([][]string, len(regs))
 	for i := range regs {
-		filesOf[i] = routerFiles(read, &regs[i])
+		if filesOf[i], err = routerFiles(read, &regs[i]); err != nil {
+			return nil, fmt.Errorf("reading %s: %w", regs[i].File, err)
+		}
 	}
 	for _, ep := range eps {
 		for _, i := range servingRouters(regs, ep) {

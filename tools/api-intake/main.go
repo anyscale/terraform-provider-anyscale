@@ -58,7 +58,7 @@ func defaultProduct() string {
 		return v
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Projects", "Anyscale", "product")
+	return filepath.Join(home, "projects", "anyscale", "product")
 }
 
 // git runs a read-only git command against dir. It is a variable so a test can
@@ -66,13 +66,37 @@ func defaultProduct() string {
 var git = gitExec
 
 func gitExec(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd, err := gitCmd(dir, args...)
+	if err != nil {
+		return "", err
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(errb.String()))
 	}
 	return out.String(), nil
+}
+
+// allowedGit is every git subcommand this tool runs, all read-only and local.
+// Anything else fails closed.
+var allowedGit = map[string]bool{
+	"version": true, "rev-parse": true, "rev-list": true,
+	"show": true, "log": true, "ls-tree": true,
+}
+
+// gitCmd builds the only git subprocess this package runs. It is the sole use
+// of os/exec (a test enforces that).
+func gitCmd(dir string, args ...string) (*exec.Cmd, error) {
+	if len(args) == 0 || !allowedGit[args[0]] {
+		return nil, fmt.Errorf("git subcommand %v is not on the read-only allowlist", args)
+	}
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	// A partial clone lazily fetches missing blobs from its promisor remote on
+	// any object read. GIT_NO_LAZY_FETCH makes that a read error instead, so
+	// no git call here can touch the network.
+	cmd.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0")
+	return cmd, nil
 }
 
 // defaultStateDir is .court/intake under the main checkout, found through the
@@ -85,7 +109,68 @@ func defaultStateDir() string {
 	return filepath.Join(filepath.Dir(strings.TrimSpace(out)), ".court", "intake")
 }
 
+// minGit is the first git release that honors GIT_NO_LAZY_FETCH. An older git
+// would ignore it and silently allow lazy fetches.
+const minGitMajor, minGitMinor = 2, 44
+
+func checkGitVersion() error {
+	out, err := git(".", "version")
+	if err != nil {
+		return err
+	}
+	var maj, min int
+	if _, err := fmt.Sscanf(strings.TrimSpace(out), "git version %d.%d", &maj, &min); err != nil {
+		return fmt.Errorf("cannot parse git version %q", strings.TrimSpace(out))
+	}
+	if maj < minGitMajor || (maj == minGitMajor && min < minGitMinor) {
+		return fmt.Errorf("git %d.%d is too old: need >= %d.%d for GIT_NO_LAZY_FETCH, which keeps a partial clone offline",
+			maj, min, minGitMajor, minGitMinor)
+	}
+	return nil
+}
+
+// errWriter remembers the first write error so output failures cannot be
+// ignored, and flushes the underlying writer when it can.
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (e *errWriter) Write(p []byte) (int, error) {
+	if e.err != nil {
+		return 0, e.err
+	}
+	n, err := e.w.Write(p)
+	if err != nil {
+		e.err = err
+	}
+	return n, err
+}
+
+func (e *errWriter) finish() error {
+	if f, ok := e.w.(interface{ Flush() error }); ok && e.err == nil {
+		e.err = f.Flush()
+	}
+	return e.err
+}
+
 func run(c config, stdout, stderr io.Writer) int {
+	if err := checkGitVersion(); err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
+	}
+	out := &errWriter{w: stdout}
+	code := runScan(c, out, stderr)
+	if code == 0 {
+		if err := out.finish(); err != nil {
+			fmt.Fprintln(stderr, "error: writing output:", err)
+			return 1
+		}
+	}
+	return code
+}
+
+func runScan(c config, stdout *errWriter, stderr io.Writer) int {
 	if c.State == "" {
 		c.State = defaultStateDir()
 	}
@@ -115,17 +200,27 @@ func run(c config, stdout, stderr io.Writer) int {
 	}
 	if c.MapOnly {
 		printMap(stdout, m)
-		return 0
+		return 0 // run() reports any write or flush error
 	}
 	last := lastSeen(c)
 	// The mapping at the start of the range too: routers or models removed or
 	// renamed inside the range exist only there.
 	scan := m
 	if last != "" && last != head {
-		if oldRead, oerr := newReader(c.Product, last); oerr == nil {
-			if oldM, merr := buildMapping(oldRead, c.Provider); merr == nil {
-				scan = mergeMappings(m, oldM)
-			}
+		oldRead, oerr := newReader(c.Product, last)
+		if oerr != nil {
+			fmt.Fprintln(stderr, "error: reading baseline:", oerr)
+			return 1
+		}
+		oldM, merr := buildMapping(oldRead, c.Provider)
+		switch {
+		case merr == nil:
+			scan = mergeMappings(m, oldM)
+		case errors.Is(merr, errNotInRef):
+			// The registry did not exist at the baseline: nothing to merge.
+		default:
+			fmt.Fprintln(stderr, "error: reading baseline:", merr)
+			return 1
 		}
 	}
 	rows, err := commitRows(c, scan, last, head, stderr)
@@ -136,7 +231,11 @@ func run(c config, stdout, stderr io.Writer) int {
 	for _, r := range rows {
 		fmt.Fprintln(stdout, r)
 	}
-	// Advance state only after the rows were produced.
+	// Advance state only after every row was written and flushed.
+	if err := stdout.finish(); err != nil {
+		fmt.Fprintln(stderr, "error: writing output:", err)
+		return 1
+	}
 	if !c.DryRun {
 		if err := writeAtomic(filepath.Join(c.State, "last-seen"), []byte(head+"\n")); err != nil {
 			fmt.Fprintln(stderr, "error: writing last-seen:", err)
@@ -170,7 +269,7 @@ func newReader(dir, ref string) (readerFn, error) {
 	cache := map[string]string{}
 	return func(rel string) (string, error) {
 		if !exists[rel] {
-			return "", fmt.Errorf("%s: not in %s", rel, ref)
+			return "", fmt.Errorf("%s at %s: %w", rel, ref, errNotInRef)
 		}
 		if s, ok := cache[rel]; ok {
 			return s, nil
@@ -219,7 +318,11 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 			f = strings.TrimSpace(f)
 			switch {
 			case f == registryPath:
-				if ps := registryPrefixes(c.Product, sha, m); len(ps) > 0 {
+				ps, perr := registryPrefixes(c.Product, sha, m)
+				if perr != nil {
+					return nil, perr
+				}
+				if len(ps) > 0 {
 					fset[f] = true
 					for _, p := range ps {
 						pset[p] = true
@@ -247,12 +350,15 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 // whose whole block changed in the commit: added, removed or edited, including
 // edits to dependencies= that touch neither the name nor the mount. A registry
 // commit that only adds an unrelated router yields none.
-func registryPrefixes(product, sha string, m *Mapping) []string {
+func registryPrefixes(product, sha string, m *Mapping) ([]string, error) {
 	newSrc, err := git(product, "show", sha+":"+registryPath)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	oldSrc, _ := git(product, "show", sha+"^:"+registryPath) // empty for a root commit
+	oldSrc, err := parentRegistry(product, sha)
+	if err != nil {
+		return nil, err
+	}
 	blocks := func(src string) map[string]Registration {
 		out := map[string]Registration{}
 		for _, r := range parseRegistry(src) {
@@ -288,7 +394,27 @@ func registryPrefixes(product, sha string, m *Mapping) []string {
 			mark(o)
 		}
 	}
-	return sortedKeys(set)
+	return sortedKeys(set), nil
+}
+
+// parentRegistry returns the registry as of sha's first parent. A root commit
+// or a parent without the registry is empty; a failed read is an error.
+func parentRegistry(product, sha string) (string, error) {
+	out, err := git(product, "rev-list", "--parents", "-n", "1", sha)
+	if err != nil {
+		return "", err
+	}
+	if len(strings.Fields(out)) < 2 {
+		return "", nil
+	}
+	listed, err := git(product, "ls-tree", "--name-only", sha+"^", "--", registryPath)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(listed) == "" {
+		return "", nil
+	}
+	return git(product, "show", sha+"^:"+registryPath)
 }
 
 // writeAtomic writes a temp file beside path, then renames it into place.
