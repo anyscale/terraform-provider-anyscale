@@ -80,12 +80,15 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - The backend that serves https://console.anyscale.com/api/v2/docs is the product monorepo. Its local checkout path is in the `ANYSCALE_PRODUCT_REPO`
   environment variable; if that's unset, ask the hand. Read it; never edit it. Paths below are relative to it.
-  - Endpoint prefix → router module: `backend/server/api/product/router_registry.py`
-  - Routers: `backend/server/api/product/routers/<name>_router.py`
-  - Request/response models: `backend/server/api/product/models/<area>.py`
+  - Endpoint prefix → router module: `backend/server/api/product/router_registry.py`. Take a router's path from its `module_path` entry; not every router lives under `routers/`.
+  - Most routers: `backend/server/api/product/routers/<name>_router.py`, models in `backend/server/api/product/models/<area>.py`
+  - `/api/v2/services-v2`: `backend/server/services/api/` (router `internal/services_internal_router.py`, models in `base/` and `internal/`)
+  - `ServiceConfig`, the service and service-version spec: `backend_shared_utils/models/services.py`
+  - CLI, which derives some values client-side: `frontend/cli/anyscale`
   - Spec generator: `bazelisk run //backend:gen_open_api` → `backend/gen/openapi.json`
-  - Backend compat check (skipped by commits containing `NO_API_COMPATIBILITY_CHECK`): `.buildkite/api_compat.sh`
+  - Backend compat check: `.buildkite/api_compat.sh`, gated in `.buildkite/microcheck/api-compat.ci.yaml`
 - Authorization and validation changes often don't show up in the spec. Read the router and its service code, not just the spec diff.
+- To audit a product range, diff by path: `backend/server` (minus tests), `backend_shared_utils/models` and `frontend/cli/anyscale`, plus the generated spec. The compat check skips builds whose message contains `NO_API_COMPATIBILITY_CHECK`, but that marker is read from a PR's last pushed commit and need not reach master's commit message. Treat it as a hint; its absence proves nothing.
 
 ### Court state
 

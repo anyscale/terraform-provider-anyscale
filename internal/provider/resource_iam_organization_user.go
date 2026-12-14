@@ -1229,6 +1229,9 @@ func invitationCreateDiagnostic(email string, err error) (summary string, detail
 				"per organization.\n\nRe-apply after the window rolls forward, or ask Anyscale to raise the "+
 				"limit.\n\nNo invitation was sent for %s.", backendDetail, email)
 
+	case strings.Contains(lowered, directorySyncedInvitationFragment):
+		return directorySyncedInvitationDiagnostic(email, backendDetail)
+
 	case strings.Contains(lowered, "policy api"):
 		return "Organization Membership Is Managed By Directory Sync",
 			fmt.Sprintf("%s\n\nThis organization has directory sync (SCIM) enabled with the Policy API, so the "+
@@ -1248,6 +1251,30 @@ func invitationCreateDiagnostic(email string, err error) (summary string, detail
 
 	return "Could Not Invite Organization Member",
 		fmt.Sprintf("Failed to invite %s: %s", email, backendDetail)
+}
+
+// directorySyncedInvitationFragment and directoryManagedUserFragment identify the two 409s an
+// organization with directory sync (SCIM) returns, matched on the backend's own text because
+// the status alone cannot tell them from other 409s. The backend sends them as
+// DIRECTORY_SYNC_INVITATION_ERROR_MESSAGE ("This organization syncs its users from your identity
+// provider. Add them there instead of inviting them.") on invitation creation and
+// DIRECTORY_MANAGED_USER_ERROR_MESSAGE ("This user is managed by your identity provider. Change
+// or remove them there.") on a write to a directory-managed member. Unlike the Policy API
+// refusal, both apply whether or not the organization has any Policy API role binding.
+const (
+	directorySyncedInvitationFragment = "syncs its users from your identity provider"
+	directoryManagedUserFragment      = "managed by your identity provider"
+)
+
+// directorySyncedInvitationDiagnostic is the diagnostic for the invitation 409 of a
+// directory-synced organization. It is shared by every resource that POSTs an invitation.
+func directorySyncedInvitationDiagnostic(email, backendDetail string) (summary string, detail string) {
+	return "Organization Membership Is Managed By Directory Sync",
+		fmt.Sprintf("%s\n\nThis organization syncs its users from an identity provider (directory sync), so the "+
+			"Anyscale backend refuses to create invitations at all - your identity provider owns who is a "+
+			"member. Terraform cannot invite %s here, and no invitation was sent.\n\nAdd them in your "+
+			"identity provider instead. Once they are a member, declare them with anyscale_iam_organization_user, "+
+			"which adopts an existing member without sending anything.", backendDetail, email)
 }
 
 // invitationErrorDetail surfaces the backend's own error text for an invitation
@@ -1343,16 +1370,19 @@ func additionalRolesToList(ctx context.Context, additionalRoles []string) (types
 // which covers all of them - and any future one - uniformly and legibly,
 // instead of the raw "unexpected status 403: {raw json}" wrapper.
 //
-// The one case that gets more than clean presentation: a directory-synced
-// organization manages permissions via the Policy API instead, and the error
-// text says so - that's the highest-value case to get right, since it means
-// this resource cannot work at all for that member, so a hint pointing at the
-// actual tool is appended.
+// The cases that get more than clean presentation are the directory-sync ones,
+// since this resource cannot work at all for that member: an organization on the
+// Policy API gets a hint pointing at that tool, and a member the identity
+// provider manages (a 409) gets a hint pointing at the identity provider.
 func collaboratorErrorDiagnosticDetail(err error) string {
 	detail := extractAPIErrorDetail(err)
 
 	if strings.Contains(detail, "Policy API") {
 		return fmt.Sprintf("%s\n\nThis organization's member permissions are managed outside Terraform. Use 'anyscale policy set' to manage this member instead of this resource. See https://docs.anyscale.com/reference/cli/policy#policy-cli for details.", detail)
+	}
+
+	if strings.Contains(strings.ToLower(detail), directoryManagedUserFragment) {
+		return fmt.Sprintf("%s\n\nThis member is synced from your identity provider (directory sync), which owns their membership and roles. Terraform cannot change or remove them; make the change in your identity provider.", detail)
 	}
 
 	return detail

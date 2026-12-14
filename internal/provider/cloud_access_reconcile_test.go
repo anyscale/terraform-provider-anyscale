@@ -69,8 +69,11 @@ type cloudAccessReconcileMock struct {
 	// the three set, the route is left unregistered and ServeMux's own 404
 	// fires - proving the common Absent shape needs no special mock support at
 	// all, which is the ordinary case in production too.
-	groupPolicyBindingCount     int
-	groupPolicyStatusOverride   int
+	groupPolicyBindingCount   int
+	groupPolicyStatusOverride int
+	// groupPolicyOverrideDetail is the error detail that status carries;
+	// "forbidden" when empty.
+	groupPolicyOverrideDetail   string
 	groupPolicyRegisterEmpty    bool
 	groupPolicyRequestsRecorded int
 
@@ -358,8 +361,12 @@ func (m *cloudAccessReconcileMock) handler(t *testing.T, cloudID string) http.Ha
 		mux.HandleFunc(fmt.Sprintf("/api/v2/policy/cloud/%s", cloudID), func(w http.ResponseWriter, r *http.Request) {
 			m.groupPolicyRequestsRecorded++
 			if m.groupPolicyStatusOverride != 0 {
+				detail := m.groupPolicyOverrideDetail
+				if detail == "" {
+					detail = "forbidden"
+				}
 				w.WriteHeader(m.groupPolicyStatusOverride)
-				writeJSON(w, map[string]interface{}{"error": map[string]interface{}{"detail": "forbidden"}})
+				writeJSON(w, map[string]interface{}{"error": map[string]interface{}{"detail": detail}})
 				return
 			}
 			bindings := make([]map[string]interface{}, m.groupPolicyBindingCount)
@@ -1057,6 +1064,39 @@ func TestReconcileCloudAccess_GroupPolicyUndeterminedWarnsAndProceeds(t *testing
 	}
 	if _, ok := mock.members["undeclared@example.com"]; ok {
 		t.Error("undetermined blocked the ordinary revoke - it must warn and proceed, not refuse")
+	}
+}
+
+// TestReconcileCloudAccess_GroupPolicyConvertedOrgRefusalIsOrgConverted covers
+// the converted-organization 409 the Policy GET answers on a current backend
+// (the legacy-permission read refusal, same detail as the collaborator
+// reads): it is the converted-organization outcome, not an inconclusive
+// check, so there is no "commonly 403" warning and no revoke is attempted.
+func TestReconcileCloudAccess_GroupPolicyConvertedOrgRefusalIsOrgConverted(t *testing.T) {
+	const cloudID = "cld_grouppolicy_converted"
+
+	mock := &cloudAccessReconcileMock{
+		callerUserID: "usr_caller", callerEmail: "operator@example.com",
+		members: map[string]cloudAccessMockMember{
+			"undeclared@example.com": {IdentityID: "idn_u", UserID: "usr_u", BaseRoles: []string{"writer"}},
+		},
+		orgMembers:                map[string]cloudAccessMockIdentity{},
+		groupPolicyStatusOverride: http.StatusConflict,
+		groupPolicyOverrideDetail: "This organization uses role bindings. See who has access in Users & IAM, with " +
+			"'anyscale role-binding policy generate', or with the role bindings API.",
+	}
+
+	result, diags := reconcileCloudAccess(context.Background(),
+		cloudAccessTestClient(t, mock.handler(t, cloudID)), cloudID, cloudAccessDesired(), cloudAccessApplyOptions())
+
+	if !isOrgConvertedConflict(result.OrgConvertedRead) {
+		t.Fatalf("OrgConvertedRead = %v, want the converted-organization refusal", result.OrgConvertedRead)
+	}
+	if len(diags) != 0 {
+		t.Errorf("the reconcile leaves the converted diagnostic to its caller, got: %v", diags)
+	}
+	if _, ok := mock.members["undeclared@example.com"]; !ok {
+		t.Error("the revoke ran after the converted-organization refusal")
 	}
 }
 

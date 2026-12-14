@@ -39,8 +39,10 @@ doesn't already start with `abfss://` fails at plan time.
 
 Kubernetes (`compute_stack = "K8S"`) is supported for AWS, GCP, and Azure, via either the
 **all-in-one pattern** (`anyscale_cloud` with an embedded `kubernetes_config` block) or the
-**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource` with
-`compute_stack = "K8S"`). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
+**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both
+with `compute_stack = "K8S"`: the cloud's Kubernetes flag is set only when the parent is created, and clouds
+created without it have it off permanently, so fixing one means setting `compute_stack = "K8S"` on the parent,
+which replaces the cloud). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
 for cluster requirements and how `kubernetes_config`'s fields map to the Anyscale Operator installation.
 Previously, a K8S-only configuration was misclassified as an empty cloud
 and silently never created any deployment at all; that's fixed, and the provider now correctly
@@ -281,7 +283,10 @@ resource "anyscale_cloud" "this" {
 ```
 
 Deleting an `anyscale_cloud` resource first attempts to detach any machine pools attached to it, then
-deletes the cloud itself. If a detach fails, the delete still goes ahead and the apply reports a warning
+deletes the cloud itself. Detaching now always requires update permission on the cloud, so a destroy
+run by a principal that can manage machine pools but not update the cloud leaves any attached pools
+in place. If a
+detach fails, the delete still goes ahead and the apply reports a warning
 (naming the pool if one failed to detach, or saying the machine pools could not be listed); if the
 delete then fails because a pool is still attached, detach it with the Anyscale CLI or console and
 apply again.
@@ -292,6 +297,10 @@ primary `anyscale_cloud_resource` is. `timeouts { delete }` (default `30m`) boun
 out, fix what the error names (or raise `timeouts.delete`) and run `terraform destroy` again. The cloud is already
 marked `DELETING`, which cannot be undone. If the error says clusters are still running, terminate them first.
 Kubernetes primaries and clouds with no resource skip the teardown.
+
+Anyscale can turn deletion protection on for a cloud it runs for you (its name starts with `anymgd-`).
+While it is on, removing a secondary resource, the primary's load-balancer teardown when it is issued,
+and deleting the cloud are refused with a 409; Anyscale support turns protection off.
 
 So destroying a primary `anyscale_cloud_resource` deletes its cloud. A change that would replace one fails at plan
 time; replace the cloud instead (`terraform apply -replace=anyscale_cloud.<name>`). Terraform cannot catch removing

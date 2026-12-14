@@ -91,7 +91,10 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 			// The cloud went away since the resource listing: the DELETE decides.
 			return false, nil
 		}
-		return false, fmt.Errorf("failed to start the load balancer teardown: %w", err)
+		// The backend's own sentence, not the raw JSON body: a deletion-
+		// protected cloud refuses this PUT with a 409 whose detail says what
+		// to do (contact support), and that is what the practitioner needs.
+		return false, fmt.Errorf("failed to start the load balancer teardown: %s", extractAPIErrorDetail(err))
 	}
 
 	// get_lb_resource is a POST, so the client does not retry it. By now the
