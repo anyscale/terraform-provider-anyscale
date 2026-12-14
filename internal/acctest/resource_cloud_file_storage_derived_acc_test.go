@@ -73,7 +73,7 @@ func newDerivingBackend(t *testing.T, cloudID, cloudName string) (*httptest.Serv
 	b := &derivingBackend{t: t, cloudID: cloudID, stored: map[string]map[string]interface{}{}}
 	mux := http.NewServeMux()
 
-	cloudJSON := fmt.Sprintf(`{"id": %q, "name": %q, "provider": "GCP", "region": "us-central1", "status": "ready", "state": "ACTIVE", "compute_stack": "K8S"}`, cloudID, cloudName)
+	cloudJSON := fmt.Sprintf(`{"id": %q, "name": %q, "provider": "GCP", "region": "us-central1", "status": "ready", "state": "ACTIVE", "compute_stack": "K8S", "is_k8s": true}`, cloudID, cloudName)
 
 	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)

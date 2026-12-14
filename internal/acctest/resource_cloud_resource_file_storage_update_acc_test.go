@@ -44,7 +44,7 @@ func newCloudResourceFileStorageMockServer(t *testing.T, cloudID string) (*httpt
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprintf(w, `{"result": {"id": %q, "name": "cres-fs-update", "provider": "GCP", "region": "us-central1", "status": "ready", "state": "ACTIVE", "compute_stack": "K8S"}}`, cloudID)
+		_, _ = fmt.Fprintf(w, `{"result": {"id": %q, "name": "cres-fs-update", "provider": "GCP", "region": "us-central1", "status": "ready", "state": "ACTIVE", "compute_stack": "K8S", "is_k8s": true}}`, cloudID)
 	})
 
 	mux.HandleFunc("/api/v2/clouds/"+cloudID+"/add_resource", func(w http.ResponseWriter, r *http.Request) {
