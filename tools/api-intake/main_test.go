@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,7 +101,7 @@ func setup(t *testing.T) (config, string) {
 	write(t, prov, "client_test.go", `package provider
 var x = "/api/v2/whatever"
 `)
-	return config{Product: product, Provider: prov, Ref: "HEAD", State: t.TempDir(), Offline: true},
+	return config{Product: product, Provider: prov, Ref: "HEAD", State: t.TempDir()},
 		sh(t, product, "rev-parse", "HEAD")
 }
 
@@ -155,17 +153,19 @@ func TestCommitRowsAndQuietExit(t *testing.T) {
 	c.Since = base
 	var out, errb bytes.Buffer
 
-	// Nothing new: quiet exit.
-	if code := run(c, &out, &errb); code != 0 || out.Len() != 0 {
-		t.Fatalf("expected quiet exit 0, got %d %q", code, out.String())
+	// Nothing new: only the freshness line.
+	if code := run(c, &out, &errb); code != 0 || commitRowsOf(out.String()) != "" {
+		t.Fatalf("expected no commit rows, exit 0, got %d %q", code, out.String())
 	}
+	out.Reset()
 
 	// An unmapped file changes: still quiet.
 	write(t, c.Product, "backend/server/api/product/models/unrelated.py", "x = 2\n")
 	sh(t, c.Product, "commit", "-q", "-am", "unrelated")
-	if code := run(c, &out, &errb); code != 0 || out.Len() != 0 {
-		t.Fatalf("unmapped change must be quiet, got %d %q", code, out.String())
+	if code := run(c, &out, &errb); code != 0 || commitRowsOf(out.String()) != "" {
+		t.Fatalf("unmapped change must produce no rows, got %d %q", code, out.String())
 	}
+	out.Reset()
 
 	// A transitively imported base model changes: one row.
 	write(t, c.Product, "backend/server/api/base/models/cloud_base.py", "x = 2\n")
@@ -179,39 +179,68 @@ func TestCommitRowsAndQuietExit(t *testing.T) {
 			t.Errorf("row missing %q: %q", w, row)
 		}
 	}
-	if strings.Count(row, "\n") != 1 {
-		t.Errorf("want exactly one row, got %q", row)
+	if n := strings.Count(commitRowsOf(row), "commit\t"); n != 1 {
+		t.Errorf("want exactly one commit row, got %q", row)
 	}
 }
 
-func TestNativeSpecDiff(t *testing.T) {
-	oldS := `{"paths":{
-	  "/api/v2/clouds/{cloud_id}/resources":{"get":{"schema":{"$ref":"#/components/schemas/R"}}},
-	  "/api/v2/gone/{id}":{"get":{}},
-	  "/api/v2/clouds/{cloud_id}/removed_route":{"get":{}}},
-	  "components":{"schemas":{"R":{"properties":{"a":{"type":"string"}}}}}}`
-	newS := `{"paths":{
-	  "/api/v2/clouds/{cloud_id}/resources":{"get":{"schema":{"$ref":"#/components/schemas/R"}}},
-	  "/api/v2/policy/cloud/{id}":{"get":{}},
-	  "/api/v2/unmapped/new":{"get":{}}},
-	  "components":{"schemas":{"R":{"properties":{"a":{"type":"integer"}}}}}}`
-	eps := []string{"/api/v2/clouds/%s/resources", "/api/v2/policy/cloud/%s", "/api/v2/clouds/%s/removed_route"}
-	rows, err := nativeDiff([]byte(oldS), []byte(newS), &Mapping{Endpoints: eps})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Join(rows, "|")
-	for _, w := range []string{
-		"added\t/api/v2/policy/cloud/{id}",
-		"changed\t/api/v2/clouds/{cloud_id}/resources", // model change seen through $ref
-		"removed\t/api/v2/clouds/{cloud_id}/removed_route",
-	} {
-		if !strings.Contains(got, w) {
-			t.Errorf("missing %q in %q", w, got)
+// commitRowsOf drops the leading freshness line.
+func commitRowsOf(out string) string {
+	var keep []string
+	for _, l := range strings.Split(out, "\n") {
+		if l != "" && !strings.HasPrefix(l, "product\t") {
+			keep = append(keep, l)
 		}
 	}
-	if strings.Contains(got, "unmapped") || strings.Contains(got, "gone") {
-		t.Errorf("unmapped paths leaked: %q", got)
+	return strings.Join(keep, "\n")
+}
+
+// The first output line names the product commit that was read and its
+// committer date, so a reader can judge how fresh the data is.
+func TestFreshnessLine(t *testing.T) {
+	c, _ := setup(t)
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	first, _, _ := strings.Cut(out.String(), "\n")
+	f := strings.Split(first, "\t")
+	sha := sh(t, c.Product, "rev-parse", "HEAD")
+	date := sh(t, c.Product, "show", "-s", "--format=%cI", "HEAD")
+	if len(f) != 4 || f[0] != "product" || f[1] != sha[:12] || f[2] != date || f[3] != "HEAD" {
+		t.Errorf("freshness line = %q, want product\t%s\t%s\tHEAD", first, sha[:12], date)
+	}
+}
+
+// The tool is offline: no run mode may invoke git fetch, pull or any other
+// network subcommand.
+func TestNeverFetchesOrPulls(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	write(t, c.Product, "backend/server/api/base/models/cloud_base.py", "x = 2\n")
+	commitAll(t, c.Product, "base model change")
+	var calls [][]string
+	orig := git
+	git = func(dir string, args ...string) (string, error) {
+		calls = append(calls, args)
+		return orig(dir, args...)
+	}
+	defer func() { git = orig }()
+	for _, mapOnly := range []bool{false, true} {
+		c.MapOnly = mapOnly
+		var out, errb bytes.Buffer
+		if code := run(c, &out, &errb); code != 0 {
+			t.Fatalf("exit %d: %s", code, errb.String())
+		}
+	}
+	if len(calls) == 0 {
+		t.Fatal("seam recorded no git calls")
+	}
+	for _, a := range calls {
+		switch a[0] {
+		case "fetch", "pull", "clone", "remote", "ls-remote", "push":
+			t.Errorf("network git subcommand invoked: git %v", a)
+		}
 	}
 }
 
@@ -243,39 +272,6 @@ func commitAll(t *testing.T, dir, msg string) {
 	sh(t, dir, "commit", "-q", "-m", msg)
 }
 
-// A router added by the fetched commits must be in the inventory, and the
-// checkpoint must be the SHA that was actually scanned.
-func TestFetchThenPinOneSHA(t *testing.T) {
-	c, base := setup(t)
-	c.Since = base
-	c.Fetch = func(dir string) error {
-		write(t, dir, registryPath, strings.Replace(fixtureRegistry, "    RouterRegistration(\n        name=\"other_bare_router\"",
-			`    RouterRegistration(
-        name="projects_router",
-        module_path="backend.server.api.product.routers.projects_router",
-        attr_name="router",
-        prefix=f"{_API_V2_PREFIX}/projects",
-    ),
-    RouterRegistration(
-        name="other_bare_router"`, 1))
-		write(t, dir, "backend/server/api/product/routers/projects_router.py", "router = APIRouter()\n")
-		commitAll(t, dir, "add projects router")
-		return nil
-	}
-	write(t, c.Provider, "projects.go", "package provider\nvar p = \"/api/v2/projects\"\n")
-	var out, errb bytes.Buffer
-	if code := run(c, &out, &errb); code != 0 {
-		t.Fatalf("exit %d: %s", code, errb.String())
-	}
-	if !strings.Contains(out.String(), "projects_router.py") {
-		t.Errorf("router added by the fetch missing from the scan: %q", out.String())
-	}
-	got, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
-	if strings.TrimSpace(string(got)) != sh(t, c.Product, "rev-parse", "HEAD") {
-		t.Errorf("checkpoint %q is not the scanned head", got)
-	}
-}
-
 // A mount change made only in the registry, and a mapped file removed inside
 // the range, must both surface.
 func TestRegistryAndRemovedFilesInRange(t *testing.T) {
@@ -297,10 +293,9 @@ func TestRegistryAndRemovedFilesInRange(t *testing.T) {
 	cur, _ := os.ReadFile(filepath.Join(c.Product, registryPath))
 	write(t, c.Product, registryPath, string(cur)+"# comment\n")
 	commitAll(t, c.Product, "unrelated registry edit")
-	if code := run(c, &out, &errb); code != 0 || out.Len() != 0 {
-		t.Errorf("unrelated registry edit must be quiet: %d %q", code, out.String())
+	if code := run(c, &out, &errb); code != 0 || commitRowsOf(out.String()) != "" {
+		t.Errorf("unrelated registry edit must produce no rows: %d %q", code, out.String())
 	}
-
 }
 
 // A model file deleted in the range: only the start-of-range mapping knows it.
@@ -331,52 +326,6 @@ func TestComposedPathsUnderBaseLiteral(t *testing.T) {
 	if !m.Bases["/api/v2/clouds"] {
 		t.Fatalf("base literal not recorded: %v", m.Bases)
 	}
-	oldS := `{"paths":{"/api/v2/clouds/{id}/composed":{"get":{"a":1}},"/api/v2/other/{id}":{"get":{}}}}`
-	newS := `{"paths":{"/api/v2/clouds/{id}/composed":{"get":{"a":2}},"/api/v2/other/{id}":{"get":{"a":2}}}}`
-	rows, err := nativeDiff([]byte(oldS), []byte(newS), m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Join(rows, "|")
-	if !strings.Contains(got, "changed\t/api/v2/clouds/{id}/composed") || strings.Contains(got, "other") {
-		t.Errorf("composed path handling wrong: %q", got)
-	}
-}
-
-// End to end through run: stored snapshot as baseline, a fake live server as
-// the spec, one response field removed and one path deleted from the baseline.
-func TestSpecDiffAgainstStoredSnapshot(t *testing.T) {
-	c, head := setup(t)
-	c.Since = head
-	c.Offline = false
-	c.DryRun = true
-	c.NativeDiff = true // the rows asserted below are the native engine's
-	live := `{"paths":{
-	  "/api/v2/policy/cloud/{id}":{"get":{"r":{"$ref":"#/components/schemas/P"}}},
-	  "/api/v2/clouds/{id}/resources":{"get":{"r":{"$ref":"#/components/schemas/P"}}}},
-	  "components":{"schemas":{"P":{"properties":{"a":{},"b":{}}}}}}`
-	baseline := `{"paths":{
-	  "/api/v2/clouds/{id}/resources":{"get":{"r":{"$ref":"#/components/schemas/P"}}}},
-	  "components":{"schemas":{"P":{"properties":{"a":{}}}}}}`
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(live))
-	}))
-	defer srv.Close()
-	c.SpecURL = srv.URL
-	write(t, c.State, "openapi.json", baseline)
-	var out, errb bytes.Buffer
-	if code := run(c, &out, &errb); code != 0 {
-		t.Fatalf("exit %d: %s", code, errb.String())
-	}
-	got := out.String()
-	for _, w := range []string{
-		"spec\tadded\t/api/v2/policy/cloud/{id}",            // path missing from the baseline
-		"spec\tchanged\t/api/v2/clouds/{id}/resources\tget", // response field missing from the baseline
-	} {
-		if !strings.Contains(got, w) {
-			t.Errorf("missing %q in %q", w, got)
-		}
-	}
 }
 
 // A change confined to dependencies= inside a mapped registration touches
@@ -395,62 +344,5 @@ func TestRegistryDependenciesChangeReported(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), registryPath) || !strings.Contains(out.String(), "/api/v2/clouds") {
 		t.Errorf("dependencies-only registry change not reported: %q", out.String())
-	}
-}
-
-// An invalid 200 body must not replace a good snapshot, and the checkpoint
-// must not advance past a spec step that did not succeed.
-func TestBadSpecKeepsSnapshotAndCheckpoint(t *testing.T) {
-	c, head := setup(t)
-	c.Since = ""
-	c.Offline = false
-	good := `{"paths":{"/api/v2/clouds/{id}/resources":{"get":{}}}}`
-	write(t, c.State, "openapi.json", good)
-	write(t, c.State, "last-seen", head+"\n")
-	write(t, c.Product, "backend/server/api/base/models/cloud_base.py", "x = 9\n")
-	commitAll(t, c.Product, "newer commit")
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("<html>maintenance</html>"))
-	}))
-	defer srv.Close()
-	c.SpecURL = srv.URL
-	var out, errb bytes.Buffer
-	if code := run(c, &out, &errb); code != 0 {
-		t.Fatalf("exit %d: %s", code, errb.String())
-	}
-	snap, _ := os.ReadFile(filepath.Join(c.State, "openapi.json"))
-	if string(snap) != good {
-		t.Errorf("snapshot overwritten by an invalid body: %q", snap)
-	}
-	last, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
-	if strings.TrimSpace(string(last)) != head {
-		t.Errorf("checkpoint advanced after a failed spec step: %q", last)
-	}
-}
-
-// A failed snapshot write is a visible error and must leave last-seen alone.
-func TestSnapshotWriteFailureLeavesCheckpoint(t *testing.T) {
-	c, head := setup(t)
-	c.Offline = false
-	c.NativeDiff = true
-	write(t, c.State, "last-seen", head+"\n")
-	write(t, c.Product, "backend/server/api/base/models/cloud_base.py", "x = 9\n")
-	commitAll(t, c.Product, "newer commit")
-	// A directory where the snapshot file belongs makes the rename fail.
-	if err := os.MkdirAll(filepath.Join(c.State, "openapi.json"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"paths":{}}`))
-	}))
-	defer srv.Close()
-	c.SpecURL = srv.URL
-	var out, errb bytes.Buffer
-	if code := run(c, &out, &errb); code == 0 || !strings.Contains(errb.String(), "writing snapshot") {
-		t.Errorf("want a visible error, got code %d stderr %q", code, errb.String())
-	}
-	last, _ := os.ReadFile(filepath.Join(c.State, "last-seen"))
-	if strings.TrimSpace(string(last)) != head {
-		t.Errorf("checkpoint advanced after a failed snapshot write: %q", last)
 	}
 }

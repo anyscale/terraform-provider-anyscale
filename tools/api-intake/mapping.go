@@ -347,20 +347,3 @@ func mergeMappings(a, b *Mapping) *Mapping {
 	}
 	return out
 }
-
-// specMapped reports whether a spec path is provider surface: it matches a
-// literal exactly, or sits beneath a base literal the provider composes onto.
-func (m *Mapping) specMapped(specPath string) bool {
-	sp := normalizeEndpoint(specPath)
-	for _, e := range m.Endpoints {
-		if pathsMatch(sp, e) {
-			return true
-		}
-	}
-	for b := range m.Bases {
-		if hasPrefix(sp, b) {
-			return true
-		}
-	}
-	return false
-}

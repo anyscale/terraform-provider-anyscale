@@ -1,26 +1,29 @@
 // Command api-intake reports backend API changes that can affect this
 // provider. It derives which backend files serve the provider's /api/v2
 // calls, lists commits touching them since the last run, reads override
-// flags from the pull requests behind those commits, and diffs the live
-// OpenAPI spec against a stored snapshot.
+// commits touching them since the last run.
 //
-// The product repo is only read (git log/show against a ref); it is never
-// checked out or built. Output is raw tab-separated rows, no summary:
+// It is offline by design: it never runs git fetch or git pull and makes no
+// network calls. It reads whatever is already checked out at the product repo
+// (git log/show against a ref); update that checkout separately, before a run.
+// The product repo is never checked out or built.
 //
-//	commit  <sha>  <files>  <provider prefixes>  <flags>  <subject>
-//	spec    <added|changed|removed|oasdiff-...>  <detail>
+// The first line of output says which product commit was read, so a reader can
+// tell how fresh the data is. Rows are raw tab-separated, no summary:
 //
-// Nothing is printed, and the exit code is 0, when nothing matches.
+//	product  <sha>  <committer date, ISO 8601>  <ref>
+//	commit   <sha>  <files>  <provider prefixes>  <subject>
+//
+// Exit code is 0 whether or not any commit rows follow.
 //
 // Usage:
 //
 //	api-intake [-product DIR] [-provider DIR] [-ref REF] [-since SHA]
-//	           [-state DIR] [-spec-url URL] [-dry-run] [-offline] [-map]
+//	           [-state DIR] [-dry-run] [-map]
 package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -32,16 +35,9 @@ import (
 )
 
 type config struct {
-	Product, Provider, Ref, Since, State, SpecURL string
-	DryRun, Offline, MapOnly, NativeDiff          bool
-	// Fetch, when set, runs before the ref is pinned. main sets it unless offline.
-	Fetch func(dir string) error
+	Product, Provider, Ref, Since, State string
+	DryRun, MapOnly                      bool
 }
-
-const (
-	flagNoCompat = "NO_API_COMPATIBILITY_CHECK"
-	flagBreaking = "user-impact-breaking"
-)
 
 func main() {
 	var c config
@@ -51,15 +47,9 @@ func main() {
 	fs.StringVar(&c.Ref, "ref", "origin/master", "product ref to read and log")
 	fs.StringVar(&c.Since, "since", "", "override the stored last-seen SHA")
 	fs.StringVar(&c.State, "state", "", "state directory (default .court/intake in the main checkout)")
-	fs.StringVar(&c.SpecURL, "spec-url", defaultSpecURL, "live OpenAPI spec URL")
 	fs.BoolVar(&c.DryRun, "dry-run", false, "do not write state")
-	fs.BoolVar(&c.Offline, "offline", false, "no network: skip fetch, gh and the live spec")
-	fs.BoolVar(&c.NativeDiff, "native-diff", false, "use the built-in spec diff even when oasdiff is on PATH")
 	fs.BoolVar(&c.MapOnly, "map", false, "print the endpoint to router map and exit")
 	_ = fs.Parse(os.Args[1:])
-	if !c.Offline && !c.MapOnly {
-		c.Fetch = func(dir string) error { _, err := git(dir, "fetch", "origin"); return err }
-	}
 	os.Exit(run(c, os.Stdout, os.Stderr))
 }
 
@@ -71,7 +61,11 @@ func defaultProduct() string {
 	return filepath.Join(home, "Projects", "Anyscale", "product")
 }
 
-func git(dir string, args ...string) (string, error) {
+// git runs a read-only git command against dir. It is a variable so a test can
+// record every invocation.
+var git = gitExec
+
+func gitExec(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -95,19 +89,20 @@ func run(c config, stdout, stderr io.Writer) int {
 	if c.State == "" {
 		c.State = defaultStateDir()
 	}
-	// Fetch first, then pin ONE immutable SHA for the inventory, reads, the
-	// scanned range and the checkpoint, so a moving ref cannot skew them.
-	if c.Fetch != nil {
-		if err := c.Fetch(c.Product); err != nil {
-			fmt.Fprintln(stderr, "warning: fetch failed, using local refs:", err)
-		}
-	}
+	// Pin ONE immutable SHA for the inventory, reads, the scanned range and
+	// the checkpoint, so a moving ref cannot skew them.
 	headOut, err := git(c.Product, "rev-parse", "--verify", c.Ref+"^{commit}")
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
 	head := strings.TrimSpace(headOut)
+	dateOut, err := git(c.Product, "show", "-s", "--format=%cI", head)
+	if err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "product\t%s\t%s\t%s\n", head[:12], strings.TrimSpace(dateOut), c.Ref)
 	read, err := newReader(c.Product, head)
 	if err != nil {
 		fmt.Fprintln(stderr, "error:", err)
@@ -138,19 +133,11 @@ func run(c config, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
-	specRows, snapshot, specOK := specChanges(c, m, stderr)
-	for _, r := range append(rows, specRows...) {
+	for _, r := range rows {
 		fmt.Fprintln(stdout, r)
 	}
-	// Advance state only after a full successful run, so a bad spec response
-	// never replaces a good baseline or skips a range that was not fully seen.
-	if !c.DryRun && specOK {
-		if snapshot != nil {
-			if err := writeAtomic(filepath.Join(c.State, "openapi.json"), snapshot); err != nil {
-				fmt.Fprintln(stderr, "error: writing snapshot; last-seen left unchanged:", err)
-				return 1
-			}
-		}
+	// Advance state only after the rows were produced.
+	if !c.DryRun {
 		if err := writeAtomic(filepath.Join(c.State, "last-seen"), []byte(head+"\n")); err != nil {
 			fmt.Fprintln(stderr, "error: writing last-seen:", err)
 			return 1
@@ -248,10 +235,9 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 		if len(fset) == 0 {
 			continue
 		}
-		flags := prFlags(c, sha, stderr)
 		rows = append(rows, strings.Join([]string{
 			"commit", sha[:12], strings.Join(sortedKeys(fset), ","),
-			strings.Join(sortedKeys(pset), ","), strings.Join(flags, ","), subj,
+			strings.Join(sortedKeys(pset), ","), subj,
 		}, "\t"))
 	}
 	return rows, nil
@@ -305,66 +291,6 @@ func registryPrefixes(product, sha string, m *Mapping) []string {
 	return sortedKeys(set)
 }
 
-type pullInfo struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	Head  struct {
-		SHA string `json:"sha"`
-	} `json:"head"`
-}
-
-func ghAPI(args ...string) ([]byte, error) {
-	return exec.Command("gh", append([]string{"api"}, args...)...).Output()
-}
-
-// prFlags reads override flags from the PR title and head commit, never from
-// the squash message on master (it drops them).
-func prFlags(c config, sha string, stderr io.Writer) []string {
-	if c.Offline {
-		return nil
-	}
-	remote, err := git(c.Product, "remote", "get-url", "origin")
-	if err != nil {
-		return nil
-	}
-	slug := repoSlug(strings.TrimSpace(remote))
-	b, err := ghAPI(fmt.Sprintf("repos/%s/commits/%s/pulls", slug, sha))
-	if err != nil {
-		fmt.Fprintln(stderr, "warning: gh unavailable for", sha[:12])
-		return []string{"gh-unavailable"}
-	}
-	var prs []pullInfo
-	if json.Unmarshal(b, &prs) != nil {
-		return nil
-	}
-	set := map[string]bool{}
-	for _, pr := range prs {
-		if strings.Contains(pr.Title, flagNoCompat) {
-			set[flagNoCompat] = true
-		}
-		if strings.Contains(strings.ToLower(pr.Body), "user impact: breaking") {
-			set[flagBreaking] = true
-		}
-		if pr.Head.SHA == "" {
-			continue
-		}
-		if msg, err := ghAPI(fmt.Sprintf("repos/%s/commits/%s", slug, pr.Head.SHA), "--jq", ".commit.message"); err == nil &&
-			strings.Contains(string(msg), flagNoCompat) {
-			set[flagNoCompat] = true
-		}
-	}
-	return sortedKeys(set)
-}
-
-// repoSlug turns a git remote URL into owner/name.
-func repoSlug(url string) string {
-	url = strings.TrimSuffix(url, ".git")
-	if i := strings.Index(url, "github.com"); i >= 0 {
-		return strings.TrimLeft(url[i+len("github.com"):], ":/")
-	}
-	return url
-}
-
 // writeAtomic writes a temp file beside path, then renames it into place.
 func writeAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // state dir, not secret
@@ -385,42 +311,4 @@ func writeAtomic(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
-}
-
-// specChanges returns diff rows, the validated live bytes to store as the next
-// snapshot (nil when there is nothing to store), and whether the step
-// succeeded. A failed fetch, an invalid body or a failed diff is not a success.
-func specChanges(c config, m *Mapping, stderr io.Writer) (rows []string, snapshot []byte, ok bool) {
-	if c.Offline {
-		return nil, nil, true
-	}
-	live, err := fetchSpec(c.SpecURL)
-	if err != nil {
-		fmt.Fprintln(stderr, "warning: live spec:", err)
-		return nil, nil, false
-	}
-	if d, perr := parseSpec(live); perr != nil || d.paths() == nil {
-		fmt.Fprintln(stderr, "warning: live spec is not a valid OpenAPI document; keeping the previous snapshot")
-		return nil, nil, false
-	}
-	old, err := os.ReadFile(filepath.Join(c.State, "openapi.json")) //nolint:gosec // state path from flag
-	if err != nil {
-		fmt.Fprintln(stderr, "no spec snapshot: storing the live spec as baseline")
-		return nil, live, true
-	}
-	var lines []string
-	if bin, lerr := exec.LookPath("oasdiff"); lerr == nil && !c.NativeDiff {
-		lines, err = oasdiffRows(bin, old, live, m)
-	} else {
-		lines, err = nativeDiff(old, live, m)
-	}
-	if err != nil {
-		fmt.Fprintln(stderr, "warning: spec diff:", err)
-		return nil, nil, false
-	}
-	rows = make([]string, 0, len(lines))
-	for _, l := range lines {
-		rows = append(rows, "spec\t"+l)
-	}
-	return rows, live, true
 }
