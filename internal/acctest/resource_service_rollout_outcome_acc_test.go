@@ -542,6 +542,7 @@ func expectOutcomeApplyCount(m *outcomeMock, want int) resource.TestCheckFunc {
 // completes (canary gone, old version primary) while the service still reports ROLLING_BACK,
 // then it passes through UNHEALTHY before RUNNING, and no GET field carries the failure reason.
 func TestAccServiceResource_RolledBackRolloutFails(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "outcome-rolled-back"
@@ -705,6 +706,7 @@ func testAccServiceInterruptedRollout(t *testing.T, name string, settled outcome
 // stopped waiting for completes server-side; the next plan is empty. The live v2 is
 // enriched, so a refresh from it (instead of recognizing the pending version) would show a diff.
 func TestAccServiceResource_InterruptedRolloutSucceededResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccServiceInterruptedRollout(t, "outcome-interrupted-ok",
 		outcomeSnapshot{CurrentState: "RUNNING", Primary: enriched(outcomeV2)}, false)
@@ -713,6 +715,7 @@ func TestAccServiceResource_InterruptedRolloutSucceededResource(t *testing.T) {
 // TestAccServiceResource_InterruptedRolloutRolledBackResource: the rollout the provider
 // stopped waiting for is rolled back server-side; the next plan shows the change again.
 func TestAccServiceResource_InterruptedRolloutRolledBackResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccServiceInterruptedRollout(t, "outcome-interrupted-rb",
 		outcomeSnapshot{CurrentState: "RUNNING", Primary: outcomeV1}, true)
@@ -722,6 +725,7 @@ func TestAccServiceResource_InterruptedRolloutRolledBackResource(t *testing.T) {
 // becoming primary (CLI deploy or rollback) shows a ray_serve_config diff refreshed from the live
 // primary; the steady state before it plans empty.
 func TestAccServiceResource_OutOfBandDeployShowsDiff(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "outcome-out-of-band"
@@ -916,6 +920,7 @@ func TestAccServiceResource_ImportSeedsTrackingResource(t *testing.T) {
 // rather than a forced one; apply restarts the same id through PUT /apply (standard rollout, live
 // connections carried explicitly) and waits for RUNNING on a new version.
 func TestAccServiceResource_TerminatedServiceRestartsResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "outcome-restart"

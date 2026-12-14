@@ -60,6 +60,7 @@ output "package_uri" {
 
 - `cloud_resource_ids` (List of String) Cloud resources to upload to. Defaults to the cloud's primary resource. List every resource a multi-resource compute config uses, and reference `relative_path` instead of `uri`.
 - `excludes` (List of String) Extra `.gitignore`-style patterns, relative to `source_dir`, to leave out. Always excluded: `.git`, `.venv`, `venv`, `__pycache__`, and anything a `.gitignore` in the tree ignores.
+- `project_id` (String) Project the package belongs to, like the Anyscale CLI's project option. Only on a cloud whose bucket is organized by project is the package stored under that project's folder (and `relative_path` includes it); otherwise it is ignored. Changing it replaces the resource.
 
 ### Read-Only
 

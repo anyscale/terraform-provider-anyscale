@@ -54,6 +54,9 @@ version to that config: import its latest version, edit it, and apply to publish
 choose another name. See [Compute Config: Adopting an Existing
 Name](./compute-config-existing-name.md).
 
+A new version is a full specification: Terraform sends only the fields this resource manages, and
+Anyscale sets the rest to its defaults, the same as a CLI-driven version.
+
 ## Renaming a compute config, or changing its cloud
 
 `name` is part of the resource's identity: changing it replaces the resource (`RequiresReplace`)

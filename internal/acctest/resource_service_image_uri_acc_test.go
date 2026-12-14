@@ -113,6 +113,7 @@ func TestAccServiceResource_ImageURIResolvesBuild_MockServer(t *testing.T) {
 // TestAccServiceResource_ImageURIUnchangedNoResolve_MockServer: a rollout of another field keeps
 // the known build, with no new resolve.
 func TestAccServiceResource_ImageURIUnchangedNoResolve_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image-unchanged"
@@ -141,6 +142,7 @@ func TestAccServiceResource_ImageURIUnchangedNoResolve_MockServer(t *testing.T) 
 // TestAccServiceResource_ImageURIDriftDetected_MockServer: an out-of-band deploy that moves the
 // service to another image plans an update; apply re-resolves image_uri and rolls it back out.
 func TestAccServiceResource_ImageURIDriftDetected_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image-drift"

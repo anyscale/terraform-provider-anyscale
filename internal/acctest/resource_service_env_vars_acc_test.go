@@ -14,6 +14,7 @@ import (
 // only (never into an application's runtime_env), a change rolls out, and removing it sends no
 // env_vars; switching between null and {} does not deploy.
 func TestAccServiceResource_EnvVarsSentAsServiceConfig_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-env"

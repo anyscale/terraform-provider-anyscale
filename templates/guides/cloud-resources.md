@@ -39,12 +39,7 @@ doesn't already start with `abfss://` fails at plan time.
 
 Kubernetes (`compute_stack = "K8S"`) is supported for AWS, GCP, and Azure, via either the
 **all-in-one pattern** (`anyscale_cloud` with an embedded `kubernetes_config` block) or the
-**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both
-with `compute_stack = "K8S"`: the cloud's Kubernetes flag is set only when the parent is created, and clouds
-created without it have it off permanently, so fixing one means setting `compute_stack = "K8S"` on the parent,
-which replaces the cloud and some resources that reference it, such as `anyscale_cloud_access`). Adding a `K8S` `anyscale_cloud_resource` to a parent created without the flag, when it has no resources besides machine-pool ones, is refused
-before anything is created. If one apply creates both a `VM` and a `K8S` resource on an empty parent, the `K8S` one
-can be refused because the `VM` one is not registered yet; apply again. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
+**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both with `compute_stack = "K8S"`; see below for why the parent needs it). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
 for cluster requirements and how `kubernetes_config`'s fields map to the Anyscale Operator installation.
 Previously, a K8S-only configuration was misclassified as an empty cloud
 and silently never created any deployment at all; that's fixed, and the provider now correctly
@@ -69,10 +64,7 @@ subscription in this provider's test environment, so unlike EKS/GKE, AKS has no 
 acceptance coverage at all yet. Validate the [`azure-aks-basic`](../../examples/azure-aks-basic)
 example against your own Azure subscription before relying on it.
 
-One thing to get right in a multi-resource cloud deployment regardless: on the parent `anyscale_cloud`, **omit
-`compute_stack` entirely** — an empty cloud derives its compute stack from whichever resource ends up
-attached to it, and setting `compute_stack` explicitly on the parent produces an inconsistency. Set
-`compute_stack` on the `anyscale_cloud_resource` only.
+In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes once, at creation, and never changes it. A K8S `anyscale_cloud_resource` under an empty parent therefore needs `compute_stack = "K8S"` on the parent; a cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. The provider refuses to add a `K8S` `anyscale_cloud_resource` to a parent created without the flag, when the parent has no resources besides machine-pool ones, before anything is created. If one apply creates both a `VM` and a `K8S` resource on an empty parent, the `K8S` one can be refused because the `VM` one is not registered yet; apply again. Adding `compute_stack = "K8S"` afterwards does not fix such a cloud, because once a resource is attached the parent already reports K8S and Terraform plans no change. If the `anyscale_cloud` data source reports `is_k8s = false` for it, set `compute_stack = "K8S"` on the parent and run `terraform apply -replace=anyscale_cloud.<name>`. That deletes and recreates the cloud and its cloud resources, giving them new IDs. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`.
 
 **Known limitation (AWS multi-resource cloud pattern only):** replacing an AWS K8S `anyscale_cloud_resource` — a
 destroy-then-recreate triggered by changing any `RequiresReplace` attribute — can hit a backend `500`
@@ -221,11 +213,7 @@ reached the API and continue to.
 
 ### `is_k8s` on the `anyscale_cloud` and `anyscale_clouds` data sources
 
-`is_k8s` is present on both the singular `anyscale_cloud` data source and the plural `anyscale_clouds`
-data source — but not on either Cloud resource (`anyscale_cloud` or `anyscale_cloud_resource`). Wherever
-it's exposed, `is_k8s` is superseded by `compute_stack` (`"VM"` or `"K8S"`), which is exposed everywhere
-`is_k8s` is and carries the same information plus room to grow (e.g. a future compute stack type
-wouldn't fit a boolean). Prefer `compute_stack == "K8S"` in new configurations.
+`is_k8s` is on both data sources, but not on the `anyscale_cloud` or `anyscale_cloud_resource` resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes.
 
 ## Credentials handling
 

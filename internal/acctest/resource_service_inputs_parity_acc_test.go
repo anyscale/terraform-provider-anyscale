@@ -77,6 +77,7 @@ func TestAccServiceResource_AuthDisabledSendsAccessConfig_MockServer(t *testing.
 // TestAccServiceResource_AuthToggleRollsOut_MockServer: toggling query_auth_token_enabled alone is
 // a deploy (one apply plus a rollout wait), and true is sent explicitly.
 func TestAccServiceResource_AuthToggleRollsOut_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-auth-toggle"
@@ -140,6 +141,7 @@ func TestAccServiceResource_AuthDriftDetected_MockServer(t *testing.T) {
 // token although true was requested (a flag can force tokens off), the update fails naming the
 // cause, and state records the observed false (Gate 2: Core keeps state returned with an error).
 func TestAccServiceResource_AuthTokenNotIssuedErrors_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-auth-forced-off"
