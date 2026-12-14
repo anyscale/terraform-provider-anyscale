@@ -64,7 +64,7 @@ subscription in this provider's test environment, so unlike EKS/GKE, AKS has no 
 acceptance coverage at all yet. Validate the [`azure-aks-basic`](../../examples/azure-aks-basic)
 example against your own Azure subscription before relying on it.
 
-The parent `anyscale_cloud` records whether the cloud is Kubernetes once, at creation, and never changes it. A K8S `anyscale_cloud_resource` under an empty parent therefore needs `compute_stack = "K8S"` on the parent; a cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. Adding `compute_stack = "K8S"` afterwards does not fix such a cloud, because once a resource is attached the parent already reports K8S and Terraform plans no change. Check the `anyscale_cloud` data source's `is_k8s`; to fix the cloud, first set `compute_stack = "K8S"` on the parent, then run `terraform apply -replace=anyscale_cloud.<name>`, which recreates it and its cloud resources. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`.
+In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes once, at creation, and never changes it. A K8S `anyscale_cloud_resource` under an empty parent therefore needs `compute_stack = "K8S"` on the parent; a cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. Adding `compute_stack = "K8S"` afterwards does not fix such a cloud, because once a resource is attached the parent already reports K8S and Terraform plans no change. If the `anyscale_cloud` data source reports `is_k8s = false` for it, make sure the parent sets `compute_stack = "K8S"`, then replace the cloud with `terraform apply -replace=anyscale_cloud.<name>`. That deletes and recreates the cloud and its cloud resources, giving them new IDs. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`.
 
 **Known limitation (AWS multi-resource cloud pattern only):** replacing an AWS K8S `anyscale_cloud_resource` — a
 destroy-then-recreate triggered by changing any `RequiresReplace` attribute — can hit a backend `500`
@@ -213,11 +213,7 @@ reached the API and continue to.
 
 ### `is_k8s` on the `anyscale_cloud` and `anyscale_clouds` data sources
 
-`is_k8s` is present on both the singular `anyscale_cloud` data source and the plural `anyscale_clouds`
-data source — but not on either Cloud resource (`anyscale_cloud` or `anyscale_cloud_resource`). Wherever
-it's exposed, `is_k8s` is superseded by `compute_stack` (`"VM"` or `"K8S"`), which is exposed everywhere
-`is_k8s` is and carries the same information plus room to grow (e.g. a future compute stack type
-wouldn't fit a boolean). Prefer `compute_stack == "K8S"` in new configurations.
+`is_k8s` is on both data sources, but not on the `anyscale_cloud` or `anyscale_cloud_resource` resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes.
 
 ## Credentials handling
 
