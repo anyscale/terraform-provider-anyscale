@@ -36,7 +36,7 @@ bring-your-own-cluster example would help.
   one, run `helm search repo anyscale/anyscale-operator --versions`, set `version`, and check
   `helm show values` for changed keys
 
-> **Upgrading an existing state:** `compute_stack = "K8S"` on the parent `anyscale_cloud` forces replacement of the parent cloud (and its resource), because the Kubernetes flag is only set when the parent is created.
+> **Upgrading an existing state:** a cloud created from an earlier version of this example is registered as non-Kubernetes, and adding `compute_stack = "K8S"` does not change that: Terraform plans no change once the resource is attached. Recreate the cloud with `terraform apply -replace=anyscale_cloud.primary`, which also recreates `anyscale_cloud_resource.primary`; the Operator release picks up the new cloud resource ID in the same apply.
 
 ## Prerequisites
 
