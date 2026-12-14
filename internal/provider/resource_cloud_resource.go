@@ -676,13 +676,16 @@ func (r *CloudResourceResource) rejectK8sResourceOnNonK8sEmptyParent(ctx context
 			return
 		}
 	}
-	// Replacing the parent is free only when it holds nothing.
-	replaceNote := "The parent is still empty, so replacing it destroys nothing."
+	// The list is a point-in-time read: a concurrent create can land after it,
+	// and dependents of the parent (anyscale_cloud_access, ...) are replaced
+	// with it, so the message tells the user to review the plan rather than
+	// claiming the replacement is free.
+	reviewNote := "Review the replacement plan first: resources that reference the parent (for example anyscale_cloud_access) are replaced too."
 	if len(resources) > 0 {
-		replaceNote = "The parent holds only machine-pool (PCP) resources, which replacing it removes."
+		reviewNote += " Replacing the parent also removes its machine-pool (PCP) resources."
 	}
 	diags.AddError("K8S Resource Needs a Kubernetes Parent Cloud",
-		fmt.Sprintf("Cloud %s was created with is_k8s = false and has no other resources, so this K8S resource would be its primary one on a cloud Anyscale treats as non-Kubernetes. That flag is fixed at creation. Set compute_stack = \"K8S\" on the parent anyscale_cloud (this recreates it with is_k8s = true), then apply again. %s", cloudID, replaceNote))
+		fmt.Sprintf("Cloud %s was created with is_k8s = false and, when checked, had no resources other than machine-pool (PCP) ones, so this K8S resource would be its primary one on a cloud Anyscale treats as non-Kubernetes. That flag is fixed at creation. Set compute_stack = \"K8S\" on the parent anyscale_cloud (this recreates it with is_k8s = true), then apply again. %s", cloudID, reviewNote))
 }
 
 // Create creates the resource and sets the initial Terraform state.

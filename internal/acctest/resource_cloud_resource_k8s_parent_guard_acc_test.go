@@ -113,7 +113,7 @@ func runK8sGuard(t *testing.T, m *k8sParentMock, expectErr *regexp.Regexp) {
 func TestAccCloudResource_K8SOnNonK8SEmptyParentRefused(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, false, "")
-	runK8sGuard(t, m, regexp.MustCompile(`(?s)Needs a Kubernetes Parent Cloud.*destroys\s+nothing`))
+	runK8sGuard(t, m, regexp.MustCompile(`(?s)Needs a Kubernetes Parent Cloud.*Review\s+the\s+replacement\s+plan`))
 	if n := m.addCount(); n != 0 {
 		t.Fatalf("add_resource was called %d time(s); the guard must refuse before any write", n)
 	}
@@ -123,7 +123,7 @@ func TestAccCloudResource_K8SOnNonK8SEmptyParentRefused(t *testing.T) {
 func TestAccCloudResource_K8SOnPCPOnlyParentRefused(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, false, `{"name": "pool", "cloud_resource_id": "cldrsrc_pcp", "provider": "PCP", "compute_stack": "VM"}`)
-	runK8sGuard(t, m, regexp.MustCompile(`(?s)Needs a Kubernetes Parent Cloud.*only\s+machine-pool \(PCP\)\s+resources`))
+	runK8sGuard(t, m, regexp.MustCompile(`(?s)Needs a Kubernetes Parent Cloud.*also\s+removes\s+its\s+machine-pool \(PCP\)\s+resources`))
 	if n := m.addCount(); n != 0 {
 		t.Fatalf("add_resource was called %d time(s)", n)
 	}
