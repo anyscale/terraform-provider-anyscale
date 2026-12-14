@@ -15,13 +15,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// k8sParentMock serves a split-layout cloud: an empty parent plus one K8S
+// k8sRemediationMock serves a split-layout cloud: an empty parent plus one K8S
 // resource attached as its primary. Each cloud POST mints a new id and records
 // the request body, so a recreate is visible. The cloud's own compute_stack
 // reads VM (the API derives it from the primary resource, and the parent's
 // stored is_k8s follows the create request), while the resource list reports
 // the K8S primary.
-type k8sParentMock struct {
+type k8sRemediationMock struct {
 	mu        sync.Mutex
 	seq       int
 	posts     []map[string]any
@@ -31,13 +31,21 @@ type k8sParentMock struct {
 	removed   int
 }
 
-func newK8SParentMock(t *testing.T) (*httptest.Server, *k8sParentMock) {
+const remediationLegacyCloudID = "cld_k8sparent_legacy"
+
+func newK8SRemediationMock(t *testing.T) (*httptest.Server, *k8sRemediationMock) {
 	t.Helper()
-	s := &k8sParentMock{
+	s := &k8sRemediationMock{
 		clouds:    map[string]bool{},
 		names:     map[string]string{},
 		resources: map[string]map[string]any{},
 	}
+	// The pre-fix legacy state, seeded directly so it never passes through the
+	// K8S-on-non-K8S-parent guard that Create now applies: a parent stored with
+	// is_k8s=false and a K8S primary resource attached.
+	s.clouds[remediationLegacyCloudID] = false
+	s.names[remediationLegacyCloudID] = "k8sparent-mock"
+	s.resources[remediationLegacyCloudID] = map[string]any{"name": "k8s-primary"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -105,17 +113,31 @@ func newK8SParentMock(t *testing.T) (*httptest.Server, *k8sParentMock) {
 	return server, s
 }
 
-func (s *k8sParentMock) cloudJSON(id string) string {
+func (s *k8sRemediationMock) cloudJSON(id string) string {
 	return fmt.Sprintf(`{"id": %q, "name": %q, "provider": "AWS", "region": "us-west-2",
 		"status": "ready", "state": "ACTIVE", "compute_stack": "VM", "is_k8s": %t}`, id, s.names[id], s.clouds[id])
 }
 
-func k8sParentConfig(url string, parentStack bool) string {
+func k8sRemediationConfig(url string, parentStack, importLegacy bool) string {
+	imports := ""
+	if importLegacy {
+		imports = fmt.Sprintf(`
+import {
+  to = anyscale_cloud.test
+  id = "%[1]s:empty"
+}
+
+import {
+  to = anyscale_cloud_resource.test
+  id = "%[1]s:k8s-primary"
+}
+`, remediationLegacyCloudID)
+	}
 	stack := ""
 	if parentStack {
 		stack = `compute_stack  = "K8S"`
 	}
-	return testAccProviderBlock(url) + fmt.Sprintf(`
+	return testAccProviderBlock(url) + imports + fmt.Sprintf(`
 resource "anyscale_cloud" "test" {
   name           = "k8sparent-mock"
   cloud_provider = "AWS"
@@ -143,28 +165,29 @@ resource "anyscale_cloud_resource" "test" {
 
 // TestAccCloudResource_K8SParentAddedComputeStackRemediationResource: a parent
 // created before the is_k8s fix has is_k8s=false and an unset compute_stack. A
-// K8S primary resource is attached. Adding compute_stack = "K8S" to the parent
+// K8S primary resource is attached. That state cannot be created any more, so
+// step 1 imports it from the mock. Adding compute_stack = "K8S" to the parent
 // afterwards must not plan a replacement, and a forced recreate (taint) must
 // send is_k8s=true and re-attach the primary resource to the new cloud.
 func TestAccCloudResource_K8SParentAddedComputeStackRemediationResource(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	server, mock := newK8SParentMock(t)
+	server, mock := newK8SRemediationMock(t)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: k8sParentConfig(server.URL, false),
+				Config: k8sRemediationConfig(server.URL, false, true),
 				Check: func(*terraform.State) error {
 					mock.mu.Lock()
 					defer mock.mu.Unlock()
-					if len(mock.posts) != 1 || mock.posts[0]["is_k8s"] != false {
-						return fmt.Errorf("step 1: want one cloud POST with is_k8s=false, got %v", mock.posts)
+					if len(mock.posts) != 0 {
+						return fmt.Errorf("step 1: import must not create a cloud, got POSTs %v", mock.posts)
 					}
 					return nil
 				},
 			},
 			{
-				Config: k8sParentConfig(server.URL, true),
+				Config: k8sRemediationConfig(server.URL, true, false),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("anyscale_cloud.test", plancheck.ResourceActionNoop),
@@ -175,7 +198,7 @@ func TestAccCloudResource_K8SParentAddedComputeStackRemediationResource(t *testi
 			},
 			{
 				Taint:  []string{"anyscale_cloud.test"},
-				Config: k8sParentConfig(server.URL, true),
+				Config: k8sRemediationConfig(server.URL, true, false),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("anyscale_cloud.test", plancheck.ResourceActionReplace),
@@ -185,12 +208,12 @@ func TestAccCloudResource_K8SParentAddedComputeStackRemediationResource(t *testi
 				Check: func(*terraform.State) error {
 					mock.mu.Lock()
 					defer mock.mu.Unlock()
-					if len(mock.posts) != 2 {
-						return fmt.Errorf("step 3: want 2 cloud POSTs, got %d", len(mock.posts))
+					if len(mock.posts) != 1 {
+						return fmt.Errorf("step 3: want 1 cloud POST (the replacement), got %d", len(mock.posts))
 					}
-					t.Logf("recreate POST body: %v; remove_resource calls: %d", mock.posts[1], mock.removed)
-					if mock.posts[1]["is_k8s"] != true {
-						return fmt.Errorf("step 3: recreated cloud POST is_k8s = %v, want true", mock.posts[1]["is_k8s"])
+					t.Logf("recreate POST body: %v; remove_resource calls: %d", mock.posts[0], mock.removed)
+					if mock.posts[0]["is_k8s"] != true {
+						return fmt.Errorf("step 3: recreated cloud POST is_k8s = %v, want true", mock.posts[0]["is_k8s"])
 					}
 					if len(mock.resources) != 1 {
 						return fmt.Errorf("step 3: want the primary resource re-attached, have %d", len(mock.resources))
