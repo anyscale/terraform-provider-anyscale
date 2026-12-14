@@ -67,7 +67,7 @@ func (r *WarmPoolResource) Schema(ctx context.Context, req resource.SchemaReques
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a warm pool: VM hosts of one instance type that a cloud keeps ready, so a cluster whose node group names the pool starts on a running host. " +
-			"Use a pool by naming it in a node group's `warm_pool` on [`anyscale_compute_config`](../resources/compute_config.md). " +
+			"A compute config refers to a pool by its name. " +
 			"Only `idle_timeout_seconds` and `max_host_age_seconds` change in place; changing any other argument replaces the pool. " +
 			"Deleting a pool terminates its idle hosts, and each busy host once its node ends. " +
 			"The API rejects pools on Anyscale-hosted clouds, clouds that do not run on VMs or are not AWS or GCP, and instance types using an old GCP GPU name.",

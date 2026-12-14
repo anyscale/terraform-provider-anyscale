@@ -3,9 +3,8 @@ variable "cloud_id" {
   description = "ID of an AWS or GCP cloud that runs on VMs."
 }
 
-# Keeps g5.xlarge hosts ready in the cloud. A node group starts on one
-# by naming the pool in its warm_pool field and setting the same
-# instance_type.
+# Keeps g5.xlarge hosts ready in the cloud. A compute config refers
+# to the pool by its name.
 resource "anyscale_warm_pool" "gpu" {
   cloud_id      = var.cloud_id
   name          = "gpu-pool"

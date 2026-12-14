@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -76,6 +77,22 @@ func sweepWarmPoolsWithClient(ctx context.Context, client *provider.Client, cuto
 	var failures []string
 	for _, p := range candidates {
 		path := fmt.Sprintf("/api/v2/clouds/%s/warm_pools/%s", url.PathEscape(p.CloudID), url.PathEscape(p.Name))
+		// The delete is by name, so re-read the pool first: one replaced under
+		// the same name since the list is newer than the age check allowed for.
+		current, err := provider.DoRequestAndParse[struct {
+			Result sweepWarmPoolResult `json:"result"`
+		}](ctx, client, "GET", path, nil, http.StatusOK)
+		if errors.Is(err, provider.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("%s (%s): re-read before delete: %v", p.ID, p.Name, err))
+			continue
+		}
+		if current.Result.ID != p.ID {
+			log.Printf("[sweep:anyscale_warm_pool] skip %s (%s): replaced by %s since listing", p.ID, p.Name, current.Result.ID)
+			continue
+		}
 		if _, err := provider.DoRequestRaw(ctx, client, "DELETE", path, nil, http.StatusNoContent, http.StatusOK); err != nil {
 			failures = append(failures, fmt.Sprintf("%s (%s): %v", p.ID, p.Name, err))
 		}
