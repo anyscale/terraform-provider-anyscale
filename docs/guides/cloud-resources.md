@@ -39,10 +39,7 @@ doesn't already start with `abfss://` fails at plan time.
 
 Kubernetes (`compute_stack = "K8S"`) is supported for AWS, GCP, and Azure, via either the
 **all-in-one pattern** (`anyscale_cloud` with an embedded `kubernetes_config` block) or the
-**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both
-with `compute_stack = "K8S"`: the cloud's Kubernetes flag is set only when the parent is created, and clouds
-created without it have it off permanently, so fixing one means setting `compute_stack = "K8S"` on the parent,
-which replaces the cloud). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
+**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both with `compute_stack = "K8S"`; see below for why the parent needs it). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
 for cluster requirements and how `kubernetes_config`'s fields map to the Anyscale Operator installation.
 Previously, a K8S-only configuration was misclassified as an empty cloud
 and silently never created any deployment at all; that's fixed, and the provider now correctly
@@ -67,10 +64,7 @@ subscription in this provider's test environment, so unlike EKS/GKE, AKS has no 
 acceptance coverage at all yet. Validate the [`azure-aks-basic`](../../examples/azure-aks-basic)
 example against your own Azure subscription before relying on it.
 
-One thing to get right in a multi-resource cloud deployment regardless: on the parent `anyscale_cloud`, **omit
-`compute_stack` entirely** — an empty cloud derives its compute stack from whichever resource ends up
-attached to it, and setting `compute_stack` explicitly on the parent produces an inconsistency. Set
-`compute_stack` on the `anyscale_cloud_resource` only.
+The parent `anyscale_cloud` records whether the cloud is Kubernetes once, at creation, and never changes it. A K8S `anyscale_cloud_resource` under an empty parent therefore needs `compute_stack = "K8S"` on the parent; a cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. Adding `compute_stack = "K8S"` afterwards does not fix such a cloud, because once a resource is attached the parent already reports K8S and Terraform plans no change. Check the `anyscale_cloud` data source's `is_k8s`, and fix the cloud with `terraform apply -replace=anyscale_cloud.<name>`, which recreates it and its cloud resources. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`.
 
 **Known limitation (AWS multi-resource cloud pattern only):** replacing an AWS K8S `anyscale_cloud_resource` — a
 destroy-then-recreate triggered by changing any `RequiresReplace` attribute — can hit a backend `500`
