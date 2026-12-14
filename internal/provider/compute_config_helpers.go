@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -415,6 +416,111 @@ func resolveComputeConfigImportID(ctx context.Context, client *Client, name stri
 	}
 
 	return results[0].ID, nil
+}
+
+// fillCloudDeploymentNames resolves multi-resource deployment_configs entries
+// that identify their cloud resource only by cloud_resource_id (as a config built
+// through the raw API does: the backend fills cloud_resource_id on every entry
+// but never derives the cloud_deployment name) into entries that carry the name
+// too, so splitDeploymentConfigsForRead - which keys on the name, because
+// additional_resources[].cloud_resource is a name - can place them. Entries that
+// already have a name are left alone, and when none needs one there is no API
+// call. The second return value is the set of names that were filled in, so a
+// caller can tell a resolved name from one the config itself supplied; the
+// third maps every resource name to whether the cloud marks it the default, so
+// an importer can tell a primary it must record from one it can safely leave
+// unset. An id that matches no cloud resource (for example a deleted one) is an
+// error naming the id, rather than a guess.
+func fillCloudDeploymentNames(ctx context.Context, client *Client, cloudID string, entries []cloudDeploymentComputeConfig) ([]cloudDeploymentComputeConfig, map[string]bool, map[string]bool, error) {
+	needs := false
+	for _, e := range entries {
+		if e.CloudDeployment == "" && e.CloudResourceID != "" {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return entries, nil, nil, nil
+	}
+
+	resources, err := listCloudResources(ctx, client, cloudID)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to list the resources of cloud %q to name the deployment_configs entries: %w", cloudID, err)
+	}
+	nameByID := make(map[string]string, len(resources))
+	defaults := make(map[string]bool, len(resources))
+	for _, res := range resources {
+		nameByID[res.CloudResourceID] = res.Name
+		defaults[res.Name] = res.IsDefault
+	}
+
+	out := make([]cloudDeploymentComputeConfig, len(entries))
+	copy(out, entries)
+	filled := map[string]bool{}
+	for i := range out {
+		if out[i].CloudDeployment != "" || out[i].CloudResourceID == "" {
+			continue
+		}
+		name := nameByID[out[i].CloudResourceID]
+		if name == "" {
+			return nil, nil, nil, fmt.Errorf("deployment_configs entry references cloud resource %q, which is not a resource of cloud %q (it may have been deleted)", out[i].CloudResourceID, cloudID)
+		}
+		out[i].CloudDeployment = name
+		filled[name] = true
+	}
+	return out, filled, defaults, nil
+}
+
+// resolveSingleIDOnlyPrimaryName resolves the lone deployment_configs entry of
+// a single-resource compute config that names its cloud resource only by id.
+// It returns the resource's name when that resource is not the cloud's default,
+// and "" when the entry is named, absent, or the default resource: "" is what
+// callers record as a null cloud_resource, which means "the cloud's default
+// resource", so a non-default primary must come back named. A named entry makes
+// no API call. An unknown id or a failed resource list is an error rather than
+// a null guess.
+func resolveSingleIDOnlyPrimaryName(ctx context.Context, client *Client, cloudID string, entries []cloudDeploymentComputeConfig) (string, error) {
+	if len(entries) != 1 || entries[0].CloudDeployment != "" || entries[0].CloudResourceID == "" {
+		return "", nil
+	}
+	filled, _, defaults, err := fillCloudDeploymentNames(ctx, client, cloudID, entries)
+	if err != nil {
+		return "", err
+	}
+	if name := filled[0].CloudDeployment; name != "" && !defaults[name] {
+		return name, nil
+	}
+	return "", nil
+}
+
+// resolveSingleIDOnlyPrimaryNameForRead is resolveSingleIDOnlyPrimaryName for
+// the data source, which refreshes on every plan (destroy included) and so must
+// not fail on a compute config that outlived its cloud resource. An id that is
+// no longer a resource of the cloud, or a resource list the token may not read
+// (403), yields "" plus a warning for the caller to surface; any other list
+// error (5xx, network) is still returned as an error.
+func resolveSingleIDOnlyPrimaryNameForRead(ctx context.Context, client *Client, configName, cloudID string, entries []cloudDeploymentComputeConfig) (name, warning string, err error) {
+	if len(entries) != 1 || entries[0].CloudDeployment != "" || entries[0].CloudResourceID == "" {
+		return "", "", nil
+	}
+	resourceID := entries[0].CloudResourceID
+	resources, err := listCloudResources(ctx, client, cloudID)
+	if err != nil {
+		if isHTTPStatus(err, http.StatusForbidden) {
+			return "", fmt.Sprintf("Compute config %q targets cloud resource %q, whose name could not be resolved without read access to cloud %q, so cloud_resource is null.", configName, resourceID, cloudID), nil
+		}
+		return "", "", fmt.Errorf("failed to list the resources of cloud %q to name the deployment_configs entries: %w", cloudID, err)
+	}
+	for _, res := range resources {
+		if res.CloudResourceID != resourceID {
+			continue
+		}
+		if res.IsDefault {
+			return "", "", nil
+		}
+		return res.Name, "", nil
+	}
+	return "", fmt.Sprintf("Compute config %q targets cloud resource %q, which is no longer a resource of cloud %q, so cloud_resource is null. Clusters cannot start from this config until it targets an existing resource.", configName, resourceID, cloudID), nil
 }
 
 // findLiveComputeConfigLineage returns the latest version of the non-archived

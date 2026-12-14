@@ -752,3 +752,93 @@ func TestComputeSearch_WarnsOnTotalGap(t *testing.T) {
 		})
 	}
 }
+
+// A single deployment entry named only by cloud resource id is resolved on
+// Read. A removed resource or a 403 on the resource list leaves cloud_resource
+// null with a warning (the read runs on every plan, destroy included); a 5xx
+// stays an error. resource.Test cannot assert data-source warnings, so the
+// warning text is asserted here.
+func TestComputeConfigRead_SingleIDOnlyEntryResolution(t *testing.T) {
+	const (
+		configID = "cpt_idonly"
+		cloudID  = "cld_1"
+	)
+	record := `{"result": {"id": "` + configID + `", "name": "my-config", "version": 1,
+		"config": {"cloud_id": "` + cloudID + `", "deployment_configs": [{"cloud_resource_id": "%s"}]}}}`
+	resources := `{"results": [
+		{"cloud_resource_id": "res_default", "name": "default-res", "is_default": true},
+		{"cloud_resource_id": "res_other", "name": "other-res", "is_default": false}],
+		"metadata": {"next_paging_token": null}}`
+
+	cases := []struct {
+		name        string
+		resourceID  string
+		listStatus  int
+		wantErr     bool
+		wantName    string // "" = null
+		wantWarning string
+	}{
+		{name: "non-default resource", resourceID: "res_other", listStatus: http.StatusOK, wantName: "other-res"},
+		{name: "default resource", resourceID: "res_default", listStatus: http.StatusOK},
+		{
+			name: "removed resource", resourceID: "res_gone", listStatus: http.StatusOK,
+			wantWarning: `Compute config "my-config" targets cloud resource "res_gone", which is no longer a resource of cloud "cld_1", so cloud_resource is null. Clusters cannot start from this config until it targets an existing resource.`,
+		},
+		{
+			name: "forbidden list", resourceID: "res_other", listStatus: http.StatusForbidden,
+			wantWarning: "without read access to cloud",
+		},
+		{name: "server error", resourceID: "res_other", listStatus: http.StatusInternalServerError, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/api/v2/compute_templates/" + configID:
+					_, _ = fmt.Fprintf(w, record, tc.resourceID)
+				case "/api/v2/clouds/" + cloudID + "/resources":
+					w.WriteHeader(tc.listStatus)
+					if tc.listStatus == http.StatusOK {
+						_, _ = w.Write([]byte(resources))
+					} else {
+						_, _ = w.Write([]byte(`{"error": {"detail": "no"}}`))
+					}
+				case "/api/v2/compute_templates/search":
+					_, _ = w.Write([]byte(`{"results": [], "metadata": {"next_paging_token": null}}`))
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+
+			d := &ComputeConfigDataSource{client: NewClientWithToken(server.URL, "test-token")}
+			result, diags := runComputeConfigDataSourceRead(t, d, computeConfigDataSourceLookupFixture(configID))
+			if tc.wantErr {
+				if !diags.HasError() {
+					t.Fatal("expected an error, got none")
+				}
+				return
+			}
+			if diags.HasError() {
+				t.Fatalf("unexpected error: %v", diags)
+			}
+			if tc.wantName == "" {
+				if !result.CloudResource.IsNull() {
+					t.Errorf("cloud_resource = %q, want null", result.CloudResource.ValueString())
+				}
+			} else if result.CloudResource.ValueString() != tc.wantName {
+				t.Errorf("cloud_resource = %q, want %q", result.CloudResource.ValueString(), tc.wantName)
+			}
+			if tc.wantWarning == "" {
+				if diags.WarningsCount() != 0 {
+					t.Errorf("unexpected warnings: %v", diags)
+				}
+				return
+			}
+			if diags.WarningsCount() != 1 || !strings.Contains(diags[0].Detail(), tc.wantWarning) {
+				t.Errorf("warning = %v, want detail containing %q", diags, tc.wantWarning)
+			}
+		})
+	}
+}
