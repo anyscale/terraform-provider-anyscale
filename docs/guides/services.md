@@ -287,6 +287,8 @@ Fault tolerance keeps a service answering requests while its head node recovers 
 it needs Redis. A fault tolerance you turned off, or a custom Redis address, does not survive a
 rollout.
 
+An `IN_PLACE` update keeps all three: it updates the running version instead of building a new one.
+
 ## Timeouts
 
 `timeouts` defaults to `60m` for `create`, `update` and `delete`. Anyscale sets no deadline on a
