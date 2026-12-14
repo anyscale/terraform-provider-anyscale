@@ -246,7 +246,7 @@ against, and no reason to hide real values behind a null.
 
 ## Warm pools
 
-A [warm pool](../resources/warm_pool.md) keeps VM hosts of one instance type ready so a cluster starts on a running host. Create an `anyscale_warm_pool`, then name it in a node group's `warm_pool` and set that node group's `instance_type` to the pool's instance type. The pool must be in the same cloud as the compute config.
+A [warm pool](../resources/warm_pool.md) keeps VM hosts of one instance type ready so a cluster starts on a running host. Create an `anyscale_warm_pool`, then name it in a node group's `warm_pool` and set that node group's `instance_type` to the pool's instance type. The pool must be in the same cloud as the compute config. The pool, not the node group, sets the hosts' market and zones, so a worker node's `market_type` has no effect when it names a pool; the node group's own `advanced_instance_config` applies over the pool's. Kubernetes clouds don't support warm pools: the API rejects a compute config that names one with `warm_pool is only supported on VM cloud deployments.`
 
 ```terraform
 resource "anyscale_warm_pool" "gpu" {
