@@ -2253,11 +2253,12 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 // that way); once resolved - true OR false - it is never re-derived. Without
 // this, an intentionally-empty cloud that later gets a anyscale_cloud_resource
 // attached would flip empty->non-empty on its next refresh.
+//
+// cloud_resource_id does not follow is_empty_cloud: an empty parent's primary
+// resource is attached later, and the attribute documents itself as populated
+// for both patterns, so it is filled whenever a primary resource exists.
 func (r *CloudResource) backfillComputedCloudFields(state *CloudResourceModel, resources []CloudDeploymentResult) {
 	state.IsEmptyCloud = resolveIsEmptyCloud(state.IsEmptyCloud, len(resources))
-	if state.IsEmptyCloud.ValueBool() {
-		return
-	}
 
 	defaultResource := findDefaultInCloudResources(resources)
 	if defaultResource == nil {

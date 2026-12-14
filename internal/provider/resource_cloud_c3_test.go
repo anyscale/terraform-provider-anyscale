@@ -216,7 +216,7 @@ func TestReadCloudState_ComputedFieldsStillBackfillOnImport(t *testing.T) {
 	}
 }
 
-func TestReadCloudState_EmptyCloudStaysEmptyEvenAfterResourceAttached(t *testing.T) {
+func TestReadCloudState_EmptyCloudStaysEmptyButBackfillsResourceIDAfterResourceAttached(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		switch r.URL.Path {
@@ -253,8 +253,8 @@ func TestReadCloudState_EmptyCloudStaysEmptyEvenAfterResourceAttached(t *testing
 	if !state.IsEmptyCloud.ValueBool() {
 		t.Error("IsEmptyCloud flipped to false - sticky guard failed, a live empty cloud would be corrupted")
 	}
-	if !state.CloudResourceID.IsNull() {
-		t.Errorf("CloudResourceID = %v, want still null - the empty-cloud gate blocks backfilling this too, consistent with never touching a known-empty cloud's state", state.CloudResourceID)
+	if state.CloudResourceID.ValueString() != "cr-later" {
+		t.Errorf("CloudResourceID = %v, want cr-later - cloud_resource_id follows the primary resource, not is_empty_cloud", state.CloudResourceID)
 	}
 }
 
