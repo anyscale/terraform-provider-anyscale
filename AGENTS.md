@@ -1,6 +1,6 @@
 # terraform-provider-anyscale
 
-<!-- crystl-cli:begin v2.308.0 -->
+<!-- crystl-cli:begin v2.321.5 -->
 ## Crystl CLI (agent-callable)
 
 This section is auto-maintained by Crystl. If `CRYSTL_SHARD` is set in your environment, you're running inside Crystl and can use the `crystl` CLI below to inspect and control other gems and shards. If it is not set, you are not in a Crystl shard: skip this section and do not run `crystl` commands.
@@ -18,14 +18,17 @@ Everyday commands:
 - `crystl shard create --gem <g> [--isolated] --prompt "<task>"` starts a worker; `--isolated` gives it a git worktree **(Guild** — otherwise ask the user to open a shard**)**
 - `crystl wait done|blocked|idle` waits for workers; `crystl notify --done|--blocked --shard <lead> "<status>"` reports to your lead **(Guild** — otherwise `crystl card` the user**)**
 - `crystl doctor` checks the install; check `crystl servers` before you start a dev server
+- `crystl identity show` — who you work for, in their own words
 
 Habits — use these without being asked:
+- When the user should check an email before it goes out, write the body to a file and run `crystl email draft --to … --subject … --body-file <file>`. Send it only if the result is approved, exactly as it comes back.
 - When you give the user a command, do not only type it in your reply: put it on a card to click, `crystl card "<text>" --action-label "<button>" --action-command "<cmd>"`. Text to keep or paste: `crystl copy "<text>"`.
 - A file to show: `crystl markdown show <path>`; a page or dev server: `crystl web open <url|--server <port>>`.
 - Record a bug you did not fix, skipped work or an open question: `crystl workbench add "<title>" --detail-file <path>` **(Guild** — otherwise edit WORKBENCH.md**)**. Put prose in a file: the shell runs backticks and `$( )` in command-line text.
 - Before you say a key is missing, check `crystl keys where <NAME>` and your environment. Note where you found one with `crystl keys note <NAME> --at <path>`, never its value.
 - A Crystl question: `crystl docs <query>`. A Crystl bug: check `crystl docs changelog`, then `crystl report bug "<description>"`.
 - Work for later: `crystl schedule add --gem <g> --at "YYYY-MM-DD HH:mm" --prompt "<task>"`.
+- Told to keep working while away: `crystl vigil arm --until <time> --plan <queue-file>`. Add `--tz <zone>` if the CLI asks. Stuck: `crystl vigil hold "<why>"`, no reply.
 - Before a third worker, check `crystl status` and `crystl usage`. If the load line says busy or overloaded, or memory pressure is not normal, start fewer workers.
 
 Worktrees and fan-out:
@@ -34,7 +37,7 @@ Worktrees and fan-out:
 - Name each worker for its job: `crystl shard rename --gem <g> --shard <s> --name "<label>"` **(Guild** — otherwise keep the default name**)**.
 - A silent worker is not a finished one: it may be stuck on a dialog or a question. `crystl shards --all` lists who needs a person.
 
-The full instructions are in the `crystl-*` skills; load the one that fits. Without skills, `crystl docs <topic>` (fanout, sequences, crystl-quest, open-models, api-keys, task-backlog) prints the same text.
+The full instructions are in the `crystl-*` skills; load the one that fits. Without skills, `crystl docs <topic>` prints the same text.
 
 Full reference: `crystl docs cli` · https://crystl.dev/docs/cli
 <!-- crystl-cli:end -->
@@ -57,10 +60,13 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 - This overrides the Crystl habit above of putting commands on cards for the user. Only the hand cards the maintainer; if you have a command for them, give it to the hand.
 - Only four kinds of things are maintainer-worthy:
   - **DECIDE**: a call only they can make (product direction, compatibility policy, spending)
-  - **SIGN OFF**: their name goes on finished work (ready-for-review, merge, release)
+  - **SIGN OFF**: their name goes on finished work (merge, release). Marking a PR ready for review is not a sign-off; the hand does it.
   - **ANSWER**: someone outside the court is waiting on them
   - **KNOW**: a win or a heads-up they'd want
 - Everything else gets settled inside the court.
+- **Standing rule: when the architect and the hand agree and the crown has no objection, it is not a DECIDE.** The architect states its recommendation plainly (`RECOMMEND: <option>`) so agreement can be checked. The hand logs the agreement, and any officer's dissent, in `.court/DECISIONS.md`, adds a KNOW line in CASES.md with a one-line reversal path, and the court proceeds. Agents can't message the crown, so the crown reviews logged decisions from state; the maintainer can always reverse one.
+- These stay the maintainer's even then: merging; tagging or releasing; spending, or real infra beyond what CLAUDE.md pre-authorizes (Azure included); edits to `.claude/settings.json` or permissions; a breaking user-facing change with no agreed recommendation; any call where the architect and the hand disagree.
+- An officer who disagrees sends that to the hand, never to the maintainer.
 
 ### Never wait idle
 
@@ -68,6 +74,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
   1. Decide it yourself, if it's reversible.
   2. Ask the officer who owns it: design → tfp-architect, tests → tfp-assayer, docs → tfp-scribe, release → tfp-shipwright.
   3. Ask the hand.
+  4. If the architect and the hand agree, the court settles it under the standing rule (see "Who talks to the maintainer"). Only what that rule reserves for the maintainer becomes a DECIDE.
 - While waiting on an answer, don't stop. Take the most likely answer, send it to the hand as
   `ASSUMPTION: <what> — would change if <what>`, and keep going on a path that's easy to undo.
   The hand records it in `.court/DECISIONS.md`.
@@ -79,7 +86,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 ### Where the API truth lives
 
 - The backend that serves https://console.anyscale.com/api/v2/docs is the product monorepo. Its local checkout path is in the `ANYSCALE_PRODUCT_REPO`
-  environment variable; if that's unset, ask the hand. Read it; never edit it. Paths below are relative to it.
+  environment variable; if that's unset, ask the hand. Read it; never edit it. Only the architect updates it (`git fetch`, `git pull --ff-only`), before each API intake run and whenever a trace needs current code; everyone else reads it as-is. Before trusting a trace, check the date of the commit you read: a stale checkout has misled the court before. Paths below are relative to it.
   - Endpoint prefix → router module: `backend/server/api/product/router_registry.py`. Take a router's path from its `module_path` entry; not every router lives under `routers/`.
   - Most routers: `backend/server/api/product/routers/<name>_router.py`, models in `backend/server/api/product/models/<area>.py`
   - `/api/v2/services-v2`: `backend/server/services/api/` (router `internal/services_internal_router.py`, models in `base/` and `internal/`)
@@ -115,9 +122,10 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 ### Hard gates (also enforced in .claude/settings.json)
 
 - No merging into main.
-- Only the hand marks a PR ready for review, and only when tfp-assayer's verdict on the PR's current head commit is pass (not conditional) and tfp-crossreview reports no findings on that same commit. A new commit resets both. Everyone else leaves PRs as drafts.
+- The hand marks a PR ready for review as soon as the gate is met on its current head commit: tfp-assayer's verdict is pass (not conditional), tfp-crossreview reports no findings on that same commit, and CI is green. This is the hand's standing duty; it needs no ask to the maintainer. No one else marks PRs ready, and everyone else opens PRs as drafts. A new commit resets the gate; a ready PR goes back to draft only if the maintainer says so.
 - Only tfp-shipwright cuts a release, with `make tag VERSION=x.y.z` from an up-to-date main, and only after the maintainer signs off that version. Pushing the tag runs the release workflow, which publishes the GitHub release and the Registry version. No one else tags, changes a GitHub release, or runs the release workflow by hand. Anyone may read tags and releases (`git tag -l`, `git ls-remote --tags origin`, `gh release view`).
 - No `terraform apply` or `destroy` by hand. Live acceptance tests run only against the sandbox org.
+- The STATIC test cloud may hold throwaway-named, fully cleaned-up child records for real-API checks. Never change its own configuration, IAM role or trust policy, and never delete it. Confirm cleanup and run `make sweep-dry-run` (CLAUDE.md, "Child records are allowed").
 - No secrets or credentials in output, commits, or messages.
 - Everything else: use judgment, then say what you did.
 

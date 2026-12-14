@@ -40,7 +40,9 @@ mappings, and generated Registry-compatible docs.
   thoroughness; an unread finding protects nobody.
 - **This repo is the only place files may be created or edited.**
 - The product monorepo `~/projects/anyscale/product` is **read-only reference**: read it to
-  understand API surface/models; never run build/test/tooling there; never propose changes to it.
+  understand API surface/models; never edit, commit, build, test or run tooling there; never propose
+  changes to it. One exception: the agent AGENTS.md names may update the checkout (`git fetch`/
+  `git pull`) so traces and the API intake tool read current code. Nobody else changes it.
 - **Trace both halves of the backend.** API code lives in
   `~/projects/anyscale/product/backend/server/api`; the CLI at
   `~/projects/anyscale/product/frontend/cli/anyscale` (`commands/`, `controllers/`). Behavior is
@@ -146,6 +148,39 @@ cd examples/aws-vm-basic/ && terraform plan && terraform apply   # no init neede
   - **What earns length:** anything that changes what a practitioner does. A value that can be
     silently overwritten, an attribute rejected at plan time on one provider, an exception to a rule
     stated elsewhere. Cut narration and history; keep consequences.
+- **Write for a practitioner.** The reader is a customer with a Terraform configuration open, not a
+  provider maintainer. If a sentence needs this repo's source to explain it, it is written wrong.
+  - **Consequence first, reason second.** Say what the reader loses, gets, or must do before saying
+    why.
+  - **Use the reader's words.** "What Terraform manages", not "modelled". "Anyscale's defaults", not
+    "the backend's default". These never reach a published page: backend, modelled, in state,
+    Computed, plan modifier, refresh, flatten, unmarshal, nil. Say what the reader sees instead: a
+    plan diff, a replacement, a warning at apply time.
+  - **Define a specialized term once, in a clause, where it first appears.** Never assume an
+    Anyscale or Ray product name is known.
+  - **Name the trigger and the setting**, one line per thing that changes, so a reader can scan for
+    theirs.
+  - **Give the action when there is one, and only when it is verified.** Never invent a workaround
+    to soften a loss. A trace through the code is not an execution.
+  - **Prose first; a list only when prose would become one long sentence.**
+  - **Say it once.** If the paragraph above already says it, cut the repeat.
+  - The model to copy:
+
+    > A `ROLLOUT` builds the new version only from what Terraform manages. Anything else goes back
+    > to Anyscale's defaults:
+    >
+    > - Traffic is split evenly across the version's clusters.
+    > - Tracing is off.
+    > - Fault tolerance is on where the cloud resource has Redis configured
+    >   (`aws_config.memorydb_*`, `gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`),
+    >   and off elsewhere.
+    >
+    > Fault tolerance keeps a service answering requests while its head node recovers from a
+    > failure, and it needs Redis. A fault tolerance you turned off, or a custom Redis address, does
+    > not survive a rollout.
+
+    It leads with the consequence, names the trigger first, defines its one term in a clause, drops
+    "modelled", and turns three settings into a list instead of one long sentence.
 - **`docs/` is output, not source.** Doc edits belong in the schema's `MarkdownDescription`, in
   `templates/index.md.tmpl` (landing page), or in `templates/guides/*.md` — then `make docs`. Editing
   `docs/` directly gets overwritten on the next regeneration.
@@ -415,6 +450,11 @@ Unit tests for schema validation and model conversions; acceptance tests via `re
 - **Never mutate a shared protected fixture.** For throwaway real-infra checks, stand up a
   dedicated narrowly-scoped IAM role (same policies, fresh trust policy, new `external_id`) and tear
   it down — don't touch the static cloud's own role, even temporarily.
+  - **Child records are allowed.** A real-API check may create child records on a STATIC cloud
+    (warm pools, compute configs, projects and similar API records) when each uses an
+    `acctest.UniqueName` throwaway name and is cleaned up. Never change the cloud's own
+    configuration, IAM role or trust policy, never delete or tear it down, and never leave anything
+    behind: confirm cleanup afterwards and run `make sweep-dry-run`.
 
 ### Real infrastructure is pre-authorized
 
@@ -425,8 +465,9 @@ scenario targets below when run locally, by hand or by an agent. Real **AKS** in
 
 The 24-hour rule is for local testing, not Buildkite. The static fixture clouds the Buildkite e2e
 lane runs against (`tfp-test-<platform>-STATIC`, see `docs/decisions/e2e-coverage`) are long-lived
-on purpose: never tear one down, and never mutate one. What a Buildkite run creates for itself is
-still cleaned up by that run.
+on purpose: never tear one down, and never change its own configuration, IAM role or trust policy.
+Throwaway child records are the one exception (see "Child records are allowed" above). What a
+Buildkite run creates for itself is still cleaned up by that run.
 
 ### Test cloud selection
 
@@ -551,6 +592,6 @@ every time.
   differing defaults too — `api/v2` compute-config search defaults to latest-version-only where
   `ext/v0` effectively returned all. Migrate related call sites together, not piecemeal.
 
-<!-- crystl-cli:begin v2.308.0 -->
+<!-- crystl-cli:begin v2.321.5 -->
 @AGENTS.md
 <!-- crystl-cli:end -->

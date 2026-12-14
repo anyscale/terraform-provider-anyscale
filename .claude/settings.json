@@ -24,6 +24,7 @@
       "Bash(goreleaser check:*)",
       "Bash(goreleaser build --snapshot:*)",
       "Bash(git fetch:*)",
+      "Bash(git pull --ff-only:*)",
       "Bash(git merge:*)",
       "Bash(git cherry-pick:*)",
       "Bash(git worktree list:*)",
