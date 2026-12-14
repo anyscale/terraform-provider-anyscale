@@ -18,6 +18,8 @@ import (
 //   - PUT is an upsert; on an existing pool it 409s when any setting other
 //     than idle_timeout_seconds and max_host_age_seconds differs, and a limit
 //     left out takes its default (max_host_age_seconds: null).
+//   - PUT rejects a body that carries "name" with 422 extra_forbidden: the
+//     name is the path's only; cloud_resource is accepted, with or without.
 //   - GET and DELETE of a missing pool are 404; DELETE answers 204.
 //   - An empty advanced_instance_config is stored as null.
 type warmPoolMockServer struct {
@@ -33,7 +35,12 @@ type warmPoolMockServer struct {
 
 	pools map[string]map[string]any
 	seq   int
-	calls []string
+	// replaceAtGet, when positive, counts down on each pool GET and replaces
+	// the pool (new ID, same name) as the count reaches zero, before that GET
+	// is answered. It lands a replacement between a resource's refresh and the
+	// guard read inside Update or Delete.
+	replaceAtGet int
+	calls        []string
 }
 
 func newWarmPoolMockServer(t *testing.T) *warmPoolMockServer {
@@ -73,6 +80,13 @@ func (m *warmPoolMockServer) replacePool(name string) {
 	old := m.pools[name]
 	m.seq++
 	old["id"] = fmt.Sprintf("wp_%026d", m.seq)
+}
+
+// replaceOnGet replaces the named pool as the nth pool GET from now arrives.
+func (m *warmPoolMockServer) replaceOnGet(n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.replaceAtGet = n
 }
 
 func (m *warmPoolMockServer) poolID(name string) string {
@@ -131,6 +145,13 @@ func (m *warmPoolMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		pool, ok := m.pools[name]
 		switch r.Method {
 		case http.MethodGet:
+			if m.replaceAtGet > 0 {
+				m.replaceAtGet--
+				if m.replaceAtGet == 0 && ok {
+					m.seq++
+					pool["id"] = fmt.Sprintf("wp_%026d", m.seq)
+				}
+			}
 			if !ok {
 				m.fail(w, http.StatusNotFound, fmt.Sprintf("Cloud %s has no warm pool named %q.", m.cloudID, name))
 				return
@@ -140,6 +161,11 @@ func (m *warmPoolMockServer) serve(w http.ResponseWriter, r *http.Request) {
 			m.calls = append(m.calls, "PUT")
 			var req map[string]any
 			_ = json.Unmarshal(body, &req)
+			if _, named := req["name"]; named {
+				m.reply(w, http.StatusUnprocessableEntity, map[string]any{"detail": []any{map[string]any{
+					"type": "extra_forbidden", "loc": []any{"body", "name"}, "msg": "Extra inputs are not permitted"}}})
+				return
+			}
 			if !ok {
 				m.reply(w, http.StatusOK, map[string]any{"result": m.poolJSON(m.insert(name, req))})
 				return

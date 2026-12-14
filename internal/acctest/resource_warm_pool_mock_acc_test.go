@@ -1,6 +1,7 @@
 package acctest
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -243,4 +244,94 @@ resource "anyscale_warm_pool" "test" {
 			}},
 		})
 	}
+}
+
+// armReplace is a plan check that arms the mock to replace the pool as the
+// next GET arrives: after the plan is final, so the guard read inside Update
+// is the first to see the replacement.
+type armReplace struct{ m *warmPoolMockServer }
+
+func (a armReplace) CheckPlan(_ context.Context, _ plancheck.CheckPlanRequest, _ *plancheck.CheckPlanResponse) {
+	a.m.replaceOnGet(1)
+}
+
+// A pool replaced after refresh but before the update (same name, new ID) is
+// not written to: Update's guard read catches it, no PUT is sent, and the
+// replacement keeps its settings.
+func TestAccWarmPoolResource_MockUpdateGuardsReplacedPool(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newWarmPoolMockServer(t)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: warmPoolConfig(m, "  idle_timeout_seconds = 300\n")},
+			{
+				PreConfig: func() { m.takeCalls() },
+				Config:    warmPoolConfig(m, "  idle_timeout_seconds = 120\n"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(warmPoolAddr, plancheck.ResourceActionUpdate),
+					armReplace{m},
+				}},
+				ExpectError: regexp.MustCompile(`(?s)Replaced Outside\s+Terraform`),
+			},
+			{
+				// Nothing was written; the replacement is untouched.
+				PreConfig: func() {
+					if got := m.takeCalls(); len(got) != 0 {
+						t.Errorf("write calls after guarded update = %v, want none", got)
+					}
+					m.mu.Lock()
+					idle := m.pools["tfacc-wp-mock"]["idle_timeout_seconds"]
+					m.mu.Unlock()
+					if idle != float64(300) {
+						t.Errorf("replacement idle_timeout_seconds = %v, want 300", idle)
+					}
+					m.deletePool("tfacc-wp-mock")
+				},
+				Config: warmPoolConfig(m, "  idle_timeout_seconds = 120\n"),
+			},
+		},
+	})
+}
+
+// A pool replaced after refresh but before the destroy is not deleted:
+// Delete's guard read catches it and the replacement survives.
+func TestAccWarmPoolResource_MockDeleteGuardsReplacedPool(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newWarmPoolMockServer(t)
+	var firstID string
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: warmPoolConfig(m, "  idle_timeout_seconds = 300\n"),
+				Check: func(*terraform.State) error {
+					firstID = m.poolID("tfacc-wp-mock")
+					return nil
+				},
+			},
+			{
+				// Destroy reads the pool twice: refresh, then Delete's guard.
+				PreConfig: func() { m.takeCalls(); m.replaceOnGet(2) },
+				Config:    warmPoolConfig(m, "  idle_timeout_seconds = 300\n"),
+				Destroy:   true,
+			},
+			{
+				// Check does not run on a destroy step, so assert here: the
+				// destroy sent no DELETE and the replacement survives.
+				PreConfig: func() {
+					for _, c := range m.takeCalls() {
+						if c == "DELETE" {
+							t.Errorf("destroy deleted the replacement pool")
+						}
+					}
+					if id := m.poolID("tfacc-wp-mock"); id == "" || id == firstID {
+						t.Errorf("replacement pool ID = %q, want a surviving pool other than %s", id, firstID)
+					}
+					m.deletePool("tfacc-wp-mock")
+				},
+				Config: warmPoolConfig(m, "  idle_timeout_seconds = 300\n"),
+			},
+		},
+	})
 }

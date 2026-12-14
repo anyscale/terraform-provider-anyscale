@@ -226,8 +226,8 @@ func (r *WarmPoolResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 	// Only the two limits can change; the rest of the body must repeat the
-	// pool as it is, or the API answers 409. Send the resolved cloud resource
-	// ID so the request matches whatever the pool holds.
+	// pool as it is, or the API answers 409 (for example, a changed
+	// instance_type). The body carries no name: the path has it.
 	current, gone, err := r.currentPoolMatches(ctx, state)
 	switch {
 	case err != nil:
