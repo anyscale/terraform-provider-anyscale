@@ -16,7 +16,7 @@ import (
 
 // Real-API coverage for anyscale_iam_user_group.organization_role in an
 // organization that uses role bindings. The group is created by the test and
-// holds two organization-scope grants; the data source must report them, not
+// holds organization-scope grants; the data source must report them, not
 // the frozen legacy organization_permissions that the API returns on the
 // group GET.
 //
@@ -28,23 +28,30 @@ import (
 // unexported). The provider matches by ID because role names drift, so the
 // test grants by ID too and never resolves a role by name.
 const (
-	testOrgRoleIDOwner             = "rol_zdti5dxw7jy7bsekx179sfe13b"
-	testOrgRoleIDCollaborator      = "rol_jvjurnh6uirmia57i65h915be5"
-	testOrgRoleIDImageReader       = "rol_watexuwhbi81t7wyjdxmt5ry9a"
-	testOrgRoleIDImageReaderNoBase = "rol_8jv54fbmikzb6yapuhs9usyjng"
+	testOrgRoleIDOwner         = "rol_zdti5dxw7jy7bsekx179sfe13b"
+	testOrgRoleIDCollaborator  = "rol_jvjurnh6uirmia57i65h915be5"
+	testOrgRoleIDImageReader   = "rol_watexuwhbi81t7wyjdxmt5ry9a"
+	testOrgRoleIDBaseImageDeny = "rol_kdbnruk5t6ol7zyg3g71mvcpii"
 )
 
 // testAccLogOrgRoleIDNames is the design-time evidence for the IDs above: one
 // read-only listing of the organization's assignable roles, logging the name
-// (and archived state, which the listing omits by design) each ID carries. It
-// fails the test naming any ID the listing lacks.
+// (and archived state, which the listing omits by design) each ID carries. The
+// image reader role is listed as "Deny image operation" by design. It fails
+// the test naming any ID the test grants that the listing lacks; the others
+// are logged as missing.
 func testAccLogOrgRoleIDNames(t *testing.T) {
 	t.Helper()
 	want := map[string]string{
-		testOrgRoleIDOwner:             "owner",
-		testOrgRoleIDCollaborator:      "collaborator",
-		testOrgRoleIDImageReader:       "image_reader",
-		testOrgRoleIDImageReaderNoBase: "image_reader_no_base_images",
+		testOrgRoleIDOwner:         "owner",
+		testOrgRoleIDCollaborator:  "collaborator",
+		testOrgRoleIDImageReader:   "image_reader",
+		testOrgRoleIDBaseImageDeny: "base image deny",
+	}
+	granted := map[string]bool{
+		testOrgRoleIDCollaborator:  true,
+		testOrgRoleIDImageReader:   true,
+		testOrgRoleIDBaseImageDeny: true,
 	}
 	type role struct {
 		ID         string  `json:"id"`
@@ -83,7 +90,11 @@ func testAccLogOrgRoleIDNames(t *testing.T) {
 	for id, label := range want {
 		r, ok := found[id]
 		if !ok {
-			t.Fatalf("role ID %s (%s) is not in the organization's roles listing", id, label)
+			if granted[id] {
+				t.Fatalf("role ID %s (%s) is not in the organization's roles listing", id, label)
+			}
+			t.Logf("evidence: role ID %s (%s) missing from listing", id, label)
+			continue
 		}
 		archived := "no"
 		if r.ArchivedAt != nil {
@@ -93,7 +104,19 @@ func testAccLogOrgRoleIDNames(t *testing.T) {
 	}
 }
 
-func testAccUserGroupOrgRoleBindingsConfig(name string) string {
+func testAccUserGroupOrgRoleBindingsConfig(name string, noBase bool) string {
+	denyGrant := ""
+	dependsOn := "anyscale_iam_role_grant.collaborator, anyscale_iam_role_grant.image_reader"
+	if noBase {
+		denyGrant = fmt.Sprintf(`
+resource "anyscale_iam_role_grant" "base_image_deny" {
+  user_group_id   = anyscale_iam_user_group.test.id
+  role_id         = %q
+  organization_id = data.anyscale_organization.test.id
+}
+`, testOrgRoleIDBaseImageDeny)
+		dependsOn += ", anyscale_iam_role_grant.base_image_deny"
+	}
 	return fmt.Sprintf(`
 resource "anyscale_iam_user_group" "test" {
   name = %q
@@ -113,11 +136,12 @@ resource "anyscale_iam_role_grant" "image_reader" {
   organization_id = data.anyscale_organization.test.id
 }
 
+%s
 data "anyscale_iam_user_group" "test" {
   id         = anyscale_iam_user_group.test.id
-  depends_on = [anyscale_iam_role_grant.collaborator, anyscale_iam_role_grant.image_reader]
+  depends_on = [%s]
 }
-`, name, testOrgRoleIDCollaborator, testOrgRoleIDImageReader)
+`, name, testOrgRoleIDCollaborator, testOrgRoleIDImageReader, denyGrant, dependsOn)
 }
 
 // testAccUserGroupOrgRoleRevokedConfig is the same group after both grants are
@@ -223,7 +247,7 @@ func TestAccIAMUserGroupDataSource_ConvertedOrgRoleBindings(t *testing.T) {
 		CheckDestroy:             testAccCheckUserGroupRoleBindingsGone(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccUserGroupOrgRoleBindingsConfig(name),
+				Config: testAccUserGroupOrgRoleBindingsConfig(name, false),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
 						tfjsonpath.New("organization_role").AtMapKey("base_role"),
@@ -231,6 +255,19 @@ func TestAccIAMUserGroupDataSource_ConvertedOrgRoleBindings(t *testing.T) {
 					statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
 						tfjsonpath.New("organization_role").AtMapKey("additional_roles"),
 						knownvalue.ListExact([]knownvalue.Check{knownvalue.StringExact("image_reader")})),
+				},
+			},
+			{
+				// Adding the base-image deny beside the image reader role is
+				// how a converted organization holds a no-base image reader.
+				Config: testAccUserGroupOrgRoleBindingsConfig(name, true),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
+						tfjsonpath.New("organization_role").AtMapKey("base_role"),
+						knownvalue.StringExact("collaborator")),
+					statecheck.ExpectKnownValue(orgRoleDataSourceAddr,
+						tfjsonpath.New("organization_role").AtMapKey("additional_roles"),
+						knownvalue.ListExact([]knownvalue.Check{knownvalue.StringExact("image_reader_no_base_images")})),
 				},
 			},
 			{

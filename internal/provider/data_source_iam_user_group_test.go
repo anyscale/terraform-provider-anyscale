@@ -48,11 +48,37 @@ func TestUserGroupOrganizationRoleFromBindings(t *testing.T) {
 			wantExtra: nil,
 		},
 		{
-			name:      "additional roles keep backend order",
-			bindings:  []roleBindingSummary{b(organizationRoleIDImageReaderNoBase), b(organizationRoleIDImageReader)},
+			name:      "image reader with base-image deny is no-base",
+			bindings:  []roleBindingSummary{b(organizationRoleIDImageReader), b(organizationRoleIDBaseImageDeny)},
 			wantOK:    true,
 			wantBase:  nil,
-			wantExtra: []string{"image_reader", "image_reader_no_base_images"},
+			wantExtra: []string{"image_reader_no_base_images"},
+		},
+		{
+			name:      "no-base is order independent",
+			bindings:  []roleBindingSummary{b(organizationRoleIDBaseImageDeny), b(organizationRoleIDImageReader)},
+			wantOK:    true,
+			wantBase:  nil,
+			wantExtra: []string{"image_reader_no_base_images"},
+		},
+		{
+			name:      "image reader alone is plain image_reader",
+			bindings:  []roleBindingSummary{b(organizationRoleIDImageReader)},
+			wantOK:    true,
+			wantBase:  nil,
+			wantExtra: []string{"image_reader"},
+		},
+		{
+			name:     "base-image deny alone is ignored",
+			bindings: []roleBindingSummary{b(organizationRoleIDBaseImageDeny)},
+			wantOK:   false,
+		},
+		{
+			name:      "collaborator with base-image deny alone has no additional role",
+			bindings:  []roleBindingSummary{b(organizationRoleIDCollaborator), b(organizationRoleIDBaseImageDeny)},
+			wantOK:    true,
+			wantBase:  str("collaborator"),
+			wantExtra: nil,
 		},
 		{
 			name: "owner, collaborator, image reader and an unmapped role",
@@ -117,7 +143,7 @@ func TestOrganizationRoleIDsPinned(t *testing.T) {
 		{"owner", organizationRoleIDOwner, "rol_zdti5dxw7jy7bsekx179sfe13b"},
 		{"collaborator", organizationRoleIDCollaborator, "rol_jvjurnh6uirmia57i65h915be5"},
 		{"image_reader", organizationRoleIDImageReader, "rol_watexuwhbi81t7wyjdxmt5ry9a"},
-		{"image_reader_no_base_images", organizationRoleIDImageReaderNoBase, "rol_8jv54fbmikzb6yapuhs9usyjng"},
+		{"base_image_deny", organizationRoleIDBaseImageDeny, "rol_kdbnruk5t6ol7zyg3g71mvcpii"},
 	}
 	for _, tc := range tests {
 		if tc.got != tc.want {

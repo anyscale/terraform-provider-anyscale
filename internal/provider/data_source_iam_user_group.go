@@ -58,10 +58,12 @@ var userGroupOrganizationRoleAttrTypes = map[string]attr.Type{
 // was renamed to "Admin"). Any other role is ignored, because this attribute
 // speaks only the legacy role vocabulary.
 const (
-	organizationRoleIDOwner             = "rol_zdti5dxw7jy7bsekx179sfe13b"
-	organizationRoleIDCollaborator      = "rol_jvjurnh6uirmia57i65h915be5"
-	organizationRoleIDImageReader       = "rol_watexuwhbi81t7wyjdxmt5ry9a"
-	organizationRoleIDImageReaderNoBase = "rol_8jv54fbmikzb6yapuhs9usyjng"
+	organizationRoleIDOwner        = "rol_zdti5dxw7jy7bsekx179sfe13b"
+	organizationRoleIDCollaborator = "rol_jvjurnh6uirmia57i65h915be5"
+	organizationRoleIDImageReader  = "rol_watexuwhbi81t7wyjdxmt5ry9a"
+	// organizationRoleIDBaseImageDeny is the base-image deny a converted
+	// no-base image reader holds beside the image reader role.
+	organizationRoleIDBaseImageDeny = "rol_kdbnruk5t6ol7zyg3g71mvcpii"
 )
 
 func (d *IAMUserGroupDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -284,10 +286,13 @@ func userGroupOrganizationRoleValue(perms *userGroupOrganizationPermsAPI) (types
 
 // userGroupOrganizationRoleFromBindings maps the group's organization-scope
 // role bindings to the organization_role value, in the legacy vocabulary.
-// owner wins over collaborator, and the image readers keep the backend's
-// order. ok is false when no binding uses one of the reported roles.
+// owner wins over collaborator. The image reader role (a deny-only overlay,
+// listed by the API as "Deny image operation") reads as image_reader; with the
+// base-image deny beside it, it reads as image_reader_no_base_images. The
+// base-image deny alone has no legacy name and is ignored. ok is false when
+// no binding uses one of the reported roles.
 func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*userGroupOrganizationPermsAPI, bool) {
-	var hasOwner, hasCollaborator, hasImageReader, hasImageReaderNoBase bool
+	var hasOwner, hasCollaborator, hasImageReader, hasBaseImageDeny bool
 	for _, binding := range bindings {
 		switch binding.RoleID {
 		case organizationRoleIDOwner:
@@ -296,11 +301,11 @@ func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*user
 			hasCollaborator = true
 		case organizationRoleIDImageReader:
 			hasImageReader = true
-		case organizationRoleIDImageReaderNoBase:
-			hasImageReaderNoBase = true
+		case organizationRoleIDBaseImageDeny:
+			hasBaseImageDeny = true
 		}
 	}
-	if !hasOwner && !hasCollaborator && !hasImageReader && !hasImageReaderNoBase {
+	if !hasOwner && !hasCollaborator && !hasImageReader {
 		return nil, false
 	}
 	perms := &userGroupOrganizationPermsAPI{}
@@ -312,13 +317,11 @@ func userGroupOrganizationRoleFromBindings(bindings []roleBindingSummary) (*user
 		collaborator := "collaborator"
 		perms.BaseRole = &collaborator
 	}
-	// The backend orders the image readers image_reader then
-	// image_reader_no_base_images; booleans deduplicate repeated roles.
-	if hasImageReader {
-		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader")
-	}
-	if hasImageReaderNoBase {
-		perms.AdditionalRoles = append(perms.AdditionalRoles, "image_reader_no_base_images")
+	switch {
+	case hasImageReader && hasBaseImageDeny:
+		perms.AdditionalRoles = []string{"image_reader_no_base_images"}
+	case hasImageReader:
+		perms.AdditionalRoles = []string{"image_reader"}
 	}
 	return perms, true
 }

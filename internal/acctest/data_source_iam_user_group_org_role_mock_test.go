@@ -25,10 +25,10 @@ import (
 
 // The platform role IDs, as the roles API returns them.
 const (
-	mockOrgRoleOwnerID             = "rol_zdti5dxw7jy7bsekx179sfe13b"
-	mockOrgRoleCollaboratorID      = "rol_jvjurnh6uirmia57i65h915be5"
-	mockOrgRoleImageReaderID       = "rol_watexuwhbi81t7wyjdxmt5ry9a"
-	mockOrgRoleImageReaderNoBaseID = "rol_8jv54fbmikzb6yapuhs9usyjng"
+	mockOrgRoleOwnerID         = "rol_zdti5dxw7jy7bsekx179sfe13b"
+	mockOrgRoleCollaboratorID  = "rol_jvjurnh6uirmia57i65h915be5"
+	mockOrgRoleImageReaderID   = "rol_watexuwhbi81t7wyjdxmt5ry9a"
+	mockOrgRoleBaseImageDenyID = "rol_kdbnruk5t6ol7zyg3g71mvcpii"
 )
 
 // userGroupMockOrgID is the org_id the user group mock returns, which the
@@ -237,6 +237,60 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleOwnerWins(t *testing.T) {
 		Steps: []resource.TestStep{{
 			Config:            m.dataSourceConfig(groupID),
 			ConfigStateChecks: expectOrganizationRole("owner", "image_reader"),
+		}},
+	})
+}
+
+// A converted no-base image reader holds the image reader role and the
+// base-image deny; the plain image reader holds the image reader role alone.
+func TestAccIAMUserGroupDataSource_MockOrganizationRoleNoBaseImageReader(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-no-base")
+	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader"})
+	m.grant(groupID, mockOrgRoleCollaboratorID)
+	m.grant(groupID, mockOrgRoleImageReaderID)
+	m.grant(groupID, mockOrgRoleBaseImageDenyID)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator", "image_reader_no_base_images"),
+		}},
+	})
+}
+
+func TestAccIAMUserGroupDataSource_MockOrganizationRolePlainImageReader(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.seedGroup("tfacc-ug-role-plain-reader")
+	m.setLegacyPermissions(groupID, "collaborator", []string{"image_reader_no_base_images"})
+	m.grant(groupID, mockOrgRoleCollaboratorID)
+	m.grant(groupID, mockOrgRoleImageReaderID)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectOrganizationRole("collaborator", "image_reader"),
+		}},
+	})
+}
+
+// The base-image deny alone has no legacy name: ignored, so a migrated group
+// holding only it reads null.
+func TestAccIAMUserGroupDataSource_MockMigratedBaseImageDenyAloneIsNull(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	m := newUserGroupOrgRoleMock(t)
+	groupID := m.migratedGroup("tfacc-ug-role-deny-alone")
+	m.grant(groupID, mockOrgRoleBaseImageDenyID)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config:            m.dataSourceConfig(groupID),
+			ConfigStateChecks: expectNoOrganizationRole(),
 		}},
 	})
 }
