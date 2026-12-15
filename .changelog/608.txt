@@ -1,5 +1,5 @@
 ```release-note:fixed
-resource/anyscale_cloud: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` is now rejected at plan time. Anyscale always refuses the combination, so it previously failed at apply and left a cloud that the next apply replaced.
+resource/anyscale_cloud: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` is now rejected at plan time instead of failing at apply.
 ```
 
 ```release-note:fixed
