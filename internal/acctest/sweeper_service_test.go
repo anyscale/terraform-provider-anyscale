@@ -308,7 +308,7 @@ func sweepDeleteServiceRecord(ctx context.Context, client *provider.Client, s sw
 }
 
 // waitForServicesTerminatedForSweep polls every service in pending until each reaches TERMINATED
-// (returned, ready to delete), answers 404 (gone, dropped), or the one shared
+// (returned, ready to delete), answers 404 or 403 (gone, dropped), or the one shared
 // sweepServiceMaxTerminateWait deadline passes. Services still not terminated by then, and any
 // whose poll errors, come back in stuck keyed by ID with the reason.
 func waitForServicesTerminatedForSweep(ctx context.Context, client *provider.Client, pending []sweepServiceResult) ([]sweepServiceResult, map[string]string) {
