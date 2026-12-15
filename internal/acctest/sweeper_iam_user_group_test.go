@@ -93,11 +93,11 @@ func sweepUserGroups(_ string) error {
 		return nil
 	}
 
-	minAge, err := resolveSweepMinAge(defaultSweepMinAge)
+	cutoff, _, err := sharedSweepCutoff()
 	if err != nil {
 		return err
 	}
-	return sweepUserGroupsWithClient(context.Background(), client, time.Now().Add(-minAge))
+	return sweepUserGroupsWithClient(context.Background(), client, cutoff)
 }
 
 func sweepUserGroupsWithClient(ctx context.Context, client *provider.Client, cutoff time.Time) error {

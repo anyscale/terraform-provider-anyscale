@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -85,6 +86,30 @@ func resolveSweepMinAge(defaultMinAge time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid ANYSCALE_SWEEP_MIN_AGE %q: %w", raw, err)
 	}
 	return parsed, nil
+}
+
+// sweepNow is the clock sharedSweepCutoff reads; tests inject a fake.
+var sweepNow = time.Now
+
+var (
+	sweepCutoffOnce    sync.Once
+	sweepCutoffValue   time.Time
+	sweepCutoffMinAge  time.Duration
+	sweepCutoffInitErr error
+)
+
+// sharedSweepCutoff returns the age cutoff (resources created after it are
+// too young to delete) and the minimum age it was derived from. It is
+// computed once per sweep process, so every sweeper uses the same instant.
+// Sweepers run parent-after-child and a long child sweep must not push a
+// parent's cutoff later than the child's: a parent that crosses the age line
+// mid-sweep would then be deleted while its young child survives.
+func sharedSweepCutoff() (time.Time, time.Duration, error) {
+	sweepCutoffOnce.Do(func() {
+		sweepCutoffMinAge, sweepCutoffInitErr = resolveSweepMinAge(defaultSweepMinAge)
+		sweepCutoffValue = sweepNow().Add(-sweepCutoffMinAge)
+	})
+	return sweepCutoffValue, sweepCutoffMinAge, sweepCutoffInitErr
 }
 
 func TestSweepDeleteStatusOK(t *testing.T) {

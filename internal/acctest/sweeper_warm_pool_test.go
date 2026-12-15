@@ -56,11 +56,11 @@ func sweepWarmPools(_ string) error {
 		log.Printf("[sweep:anyscale_warm_pool] skipping: %v", err)
 		return nil
 	}
-	minAge, err := resolveSweepMinAge(defaultSweepMinAge)
+	cutoff, _, err := sharedSweepCutoff()
 	if err != nil {
 		return err
 	}
-	return sweepWarmPoolsWithClient(context.Background(), client, time.Now().Add(-minAge))
+	return sweepWarmPoolsWithClient(context.Background(), client, cutoff)
 }
 
 func sweepWarmPoolsWithClient(ctx context.Context, client *provider.Client, cutoff time.Time) error {

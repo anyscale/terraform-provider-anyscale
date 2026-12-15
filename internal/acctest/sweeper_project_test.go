@@ -76,13 +76,14 @@ func sweepProjects(_ string) error {
 		return nil
 	}
 
-	minAge, err := resolveSweepMinAge(defaultSweepMinAge)
+	cutoff, minAge, err := sharedSweepCutoff()
 	if err != nil {
 		return err
 	}
-	cutoff := time.Now().Add(-minAge)
+	return sweepProjectsWithClient(context.Background(), client, cutoff, minAge)
+}
 
-	ctx := context.Background()
+func sweepProjectsWithClient(ctx context.Context, client *provider.Client, cutoff time.Time, minAge time.Duration) error {
 	projects, err := listAllProjectsForSweep(ctx, client)
 	if err != nil {
 		return err
@@ -94,6 +95,7 @@ func sweepProjects(_ string) error {
 	var unknownPermissionDeniedFailures []string
 	var otherFailures []string
 	swept := 0
+	deferred := 0
 	for _, p := range projects {
 		if p.IsDefault || p.Name == "default" {
 			continue
@@ -116,6 +118,12 @@ func sweepProjects(_ string) error {
 		switch {
 		case derr == nil:
 			swept++
+		case isSweepProjectHasChildren(derr):
+			// The project still has a job or service: that child was too young to
+			// sweep (or its own delete failed, which its sweeper reports). Not a
+			// project-sweep failure; the next run deletes it once the child is gone.
+			log.Printf("[sweep:anyscale_project] DEFERRED %s (%s): still has jobs or services", p.ID, p.Name)
+			deferred++
 		case isSweepPermissionDenied(derr) && isKnownPermanentlyStuckProject(p.ID):
 			// A project whose delete-time permission check permanently denies it (the
 			// SpiceDB tuple was never written - see the project-delete-403 investigation
@@ -132,8 +140,19 @@ func sweepProjects(_ string) error {
 		}
 	}
 
-	log.Printf("[sweep:anyscale_project] swept=%d known_stuck=%d unknown_permission_denied=%d other_failed=%d", swept, len(knownStuckFailures), len(unknownPermissionDeniedFailures), len(otherFailures))
+	log.Printf("[sweep:anyscale_project] swept=%d deferred=%d known_stuck=%d unknown_permission_denied=%d other_failed=%d", swept, deferred, len(knownStuckFailures), len(unknownPermissionDeniedFailures), len(otherFailures))
 	return finalizeSweepResult(swept, knownStuckFailures, unknownPermissionDeniedFailures, otherFailures)
+}
+
+// isSweepProjectHasChildren reports whether a sweepDeleteProject error is the
+// 409 the API returns when a project still has jobs or services
+// ("You cannot delete a project unless it has no jobs or services").
+func isSweepProjectHasChildren(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "status 409") && strings.Contains(msg, "no jobs or services")
 }
 
 // isSweepPermissionDenied reports whether a sweepDeleteProject error is the known,
