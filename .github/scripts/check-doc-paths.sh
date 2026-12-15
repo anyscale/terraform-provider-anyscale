@@ -23,7 +23,8 @@
 # Also checked, in CLAUDE.md and AGENTS.md only: a product-repo file:line
 # cite (`models.py:1220`, `backend/server/x.py:77`, or a bare `:1246`). A line
 # number rots silently; cite the symbol (function, class, field) and keep the
-# file path. Fenced blocks are scanned too.
+# file path. Fenced blocks are scanned too. A cite of a file tracked in this
+# repo is fine and not flagged.
 #
 # Vendored skills under .claude/skills/ are skipped: they are third-party text
 # (see skills-lock.json) whose paths refer to their own bundles.
@@ -122,6 +123,7 @@ for f in sorted(files):
                     bad.append(f"{f}:{n}: path does not exist: {m.group(1)}")
 
 LINE_CITE_FILES = {"CLAUDE.md", "AGENTS.md"}
+tracked = set(subprocess.check_output(["git", "ls-files"], text=True).splitlines())
 LINE_CITES = [
     re.compile(r"[A-Za-z0-9_./-]+\.(?:py|ts|tsx|proto):\d+(?:-\d+)?"),
     re.compile(r"\b(?:backend|backend_shared_utils|frontend)/[A-Za-z0-9_./-]+:\d+(?:-\d+)?"),
@@ -135,6 +137,8 @@ for f in sorted(files):
         for rx in LINE_CITES:
             for m in rx.finditer(line):
                 t = m.group(0)
+                if re.sub(r":\d+(?:-\d+)?$", "", t.strip("`")) in tracked:
+                    continue
                 if t in seen or (f, t) in allow:
                     continue
                 seen.add(t)
