@@ -124,7 +124,7 @@ func TestOrgConvertedReadDetailRoutesToStateRm(t *testing.T) {
 			t.Errorf("read detail %q does not contain %q", detail, want)
 		}
 	}
-	if strings.Contains(detail, "refuses legacy access writes") {
+	if strings.Contains(detail, "refuses writes through the deprecated access resources") {
 		t.Errorf("read detail %q must not reuse the write wording", detail)
 	}
 }

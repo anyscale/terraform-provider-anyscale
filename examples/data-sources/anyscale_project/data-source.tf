@@ -15,7 +15,7 @@ output "project_directory_name" {
 }
 
 # collaborators is deprecated: see the RBAC guide,
-# "Legacy RBAC deprecation".
+# "Deprecated access resources and attributes".
 output "project_collaborators" {
   value       = data.anyscale_project.by_name.collaborators
   description = "Current collaborators on the project"

@@ -12,8 +12,8 @@ wires a representative subset of this provider's resources and data sources into
 It covers a running `anyscale_service` and `anyscale_cloud_iam_mapping`;
 `anyscale_system_cluster` and org-wide pieces (`anyscale_iam_organization_user`, user groups, role bindings) are off by default behind
 variables. It leaves out `anyscale_scheduler_config`, `anyscale_organization_default_cloud` and the
-legacy access model (`anyscale_cloud_access`, `anyscale_organization_user_role`) because they are
-org-wide or deprecated; see the example's README for each reason.
+deprecated access model that only an unconverted organization uses (`anyscale_cloud_access`,
+`anyscale_organization_user_role`) because they are org-wide or deprecated; see the example's README for each reason.
 It's not a getting-started example - if you haven't yet, read [Create a VM
 cloud](./create-a-vm-cloud.md) or [Create a Kubernetes cloud](./create-a-kubernetes-cloud.md)
 first. This guide is a tour of what kitchen-sink demonstrates and why, for when you're ready to see

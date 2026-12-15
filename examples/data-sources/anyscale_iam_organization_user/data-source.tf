@@ -20,7 +20,7 @@ output "user_email_by_user_id" {
 }
 
 # base_role and additional_roles are deprecated: see the RBAC guide,
-# "Legacy RBAC deprecation".
+# "Deprecated access resources and attributes".
 output "user_base_role" {
   value       = data.anyscale_iam_organization_user.by_email.base_role
   description = "Base role"
