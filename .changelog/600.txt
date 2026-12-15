@@ -1,3 +1,0 @@
-```release-note:changed
-resource/anyscale_scheduler_config: Shorter page descriptions for the resource and data source; no behavior change.
-```
