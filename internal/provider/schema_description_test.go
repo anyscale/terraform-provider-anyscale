@@ -295,7 +295,14 @@ func TestSchemaDescriptionWalkerCoverage(t *testing.T) {
 	for _, d := range providerSchemaDescriptions(t) {
 		paths[d.path] = true
 	}
-	for _, p := range []string{"provider anyscale.api_url"} {
+	// One known path per walked family, so skipping any of them fails here.
+	for _, p := range []string{
+		"provider anyscale.api_url",                         // provider schema
+		"resource anyscale_cloud.object_storage.region",     // attribute inside a block
+		"data source anyscale_clouds.cloud_provider",        // data source
+		"data source anyscale_clouds.clouds.is_default",     // nested attribute
+		"ephemeral anyscale_service_credentials.auth_token", // ephemeral resource
+	} {
 		if !paths[p] {
 			t.Errorf("the walk does not reach %s", p)
 		}
