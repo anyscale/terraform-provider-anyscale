@@ -330,7 +330,7 @@ func runTrafficPolicyInPlaceCase(t *testing.T, id, createExtra, updateExtra stri
 	}
 }
 
-var inPlaceTrafficPolicyError = regexp.MustCompile(`(?s)Invalid Change Under IN_PLACE Rollout Strategy.*traffic_policy`)
+var inPlaceTrafficPolicyError = regexp.MustCompile(`(?s)Invalid Change Under IN_PLACE Rollout Strategy.*attribute\(s\)\s+changed:\s+([a-z_]+,\s+)*traffic_policy`)
 
 // TestAccServiceResource_TrafficPolicyInPlaceAddRejectedAtPlan: adding a policy under IN_PLACE is
 // refused before any apply is sent.
@@ -532,4 +532,78 @@ func TestAccServiceResource_TrafficPolicyImportedPolicyIsNeverReplaced(t *testin
 			{Config: trafficPolicyService(id, "main:app", trafficPolicyStaticHCL50)(server.URL), ConfigPlanChecks: update},
 		},
 	})
+}
+
+// trafficPolicyFromUnknown renders a service whose traffic_policy comes from a value Terraform only
+// knows at apply time (a new terraform_data's output), so the planned policy is wholly unknown.
+func trafficPolicyFromUnknown(id, importPath, extra string) func(serverURL string) string {
+	return func(serverURL string) string {
+		return deployStrategyConfig(serverURL, id, trafficPolicyProject, importPath,
+			extra+"\n  traffic_policy = terraform_data.policy.output\n") + `
+resource "terraform_data" "policy" {
+  input = {
+    type = "STATIC"
+    static = {
+      weights = {
+        "vm-aws-us-east-2" = 100
+      }
+    }
+  }
+}
+`
+	}
+}
+
+// TestAccServiceResource_TrafficPolicyUnknownUnderRolloutDeploys: a policy that resolves only at apply
+// time, with nothing else changed, is a deploy: the plan marks the new version's name unknown, apply
+// succeeds, and the resolved policy is sent. Treating an unknown policy as "no change" leaves
+// version_name known and fails with an inconsistent result after apply.
+func TestAccServiceResource_TrafficPolicyUnknownUnderRolloutDeploys(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	const id = "svc_tp_unknown_rollout"
+	m, server := newTrafficPolicyServer(t, id, "")
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: trafficPolicyService(id, "main:app", "")(server.URL)},
+			{
+				Config: trafficPolicyFromUnknown(id, "main:app", "")(server.URL),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("anyscale_service.test", plancheck.ResourceActionUpdate),
+				}},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("anyscale_service.test", "traffic_policy.type", "STATIC"),
+					func(*terraform.State) error { return wantTrafficPolicy(m.configOf(t, 1), trafficPolicyStaticWire) },
+				),
+			},
+			{
+				Config:           trafficPolicyFromUnknown(id, "main:app", "")(server.URL),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()}},
+			},
+		},
+	})
+}
+
+// TestAccServiceResource_TrafficPolicyUnknownUnderInPlaceRejected: the same unknown policy under
+// IN_PLACE is a plan error, not a silent apply that records weights the live version does not have.
+func TestAccServiceResource_TrafficPolicyUnknownUnderInPlaceRejected(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	const id = "svc_tp_unknown_inplace"
+	m, server := newTrafficPolicyServer(t, id, "")
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: trafficPolicyService(id, "main:app", "")(server.URL)},
+			{
+				Config: trafficPolicyFromUnknown(id, "main:app", `  rollout_strategy = "IN_PLACE"`)(server.URL),
+				// PlanOnly: the refusal must come from the plan itself. Terraform plans again at apply
+				// with the resolved value, which would hide a plan that let the unknown through.
+				PlanOnly:    true,
+				ExpectError: inPlaceTrafficPolicyError,
+			},
+		},
+	})
+	if m.applyCount() != 1 {
+		t.Errorf("PUT /services-v2/apply called %d time(s), want 1 (the create): a refused plan must send nothing", m.applyCount())
+	}
 }

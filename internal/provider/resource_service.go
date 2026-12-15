@@ -674,7 +674,7 @@ func (r *ServiceResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		AddConfigError(&resp.Diagnostics, "Invalid Change Under IN_PLACE Rollout Strategy",
 			fmt.Sprintf(
 				"rollout_strategy = \"IN_PLACE\" permits changing only ray_serve_config. The following attribute(s) changed: %s. "+
-					"Anyscale refuses such an in-place upgrade (\"non-ray-serve config has been altered\"). "+
+					"Anyscale refuses such an in-place upgrade (\"non-ray-serve config has been altered\"), or ignores the change, as it does for traffic_policy. "+
 					"Use rollout_strategy = \"ROLLOUT\" (the default) to change them, or revert this change.",
 				strings.Join(changed, ", "),
 			))

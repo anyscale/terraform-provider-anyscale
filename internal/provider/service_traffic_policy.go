@@ -48,10 +48,9 @@ type serviceTrafficPolicyStaticModel struct {
 func serviceTrafficPolicySchemaAttribute() schema.Attribute {
 	return schema.SingleNestedAttribute{
 		Optional: true,
-		MarkdownDescription: "How the service version splits its traffic across the cloud resources it runs on, unlike " +
-			"`canary_percent`, which splits traffic between versions. Unset, traffic is split evenly. Terraform shows what " +
-			"you set, and a `ROLLOUT` sends it. See " +
-			"[Owning config for imported services](../guides/services.md#owning-config-for-imported-services).",
+		MarkdownDescription: "How one version splits its traffic across the cloud resources it runs on - unlike `canary_percent`, which splits traffic between versions. " +
+			"Unset, traffic is split evenly. Terraform shows what you set, and a `ROLLOUT` sends it. " +
+			"See [Owning config for imported services](../guides/services.md#owning-config-for-imported-services).",
 		Validators: []validator.Object{serviceTrafficPolicyValidator{}},
 		Attributes: map[string]schema.Attribute{
 			"type": schema.StringAttribute{
@@ -205,7 +204,9 @@ func serviceTrafficPolicyFromVersion(raw json.RawMessage) (types.Object, bool, e
 }
 
 // serviceTrafficPolicyChanged reports whether the planned policy differs from state. A wholly
-// unknown planned value is not a change that can be judged yet.
+// unknown planned value counts as a change, like build_id and the GCS and tracing settings: it
+// resolves at apply time, and a deploy that sends a different policy must also get a new version
+// name and be refused under IN_PLACE.
 func serviceTrafficPolicyChanged(plan, state *ServiceResourceModel) bool {
-	return !plan.TrafficPolicy.IsUnknown() && !plan.TrafficPolicy.Equal(state.TrafficPolicy)
+	return !plan.TrafficPolicy.Equal(state.TrafficPolicy)
 }

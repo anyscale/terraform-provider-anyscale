@@ -139,16 +139,28 @@ func TestServiceTrafficPolicyFromVersion(t *testing.T) {
 	}
 }
 
-func TestServiceTrafficPolicyChanged_UnknownPlanIsNotJudged(t *testing.T) {
-	state := &ServiceResourceModel{TrafficPolicy: types.ObjectNull(serviceTrafficPolicyAttrTypes)}
-	if serviceTrafficPolicyChanged(&ServiceResourceModel{TrafficPolicy: types.ObjectUnknown(serviceTrafficPolicyAttrTypes)}, state) {
-		t.Fatal("an unknown planned policy must not count as a change")
-	}
+func TestServiceTrafficPolicyChanged(t *testing.T) {
+	null := types.ObjectNull(serviceTrafficPolicyAttrTypes)
 	set := trafficPolicyObject(t, types.StringValue(serviceTrafficPolicyEqual), types.ObjectNull(serviceTrafficPolicyStaticAttrTypes))
-	if !serviceTrafficPolicyChanged(&ServiceResourceModel{TrafficPolicy: set}, state) {
-		t.Fatal("null -> set is a change")
+	cases := []struct {
+		name        string
+		plan, state types.Object
+		want        bool
+	}{
+		{"null to null", null, null, false},
+		{"set to same", set, set, false},
+		{"null to set", set, null, true},
+		{"set to null", null, set, true},
+		// An unknown plan resolves at apply time, so it is a change from any state.
+		{"null to unknown", types.ObjectUnknown(serviceTrafficPolicyAttrTypes), null, true},
+		{"set to unknown", types.ObjectUnknown(serviceTrafficPolicyAttrTypes), set, true},
 	}
-	if !serviceTrafficPolicyChanged(&ServiceResourceModel{TrafficPolicy: types.ObjectNull(serviceTrafficPolicyAttrTypes)}, &ServiceResourceModel{TrafficPolicy: set}) {
-		t.Fatal("set -> null is a change")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := serviceTrafficPolicyChanged(&ServiceResourceModel{TrafficPolicy: c.plan}, &ServiceResourceModel{TrafficPolicy: c.state})
+			if got != c.want {
+				t.Fatalf("changed = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
