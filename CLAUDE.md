@@ -570,8 +570,8 @@ label on every PR. Full policy and fragment format:
 ### Deprecation / migration guides
 
 When a change deprecates or removes a user-facing attribute, resource, or data source, decide
-whether it warrants a migration guide; never write one unprompted. If the architect and the hand
-agree under the standing rule, that settles it (logged in DECISIONS.md); otherwise ask the user. A
+whether it warrants a migration guide. If the architect and the hand agree under the standing
+rule, that settles it (logged in DECISIONS.md); otherwise ask the user. A
 breaking change alone doesn't imply one — the `cloud_deployment_id` → `cloud_resource_id` removal
 (v0.13.0) intentionally skipped it, since there were no production users to migrate.
 
