@@ -50,11 +50,10 @@ func sweepInvitations(_ string) error {
 		return nil
 	}
 
-	minAge, err := resolveSweepMinAge(defaultSweepMinAge)
+	cutoff, minAge, err := sharedSweepCutoff()
 	if err != nil {
 		return err
 	}
-	cutoff := time.Now().Add(-minAge)
 
 	ctx := context.Background()
 	invitations, err := listAllInvitationsForSweep(ctx, client)

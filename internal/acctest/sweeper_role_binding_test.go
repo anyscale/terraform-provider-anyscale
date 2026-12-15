@@ -38,11 +38,11 @@ func sweepRoleBindings(_ string) error {
 		log.Printf("[sweep:anyscale_iam_role_grant] skipping: %v", err)
 		return nil
 	}
-	minAge, err := resolveSweepMinAge(defaultSweepMinAge)
+	cutoff, _, err := sharedSweepCutoff()
 	if err != nil {
 		return err
 	}
-	return sweepRoleBindingsWithClient(context.Background(), client, time.Now().Add(-minAge))
+	return sweepRoleBindingsWithClient(context.Background(), client, cutoff)
 }
 
 func sweepRoleBindingsWithClient(ctx context.Context, client *provider.Client, cutoff time.Time) error {
