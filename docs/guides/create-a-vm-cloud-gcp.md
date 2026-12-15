@@ -7,42 +7,18 @@ description: |-
 
 # Create a VM cloud (GCP)
 
-This walks through registering a new GCP **VM cloud** with Anyscale, end to end: providing the GCP
-infrastructure Anyscale needs - including a brand-new GCP project - then creating the
-[`anyscale_cloud`](../resources/cloud.md) resource that ties it together. By the end you'll have a
-cloud you can launch Ray clusters against, and you'll understand what each block in the
-configuration is for rather than just having copy-pasted it.
+This walks through registering a new GCP **VM cloud** with Anyscale: provisioning the GCP infrastructure it needs, including a brand-new GCP project, then creating the [`anyscale_cloud`](../resources/cloud.md) resource. You end with a cloud you can launch Ray clusters against.
 
-This is the **all-in-one pattern**: one `anyscale_cloud` resource with an embedded `gcp_config`
-block, the simplest of the cloud shapes this provider supports - the same shape the [Create a VM
-Cloud (AWS)](./create-a-vm-cloud.md) guide walks through for AWS. If you've already read that one, the
-overall structure here will feel familiar; what's different is GCP-specific: a brand-new project
-created from scratch, and workload identity federation in place of cross-account IAM role
-assumption. It's also VM, not Kubernetes - Anyscale schedules Ray clusters directly onto Compute
-Engine instances it manages, rather than onto a Kubernetes cluster you provide. See the [Cloud
-Resources guide](./cloud-resources.md) for how the other shapes (Kubernetes, multi-resource) differ
-and when you'd reach for them instead.
+It uses the **all-in-one pattern**: one `anyscale_cloud` with an embedded `gcp_config` block, the same shape as the [Create a VM Cloud (AWS)](./create-a-vm-cloud.md) guide. The GCP differences are a project created from scratch and workload identity federation in place of cross-account IAM role assumption. VM means Anyscale schedules Ray clusters onto Compute Engine instances it manages, not onto a Kubernetes cluster you provide; see the [Cloud Resources guide](./cloud-resources.md) for the other shapes.
 
-Everything here is also available as a complete, runnable configuration at
-[`examples/gcp-vm-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/gcp-vm-basic) -
-copy that directory if you just want the working example; keep reading if you want to understand
-it first.
+To skip the explanation, copy the complete configuration from [`examples/gcp-vm-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/gcp-vm-basic).
 
 ## What you'll need
 
-- Terraform >= 1.10
-- GCP credentials with permission to create a new project under the folder you specify, associate
-  it with the billing account you specify, and create VPCs, service accounts, and a GCS bucket
-  within it once it exists (e.g. `gcloud auth application-default login`) - this guide provisions
-  all of it fresh, it doesn't attach to a GCP project you already have
-- A GCP billing account ID and the folder number of the GCP folder the new project should be
-  created under - real, pre-existing GCP identifiers you look up yourself (for example, `gcloud
-  billing accounts list` and `gcloud resource-manager folders list`), not something you invent the
-  way you would an AWS external ID. Step 2 explains why this guide needs both.
-- An Anyscale API token - set `ANYSCALE_CLI_TOKEN`, or run `anyscale login` to populate
-  `~/.anyscale/credentials.json`, either of which the provider picks up with no configuration. See
-  the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to
-  generate one.
+- Terraform >= 1.10.
+- GCP credentials (for example `gcloud auth application-default login`) that can create a project under your folder, associate it with your billing account, and create VPCs, service accounts and a GCS bucket in it. This guide creates everything new; it does not attach to an existing project.
+- A GCP billing account ID and the number of the folder to create the project under. Look them up yourself, for example with `gcloud billing accounts list` and `gcloud resource-manager folders list`.
+- An Anyscale API token: set `ANYSCALE_CLI_TOKEN`, or run `anyscale login` to populate `~/.anyscale/credentials.json`. The provider picks up either with no configuration. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys).
 
 ## Step 1: Configure the providers
 
@@ -66,21 +42,11 @@ provider "google" {
 provider "anyscale" {}
 ```
 
-The `anyscale` provider block can be empty, for the same reason as the AWS guide: with no `token`
-argument, it falls back to `ANYSCALE_CLI_TOKEN` and then `~/.anyscale/credentials.json`, in that
-order. The `google` provider block is minimal for a different reason - it takes a default `region`
-but no `project`, because there isn't a project yet for it to default to. The project this scenario
-runs against doesn't exist until Step 2 creates it; every downstream resource that needs to
-reference a project gets it explicitly from that module's own `project_id` output, not from the
-provider's implicit default. Authentication for the `google` provider itself comes from Application
-Default Credentials (`gcloud auth application-default login`) rather than anything in this
-configuration.
+The `anyscale` block can be empty: without a `token` argument it falls back to `ANYSCALE_CLI_TOKEN`, then `~/.anyscale/credentials.json`. The `google` block sets a default `region` but no `project`, because the project does not exist until Step 2. Resources that need one take it from the module's `project_id` output. The `google` provider authenticates with Application Default Credentials.
 
 ## Step 2: Provision the GCP infrastructure
 
-Anyscale doesn't require you to hand-build a project, VPC, and service accounts yourself - Anyscale
-publishes a [Terraform module](https://github.com/anyscale/terraform-google-anyscale-cloudfoundation-modules)
-that creates exactly what a VM cloud needs, including the GCP project itself:
+Anyscale publishes a [Terraform module](https://github.com/anyscale/terraform-google-anyscale-cloudfoundation-modules) that creates what a VM cloud needs, including the GCP project:
 
 ```terraform
 # The organization your token authenticates against.
@@ -104,26 +70,12 @@ module "google_anyscale_v2" {
 }
 ```
 
-A few things worth knowing before you run this:
+Before you run it:
 
-- `billing_account_id` and `root_folder_number` have no default and can't be skipped, because this
-  module creates a **brand-new GCP project** rather than attaching to one you already have - the
-  new project is created under `root_folder_number` and associated with `billing_account_id` in the
-  same step. This is the biggest structural difference from the AWS guide's module, which only ever
-  creates a VPC inside an AWS account that already exists.
-- `anyscale_vpc_firewall_allow_access_from_cidrs` (fed from `customer_ingress_cidr_ranges`) takes a
-  single CIDR block, a string, not a list - the same shape as the AWS guide's equivalent variable,
-  despite the plural-sounding name.
-- There's no `anyscale_external_id` to make up here, unlike the AWS guide. GCP's workload identity
-  federation setup (wired up in Step 3) doesn't need the cross-account IAM trust relationship that
-  concept exists for on AWS - a workload identity pool provider establishes trust directly, without
-  either side holding a long-lived, exportable service-account key. See [Google's own Workload
-  Identity Federation documentation](https://cloud.google.com/iam/docs/workload-identity-federation)
-  for the general mechanism this module sets up for you.
-- The module creates **two** service accounts: one Anyscale's control plane assumes via workload
-  identity federation to manage clusters, and a separate one attached to the actual Ray cluster
-  nodes. Both feed into the `anyscale_cloud` resource in the next step - the same two-identity split
-  as the AWS guide's two IAM roles.
+- `billing_account_id` and `root_folder_number` have no default, because the module creates a **brand-new GCP project** under that folder and bills it to that account. Unlike the AWS guide's module, which only creates a VPC in an existing account, this one needs both.
+- `anyscale_vpc_firewall_allow_access_from_cidrs` (fed from `customer_ingress_cidr_ranges`) takes a single CIDR block as a string, not a list, despite the plural name.
+- There is no external ID to invent, unlike AWS. A workload identity pool provider establishes trust directly, with no long-lived service-account key on either side. See [Google's Workload Identity Federation documentation](https://cloud.google.com/iam/docs/workload-identity-federation).
+- The module creates **two** service accounts: one Anyscale's control plane assumes through workload identity federation to manage clusters, and one attached to the Ray cluster nodes. Both feed the `anyscale_cloud` resource in the next step, like the AWS guide's two IAM roles.
 
 ## Step 3: Register the cloud
 
@@ -156,18 +108,9 @@ resource "anyscale_cloud" "primary" {
 }
 ```
 
-This is the resource that actually calls the Anyscale API. Everything in `gcp_config` and
-`object_storage` is a direct reference to an output from the module in Step 2 - by this point
-you're just wiring the GCP infrastructure you already provisioned into Anyscale's view of it, not
-creating anything new on the GCP side.
+This resource calls the Anyscale API. Everything in `gcp_config` and `object_storage` comes from the module's outputs, so it only tells Anyscale about the infrastructure you already created.
 
-`is_private_cloud` and `auto_add_user` both default to `false` on their own - they're `Optional`
-with a `Computed` default - so setting them explicitly here doesn't change the outcome; they're
-shown because the full example wires them from variables. `subnet_names` and `firewall_policy_names`
-are both lists even though this scenario only ever produces one of each - the module's public
-subnet and firewall policy outputs are single values wrapped in a one-element list here. VM compute
-genuinely supports spreading across more than one subnet if you configure more than one; this
-scenario just doesn't need to.
+`is_private_cloud` and `auto_add_user` default to `false`; they are set here only because the full example wires them from variables. `subnet_names` and `firewall_policy_names` are lists holding one entry each; VM compute can spread across more than one subnet if you configure more.
 
 ## Step 4: Apply
 
@@ -177,19 +120,13 @@ terraform plan
 terraform apply
 ```
 
-`terraform plan` should show the module's GCP resources - including the new project itself - plus
-the `anyscale_cloud` resource, nothing else. If `apply` fails partway through with a permission or
-billing error, double-check that the credentials Terraform is running as have **both**
-project-creation permission on `root_folder_number` **and** the right to associate a new project
-with `billing_account_id` - these are two separate IAM grants on GCP, and either alone will fail
-this apply partway through.
+The plan should show the module's GCP resources, including the new project, plus the `anyscale_cloud` resource. If `apply` fails partway with a permission or billing error, check that your credentials have **both** project-creation permission on `root_folder_number` **and** the right to associate a new project with `billing_account_id`. These are separate IAM grants, and either one missing fails the apply.
 
-Once `apply` succeeds, your cloud is ready to launch Ray clusters against.
+Once `apply` succeeds, the cloud is ready for Ray clusters.
 
 ## Next: add a compute config and a project
 
-A cloud on its own doesn't define what a cluster launched against it looks like - that's what
-[`anyscale_compute_config`](../resources/compute_config.md) is for:
+A compute config defines what a cluster launched on the cloud looks like:
 
 ```terraform
 resource "anyscale_compute_config" "default" {
@@ -210,9 +147,7 @@ resource "anyscale_compute_config" "default" {
 }
 ```
 
-See the [Compute Config guide](./compute-config.md) for the versioning model and the less obvious
-attributes (advanced instance configs, per-node flags). And a cloud needs at least one
-[`anyscale_project`](../resources/project.md) for anything to actually run in:
+See the [Compute Config guide](./compute-config.md) for versioning and the less obvious attributes. A cloud also needs at least one [`anyscale_project`](../resources/project.md) to run anything:
 
 ```terraform
 resource "anyscale_project" "default" {
@@ -221,8 +156,7 @@ resource "anyscale_project" "default" {
 }
 ```
 
-This resource does not manage who can access the project - see the [`anyscale_project` resource
-page](../resources/project.md) for a known timing limitation on `destroy` shortly after `apply`.
+This resource does not manage project access. See the [`anyscale_project` resource page](../resources/project.md) for a timing limitation on `destroy` shortly after `apply`.
 
 ## Cleaning up
 
@@ -230,29 +164,15 @@ page](../resources/project.md) for a known timing limitation on `destroy` shortl
 terraform destroy
 ```
 
-This tears down the `anyscale_cloud` resource - deregistering the cloud from Anyscale - and every
-GCP resource the module created: the VPC, the GCS bucket, both service accounts, and the project
-itself. That last one is worth pausing on: this scenario creates a brand-new GCP project rather
-than attaching to one you already had, so destroying it destroys that whole project, not just a
-bucket inside one you'll keep using either way.
+This deregisters the cloud from Anyscale and destroys every GCP resource the module created: the VPC, the GCS bucket, both service accounts, and **the project itself**, not just resources inside a project you keep.
 
-Google Cloud doesn't purge a deleted project instantly - it enters a 30-day pending-deletion state
-first, recoverable with `gcloud projects undelete <project-id>` until that window closes (see
-[Google's project deletion and restoration documentation](https://cloud.google.com/resource-manager/docs/delete-restore-projects)).
-Don't treat that window as a safety net for everything, though: some services, Cloud Storage
-included, can purge their contents in as little as 7 days, well before the project itself is gone.
-There's also no equivalent to the AWS guide's `anyscale_s3_force_destroy` flag here - this example
-doesn't expose one for the GCS bucket - so if you left it non-empty (for example, by running a
-workload against this cloud before tearing it down), `terraform destroy` can fail on that specific
-resource; empty the bucket yourself first rather than expecting a force-destroy escape hatch.
+Google Cloud keeps a deleted project for 30 days, recoverable with `gcloud projects undelete <project-id>` (see [Google's project deletion documentation](https://cloud.google.com/resource-manager/docs/delete-restore-projects)). That is not a safety net for everything: some services, including Cloud Storage, can purge their contents in as little as 7 days.
+
+Unlike the AWS guide, this example has no force-destroy flag for the GCS bucket. If a workload left objects in it, `terraform destroy` can fail on the bucket; empty it first.
 
 ## See also
 
-- [Create a VM cloud (AWS)](./create-a-vm-cloud.md) - the AWS equivalent of this same walkthrough,
-  the same all-in-one pattern applied to a different cloud provider
-- [`examples/gcp-vm-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/gcp-vm-basic) -
-  the complete, runnable version of this walkthrough, including an additional compute config
-  variation
-- [Cloud Resources guide](./cloud-resources.md) - provider support matrix, naming differences
-  between resources and data sources, and known limitations
-- [Compute Config guide](./compute-config.md) - versioning model and write-only fields
+- [Create a VM cloud (AWS)](./create-a-vm-cloud.md): the same pattern on AWS
+- [`examples/gcp-vm-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/gcp-vm-basic): the runnable version, with an additional compute config variation
+- [Cloud Resources guide](./cloud-resources.md): provider support, naming differences and known limitations
+- [Compute Config guide](./compute-config.md): versioning model and write-only fields
