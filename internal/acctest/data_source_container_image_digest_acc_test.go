@@ -107,6 +107,7 @@ func newContainerImageDigestDataSourceMockServer(t *testing.T, templateID, build
 // through either route rather than one being a coincidental pass-through of
 // the other's result.
 func TestAccContainerImageDataSource_DigestPopulatesFromLatestBuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f5_4_ds_digest_mock"

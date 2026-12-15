@@ -10,6 +10,7 @@ import (
 // same config), the data source pointed at the same cloud_id must reflect
 // that real state - not just echo config back.
 func TestAccSystemClusterDataSource_ReturnsObservedState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newMockSystemClusterServer(t)
@@ -47,6 +48,7 @@ data "anyscale_system_cluster" "test" {
 // design exists to avoid; asserting zero describe calls here is the
 // mutation-relevant check, not just "no error was returned."
 func TestAccSystemClusterDataSource_NotConfiguredReturnsCleanNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mockServer := newMockSystemClusterServer(t)
