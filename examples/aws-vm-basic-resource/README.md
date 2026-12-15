@@ -102,7 +102,7 @@ themselves, so the ongoing cost is the VPC/NAT/S3 infrastructure itself, not com
 | `customer_ingress_cidr_ranges` | CIDR block allowed through the security group on 443 | *(required, no default)* |
 | `cloud_name` | Name of both the Anyscale cloud and its attached cloud resource | `tf-aws-basic-test` |
 | `is_private_cloud` | Whether the cloud resource is private | `false` |
-| `auto_add_user` | Whether to automatically add users to the cloud | `false` |
+| `auto_add_user` | Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it `false` or omit it in an organization converted to role bindings. | `false` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for AWS resource names; must be unique per scenario/run | `as-aws-basic-` |
 | `anyscale_s3_force_destroy` | Allow `terraform destroy` to remove a non-empty S3 bucket | `true` |
