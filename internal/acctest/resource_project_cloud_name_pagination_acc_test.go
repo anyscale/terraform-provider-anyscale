@@ -128,6 +128,7 @@ func projectResult(id, name, createdAt, parentCloudID string) map[string]any {
 // page-2 cloud returns "Failed to resolve cloud name... no cloud found
 // with name..." instead of an ID.
 func TestAccProjectDataSource_CloudNameResolvesAcrossPages(t *testing.T) {
+	t.Parallel()
 	const targetCloudID = "cld_page_two_target"
 	const targetCloudName = "cloud-on-page-two"
 	const projectID = "prj_ds_page_two"
