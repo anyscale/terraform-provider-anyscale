@@ -4,6 +4,11 @@
 # reach a published page. Lines already on main are not checked, so existing
 # hits fall away as pages are touched.
 #
+# A word qualifies only if it cannot appear verbatim in a legitimate
+# instruction to a practitioner. That is why the list is two words: terms such
+# as "Computed" can be the exact attribute behavior a reader must act on.
+# Revisit "Computed" after a release with no allowlist churn.
+#
 # Scope: published pages only. docs/decisions/ and docs/deferred/ are
 # maintainer notes, where "backend" is the right word.
 #
