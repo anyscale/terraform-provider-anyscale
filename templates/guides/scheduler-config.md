@@ -191,7 +191,7 @@ for a complete, runnable version of this pattern.
 
 ## Warm pools
 
-A node group that names a [warm pool](../guides/compute-config.md#warm-pools) carries a `warm-pool` label
+A node group that names a [warm pool](./compute-config.md#warm-pools) carries a `warm-pool` label
 set to the pool's name, and other node groups carry no such label. Select on it in a resource
 flavor to give pool launches their own quota. Only the node group's pool sets this label: a
 workload label named `warm-pool` is ignored. The scheduler config only selects pools; they are
