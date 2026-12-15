@@ -285,6 +285,33 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
+			// ─── Object Storage ───────────────────────────────────
+			"object_storage": schema.SingleNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure.",
+				Attributes: map[string]schema.Attribute{
+					"bucket_name": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "The bucket name (e.g., my-bucket for S3, gs://my-bucket for GCP). Updated in place. A bare name and its scheme-prefixed form (s3://, gs://) are treated as the same bucket for plan purposes, so a bucket written with either form imports without a diff.",
+						PlanModifiers: []planmodifier.String{
+							bucketNameSemanticEqualPlanModifier{},
+						},
+					},
+					"region": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "Bucket region, if different from the cloud resource's region. Updated in place. A value equal to the cloud resource's own region is equivalent to leaving it unset: the backend cannot store the two apart, and both read back as null. A cloud resource from an older provider version with a null value reconciles with a one-time in-place update, never a replace.",
+						PlanModifiers: []planmodifier.String{
+							// See the doc comment on
+							// regionSemanticEqualPlanModifier (cloud_helpers.go).
+							regionSemanticEqualPlanModifier{},
+						},
+					},
+					"endpoint": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it on the backend.",
+					},
+				},
+			},
 		},
 
 		Blocks: map[string]schema.Block{
@@ -472,33 +499,6 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 								path.MatchRoot("gcp_config").AtName("memorystore_endpoint"),
 							),
 						},
-					},
-				},
-			},
-
-			// ─── Object Storage ───────────────────────────────────
-			"object_storage": schema.SingleNestedBlock{
-				MarkdownDescription: "Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure.",
-				Attributes: map[string]schema.Attribute{
-					"bucket_name": schema.StringAttribute{
-						Optional:            true,
-						MarkdownDescription: "The bucket name (e.g., my-bucket for S3, gs://my-bucket for GCP). Updated in place. A bare name and its scheme-prefixed form (s3://, gs://) are treated as the same bucket for plan purposes, so a bucket written with either form imports without a diff.",
-						PlanModifiers: []planmodifier.String{
-							bucketNameSemanticEqualPlanModifier{},
-						},
-					},
-					"region": schema.StringAttribute{
-						Optional:            true,
-						MarkdownDescription: "Bucket region, if different from the cloud resource's region. Updated in place. A value equal to the cloud resource's own region is equivalent to leaving it unset: the backend cannot store the two apart, and both read back as null. A cloud resource from an older provider version with a null value reconciles with a one-time in-place update, never a replace.",
-						PlanModifiers: []planmodifier.String{
-							// See the doc comment on
-							// regionSemanticEqualPlanModifier (cloud_helpers.go).
-							regionSemanticEqualPlanModifier{},
-						},
-					},
-					"endpoint": schema.StringAttribute{
-						Optional:            true,
-						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it on the backend.",
 					},
 				},
 			},
