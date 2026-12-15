@@ -193,7 +193,7 @@ for a complete, runnable version of this pattern.
 
 A node group that names a [warm pool](./compute-config.md#warm-pools) carries a `warm-pool` label
 set to the pool's name, and other node groups carry no such label. Select on it in a resource
-flavor to give pool launches their own quota. Only the node group's pool sets this label: a
+flavor to route pool launches to their own flavor, and give that flavor quota in a queue. Only the node group's pool sets this label: a
 workload label named `warm-pool` is ignored. The scheduler config only selects pools; they are
 created and changed through [`anyscale_warm_pool`](../resources/warm_pool.md).
 
