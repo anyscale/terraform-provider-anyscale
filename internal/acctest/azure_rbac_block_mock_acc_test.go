@@ -103,6 +103,7 @@ func withAzureDestroyCheck(steps []resource.TestStep, addr string) []resource.Te
 }
 
 func TestAccIAMRoleGrantResource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleBindingLifecycleMock(t)
 	var azure atomic.Bool
@@ -131,6 +132,7 @@ resource "anyscale_iam_role_grant" "test" {
 }
 
 func TestAccIAMUserGroupResource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	var azure atomic.Bool
@@ -155,6 +157,7 @@ resource "anyscale_iam_user_group" "test" {
 }
 
 func TestAccIAMUserGroupMembersResource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB)
 	user := "user"
@@ -189,6 +192,7 @@ resource "anyscale_iam_user_group_members" "test" {
 }
 
 func TestAccCloudAccessResource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	// The converted-org wrapper with converted=false is the ordinary legacy mock,
 	// including the userinfo and collaborator routes ModifyPlan's own guards read
@@ -212,6 +216,7 @@ func TestAccCloudAccessResource_AzureBlocked_MockServer(t *testing.T) {
 }
 
 func TestAccOrganizationUserRoleResource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockOrgUserRoleServer(t)
 	var azure atomic.Bool
@@ -248,6 +253,7 @@ func cloudConfigWithoutAutoAddUser(t *testing.T, url string) string {
 }
 
 func TestAccCloudResource_AzureAutoAddUserBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	var azure atomic.Bool
@@ -310,6 +316,7 @@ func azureDataSourceSteps(azure *atomic.Bool, config string) []resource.TestStep
 }
 
 func TestAccIAMRoleDataSource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleBindingLifecycleMock(t)
 	var azure atomic.Bool
@@ -324,6 +331,7 @@ data "anyscale_iam_role" "test" {
 }
 
 func TestAccIAMUserGroupDataSource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user := "user"
@@ -340,6 +348,7 @@ data "anyscale_iam_user_group" "test" {
 }
 
 func TestAccIAMUserGroupsDataSource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user := "user"
@@ -358,6 +367,7 @@ data "anyscale_iam_user_groups" "test" {
 // TestAccAzureClassificationNegativeSetResource_MockServer: under the Azure
 // classification every non-RBAC surface still creates, plans empty and destroys.
 func TestAccAzureClassificationNegativeSetResource_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for _, tc := range []struct {
 		name   string
