@@ -18,14 +18,24 @@ fi
 
 status=0
 for f in "${files[@]}"; do
-  [[ -f "$f" && "$f" == *_test.go ]] || continue
-  { grep -nE '^func TestAcc[A-Z]' "$f" || true; } | while IFS= read -r line; do
+  [[ "$f" == *_test.go ]] || continue
+  # grep exit 0 is a hit, 1 is no match, anything else (missing or unreadable
+  # file) is an error and fails the check.
+  rc=0
+  funcs=$(grep -nE '^func TestAcc[A-Z]' "$f") || rc=$?
+  if ((rc == 1)); then continue; fi
+  if ((rc != 0)); then
+    echo "acctest-names: cannot scan $f (grep exit $rc)" >&2
+    status=2
+    continue
+  fi
+  while IFS= read -r line; do
     name=$(printf '%s' "$line" | sed -E 's/^[0-9]+:func (TestAcc[A-Za-z0-9_]*).*/\1/')
     [[ "$name" == TestAccWakeGate ]] && continue
     if ! [[ "$name" =~ ^TestAcc[A-Za-z]+(DataSource|Resource) ]]; then
       echo "$f:${line%%:*}: $name matches no CI shard (needs ^TestAcc[A-Za-z]+(DataSource|Resource))" >&2
-      exit 1
+      ((status == 2)) || status=1
     fi
-  done || status=1
+  done <<<"$funcs"
 done
 exit "$status"

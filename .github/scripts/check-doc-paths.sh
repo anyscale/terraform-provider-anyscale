@@ -68,7 +68,10 @@ top = set(os.listdir("."))
 top.discard(".git")
 
 def ignored(path):
-    return subprocess.run(["git", "check-ignore", "-q", path]).returncode == 0
+    rc = subprocess.run(["git", "check-ignore", "-q", path]).returncode
+    if rc not in (0, 1):
+        raise SystemExit(f"git check-ignore failed (exit {rc}) for {path}")
+    return rc == 0
 
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 SPAN = re.compile(r"`([^`\n]+)`")
@@ -80,6 +83,7 @@ def exists(p):
 bad = []
 for f in sorted(files):
     if not os.path.isfile(f):
+        bad.append(f"{f}: cannot read file")
         continue
     base = os.path.dirname(rendered(f))
     in_fence = False

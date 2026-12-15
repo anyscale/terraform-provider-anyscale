@@ -26,6 +26,11 @@ for d in "${dirs[@]}"; do
   [[ -d "$d" ]] && existing+=("$d")
 done
 
+if ((${#existing[@]} == 0)); then
+  echo "example width: none of the example directories exist" >&2
+  exit 2
+fi
+
 find "${existing[@]}" -type f \( -name '*.tf' -o -name '*.sh' \) -print0 \
   | sort -z \
   | xargs -0 awk -v limit="$limit" '

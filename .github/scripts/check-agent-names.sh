@@ -28,32 +28,39 @@ skip() {
 }
 
 status=0
-scan_stream() { # label, reads stdin
-  local hits
-  if hits=$(grep -nE "$pattern" || true) && [[ -n "$hits" ]]; then
+# scan LABEL FILE: grep exit 0 is a hit, 1 is no match, anything else (missing
+# or unreadable file, bad pattern) is an error and fails the check.
+scan() {
+  local rc=0 hits
+  hits=$(grep -nE "$pattern" "$2") || rc=$?
+  if ((rc == 0)); then
     printf '%s\n' "$hits" | sed "s|^|$1:|"
     status=1
+  elif ((rc != 1)); then
+    echo "agent-names: cannot scan $2 (grep exit $rc)" >&2
+    status=2
   fi
 }
 
 case "${1:-}" in
   --msg)
-    # Comment lines are stripped by git, so ignore them here too.
-    scan_stream "commit message" < <(grep -vE '^#' "$2" || true)
+    # Every line is scanned, comment lines included: `git commit -m` keeps
+    # lines starting with # (cleanup defaults to whitespace there).
+    [[ $# -eq 2 ]] || { echo "usage: --msg FILE" >&2; exit 2; }
+    scan "commit message" "$2"
     ;;
   --stdin)
-    scan_stream "commit messages"
+    scan "commit messages" /dev/stdin
     ;;
   *)
     for f in "$@"; do
-      [[ -f "$f" ]] || continue
       skip "$f" && continue
-      scan_stream "$f" < "$f"
+      scan "$f" "$f"
     done
     ;;
 esac
 
-if ((status)); then
+if ((status == 1)); then
   echo "agent-names: remove agent/shard names (keep the reasoning, drop the attribution)." >&2
 fi
 exit "$status"

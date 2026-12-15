@@ -11,13 +11,22 @@ pattern='anyscale/product(#|@|/pull/|/commit/)|(product|monorepo)[ -]?(repo)?[ ]
 
 status=0
 for f in "$@"; do
-  [[ -f "$f" ]] || continue
   case "$f" in
     .crystl/* | .claude/* | .agents/* | AGENTS.md | CLAUDE.md | CONTRIBUTING.md | .github/scripts/check-product-citations.sh) continue ;;
   esac
-  if grep -nIE "$pattern" "$f" | sed "s|^|$f:|"; then status=1; fi
+  # grep exit 0 is a hit, 1 is no match, anything else (missing or unreadable
+  # file) is an error and fails the check.
+  rc=0
+  hits=$(grep -nE "$pattern" "$f") || rc=$?
+  if ((rc == 0)); then
+    printf '%s\n' "$hits" | sed "s|^|$f:|"
+    status=1
+  elif ((rc != 1)); then
+    echo "product-citations: cannot scan $f (grep exit $rc)" >&2
+    status=2
+  fi
 done
-if ((status)); then
+if ((status == 1)); then
   echo "product-citations: state the API behavior or cite the backend symbol, not a product commit/PR." >&2
 fi
 exit "$status"
