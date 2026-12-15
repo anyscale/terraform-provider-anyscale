@@ -1,0 +1,19 @@
+```
+release-note:changed
+resource/anyscale_cloud: Drop the rename history from the `lineage_tracking_enabled` and `aggregated_logs_enabled` descriptions.
+```
+
+```
+release-note:changed
+data-source/anyscale_cloud: Drop the rename history from the `lineage_tracking_enabled` and `aggregated_logs_enabled` descriptions.
+```
+
+```
+release-note:changed
+data-source/anyscale_clouds: Drop the rename history from the `aggregated_logs_enabled` description.
+```
+
+```
+release-note:changed
+resource/anyscale_container_image_registry: Drop the upgrade history from the `id` description.
+```
