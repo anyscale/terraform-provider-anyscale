@@ -101,11 +101,49 @@ func resolveDefaultKnownGoodCloudID(t *testing.T) string {
 // re-resolved if the cloud is gone.
 func GetTestCloudID(t *testing.T) string {
 	id := resolveTestCloudID(t)
+	maskCloudIDInCI(os.Stdout, id)
 	cloudIDMutex.Lock()
 	name := cachedTestCloudName
 	cloudIDMutex.Unlock()
 	ensureCloudAwake(t, id, cloudLabelFor(name))
 	return id
+}
+
+var maskedCloudIDs sync.Map
+
+// cloudsListPath is the cloud list endpoint. listCloudsMasked is the only
+// caller of it in this package's helpers: a new listing must go through that
+// helper so every cloud ID it receives is masked before anything can use it.
+const cloudsListPath = "/api/v2/clouds"
+
+// listCloudsMasked pages through every cloud and masks each ID in CI logs
+// before returning, so no caller can wake, log or select a cloud first.
+func listCloudsMasked[T any](ctx context.Context, client *provider.Client, idOf func(T) string,
+	parse func(body []byte) ([]T, *string, error),
+) ([]T, error) {
+	rows, err := provider.PaginatedRequest(ctx, client, cloudsListPath, nil, parse)
+	for _, r := range rows {
+		maskCloudIDInCI(os.Stdout, idOf(r))
+	}
+	return rows, err
+}
+
+// maskCloudIDInCI asks GitHub Actions to redact id from the rest of the job
+// log, once per ID. The `::add-mask::` workflow command is documented to mask
+// the value in subsequent log output and is not itself shown. Framework
+// failure output (for example a TestCheckResourceAttr mismatch) prints values
+// this package does not author, so masking is what keeps the ID out of public
+// logs. It does nothing outside GitHub Actions.
+func maskCloudIDInCI(w io.Writer, id string) {
+	if id == "" || os.Getenv("GITHUB_ACTIONS") != "true" {
+		return
+	}
+	// Once.Do blocks every other caller for this ID until the first has
+	// written the command, so nothing can log the ID before it is masked.
+	once, _ := maskedCloudIDs.LoadOrStore(id, new(sync.Once))
+	once.(*sync.Once).Do(func() {
+		_, _ = fmt.Fprintf(w, "::add-mask::%s\n", id)
+	})
 }
 
 // resolveTestCloudID is the resolution behind GetTestCloudID, before the
@@ -121,7 +159,7 @@ func resolveTestCloudID(t *testing.T) string {
 			return cachedTestCloudID
 		}
 		// Cached cloud no longer exists, clear cache and re-discover
-		t.Logf("Cached cloud ID %s no longer exists, clearing cache and re-discovering", cachedTestCloudID)
+		t.Logf("Cached test cloud no longer exists, clearing cache and re-discovering")
 		cachedTestCloudID = ""
 		cachedTestCloudName = ""
 	}
@@ -132,7 +170,7 @@ func resolveTestCloudID(t *testing.T) string {
 	// Priority 1: Explicit cloud ID
 	if envCloudID := os.Getenv("ANYSCALE_TEST_CLOUD_ID"); envCloudID != "" {
 		requireTestCloudExists(t, envCloudID)
-		t.Logf("Using test cloud ID from ANYSCALE_TEST_CLOUD_ID: %s", envCloudID)
+		t.Logf("Using test cloud ID from ANYSCALE_TEST_CLOUD_ID")
 		cachedTestCloudID = envCloudID
 		return cachedTestCloudID
 	}
@@ -157,7 +195,7 @@ func resolveTestCloudID(t *testing.T) string {
 	// (ID not hardcoded). Gives every run a healthy cloud with zero setup;
 	// falls through if the name does not resolve in the current org.
 	if id := resolveDefaultKnownGoodCloudID(t); id != "" {
-		t.Logf("Using default known-good test cloud: %s (%s)", defaultKnownGoodCloudName, id)
+		t.Logf("Using default known-good test cloud: %s", defaultKnownGoodCloudName)
 		cachedTestCloudID = id
 		cachedTestCloudName = defaultKnownGoodCloudName
 		return cachedTestCloudID
@@ -200,7 +238,7 @@ func GetTestCloudName(t *testing.T) string {
 			return cachedTestCloudName
 		}
 		// Cached cloud no longer exists, clear cache and re-discover
-		t.Logf("Cached cloud %s (ID: %s) no longer exists, clearing cache and re-discovering", cachedTestCloudName, cachedTestCloudID)
+		t.Logf("Cached cloud %s no longer exists, clearing cache and re-discovering", cachedTestCloudName)
 		cachedTestCloudID = ""
 		cachedTestCloudName = ""
 	}
@@ -267,6 +305,7 @@ func validateCloudExists(cloudID string) bool {
 // unrelated 404 deep inside a test. Any other error fails too, rather than
 // skipping, so an API outage cannot turn the suite green.
 func requireTestCloudExists(t *testing.T, cloudID string) {
+	maskCloudIDInCI(os.Stdout, cloudID)
 	t.Helper()
 	skipIfCredentialsWithheld(t)
 	client, err := GetTestClient()
@@ -275,18 +314,18 @@ func requireTestCloudExists(t *testing.T, cloudID string) {
 	}
 	resp, err := client.DoRequest(context.Background(), "GET", fmt.Sprintf("/api/v2/clouds/%s", cloudID), nil)
 	if err != nil {
-		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: failed to look up cloud %s: %v", cloudID, err)
+		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: failed to look up the cloud: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return
 	case http.StatusNotFound:
-		t.Fatalf("ANYSCALE_TEST_CLOUD_ID=%s does not name a cloud visible to this token (404). "+
-			"Check the ID and that ANYSCALE_CLI_TOKEN belongs to the same org, or unset it to use the default test cloud.", cloudID)
+		t.Fatalf("ANYSCALE_TEST_CLOUD_ID does not name a cloud visible to this token (404). " +
+			"Check the ID and that ANYSCALE_CLI_TOKEN belongs to the same org, or unset it to use the default test cloud.")
 	default:
 		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: looking up cloud %s returned status %d: %s", cloudID, resp.StatusCode, string(body))
+		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: looking up the cloud returned status %d: %s", resp.StatusCode, string(body))
 	}
 }
 
@@ -310,9 +349,9 @@ func resolveCloudNameToID(t *testing.T, cloudName string) (string, error) {
 		return "", err
 	}
 	if matchCount > 1 {
-		t.Logf("Warning: Multiple clouds (%d) found with name '%s', using most recent: %s", matchCount, cloudName, id)
+		t.Logf("Warning: Multiple clouds (%d) found with name '%s', using most recent", matchCount, cloudName)
 	}
-	t.Logf("Resolved cloud name '%s' to ID: %s", cloudName, id)
+	t.Logf("Resolved cloud name '%s' to a cloud ID", cloudName)
 	return id, nil
 }
 
@@ -335,7 +374,7 @@ func resolveCloudNameToIDCore(cloudName string) (string, int, error) {
 		Name      string `json:"name"`
 		CreatedAt string `json:"created_at"`
 	}
-	clouds, err := provider.PaginatedRequest(context.Background(), client, "/api/v2/clouds", nil,
+	clouds, err := listCloudsMasked(context.Background(), client, func(c cloudSummary) string { return c.ID },
 		func(body []byte) ([]cloudSummary, *string, error) {
 			var page struct {
 				Results  []cloudSummary `json:"results"`
@@ -520,7 +559,7 @@ type testCloudRow struct {
 // metadata.next_paging_token. Pagination travels in the query string, which is
 // where the API reads it.
 func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testCloudRow, error) {
-	return provider.PaginatedRequest(ctx, client, "/api/v2/clouds", nil,
+	return listCloudsMasked(ctx, client, func(r testCloudRow) string { return r.ID },
 		func(body []byte) ([]testCloudRow, *string, error) {
 			var resp struct {
 				Results  []testCloudRow `json:"results"`
@@ -638,9 +677,9 @@ func autoDiscoverTestCloud(t *testing.T) (cloudID string, cloudName string, err 
 	}
 
 	if bestCloud.Priority == 1 {
-		t.Logf("Auto-discovered cloud (no test-specific cloud found): %s (ID: %s)", bestCloud.Name, bestCloud.ID)
+		t.Logf("Auto-discovered cloud (no test-specific cloud found): %s", bestCloud.Name)
 	} else {
-		t.Logf("Auto-discovered test cloud: %s (ID: %s)", bestCloud.Name, bestCloud.ID)
+		t.Logf("Auto-discovered test cloud: %s", bestCloud.Name)
 	}
 	if len(testClouds) > 1 {
 		t.Logf("Note: Found %d clouds, selected '%s' based on priority and recency", len(testClouds), bestCloud.Name)
@@ -667,41 +706,19 @@ func GetAnyCloudID(t *testing.T) string {
 		t.Fatalf("GetAnyCloudID: failed to get test client: %v", err)
 	}
 
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/clouds", nil)
+	clouds, err := listAllTestClouds(context.Background(), client)
 	if err != nil {
 		t.Fatalf("GetAnyCloudID: failed to list clouds: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode != 200 {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("GetAnyCloudID: list clouds returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("GetAnyCloudID: failed to read response: %v", err)
-	}
-
-	var cloudsResp struct {
-		Results []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"results"`
-	}
-
-	if err := json.Unmarshal(body, &cloudsResp); err != nil {
-		t.Fatalf("GetAnyCloudID: failed to parse clouds response: %v", err)
-	}
-
-	if len(cloudsResp.Results) == 0 {
+	if len(clouds) == 0 {
 		t.Skip("No cloud available - no clouds found in the account.")
 		return ""
 	}
 
 	// Return the first available cloud
-	cachedAnyCloudID = cloudsResp.Results[0].ID
-	t.Logf("Using cloud for data source test: %s (ID: %s)", cloudsResp.Results[0].Name, cachedAnyCloudID)
+	cachedAnyCloudID = clouds[0].ID
+	t.Logf("Using cloud for data source test: %s", clouds[0].Name)
 	return cachedAnyCloudID
 }
 
@@ -778,7 +795,7 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 
 	// Every page: the fixture or auto-discovered cloud may sit past the first page in an org
 	// with many clouds.
-	results, err := provider.PaginatedRequest(context.Background(), client, "/api/v2/clouds", nil,
+	results, err := listCloudsMasked(context.Background(), client, func(c listedCloud) string { return c.ID },
 		func(body []byte) ([]listedCloud, *string, error) {
 			var page struct {
 				Results  []listedCloud `json:"results"`
@@ -815,11 +832,11 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 			// later call gets a real chance to see this cloud once the
 			// blip clears, instead of it being silently excluded forever.
 			allDefinitive = false
-			t.Logf("  skipping %s (ID: %s): could not determine resource status (transient error), not caching this result", cloud.Name, cloud.ID)
+			t.Logf("  skipping %s: could not determine resource status (transient error), not caching this result", cloud.Name)
 			continue
 		}
 		if !hasResources {
-			t.Logf("  skipping %s (ID: %s): no cloud resources configured", cloud.Name, cloud.ID)
+			t.Logf("  skipping %s: no cloud resources configured", cloud.Name)
 			continue
 		}
 		clouds = append(clouds, CloudInfo{
@@ -842,7 +859,7 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 
 	t.Logf("Found %d configured clouds for testing", len(clouds))
 	for _, c := range clouds {
-		t.Logf("  - %s (ID: %s, provider: %s, compute_stack: %s)", c.Name, c.ID, c.Provider, c.ComputeStack)
+		t.Logf("  - %s (provider: %s, compute_stack: %s)", c.Name, c.Provider, c.ComputeStack)
 	}
 
 	// Only a genuine, fully-definitive resolution is cached - the early
@@ -912,7 +929,7 @@ func GetAllVMClouds(t *testing.T) []CloudInfo {
 			if !seen[key] {
 				seen[key] = true
 				vmClouds = append(vmClouds, cloud)
-				t.Logf("Selected %s VM cloud for testing: %s (ID: %s)", cloud.Provider, cloud.Name, cloud.ID)
+				t.Logf("Selected %s VM cloud for testing: %s", cloud.Provider, cloud.Name)
 				ensureCloudAwake(t, cloud.ID, cloudLabelFor(cloud.Name))
 			}
 		}
@@ -938,7 +955,7 @@ func GetAllK8sClouds(t *testing.T) []CloudInfo {
 	for _, cloud := range allClouds {
 		if cloud.IsK8s() {
 			k8sClouds = append(k8sClouds, cloud)
-			t.Logf("Selected K8S cloud for testing: %s (ID: %s)", cloud.Name, cloud.ID)
+			t.Logf("Selected K8S cloud for testing: %s", cloud.Name)
 		}
 	}
 

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"sort"
 	"testing"
-
-	"github.com/anyscale/terraform-provider-anyscale/internal/provider"
 )
 
 // cloudStateEnum is the value set of GET /api/v2/clouds `state` (CloudState in the backend's
@@ -38,7 +36,7 @@ func TestAccCloudResource_ListRowsCarryEnumState(t *testing.T) {
 	type row struct {
 		State *string `json:"state"`
 	}
-	rows, err := provider.PaginatedRequest(context.Background(), client, "/api/v2/clouds", nil,
+	rows, err := listCloudsMasked(context.Background(), client, func(row) string { return "" },
 		func(body []byte) ([]row, *string, error) {
 			var page struct {
 				Results  *[]row `json:"results"`
