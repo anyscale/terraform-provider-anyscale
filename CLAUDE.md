@@ -474,8 +474,7 @@ for acceptance and example testing whenever a test needs one, without asking, on
 - Never change the STATIC cloud's own configuration, IAM role or trust policy, and never touch
   anything you did not create.
 
-Create real infrastructure only through `go test`, `make testacc`, the scenario targets below (their
-scripts run apply and destroy and tear down from an EXIT trap) or the API. A hand-typed
+Create real infrastructure only through `go test`, `make testacc` or the API. A hand-typed
 `terraform apply` or `terraform destroy` stays denied. Real **AKS** infrastructure is **not**
 covered — hold Azure creation until told otherwise.
 
