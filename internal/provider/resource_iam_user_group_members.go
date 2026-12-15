@@ -84,7 +84,7 @@ func (r *IAMUserGroupMembersResource) Schema(ctx context.Context, req resource.S
 				Required:    true,
 				ElementType: types.StringType,
 				MarkdownDescription: "Email addresses of the group's members. Each must already belong to the organization; invite new users first. " +
-					"Emails match case-insensitively. An empty set removes every member. A member who leaves the organization drops out of this set on the next refresh.",
+					"Emails match case-insensitively. An empty set removes every member. A member who leaves the organization drops out of this set on the next `terraform plan`.",
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
 					caseInsensitiveUniqueEmailsValidator{},

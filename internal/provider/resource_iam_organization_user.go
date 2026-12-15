@@ -150,7 +150,7 @@ func organizationUserSchemaV1() schema.Schema {
 				// a no-op, so Read is the only place this attribute can be acted on. Set to
 				// true, a lapsed resource is dropped from state during refresh, which makes
 				// the next plan a visible create.
-				MarkdownDescription: "Issue a new invitation if a previous one expired unaccepted (default `false`). When `false`, each refresh warns and sends nothing. When `true`, refresh drops the lapsed resource and the plan shows a create; the new invitation has a new link (the old one stays dead) and counts against the daily invitation limit.",
+				MarkdownDescription: "Issue a new invitation if a previous one expired unaccepted (default `false`). When `false`, each `terraform plan` warns and sends nothing. When `true`, Terraform drops the lapsed resource and the plan shows a create; the new invitation has a new link (the old one stays dead) and counts against the daily invitation limit.",
 			},
 
 			"user_id": schema.StringAttribute{

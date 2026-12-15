@@ -82,7 +82,7 @@ func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest
 		// anyscale_project state is affected, not just ones that used the block.
 		Version: 2,
 		MarkdownDescription: "Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.\n\n" +
-			"**`terraform destroy` shortly after `apply` may pause before succeeding.** Deleting a project created in the last five minutes can hit a transient backend permission-check race, which the provider retries for up to 90 seconds - invisible unless `TF_LOG` is `WARN` or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.",
+			"**`terraform destroy` shortly after `apply` may pause before succeeding.** Deleting a project created in the last five minutes can hit a transient permission-check race in Anyscale, which the provider retries for up to 90 seconds - invisible unless `TF_LOG` is `WARN` or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -96,7 +96,7 @@ func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest
 			// Cloud reference
 			"cloud_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The cloud ID for this project. If a later refresh finds the backend reports no associated cloud (an inconsistent state), this reads as null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).",
+				MarkdownDescription: "The cloud ID for this project. If Anyscale later reports no associated cloud (an inconsistent state), the value is null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},

@@ -1,0 +1,3 @@
+```release-note:changed
+provider: Rewrote descriptions on the project, compute config, container image registry, warm pool, IAM organization user, invitation and user group members pages, and the user data source, to say what you see rather than how the provider works internally. No behavior changes.
+```

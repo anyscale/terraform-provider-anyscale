@@ -301,8 +301,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Validators: []validator.Int64{
 					int64validator.AtLeast(0),
 				},
-				Description:         "Number of minutes after which idle clusters using this compute config will be terminated. 0 disables idle termination. If never set, the backend default (120) applies. Removing it from configuration later keeps the current value; set 120 explicitly to restore the default.",
-				MarkdownDescription: "Number of minutes after which idle clusters using this compute config will be terminated. `0` disables idle termination. If never set, the backend default (120) applies. Removing it from configuration later keeps the current value; set `120` explicitly to restore the default.",
+				Description:         "Number of minutes after which idle clusters using this compute config will be terminated. 0 disables idle termination. If never set, Anyscale's default (120) applies. Removing it from configuration later keeps the current value; set 120 explicitly to restore the default.",
+				MarkdownDescription: "Number of minutes after which idle clusters using this compute config will be terminated. `0` disables idle termination. If never set, Anyscale's default (120) applies. Removing it from configuration later keeps the current value; set `120` explicitly to restore the default.",
 			},
 			"maximum_uptime_minutes": schema.Int64Attribute{
 				// Optional only: the backend applies no default and returns null
@@ -381,8 +381,8 @@ func additionalResourceAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"cloud_resource": schema.StringAttribute{
 			Required:            true,
-			Description:         "The cloud resource this entry targets. Must be unique across additional_resources, and distinct from the top-level cloud_resource when that is also explicitly set (validated at plan time). If the top-level cloud_resource is left unset, this is not checked against the cloud's implicit default resource, and a collision would only surface as a backend error at apply.",
-			MarkdownDescription: "The cloud resource this entry targets. Must be unique across `additional_resources`, and distinct from the top-level `cloud_resource` when that is also explicitly set (validated at plan time). If the top-level `cloud_resource` is left unset, this is not checked against the cloud's implicit default resource, and a collision would only surface as a backend error at apply.",
+			Description:         "The cloud resource this entry targets. Must be unique across additional_resources, and distinct from the top-level cloud_resource when that is also explicitly set (validated at plan time). If the top-level cloud_resource is left unset, this is not checked against the cloud's implicit default resource, and a collision would only surface as an error from Anyscale at apply.",
+			MarkdownDescription: "The cloud resource this entry targets. Must be unique across `additional_resources`, and distinct from the top-level `cloud_resource` when that is also explicitly set (validated at plan time). If the top-level `cloud_resource` is left unset, this is not checked against the cloud's implicit default resource, and a collision would only surface as an error from Anyscale at apply.",
 		},
 		"zones": schema.ListAttribute{
 			ElementType:         types.StringType,
