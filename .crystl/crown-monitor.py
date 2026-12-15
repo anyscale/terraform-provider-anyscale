@@ -23,7 +23,10 @@ prints one short line per change instead of exiting, so the consumer never
 re-arms it. It uses the same wake conditions and the same state cache, so a
 restart repeats nothing. If the watcher was gone for longer than
 --gap-seconds, the first changes after the gap print as ONE summary line, not
-one per item. A failed read prints nothing. It prints a heartbeat line every
+one per item. A quiet poll refreshes the state file's modification time, so a
+restart after a quiet hour is not mistaken for an outage. A workflow run in
+progress never replaces its last finished result, so a finished-to-finished
+change that happens across a run is still reported. A failed read prints nothing. It prints a heartbeat line every
 --heartbeat-seconds, and a WARN line when the PR list stays unreadable for
 --warn-polls polls in a row, so a stuck watcher cannot pass for a quiet repo.
 A fatal error prints a FATAL line and exits 2.
@@ -181,6 +184,8 @@ def stream_line(a, b, k):
         n = k[2:]
         if a is None:
             return f"#{n} opened {_label(b)} {b[3][:30]}".rstrip()
+        if _label(a) == _label(b) and a[3] != b[3]:
+            return f"#{n} retitled: {b[3][:40]}"
         return f"#{n} {_label(a)} -> {_label(b)}"
     if isinstance(a, list) or isinstance(b, list):
         x, y = set(a or []), set(b or [])
@@ -209,7 +214,14 @@ def stream(poll, heartbeat, gap_after, warn_polls):
                 save(cur); base = cur
                 print(f"armed {len(cur)} items", flush=True)
             else:
+                for k in cur:                                  # a run in progress keeps the last finished result
+                    if k.startswith("wf:") and cur[k] == "running" and base.get(k) not in (None, "running"):
+                        cur[k] = base[k]
                 ch = diff(base, cur)
+                quiet = False
+                for k in cur:                                  # first finished result after a run in progress: baseline it silently
+                    if k.startswith("wf:") and base.get(k) == "running" and cur[k] not in (None, "running"):
+                        base = dict(base, **{k: cur[k]}); quiet = True
                 if ch:
                     keys = [c.split(": ", 1)[0] for c in ch]
                     if now - last_ok > gap_after:
@@ -219,6 +231,10 @@ def stream(poll, heartbeat, gap_after, warn_polls):
                         for k in keys:
                             print(stream_line(base.get(k), cur.get(k), k), flush=True)
                     save(cur); base = cur; changes += len(keys)
+                elif quiet:
+                    save(base)
+                else:
+                    os.utime(STATE, None)                      # a quiet poll still counts as a successful one
             last_ok = now
         if now - last_hb >= heartbeat:
             open_prs = sum(1 for k in (base or {}) if k.startswith("pr"))
