@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,22 +16,26 @@ import (
 )
 
 // TestAccServiceResource_GcsTracingWriteThrough is the real-API check of ray_gcs_external_storage_config
-// and tracing_config (docs/decisions/service-gcs-tracing, Gate 2). One service, five steps:
+// and tracing_config (docs/decisions/service-gcs-tracing, Gate 2). It needs no Redis and no
+// unhealthy service: the service is RUNNING at every step. One service, five steps:
 //
-//  1. ROLLOUT with a custom GCS address and tracing: state equals the configuration (the
-//     backend-filled redis_certificate_path is not read back) and a GET shows both on the live
-//     primary version.
+//  1. ROLLOUT with tracing {enabled, sampling_ratio 0.5} and gcs {enable = true}, no address.
+//     A GET shows the stored tracing exactly as sent and the stored gcs null (the no-Redis shape
+//     from the Gate 1 probe), so the test fails loudly if the cloud ever has Redis. State equals
+//     the configuration.
 //  2. The same configuration plans empty.
-//  3. IN_PLACE with both attributes removed and a changed ray_serve_config: the update succeeds
-//     and a GET shows the address and tracing unchanged.
-//  4. ROLLOUT with both still unset: a GET shows both null (the default for a cloud with no Redis).
-//  5. IN_PLACE that adds tracing is rejected at plan time (the backend refuses it too, logged in
-//     the Gate 1 probe, so no apply is attempted).
+//  3. IN_PLACE with both attributes removed and a changed ray_serve_config: applies, and a GET still
+//     shows tracing 0.5.
+//  4. ROLLOUT with both still unset: a GET shows tracing null.
+//  5. IN_PLACE adding tracing is rejected.
 //
-// The address is unreachable on purpose, so the steps use short timeouts. Run it only against
-// the sandbox org:
+// Step 5 is the plan-time rejection of a change IN_PLACE cannot apply; the apply is never sent.
+// The backend's own refusal is the Gate 1 probe row. A custom Redis address is covered by the mock
+// tests only: no live deploy with one has been verified here.
 //
 //	TF_ACC=1 go test ./internal/acctest -run '^TestAccServiceResource_GcsTracingWriteThrough$' -v -count=1
+//
+// Set ANYSCALE_TEST_LOG_IDS=1 to log the service id.
 func TestAccServiceResource_GcsTracingWriteThrough(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	PreCheck(t)
@@ -51,7 +56,6 @@ func TestAccServiceResource_GcsTracingWriteThrough(t *testing.T) {
 
 	const buildID = "anyscaleray2561-slim-py312-cu129"
 	const workingDir = "https://github.com/anyscale/first-service/archive/refs/heads/main.zip"
-	const address = "redis.tfacc-probe.invalid:6379"
 	name := UniqueName(t, "gcs-tracing")
 
 	cfg := func(strategy, marker, attrs string) string {
@@ -64,9 +68,9 @@ resource "anyscale_service" "test" {
   rollout_strategy  = %[7]q
 %[8]s
   timeouts {
-    create = "3m"
-    update = "3m"
-    delete = "10m"
+    create = "30m"
+    update = "30m"
+    delete = "15m"
   }
 
   ray_serve_config = {
@@ -85,51 +89,45 @@ resource "anyscale_service" "test" {
 }
 `, name, projectID, buildID, cc.ConfigID, workingDir, marker, strategy, attrs)
 	}
-	attrs := fmt.Sprintf(`
+	attrs := `
   ray_gcs_external_storage_config = {
-    address = %q
+    enable = true
   }
-  tracing_config = {
-    enabled        = true
-    sampling_ratio = 0.5
-  }
-`, address)
-	addTracingOnly := `
   tracing_config = {
     enabled        = true
     sampling_ratio = 0.5
   }
 `
+	addTracing := `
+  tracing_config = {
+    sampling_ratio = 0.25
+  }
+`
+	const tracingAsSent = `{"exporter_import_path":null,"sampling_ratio":0.5,"enabled":true}`
 
-	// live reads the primary version's two fields from the API.
-	live := func(s *terraform.State) (gcs, tracing string, err error) {
-		rs, ok := s.RootModule().Resources["anyscale_service.test"]
-		if !ok {
-			return "", "", fmt.Errorf("anyscale_service.test not in state")
-		}
-		return liveServiceGCSAndTracing(t, client, rs.Primary.ID)
-	}
-	checkLive := func(wantGCS, wantTracing func(string) bool, label string) resource.TestCheckFunc {
+	checkLive := func(label, wantGCS, wantTracing string) resource.TestCheckFunc {
 		return func(s *terraform.State) error {
-			gcs, tracing, err := live(s)
+			rs, ok := s.RootModule().Resources["anyscale_service.test"]
+			if !ok {
+				return fmt.Errorf("anyscale_service.test not in state")
+			}
+			if os.Getenv("ANYSCALE_TEST_LOG_IDS") == "1" {
+				t.Logf("service id: %s", rs.Primary.ID)
+			}
+			gcs, tracing, err := liveServiceGCSAndTracing(t, client, rs.Primary.ID)
 			if err != nil {
 				return err
 			}
-			t.Logf("%s: ray_gcs_external_storage_config=%s tracing_config=%s", label, carryRedact(gcs), carryRedact(tracing))
-			if !wantGCS(gcs) {
-				return fmt.Errorf("%s: live ray_gcs_external_storage_config = %s", label, carryRedact(gcs))
+			t.Logf("%s: live ray_gcs_external_storage_config=%s tracing_config=%s", label, gcs, tracing)
+			if !sameJSON(gcs, wantGCS) {
+				return fmt.Errorf("%s: live ray_gcs_external_storage_config = %s, want %s", label, gcs, wantGCS)
 			}
-			if !wantTracing(tracing) {
-				return fmt.Errorf("%s: live tracing_config = %s", label, carryRedact(tracing))
+			if !sameJSON(tracing, wantTracing) {
+				return fmt.Errorf("%s: live tracing_config = %s, want %s", label, tracing, wantTracing)
 			}
 			return nil
 		}
 	}
-	hasAddress := func(g string) bool { return strings.Contains(g, address) }
-	hasTracing := func(tr string) bool {
-		return strings.Contains(tr, `"sampling_ratio":0.5`) && strings.Contains(tr, `"enabled":true`)
-	}
-	isNull := func(v string) bool { return v == "null" }
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -137,13 +135,13 @@ resource "anyscale_service" "test" {
 			{
 				Config: cfg("ROLLOUT", "1", attrs),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("anyscale_service.test", "ray_gcs_external_storage_config.address", address),
+					resource.TestCheckResourceAttr("anyscale_service.test", "ray_gcs_external_storage_config.enable", "true"),
+					resource.TestCheckNoResourceAttr("anyscale_service.test", "ray_gcs_external_storage_config.address"),
 					resource.TestCheckNoResourceAttr("anyscale_service.test", "ray_gcs_external_storage_config.redis_certificate_path"),
-					resource.TestCheckNoResourceAttr("anyscale_service.test", "ray_gcs_external_storage_config.enable"),
 					resource.TestCheckResourceAttr("anyscale_service.test", "tracing_config.enabled", "true"),
 					resource.TestCheckResourceAttr("anyscale_service.test", "tracing_config.sampling_ratio", "0.5"),
 					resource.TestCheckNoResourceAttr("anyscale_service.test", "tracing_config.exporter_import_path"),
-					checkLive(hasAddress, hasTracing, "step 1 rollout"),
+					checkLive("step 1 rollout", "null", tracingAsSent),
 				),
 			},
 			{
@@ -152,18 +150,27 @@ resource "anyscale_service" "test" {
 			},
 			{
 				Config: cfg("IN_PLACE", "2", ""),
-				Check:  checkLive(hasAddress, hasTracing, "step 3 in-place, attributes removed"),
+				Check:  checkLive("step 3 in-place, attributes removed", "null", tracingAsSent),
 			},
 			{
 				Config: cfg("ROLLOUT", "3", ""),
-				Check:  checkLive(isNull, isNull, "step 4 rollout, attributes unset"),
+				Check:  checkLive("step 4 rollout, attributes unset", "null", "null"),
 			},
 			{
-				Config:      cfg("IN_PLACE", "4", addTracingOnly),
-				ExpectError: regexp.MustCompile(`(?s)IN_PLACE.*permits changing only ray_serve_config.*tracing_config`),
+				Config:      cfg("IN_PLACE", "4", addTracing),
+				ExpectError: regexp.MustCompile(`non-ray-serve config has been altered`),
 			},
 		},
 	})
+}
+
+// sameJSON reports whether two JSON documents are equal ignoring key order and whitespace.
+func sameJSON(a, b string) bool {
+	var x, y any
+	if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
+		return false
+	}
+	return fmt.Sprint(x) == fmt.Sprint(y)
 }
 
 // liveServiceGCSAndTracing returns the primary version's ray_gcs_external_storage_config and

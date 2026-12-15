@@ -60,19 +60,23 @@ The mock asserts the omission instead.
 
 ## Gate 2: framework/Core contract
 
-`TestAccServiceResource_GcsTracingWriteThrough` (real API, test cloud, cleaned up):
+`TestAccServiceResource_GcsTracingWriteThrough` (real API, static test cloud, child records only).
+It needs no Redis and no custom address, and the service is RUNNING at every step:
 
-1. ROLLOUT with a custom address and tracing: state equals config (`redis_certificate_path` and
-   `enable` stay null); a GET shows both on the live primary version.
-2. Same config: empty plan.
-3. IN_PLACE, both attributes removed, `ray_serve_config` changed: succeeds; GET shows the address
-   and tracing unchanged.
-4. ROLLOUT, still unset: GET shows both null.
-5. IN_PLACE adding tracing: rejected at plan time. The backend's own refusal is the Gate 1 row
-   above.
+1. ROLLOUT with `tracing_config {enabled = true, sampling_ratio = 0.5}` and
+   `ray_gcs_external_storage_config {enable = true}`. State equals config; a GET shows the stored
+   tracing exactly as sent and the stored GCS config `null` (the no-Redis shape above, so the step
+   fails loudly if the cloud ever gains Redis).
+2. Same config: empty plan (nothing is read back).
+3. IN_PLACE, both attributes removed, `ray_serve_config` changed: applies; GET still shows tracing 0.5.
+4. ROLLOUT, both still unset: GET shows tracing `null`.
+5. IN_PLACE adding tracing: rejected at plan time (the message names the backend's "non-ray-serve
+   config has been altered"). The backend's own 400 is the Gate 1 row above.
 
-The address is unreachable on purpose, so the service may not become healthy within the short
-step timeouts. Whether steps 1 and 3 then apply cleanly is settled by the CI run, not assumed.
+The custom-address round trip (send as written, backend-derived `redis_certificate_path` not read
+back) and "ROLLOUT with null omits the key, never `{"enable": false}`" are covered by mock tests
+only. No live deploy with a custom address has been verified end to end: Gate 1 shows the API
+accepts and stores one, not that the service runs.
 
 ## Import
 
