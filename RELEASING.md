@@ -88,8 +88,10 @@ it. Pushing the tag is what triggers the automated release.
 - Confirm the [GitHub Release](https://github.com/anyscale/terraform-provider-anyscale/releases)
   exists, its **body matches the `CHANGELOG.md` section** for this version, and it has the signed
   assets (`..._SHA256SUMS`, `..._SHA256SUMS.sig`, the per-OS/arch zips, and `..._manifest.json`).
-- Within a few minutes the version should appear on the
-  [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest).
+- The version's page on the
+  [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest) updates
+  within minutes, but the versions list that `terraform init` reads can lag by about 20 minutes.
+  Step 4 waits for that list.
 
 ### 4. Bump the upgrade tests' starting version
 The acceptance tests in `internal/acctest/resource_upgrade_latest_release_acc_test.go` apply a
