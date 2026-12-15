@@ -86,13 +86,22 @@ it. Pushing the tag is what triggers the automated release.
 ### 3. Verify
 - Watch the **Release** workflow run to completion in the Actions tab.
 - Confirm the [GitHub Release](https://github.com/anyscale/terraform-provider-anyscale/releases)
-  exists, its **body matches the `CHANGELOG.md` section** for this version plus the appended
-  [verification steps](#verifying-a-release), and it has the signed assets (`..._SHA256SUMS`,
-  `..._SHA256SUMS.sig`, the per-OS/arch zips, and `..._manifest.json`).
+  exists, its **body matches the `CHANGELOG.md` section** for this version, and it has the signed
+  assets (`..._SHA256SUMS`, `..._SHA256SUMS.sig`, the per-OS/arch zips, and `..._manifest.json`).
 - The version's page on the
   [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest) updates
   within minutes, but the versions list that `terraform init` reads can lag by about 20 minutes.
   Step 4 waits for that list.
+- Each release's `..._SHA256SUMS.sig` is a detached signature over `..._SHA256SUMS`, made with the
+  provider's release key. Its fingerprint is **TODO(maintainer): the 40-hex fingerprint**. The
+  Terraform Registry serves that public key for every version under `signing_keys` in its
+  `/v1/providers/anyscale/anyscale/$VERSION/download/$OS/$ARCH` response, and verifies the same
+  signature before serving the version. To check a download:
+  ```bash
+  VERSION=x.y.z
+  gpg --verify "terraform-provider-anyscale_${VERSION}_SHA256SUMS.sig" \
+    "terraform-provider-anyscale_${VERSION}_SHA256SUMS"
+  ```
 
 ### 4. Bump the upgrade tests' starting version
 The acceptance tests in `internal/acctest/resource_upgrade_latest_release_acc_test.go` apply a
@@ -177,54 +186,10 @@ change to `main`. This keeps the reviewed changelog PR as the audit record of wh
 - **Repo secrets** (already configured; needed by `release.yml`): `GPG_PRIVATE_KEY` (armor-exported
   private key), `GPG_PASSPHRASE`. `GITHUB_TOKEN` is provided automatically.
 - **Registry signing key**: the *public* half of the GPG key is registered on the Terraform Registry
-  under the `anyscale` namespace's signing keys, and is committed as
-  `anyscale-release-signing-key.asc` — see [Verifying a release](#verifying-a-release). The key must
-  be RSA or DSA (the Registry rejects the modern ECC/Ed25519 default).
+  under the `anyscale` namespace's signing keys. The key must be RSA or DSA (the Registry rejects the
+  modern ECC/Ed25519 default).
 - **Local tooling** (only if you run a release or dry-run locally rather than via CI):
   [`goreleaser`](https://goreleaser.com/), plus a GPG key and `GPG_FINGERPRINT` set for `make release`.
-
----
-
-## Verifying a release
-
-Every release publishes `..._SHA256SUMS`, `..._SHA256SUMS.sig` and six platform zips. The `.sig` is
-a detached OpenPGP signature over the checksums file, so a download can be traced to this
-repository's release key instead of trusted on sight.
-
-The key's ID is `9BC81CFBFC4D81A6`. Its full fingerprint is
-**TODO(maintainer): the 40-hex fingerprint** — never publish the secret key. The public half is
-committed as [anyscale-release-signing-key.asc](anyscale-release-signing-key.asc), and the Terraform
-Registry serves the same key for every version under `signing_keys` in its download response.
-
-To check a download, replace the version and platform with yours:
-```bash
-VERSION=0.46.0
-PLATFORM=darwin_arm64
-BASE="https://github.com/anyscale/terraform-provider-anyscale/releases/download/v${VERSION}"
-CHECKSUMS="terraform-provider-anyscale_${VERSION}_SHA256SUMS"
-ZIP="terraform-provider-anyscale_${VERSION}_${PLATFORM}.zip"
-
-for f in "$CHECKSUMS" "${CHECKSUMS}.sig" "$ZIP"; do
-  curl -fLO "${BASE}/${f}" || exit 1
-done
-
-gpg --import anyscale-release-signing-key.asc || exit 1
-gpg --verify "${CHECKSUMS}.sig" "$CHECKSUMS" || exit 1
-
-# Check the line for this zip only. `shasum -c` over the whole file reports OK
-# for whatever assets you happen to have, and exits 0 when the one you asked
-# for is missing.
-grep -F "  ${ZIP}" "$CHECKSUMS" > "${ZIP}.sha256" || {
-  echo "no checksum line for ${ZIP}" >&2; exit 1; }
-shasum -a 256 -c "${ZIP}.sha256" || exit 1
-```
-Every command must succeed. `gpg --verify` must report a good signature from the fingerprint above;
-`shasum` then confirms the zip you downloaded, and says `OK` for it by name. The Terraform Registry
-checks the same signature when it ingests a version, so anything it serves has already passed this
-check.
-
-If the Registry reports a different key ID for a version, the key was rotated: use the key the
-Registry serves for that version rather than the copy here, and update this page.
 
 ---
 
@@ -253,24 +218,7 @@ its changelog section the same way (`make changelog-release VERSION=1.2.3-rc1`).
   *published* body is empty — but only after the fact, since the release already exists by then;
   treat it like any other post-publish defect (fix forward) rather than grounds for a re-cut. The
   failing step's log includes the exact remediation command (description-only `gh release edit`;
-  assets and signatures are untouched), but it points at `release-notes.md`, which exists only on
-  the runner that published the release. To repair it afterwards, rebuild the same file locally
-  from the tag's own files, then edit the release. Run this from the repository root; reading the
-  tag keeps a working copy that has moved on from changing the result, and `set -e` stops before
-  `gh release edit` if any step fails (the steps are chained with `&&` as well, so a shell that
-  does not honour `set -e` still stops):
-  ```bash
-  set -euo pipefail
-  VERSION=x.y.z
-  TMP="$(mktemp -d)"
-  git show "v${VERSION}:CHANGELOG.md" > "$TMP/CHANGELOG.md" &&
-  go run ./tools/changelog-build -changelog "$TMP/CHANGELOG.md" -extract "$VERSION" \
-    -notes-out "$TMP/notes.md" &&
-  test -s "$TMP/notes.md" &&
-  printf '\n' >> "$TMP/notes.md" &&
-  git show "v${VERSION}:.github/release-notes-verify-footer.md" >> "$TMP/notes.md" &&
-  gh release edit "v${VERSION}" --notes-file "$TMP/notes.md"
-  ```
+  assets and signatures are untouched).
 - **A local dry-run before tagging** to catch config problems without touching anything remote:
   ```bash
   make release-dry-run    # goreleaser release --skip=publish --clean
