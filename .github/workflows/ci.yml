@@ -35,6 +35,11 @@ env:
   # acctest-resource past its timeout. acctest-resource skips exactly what
   # this selects; acctest-fork-pr.yml and release-acctest-gate.sh mirror it.
   CONTAINER_IMAGE_ACCTESTS: '^TestAccContainerImage(Build|Registry)Resource'
+  # The real-API service tests run in a second process beside the rest of the
+  # resource suite in acctest-resource, so their long polls overlap it instead of
+  # extending the serial chain. Only acctest-resource splits: acctest-fork-pr.yml
+  # and scheduled-acctest.yml deliberately run everything in one process.
+  REAL_SERVICE_ACCTESTS: '^TestAccServiceResource_[A-Za-z]+RealAPIResource$'
 
 jobs:
   ci:
@@ -278,9 +283,32 @@ jobs:
         run: |
           set -o pipefail
           if [ "$CREDENTIALS_WITHHELD" = "true" ]; then export ANYSCALE_TEST_CREDENTIALS_WITHHELD=1; fi
-          TF_ACC=1 go test ./internal/acctest/ -v -timeout 35m -parallel 4 -run '^TestAcc[A-Za-z]+Resource' -skip "$CONTAINER_IMAGE_ACCTESTS" 2>&1 | tee /tmp/acctest.log
+          # Compile once, then run the binary twice from internal/acctest (its
+          # relative paths depend on that directory). Never kill the background
+          # run when the main one fails: a killed real-API test cannot clean up
+          # and would leak a live service.
+          go test -c -o "$RUNNER_TEMP/acctest.test" ./internal/acctest
+          cd internal/acctest
+          export TF_ACC=1
+          set +e
+          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 35m -test.parallel 4 \
+            -test.run "$REAL_SERVICE_ACCTESTS" > /tmp/acctest-real-service.log 2>&1 &
+          bg_pid=$!
+          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 35m -test.parallel 4 \
+            -test.run '^TestAcc[A-Za-z]+Resource' \
+            -test.skip "$CONTAINER_IMAGE_ACCTESTS|$REAL_SERVICE_ACCTESTS" 2>&1 | tee /tmp/acctest.log
+          main_rc=${PIPESTATUS[0]}
+          wait $bg_pid; bg_rc=$?
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          echo "::group::Real-API service tests (second process)"
+          cat /tmp/acctest-real-service.log
+          echo "::endgroup::"
+          cat /tmp/acctest-real-service.log >> /tmp/acctest.log
+          echo "main process rc=$main_rc, real-API service process rc=$bg_rc"
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest.log "Acceptance Tests - Resources"
           .github/scripts/summarize-compute-config-coverage.sh /tmp/acctest.log "Acceptance Tests - Resources"
+          if [ "$main_rc" -ne 0 ] || [ "$bg_rc" -ne 0 ]; then exit 1; fi
 
       - name: Acceptance Tests - Container Images
         # The resource tests acctest-resource skips (see CONTAINER_IMAGE_ACCTESTS

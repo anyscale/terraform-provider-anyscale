@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -490,26 +491,37 @@ func projectDisappearsState(projectID string) *terraform.State {
 	}
 }
 
-// TestAccProjectResourceDisappearsRetryExtension is the real-time engagement proof for
-// testAccDeleteProjectViaAPI/extendProjectDeleteRetry: it drives the real, un-shrinkable
-// provider.DeleteProjectWithRetry schedule (~90s ceiling, ~15 requests) to genuine exhaustion
-// against a mock server, then confirms the extension picks up and succeeds - the one thing
-// TestExtendProjectDeleteRetry's ms-scale unit test can't prove, since it manipulates its own
-// inputs rather than exercising the real call site (the same engagement-vs-logic gap the
-// collaborator-retry bug slipped through).
+// TestAccProjectResourceDisappearsRetryExtension is the engagement proof for
+// testAccDeleteProjectViaAPI/extendProjectDeleteRetry: it drives provider.DeleteProjectWithRetry
+// through its real call site to genuine exhaustion against a mock server, then confirms the
+// extension picks up and succeeds - the one thing TestExtendProjectDeleteRetry's unit test can't
+// prove, since it manipulates its own inputs rather than exercising the real call site (the same
+// engagement-vs-logic gap the collaborator-retry bug slipped through).
 //
-// Deliberately slow (~105s): fails exactly the real ~15-request ceiling, so production provably
-// exhausts (not just comes close), then succeeds on the 16th - the extension's first attempt.
+// Runs in milliseconds: the production schedule is shortened to 1ms/4ms-cap/15ms ceiling, which
+// is exactly 6 requests (sleeps of 1, 2, 4, 4, 4ms), and the mock fails all 6, so production
+// provably exhausts (not just comes close), then succeeds on the 7th - the extension's first
+// attempt, told apart from one more production retry by its 200ms extension-interval sleep. The
+// mock must keep failing at least as many times as the shortened schedule allows, or the
+// extension path is never reached. The extension is limited to a single attempt, so the 7th
+// request must be it and production must have made all 6.
+//
 // Gated on TF_ACC only (never the real-infra flag, which is unset in CI and would silently skip
 // this), named to match the acctest-resource shard's ^TestAcc[A-Za-z]+Resource selector.
 func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 
 	const projectID = "prj_disappears_engagement"
-	const failCount = 15
+	// Requests the shortened schedule below makes before exhausting (elapsed 0,1,3,7,11,15ms).
+	const failCount = 6
 	var requestCount atomic.Int32
+	var mu sync.Mutex
+	var arrivals []time.Time
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		arrivals = append(arrivals, time.Now())
+		mu.Unlock()
 		if requestCount.Add(1) <= failCount {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusForbidden)
@@ -523,6 +535,18 @@ func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
 	t.Setenv("ANYSCALE_API_URL", server.URL)
 	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-disappears-retry-extension")
 
+	// Serial: the setter mutates package-level vars.
+	t.Cleanup(provider.SetProjectDeleteRetryScheduleForTest(time.Millisecond, 4*time.Millisecond, 15*time.Millisecond))
+	withFastProjectDisappearsExtendedRetryTiming(t)
+	// One extension attempt only (restored by the helper's cleanup): request 7 must be that
+	// attempt, so production must itself have made all 6 requests.
+	projectDisappearsExtendedRetryMaxWait = 0
+	// The extension sleeps this long before its attempt; production's own gaps are 1-4ms. A
+	// sleep is never shorter than asked, so the gap before request 7 is a flake-free lower bound
+	// that tells the extension's attempt apart from one more production retry.
+	const extensionInterval = 200 * time.Millisecond
+	projectDisappearsExtendedRetryInterval = extensionInterval
+
 	checkFn := testAccDeleteProjectViaAPI(t, "anyscale_project.test")
 	if err := checkFn(projectDisappearsState(projectID)); err != nil {
 		t.Fatalf("expected the real schedule to exhaust and the extension to then succeed, got: %v", err)
@@ -532,8 +556,17 @@ func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
 		t.Fatalf("expected exactly %d requests (%d failed across the real schedule + extension attempts, then 1 success), got %d",
 			failCount+1, failCount, got)
 	}
-	if got <= 15 {
-		t.Fatalf("expected more requests than the production schedule's own ~15-attempt ceiling makes alone (got %d) - "+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(arrivals) != failCount+1 {
+		t.Fatalf("recorded %d arrivals, want %d", len(arrivals), failCount+1)
+	}
+	if gap := arrivals[failCount].Sub(arrivals[failCount-1]); gap < extensionInterval {
+		t.Fatalf("request %d arrived %s after request %d, want >= %s: it was not the extension's attempt",
+			failCount+1, gap, failCount, extensionInterval)
+	}
+	if got <= failCount {
+		t.Fatalf("expected more requests than the shortened production schedule makes alone (got %d) - "+
 			"this would mean the extension never actually engaged", got)
 	}
 }
