@@ -455,6 +455,17 @@ var (
 	deleteProjectRetryMaxWait         = 90 * time.Second
 )
 
+// SetProjectDeleteRetryScheduleForTest shortens the project-delete 403 retry schedule for
+// acceptance tests in another package, returning a func that restores it. Not safe for parallel
+// tests: it mutates package-level vars.
+func SetProjectDeleteRetryScheduleForTest(initial, maxInterval, maxWait time.Duration) (restore func()) {
+	origInitial, origMax, origWait := deleteProjectRetryInitialInterval, deleteProjectRetryMaxInterval, deleteProjectRetryMaxWait
+	deleteProjectRetryInitialInterval, deleteProjectRetryMaxInterval, deleteProjectRetryMaxWait = initial, maxInterval, maxWait
+	return func() {
+		deleteProjectRetryInitialInterval, deleteProjectRetryMaxInterval, deleteProjectRetryMaxWait = origInitial, origMax, origWait
+	}
+}
+
 // deleteProjectNonTransient403Messages holds substrings of 403 error bodies known to indicate a
 // genuine, non-transient rejection rather than the delete-time permission-check consistency
 // race, even on a recently-created project. This is a NEGATIVE exclusion, not a positive "this
