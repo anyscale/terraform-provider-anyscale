@@ -34,5 +34,4 @@ exceptions:
   - gRPC
   # Resource and data source names are written as code identifiers.
   - 'anyscale_[a-z0-9_]+'
-  - Beta
   - anyscale Provider
