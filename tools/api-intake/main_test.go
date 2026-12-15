@@ -346,3 +346,61 @@ func TestRegistryDependenciesChangeReported(t *testing.T) {
 		t.Errorf("dependencies-only registry change not reported: %q", out.String())
 	}
 }
+
+// Commits that change watched code no mapped file covers get one unmapped
+// row; tests, generated code and build files get none; a commit that also
+// touches a mapped file keeps only its commit row. Order follows git log.
+func TestUnmappedRows(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	step := func(msg string, files map[string]string) {
+		for rel, body := range files {
+			write(t, c.Product, rel, body)
+		}
+		commitAll(t, c.Product, msg)
+	}
+	step("cli only", map[string]string{"frontend/cli/anyscale/commands/cloud.py": "x = 1\n"})
+	step("test only", map[string]string{
+		"backend/server/services/tests/test_a.py": "x = 1\n",
+		"backend/server/services/foo_test.py":     "x = 1\n",
+		"backend/server/services/conftest.py":     "x = 1\n",
+	})
+	step("generated only", map[string]string{
+		"frontend/cli/anyscale/client/api.py":             "x = 1\n",
+		"frontend/cli/anyscale/_private/docgen/gen.py":    "x = 1\n",
+		"frontend/cli/anyscale/_private/docgen/x/gen2.py": "x = 1\n",
+	})
+	step("build only", map[string]string{"backend/server/services/BUILD.bazel": "x\n"})
+	step("dao only", map[string]string{"backend/server/database/daos/asyncio/cloud_dao.py": "x = 1\n"})
+	step("mapped plus service", map[string]string{
+		"backend/server/api/product/routers/clouds_router.py": fixtureFiles["backend/server/api/product/routers/clouds_router.py"] + "# edit\n",
+		"backend/server/services/helper.py":                   "x = 1\n",
+	})
+	step("cli and excluded", map[string]string{
+		"frontend/cli/anyscale/util.py":    "x = 1\n",
+		"frontend/cli/anyscale/tests/t.py": "x = 1\n",
+	})
+
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var got []string
+	for _, l := range strings.Split(commitRowsOf(out.String()), "\n") {
+		f := strings.Split(l, "\t")
+		if len(f) != 5 {
+			t.Fatalf("row %q does not have 5 columns", l)
+		}
+		got = append(got, f[0]+"|"+f[2]+"|"+f[3]+"|"+f[4])
+	}
+	// git log is newest first.
+	want := []string{
+		"unmapped|frontend/cli/anyscale/util.py|-|cli and excluded",
+		"commit|backend/server/api/product/routers/clouds_router.py|/api/v2/clouds|mapped plus service",
+		"unmapped|backend/server/database/daos/asyncio/cloud_dao.py|-|dao only",
+		"unmapped|frontend/cli/anyscale/commands/cloud.py|-|cli only",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
