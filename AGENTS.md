@@ -118,6 +118,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 - Route, don't digest. Hand over the exact diff, plan output, test log, or API response (or a link to it).
   The owner interprets it.
 - Every check you mention is one of: **passed**, **failed** (with output), or **not run** (and why).
+- A worker that creates cloud resources logs where it created them on its workbench line: the AWS account ID and region, GCP project IDs with their folder and billing account name, and Anyscale cloud IDs, plus each one's teardown state. IDs only, never keys or tokens. The next session must not need to ask the maintainer.
 
 ### Hard gates (also enforced in .claude/settings.json)
 
