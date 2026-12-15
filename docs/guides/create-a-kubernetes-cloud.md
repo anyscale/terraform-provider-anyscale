@@ -95,12 +95,16 @@ resource "aws_eks_pod_identity_association" "anyscale_operator" {
 }
 ```
 
-The role also needs read and write access to the object storage bucket, which the Operator checks at startup. See `anyscale_operator_iam.tf` in the example for the policy.
+The role also needs read and write access to the object storage bucket, which the Operator checks at startup. The example attaches that policy as `aws_iam_role_policy.anyscale_operator_s3` in `anyscale_operator_iam.tf`; the next steps depend on it so it is created first and destroyed last.
 
 ## Step 4: Register the cloud
 
 ```terraform
 resource "anyscale_cloud" "primary" {
+  # Keep the Operator role's policy until the cloud is destroyed; a role
+  # ARN reference alone does not order the policy.
+  depends_on = [aws_iam_role_policy.anyscale_operator_s3]
+
   name           = "my-first-k8s-cloud"
   cloud_provider = "AWS"
   region         = "us-east-2"
@@ -118,7 +122,7 @@ resource "anyscale_cloud" "primary" {
 }
 ```
 
-`anyscale_operator_iam_identity` is the role from Step 3, **not** the node group's role. After apply, the cloud's `cloud_resource_id` attribute holds the ID you give the Operator in the next step.
+`anyscale_operator_iam_identity` is the role from Step 3, **not** the node group's role. The `depends_on` keeps the role's policy in place until the cloud is destroyed, so teardown happens in order. After apply, the cloud's `cloud_resource_id` attribute holds the ID you give the Operator in the next step.
 
 ## Step 5: Install the Gateway and the Anyscale Operator
 
@@ -136,6 +140,16 @@ The cloud does nothing until the Operator runs in the cluster and is reachable f
     chart            = "anyscale-operator"
     namespace        = "anyscale-operator"
     create_namespace = false
+
+    # Install after the Gateway, the cloud, Pod Identity and the S3 policy
+    # exist, and uninstall before they go. A role ARN reference alone does
+    # not order the policy.
+    depends_on = [
+      kubernetes_manifest.gateway,
+      anyscale_cloud.primary,
+      aws_eks_pod_identity_association.anyscale_operator,
+      aws_iam_role_policy.anyscale_operator_s3,
+    ]
 
     values = [
       yamlencode({
@@ -159,9 +173,9 @@ The cloud does nothing until the Operator runs in the cluster and is reachable f
   }
   ```
 
-The example fills in `hostname` by reading the Gateway's address once it is `Programmed`. It also handles that the Operator's values take `cloud_resource_id` with underscores, while the TLS certificate it creates uses dashes. See `gateway_operator.tf` and the README's troubleshooting section.
+The example fills in `hostname` by reading the Gateway's address once it is `Programmed`. It also handles that the Operator's Helm values want `cloud_resource_id` in its raw underscored form, while the TLS certificate it creates uses the same ID with underscores swapped for dashes. See `gateway_operator.tf` and the README's troubleshooting section.
 
-**One-time prerequisite before either apply:** the Terraform Helm provider cannot pull the Envoy Gateway chart from its OCI registry, so pull it yourself once:
+**One-time prerequisite before either apply:** at the time of writing, the Terraform Helm provider cannot pull the Envoy Gateway chart from its OCI registry (an upstream provider limitation, not a config issue), so pull it yourself once:
 
 ```bash
 helm pull oci://docker.io/envoyproxy/gateway-helm --version 1.8.2 -d examples/aws-eks-basic/.charts
