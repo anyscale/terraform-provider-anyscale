@@ -272,15 +272,19 @@ them is not detected.
 Every rollout sends the service's whole `config`, and Anyscale resets any setting you leave out to
 its default. A service deployed with the CLI and then imported loses what this resource
 does not set, such as `max_uptime_timeout_sec`, gRPC routing, or environment variables, on its
-first rollout from Terraform. Set `grpc_service_names` and `env_vars` to match before the first
-apply.
+first rollout from Terraform. Set `grpc_service_names`, `env_vars`, `ray_gcs_external_storage_config`
+and `tracing_config` to match before the first apply.
 
 A `ROLLOUT` builds the new version only from what Terraform manages, which includes
-`ray_gcs_external_storage_config` and `tracing_config`. Anything else goes back to Anyscale's
-defaults, such as an even traffic split across the version's clusters. A service deployed with the
-CLI with fault tolerance turned off or a custom Redis address, or with tracing on, therefore needs
-those two attributes set before its first rollout from Terraform. An `IN_PLACE` update keeps
-everything running: it updates the version instead of building a new one.
+`ray_gcs_external_storage_config` and `tracing_config` when you set them. Anything else goes back to
+Anyscale's defaults:
+
+- Traffic is split evenly across the version's clusters.
+- Tracing is off.
+- Fault tolerance is on where the cloud resource has Redis configured (`aws_config.memorydb_*`,
+  `gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`), and off elsewhere.
+
+An `IN_PLACE` update keeps all three: it updates the running version instead of building a new one.
 
 ## Fault tolerance and tracing
 
@@ -290,11 +294,9 @@ cloud resource has Redis configured (`aws_config.memorydb_*`, `gcp_config.memory
 `kubernetes_config.redis_endpoint`) and leaves it off elsewhere. Set `address` for your own Redis,
 or `enable = false` to turn it off. `tracing_config` is off unless set.
 
-Both are sent with every deploy and never read back, so state shows what you set. Anyscale stores
-a derived result: it returns the same empty value for fault tolerance turned off and for "on, but
-the cloud has no Redis", fills the slot with the cloud's Redis address when you set none, and
-adds `redis_certificate_path` to a custom address. Reading that back would show a diff against
-your configuration, so drift is not detected.
+Neither setting is read back from Anyscale, so Terraform shows what you set. Anyscale may store more
+than you set, such as the cloud's Redis address or a filled-in `redis_certificate_path`, and a change
+made outside Terraform is not detected.
 
 Removing a setting takes effect on the next `ROLLOUT`, which then uses Anyscale's default. An
 `IN_PLACE` deploy keeps what is running, so it never removes one, and adding or changing one under

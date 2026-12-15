@@ -40,13 +40,14 @@ resource "anyscale_service" "example" {
   rollout_strategy = "ROLLOUT"
 
   # Optional. Fault tolerance keeps the service answering while its
-  # head node recovers; it needs Redis. Unset, Anyscale enables it
-  # where the cloud has Redis registered.
+  # head node recovers. It needs Redis: set `address` for your own, or
+  # leave `address` out to use the cloud's.
   ray_gcs_external_storage_config = {
     address = "redis.internal.example.com:6379"
   }
 
-  # Optional. Tracing is off unless set.
+  # Optional. Traces the Serve application. Off unless you set this
+  # block.
   tracing_config = {
     enabled        = true
     sampling_ratio = 0.1

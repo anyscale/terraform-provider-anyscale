@@ -44,14 +44,13 @@ type serviceTracingModel struct {
 func serviceRayGCSSchemaAttribute() schema.Attribute {
 	return schema.SingleNestedAttribute{
 		Optional: true,
-		MarkdownDescription: "Fault tolerance, which needs Redis. Unset, Anyscale's default applies: on where the cloud has Redis registered. " +
-			"Set `address` for your own Redis. " +
-			"Not refreshed, so state shows what you set. Removing either setting takes effect on the next `ROLLOUT`; an `IN_PLACE` deploy keeps what is running. " +
+		MarkdownDescription: "Fault tolerance, which needs Redis. Unset, Anyscale's default applies: on where the cloud has Redis registered, and off elsewhere. " +
+			"Set `address` for your own Redis. Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. " +
 			"See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing).",
 		Attributes: map[string]schema.Attribute{
 			"enable": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "`false` turns fault tolerance off. Omit to leave it on.",
+				MarkdownDescription: "`false` turns fault tolerance off. Defaults to `true`.",
 			},
 			"address": schema.StringAttribute{
 				Optional:            true,
@@ -69,16 +68,16 @@ func serviceTracingSchemaAttribute() schema.Attribute {
 	return schema.SingleNestedAttribute{
 		Optional: true,
 		MarkdownDescription: "Tracing for the Serve application. Unset, tracing is off. " +
-			"Not refreshed, so state shows what you set. Removing either setting takes effect on the next `ROLLOUT`; an `IN_PLACE` deploy keeps what is running. " +
+			"Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. " +
 			"See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing).",
 		Attributes: map[string]schema.Attribute{
 			"enabled": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "`false` turns tracing off. Omit to leave it on.",
+				MarkdownDescription: "`false` turns tracing off.",
 			},
 			"sampling_ratio": schema.Float64Attribute{
 				Optional:            true,
-				MarkdownDescription: "Share of traces recorded and exported, 0 to 1. Omit for 1.",
+				MarkdownDescription: "Share of traces recorded and exported, 0 to 1.",
 				Validators:          []validator.Float64{float64validator.Between(0, 1)},
 			},
 			"exporter_import_path": schema.StringAttribute{
