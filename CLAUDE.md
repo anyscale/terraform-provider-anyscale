@@ -166,8 +166,9 @@ cd examples/aws-vm-basic/ && terraform plan && terraform apply   # no init neede
   - **Say it once.** If the paragraph above already says it, cut the repeat.
   - The model to copy:
 
-    > A `ROLLOUT` builds the new version only from what Terraform manages. Anything else goes back
-    > to Anyscale's defaults:
+    > A `ROLLOUT` builds the new version only from what Terraform manages, which includes
+    > `ray_gcs_external_storage_config` and `tracing_config` when you set them. Anything else goes
+    > back to Anyscale's defaults:
     >
     > - Traffic is split evenly across the version's clusters.
     > - Tracing is off.
