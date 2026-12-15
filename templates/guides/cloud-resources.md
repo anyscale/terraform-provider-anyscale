@@ -72,12 +72,6 @@ A cloud can have several `anyscale_cloud_resource`s, for example a second AWS re
 
 ## Deprecated and removed attributes
 
-### Removed: `cloud_deployment_id`
-
-Since v0.13.0, `cloud_deployment_id` no longer exists on `anyscale_cloud`, `anyscale_cloud_resource` or the singular `anyscale_cloud` data source. Replace every reference with `cloud_resource_id`, which carries the same identifier, and run `terraform plan` to confirm no diff remains.
-
-The plural `anyscale_clouds` data source has neither attribute: filling `cloud_resource_id` for every cloud in the list would cost an extra API call per cloud. Look up a cloud's `cloud_resource_id` through the singular data source or either Cloud resource.
-
 ### Removed: Kubernetes configuration bookkeeping fields
 
 Since v0.17.0, `kubernetes_config.namespace`, `ingress_host`, `cluster_name`, `context` and `kubeconfig_path` no longer exist on `anyscale_cloud` or `anyscale_cloud_resource`. They were deprecated since v0.1.2 because the provider never sent them to Anyscale and setting them had no effect. Delete all five from your configuration; `terraform plan` and `validate` fail with "Unsupported argument" if any remain. Existing state upgrades automatically on the next plan or apply.
