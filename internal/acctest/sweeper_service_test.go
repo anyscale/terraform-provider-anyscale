@@ -45,6 +45,9 @@ var (
 	sweepServiceMaxTerminateWait  = 5 * time.Minute
 	sweepServiceTerminatePollTick = 10 * time.Second
 	sweepServiceRelistDelay       = 60 * time.Second
+	// sweepServiceRequestTimeout caps one terminate, poll or delete request, so a hung connection
+	// cannot hold the sweep past its deadlines.
+	sweepServiceRequestTimeout = 30 * time.Second
 )
 
 type sweepServiceResult struct {
@@ -85,6 +88,12 @@ func sweepServices(_ string) error {
 }
 
 func sweepServicesWithClient(ctx context.Context, client *provider.Client, cutoff time.Time, minAge time.Duration, nameContains string) error {
+	if err := requireFilterForZeroAge(minAge, nameContains); err != nil {
+		// Defense in depth: sharedSweepCutoff already refuses this, but a caller that passes a zero
+		// age with a broad filter would otherwise select every test service with no age gate.
+		return err
+	}
+
 	services, err := listAllServicesForSweep(ctx, client)
 	if err != nil {
 		return err
@@ -122,7 +131,9 @@ func sweepServicesWithClient(ctx context.Context, client *provider.Client, cutof
 	selected := selectFrom(services)
 
 	var relist func() ([]sweepServiceResult, error)
-	if runScoped {
+	// The re-list costs a minute, and the late-create race exists only after a cancel or failure,
+	// so CI turns it off for a run that succeeded (ANYSCALE_SWEEP_RELIST=false).
+	if runScoped && os.Getenv("ANYSCALE_SWEEP_RELIST") != "false" {
 		relist = func() ([]sweepServiceResult, error) {
 			again, err := listAllServicesForSweep(ctx, client)
 			if err != nil {
@@ -257,12 +268,15 @@ func terminateServicesForSweep(ctx context.Context, client *provider.Client, sel
 			ready = append(ready, s)
 			continue
 		}
-		resp, err := client.DoRequest(ctx, "POST", fmt.Sprintf("/api/v2/services-v2/%s/terminate", s.ID), nil)
+		reqCtx, cancel := context.WithTimeout(ctx, sweepServiceRequestTimeout)
+		resp, err := client.DoRequest(reqCtx, "POST", fmt.Sprintf("/api/v2/services-v2/%s/terminate", s.ID), nil)
 		if err != nil {
+			cancel()
 			failures = append(failures, fmt.Sprintf("%s (%s): terminate: %v", s.ID, s.Name, err))
 			continue
 		}
 		_ = resp.Body.Close()
+		cancel()
 		switch resp.StatusCode {
 		case http.StatusAccepted:
 			pending = append(pending, s)
@@ -277,7 +291,9 @@ func terminateServicesForSweep(ctx context.Context, client *provider.Client, sel
 }
 
 func sweepDeleteServiceRecord(ctx context.Context, client *provider.Client, s sweepServiceResult) error {
-	resp, err := client.DoRequest(ctx, "DELETE", fmt.Sprintf("/api/v2/services-v2/%s", s.ID), nil)
+	reqCtx, cancel := context.WithTimeout(ctx, sweepServiceRequestTimeout)
+	defer cancel()
+	resp, err := client.DoRequest(reqCtx, "DELETE", fmt.Sprintf("/api/v2/services-v2/%s", s.ID), nil)
 	if err != nil {
 		return fmt.Errorf("delete: %w", err)
 	}
@@ -297,6 +313,10 @@ func sweepDeleteServiceRecord(ctx context.Context, client *provider.Client, s sw
 // whose poll errors, come back in stuck keyed by ID with the reason.
 func waitForServicesTerminatedForSweep(ctx context.Context, client *provider.Client, pending []sweepServiceResult) ([]sweepServiceResult, map[string]string) {
 	deadline := time.Now().Add(sweepServiceMaxTerminateWait)
+	// Every poll runs under this deadline, so a slow request is cut off at it instead of
+	// finishing a whole sequential pass first.
+	ctx, cancelAll := context.WithDeadline(ctx, deadline)
+	defer cancelAll()
 	var terminated []sweepServiceResult
 	stuck := map[string]string{}
 	lastState := map[string]string{}
@@ -339,7 +359,9 @@ func waitForServicesTerminatedForSweep(ctx context.Context, client *provider.Cli
 }
 
 func pollServiceStateForSweep(ctx context.Context, client *provider.Client, serviceID string) (state string, gone bool, err error) {
-	resp, err := client.DoRequest(ctx, "GET", fmt.Sprintf("/api/v2/services-v2/%s", serviceID), nil)
+	reqCtx, cancel := context.WithTimeout(ctx, sweepServiceRequestTimeout)
+	defer cancel()
+	resp, err := client.DoRequest(reqCtx, "GET", fmt.Sprintf("/api/v2/services-v2/%s", serviceID), nil)
 	if err != nil {
 		return "", false, err
 	}

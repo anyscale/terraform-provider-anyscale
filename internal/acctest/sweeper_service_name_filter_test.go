@@ -368,3 +368,95 @@ func TestSweepServices_RunScopedIgnoresCreatedAt(t *testing.T) {
 		t.Fatalf("all three tagged services must be deleted regardless of created_at, got %v", deleted)
 	}
 }
+
+// A zero min age with a broad filter must be refused inside the sweep itself,
+// before any request, not only where the cutoff is resolved.
+func TestSweepServices_ZeroAgeBroadFilterRefusedWithoutRequests(t *testing.T) {
+	shortTerminateWait(t, time.Second, 5*time.Millisecond)
+	var requests int
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		requests++
+		mu.Unlock()
+		_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
+	}))
+	defer server.Close()
+
+	client := provider.NewClientWithToken(server.URL, "test-token")
+	for _, filter := range []string{"", "-", "tfacc-"} {
+		if err := sweepServicesWithClient(context.Background(), client, time.Now(), 0, filter); err == nil {
+			t.Errorf("zero age with filter %q must be refused", filter)
+		}
+	}
+	if requests != 0 {
+		t.Errorf("a refused sweep must send no requests, sent %d", requests)
+	}
+}
+
+// A request that hangs is cut off at the shared deadline, so the sweep ends
+// near it instead of after a full sequential pass of slow requests.
+func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
+	const wait = 300 * time.Millisecond
+	shortTerminateWait(t, wait, 5*time.Millisecond)
+	slow := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2")
+		id := strings.Trim(strings.TrimSuffix(path, "/terminate"), "/")
+		now := time.Now().UTC().Format(time.RFC3339)
+		switch {
+		case r.Method == http.MethodGet && id == "":
+			var items []string
+			for _, i := range []string{"svc_a", "svc_b", "svc_c"} {
+				items = append(items, fmt.Sprintf(`{"id":%q,"name":"tfacc-x-r1a1-%s","current_state":"RUNNING","created_at":%q}`, i, i, now))
+			}
+			_, _ = fmt.Fprintf(w, `{"results":[%s],"metadata":{"next_paging_token":null}}`, strings.Join(items, ","))
+		case r.Method == http.MethodPost:
+			w.WriteHeader(http.StatusAccepted)
+		case r.Method == http.MethodGet:
+			select { // every poll hangs far longer than the deadline
+			case <-slow:
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+			}
+		}
+	}))
+	defer server.Close()
+	defer close(slow)
+
+	client := provider.NewClientWithToken(server.URL, "test-token")
+	start := time.Now()
+	err := sweepServicesWithClient(context.Background(), client, time.Now(), 0, "-r1a1-")
+	elapsed := time.Since(start)
+	if err == nil {
+		t.Fatal("services that never answer a poll must fail the sweep")
+	}
+	if elapsed > 3*wait {
+		t.Fatalf("sweep took %s with three hanging polls; the %s shared deadline must cut them off", elapsed, wait)
+	}
+}
+
+// With ANYSCALE_SWEEP_RELIST=false (a run that succeeded) the sweep lists once.
+func TestSweepServices_RelistCanBeSkipped(t *testing.T) {
+	shortTerminateWait(t, time.Second, 5*time.Millisecond)
+	t.Setenv("ANYSCALE_SWEEP_RELIST", "false")
+	var lists int
+	var mu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2"), "/") == "" {
+			mu.Lock()
+			lists++
+			mu.Unlock()
+		}
+		_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
+	}))
+	defer server.Close()
+
+	client := provider.NewClientWithToken(server.URL, "test-token")
+	if err := sweepServicesWithClient(context.Background(), client, time.Now(), 0, "-r1a1-"); err != nil {
+		t.Fatal(err)
+	}
+	if lists != 1 {
+		t.Fatalf("expected one list with the re-list skipped, got %d", lists)
+	}
+}
