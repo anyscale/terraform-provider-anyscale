@@ -9,9 +9,9 @@ description: |-
 
 The Anyscale provider is used to interact with Anyscale resources.
 
--> **Beta:** this provider is before its first stable (1.0) release. A minor release can include
-breaking changes - a plan diff on an existing configuration, or a replaced resource - so pin a
-version and read the
+-> **Beta:** this provider is in beta, before its first stable (1.0) release. A minor release can
+include breaking changes - a removed or renamed attribute, a plan diff on an existing configuration,
+or a replaced resource - so pin a version and read the
 [changelog](https://github.com/anyscale/terraform-provider-anyscale/blob/main/CHANGELOG.md) before
 you upgrade.
 
