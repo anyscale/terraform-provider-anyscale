@@ -1250,8 +1250,8 @@ func serviceConnectionIDsChanged(plan, state *ServiceResourceModel) bool {
 //
 // rollout_strategy and max_surge_percent are excluded too: they control HOW a deploy happens,
 // not WHAT is deployed, and neither is readable back from the API. Counting them made import
-// redeploy the service - both are null after ImportState, so the first apply of an unchanged
-// config (rollout_strategy's "ROLLOUT" default, or a configured max_surge_percent) looked like a
+// redeploy the service - max_surge_percent is null after ImportState (rollout_strategy was null
+// too before it was seeded there), so the first apply of an unchanged config looked like a
 // deploy-field change. A change to only these two is therefore a state-only update that takes
 // effect on the next real deploy; when a real deploy field changes alongside them, Update builds
 // the PUT /apply body from the plan, so the new values are sent with that deploy.
@@ -1893,6 +1893,12 @@ func (r *ServiceResource) ImportState(ctx context.Context, req resource.ImportSt
 		tracking.HeldVersionID = service.CanaryVersion.ID
 	}
 	resp.Diagnostics.Append(setServiceVersionTracking(ctx, resp.Private, tracking)...)
+
+	// rollout_strategy is Optional+Computed with a Default the API never returns, so leaving it
+	// null makes the first plan after import show an update applying the default. Set it
+	// explicitly to the Default. A configuration that sets IN_PLACE still plans a state-only
+	// update, since the API has nothing to recover it from.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("rollout_strategy"), types.StringValue(serviceRolloutStrategyRollout))...)
 }
 
 // Helper functions

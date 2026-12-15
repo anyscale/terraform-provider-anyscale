@@ -159,11 +159,17 @@ func expectApplyCount(m *deployStrategyMock, want int, why string) resource.Test
 
 // testAccServiceColdImportNoRedeploy imports a pre-existing service as the FIRST step (so the
 // imported state is what the next step plans against), then applies the unchanged config.
-func testAccServiceColdImportNoRedeploy(t *testing.T, serviceID, name, extra string, checks ...resource.TestCheckFunc) {
+// wantUpdate is whether that plan still shows an update: rollout_strategy is seeded at import, so
+// only a configured max_surge_percent (not readable from the API, null after import) does.
+func testAccServiceColdImportNoRedeploy(t *testing.T, serviceID, name, extra string, wantUpdate bool, checks ...resource.TestCheckFunc) {
 	t.Helper()
 	const projectID = "prj_deploy_strategy"
 	m, server := newDeployStrategyServer(t, serviceID, name, projectID)
 	config := deployStrategyConfig(server.URL, name, projectID, "main:app", extra)
+	wantAction := plancheck.ResourceActionNoop
+	if wantUpdate {
+		wantAction = plancheck.ResourceActionUpdate
+	}
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -178,12 +184,14 @@ func testAccServiceColdImportNoRedeploy(t *testing.T, serviceID, name, extra str
 					if len(states) != 1 {
 						return fmt.Errorf("expected 1 imported instance state, got %d", len(states))
 					}
-					// The precondition that made import redeploy: neither directive is readable
-					// back from the API, so both are null in the imported state.
-					for _, attr := range []string{"rollout_strategy", "max_surge_percent"} {
-						if v, ok := states[0].Attributes[attr]; ok && v != "" {
-							return fmt.Errorf("%s after import = %q, want null (not readable from the API)", attr, v)
-						}
+					// Neither directive is readable back from the API. ImportState seeds
+					// rollout_strategy with its Default so the first plan is clean; max_surge_percent
+					// has no Default, so it stays null.
+					if v := states[0].Attributes["rollout_strategy"]; v != "ROLLOUT" {
+						return fmt.Errorf("rollout_strategy after import = %q, want ROLLOUT (seeded Default)", v)
+					}
+					if v, ok := states[0].Attributes["max_surge_percent"]; ok && v != "" {
+						return fmt.Errorf("max_surge_percent after import = %q, want null (not readable from the API)", v)
 					}
 					return nil
 				},
@@ -191,9 +199,8 @@ func testAccServiceColdImportNoRedeploy(t *testing.T, serviceID, name, extra str
 			{
 				Config: config,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
-					// Accepted residual: the null -> value directive diff is still planned.
 					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction("anyscale_service.test", plancheck.ResourceActionUpdate),
+						plancheck.ExpectResourceAction("anyscale_service.test", wantAction),
 					},
 					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectEmptyPlan(),
@@ -212,21 +219,22 @@ func testAccServiceColdImportNoRedeploy(t *testing.T, serviceID, name, extra str
 	}
 }
 
-// TestAccServiceResource_ImportUnchangedDefaultStrategyNoRedeploy: config omits rollout_strategy,
-// so its "ROLLOUT" default is the only planned change after import.
+// TestAccServiceResource_ImportUnchangedDefaultStrategyNoRedeploy: config omits rollout_strategy.
+// ImportState seeds its "ROLLOUT" default, so the first plan after import is empty.
 func TestAccServiceResource_ImportUnchangedDefaultStrategyNoRedeploy(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	testAccServiceColdImportNoRedeploy(t, "svc_import_default_strategy", "import-default-strategy", "",
+	testAccServiceColdImportNoRedeploy(t, "svc_import_default_strategy", "import-default-strategy", "", false,
 		resource.TestCheckResourceAttr("anyscale_service.test", "rollout_strategy", "ROLLOUT"),
 		resource.TestCheckNoResourceAttr("anyscale_service.test", "max_surge_percent"),
 	)
 }
 
 // TestAccServiceResource_ImportUnchangedMaxSurgeNoRedeploy: config sets max_surge_percent, which
-// is null after import regardless of what the service was deployed with.
+// is null after import regardless of what the service was deployed with, so the plan still shows
+// an update that records it without redeploying.
 func TestAccServiceResource_ImportUnchangedMaxSurgeNoRedeploy(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
-	testAccServiceColdImportNoRedeploy(t, "svc_import_max_surge", "import-max-surge", "  max_surge_percent = 25",
+	testAccServiceColdImportNoRedeploy(t, "svc_import_max_surge", "import-max-surge", "  max_surge_percent = 25", true,
 		resource.TestCheckResourceAttr("anyscale_service.test", "rollout_strategy", "ROLLOUT"),
 		resource.TestCheckResourceAttr("anyscale_service.test", "max_surge_percent", "25"),
 	)

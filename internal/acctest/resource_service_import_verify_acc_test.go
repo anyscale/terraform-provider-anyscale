@@ -209,24 +209,21 @@ resource "anyscale_service" "test" {
 				ImportState:       true,
 				ImportStateId:     serviceID,
 				ImportStateVerify: true,
-				// rollout_strategy is a rollout directive the API never returns (see its
-				// schema description), so import has nothing to recover it from: Create's
-				// state holds the schema Default "ROLLOUT", the imported state holds null.
-				// ImportStateCheck below pins that null explicitly rather than excluding the
-				// attribute silently. Note the consequence: a cold import's first plan shows
-				// rollout_strategy null -> "ROLLOUT" as an in-place update, and Update counts
-				// rollout_strategy as a deploy field, so that apply re-sends PUT /apply. A fix
-				// that seeds the default at import time should flip this assertion.
-				ImportStateVerifyIgnore: []string{"rollout_strategy"},
+				// rollout_strategy is a rollout directive the API never returns (see its schema
+				// description), so ImportState seeds the schema Default "ROLLOUT", which is also
+				// what Create's state holds. Left null, the first plan after import would show
+				// rollout_strategy null -> "ROLLOUT" as an update; Update does not redeploy (no
+				// PUT /apply) for that change because rollout_strategy is not a deploy field, so
+				// the effect is a cosmetic diff. ImportStateVerify covers it with no exclusion.
 				ImportStateCheck: func(states []*terraform.InstanceState) error {
 					if len(states) != 1 {
 						return fmt.Errorf("expected 1 imported resource, got %d", len(states))
 					}
 					attrs := states[0].Attributes
-					if v, ok := attrs["rollout_strategy"]; ok && v != "" {
-						return fmt.Errorf("rollout_strategy after import = %q, want null: it is not "+
-							"returned by the API, so a non-null value means ImportState/Read started "+
-							"fabricating it", v)
+					if v := attrs["rollout_strategy"]; v != "ROLLOUT" {
+						return fmt.Errorf("rollout_strategy after import = %q, want %q: ImportState "+
+							"must seed the schema Default, because the API never returns it and a "+
+							"null here makes the first plan show an update", v, "ROLLOUT")
 					}
 					// Spot-check the recovered values that matter most, so a failure names
 					// the field rather than only a verify diff.
