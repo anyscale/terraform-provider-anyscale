@@ -45,12 +45,12 @@ const (
 //
 // The framework then destroys everything and CheckDestroy confirms the cloud is gone.
 //
-// The run creates and bills real AWS resources. It needs the AWS credentials of the environment
-// and refuses to start unless the Anyscale token authenticates against the organization named in
-// ANYSCALE_TEST_ORG_NAME (the test skips when it is unset) and they belong to the account in
-// ANYSCALE_TEST_AWS_ACCOUNT_ID, will
-// last at least 3 hours, and the test binary's -timeout leaves at least 150 minutes: a timeout
-// kills the binary without running any cleanup. Afterwards it lists, read-only, anything of the
+// The run creates and bills real AWS resources. It needs the AWS credentials of the environment.
+// It skips when ANYSCALE_TEST_ORG_NAME is unset, and fails when the token authenticates against
+// another organization, when the credentials belong to an account other than
+// ANYSCALE_TEST_AWS_ACCOUNT_ID, when they will not last 3 more hours, or when the test binary's
+// -timeout leaves less than 150 minutes: a timeout kills the binary without running any cleanup.
+// Afterwards it lists, read-only, anything of the
 // run that is still there and fails; it never deletes anything itself.
 //
 //	TF_ACC=1 ANYSCALE_TEST_REAL_INFRA=1 ANYSCALE_TEST_ORG_NAME=<org> \

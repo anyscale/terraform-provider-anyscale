@@ -162,6 +162,10 @@ func TestFindLeftovers(t *testing.T) {
 		"endpoint still there": {
 			aws: describe("vpce-0abc", nil), clouds: noClouds, wantText: "tagged " + arn,
 		},
+		"tagged lookup fails": {
+			aws:    fakeAWS{"resourcegroupstaggingapi get-resources": {err: notFound("AccessDenied")}},
+			clouds: noClouds, wantText: "tagged: lookup failed",
+		},
 		"describe fails with another error": {
 			aws: describe("", notFound("UnauthorizedOperation")), clouds: noClouds, wantText: "lookup failed",
 		},
