@@ -53,7 +53,6 @@ func schedulerConfigDataSourceSelectorAttributes(what string) map[string]schema.
 func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads the active [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy.\n\n" +
-			"~> **Beta.** The Anyscale Scheduler is a beta product and its fields may change.\n\n" +
 			"This data source takes no arguments: an organization has at most one active config and the token already scopes the request, which is also why there is no plural variant. Only the active config is served, so `version` reports its number.\n\n" +
 			"~> **Fails when no config exists.** If the organization has never applied one, this fails rather than returning an empty document, which would be indistinguishable from a config with every section unset. Create one with the `anyscale_scheduler_config` resource, or in the console.\n\n" +
 			"~> **Fails when the Scheduler is disabled.** The read fails with an actionable message rather than an empty result.\n\n" +
