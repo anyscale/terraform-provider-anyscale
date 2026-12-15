@@ -56,6 +56,10 @@ type mockSystemClusterServer struct {
 	terminateCode  int
 	terminateStuck bool
 
+	// enableCode, when set, is the status the cloud-wide switch answers with (404: the cloud
+	// was deleted out of band).
+	enableCode int
+
 	terminated         bool  // terminate was accepted (or the cluster was already terminated)
 	postTerminatePolls int32 // describe(start_cluster=false) polls since terminate
 	enabledNow         bool  // the cloud-wide flag, as last set by update_system_cluster_config
@@ -132,9 +136,13 @@ func newMockSystemClusterServer(t *testing.T) (*httptest.Server, *mockSystemClus
 		s.mu.Lock()
 		s.enableCalls = append(s.enableCalls, enabled)
 		s.events = append(s.events, fmt.Sprintf("enable:%t", enabled))
-		s.enabledNow = enabled
+		code := s.enableCode
+		if code == 0 {
+			s.enabledNow = enabled
+			code = http.StatusNoContent
+		}
 		s.mu.Unlock()
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(code)
 	})
 
 	mux.HandleFunc("/api/v2/system_workload/"+s.cloudID+"/describe", func(w http.ResponseWriter, r *http.Request) {
@@ -511,6 +519,43 @@ func TestAccSystemClusterResource_DestroyTreatsNoClusterOrTerminatedAsDone(t *te
 				t.Errorf("destroy must still turn the cluster off and ask to terminate it; got %v", got)
 			}
 		})
+	}
+}
+
+// TestAccSystemClusterResource_DestroyClearsStateWhenCloudIsGone: if the cloud was deleted
+// outside Terraform, the switch-off answers 404. Destroy must succeed so the stale resource can
+// be cleared, and skip the terminate call.
+func TestAccSystemClusterResource_DestroyClearsStateWhenCloudIsGone(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	server, mockServer := newMockSystemClusterServer(t)
+	cfg := testAccProviderBlock(server.URL) + syscClusterConfig("  timeouts {\n    delete = \"30s\"\n  }\n")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				Check:  resource.TestCheckResourceAttr("anyscale_system_cluster.test", "state", "Running"),
+			},
+			{
+				PreConfig: func() {
+					mockServer.mu.Lock()
+					mockServer.enableCode = http.StatusNotFound
+					mockServer.mu.Unlock()
+				},
+				Config:  cfg,
+				Destroy: true,
+			},
+		},
+	})
+
+	got := destroyEvents(t, mockServer)
+	for _, e := range got {
+		if e == "terminate" {
+			t.Errorf("destroy sent terminate after the switch-off answered 404 (cloud gone): %v", got)
+		}
 	}
 }
 

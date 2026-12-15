@@ -299,6 +299,13 @@ func (r *SystemClusterResource) Delete(ctx context.Context, req resource.DeleteR
 
 	tflog.Info(ctx, "Turning off System Cluster", map[string]any{"cloud_id": cloudID})
 	if err := enableSystemCluster(ctx, r.client, cloudID, false); err != nil {
+		var statusErr *UnexpectedStatusError
+		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
+			// The cloud is gone (deleted outside Terraform), so there is nothing to stop and
+			// nothing left to wait for; let destroy clear the stale resource.
+			tflog.Info(ctx, "Cloud no longer exists, nothing to turn off", map[string]any{"cloud_id": cloudID})
+			return
+		}
 		AddAPIError(&resp.Diagnostics, "turn off system cluster", err)
 		return
 	}
