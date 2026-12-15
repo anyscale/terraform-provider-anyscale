@@ -15,11 +15,19 @@ import (
 // refuses the set. Either outcome is evidence: an accepted set must plan no change in any valid
 // spelling, and a refusal skips the test with the raw error in the log.
 
-var acceleratorSetsRefusal = regexp.MustCompile(`(?is)accelerator|declarative|in\(`)
+// acceleratorSetsRefusal matches only the org-flag-off refusal: HTTP 422 saying accelerator sets
+// are not enabled for the organization. Terraform wraps long error lines, so the phrase may span
+// line breaks. Any other error, including one that merely mentions accelerators, must fail the
+// test instead of skipping it.
+var acceleratorSetsRefusal = regexp.MustCompile(`(?is)HTTP\s+422.*not\s+enabled\s+for\s+this\s+organization`)
+
+func isAcceleratorSetsRefusal(err error) bool {
+	return err != nil && acceleratorSetsRefusal.MatchString(err.Error())
+}
 
 func acceleratorSetsErrorCheck(t *testing.T) func(error) error {
 	return func(err error) error {
-		if err != nil && acceleratorSetsRefusal.MatchString(err.Error()) {
+		if isAcceleratorSetsRefusal(err) {
 			t.Logf("backend refused the accelerator set; raw error: %v", err)
 			t.Skip("enable-declarative-accelerator-sets is off for this org")
 		}
