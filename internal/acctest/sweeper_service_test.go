@@ -367,7 +367,11 @@ func pollServiceStateForSweep(ctx context.Context, client *provider.Client, serv
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
+	// 404, or 403 under the newer access model: the backend removes a service that was still
+	// starting when it is terminated, and then answers a GET with "permission denied" (the
+	// service resource's own Delete treats it the same way). The terminate that came first was
+	// accepted with the same token, so a 403 here means gone, not a permission problem.
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden {
 		return "", true, nil
 	}
 	if resp.StatusCode != http.StatusOK {

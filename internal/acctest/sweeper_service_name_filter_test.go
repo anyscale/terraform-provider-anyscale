@@ -460,3 +460,32 @@ func TestSweepServices_RelistCanBeSkipped(t *testing.T) {
 		t.Fatalf("expected one list with the re-list skipped, got %d", lists)
 	}
 }
+
+// A service that was still starting is removed by the backend when it is
+// terminated, and the poll then answers 403 (404 on the older access model).
+// Either means gone: the sweep succeeds instead of failing the cleanup step.
+func TestSweepServices_PollForbiddenOrNotFoundMeansGone(t *testing.T) {
+	for _, gone := range []int{http.StatusForbidden, http.StatusNotFound} {
+		shortTerminateWait(t, time.Second, 5*time.Millisecond)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2")
+			switch {
+			case r.Method == http.MethodGet && strings.Trim(path, "/") == "":
+				now := time.Now().UTC().Format(time.RFC3339)
+				_, _ = fmt.Fprintf(w, `{"results":[{"id":"svc_a","name":"tfacc-x-r1a1-a","current_state":"STARTING","created_at":%q}],"metadata":{"next_paging_token":null}}`, now)
+			case r.Method == http.MethodPost:
+				w.WriteHeader(http.StatusAccepted)
+			case r.Method == http.MethodGet:
+				w.WriteHeader(gone)
+			default:
+				t.Errorf("a service that is gone must not be deleted again: %s %s", r.Method, r.URL.Path)
+			}
+		}))
+		client := provider.NewClientWithToken(server.URL, "test-token")
+		err := sweepServicesWithClient(context.Background(), client, time.Now(), 0, "-r1a1-")
+		server.Close()
+		if err != nil {
+			t.Errorf("poll status %d means the service is gone; the sweep must succeed, got: %v", gone, err)
+		}
+	}
+}
