@@ -862,7 +862,7 @@ func cloudAccessRevokeFailureReason(err error) string {
 	detail := extractAPIErrorDetail(err)
 	switch {
 	case isOrgConvertedConflict(err):
-		return fmt.Sprintf("%s (this organization has converted to role bindings, so Anyscale refuses legacy access writes; "+
+		return fmt.Sprintf("%s (this organization has converted to role bindings, so Anyscale refuses writes through the deprecated access resources; "+
 			"manage access with anyscale_iam_role_grant)", detail)
 	case strings.Contains(detail, cloudAccessAutoAddUserSubstring):
 		return fmt.Sprintf("%s (this cloud's auto_add_user setting blocks removing collaborators; it must be turned off "+
