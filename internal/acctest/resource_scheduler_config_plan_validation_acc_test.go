@@ -26,6 +26,7 @@ import (
 // being rejected somewhere. Without it a step that errored only during apply
 // would look identical from the outside.
 func TestAccSchedulerConfigResourceRejectsInvalidEnumAtPlan(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		config     string
@@ -109,6 +110,7 @@ resource "anyscale_scheduler_config" "test" {
 // exactly the mutation this test defends against - the guidance is the behavior
 // under test, not decoration.
 func TestAccSchedulerConfigResourceRejectsEmptySectionAtPlan(t *testing.T) {
+	t.Parallel()
 	for _, attr := range []string{"resource_flavors", "resource_queues", "scheduling_rules"} {
 		t.Run(attr, func(t *testing.T) {
 			server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{})
@@ -139,6 +141,7 @@ resource "anyscale_scheduler_config" "test" {
 // the same document holding a non-empty value, which must plan cleanly, so a
 // validator that rejected the attribute outright could not pass.
 func TestAccSchedulerConfigResourceRejectsEmptyNestedValueAtPlan(t *testing.T) {
+	t.Parallel()
 	const flavorSelector = `{ key = "node.kubernetes.io/instance-type", operator = "in", values = ["m5.large"] }`
 	const resourceQuota = `{ name = "cpu", nominal_quota = 8 }`
 	cases := []struct {
@@ -237,6 +240,7 @@ func TestAccSchedulerConfigResourceRejectsEmptyNestedValueAtPlan(t *testing.T) {
 // ValidateHits stays zero and no warning can name the server's own detail
 // sentence, which cannot appear unless the POST to /validate happened.
 func TestAccSchedulerConfigResourceCrossReferenceValidationRunsOnCreate(t *testing.T) {
+	t.Parallel()
 	const rejectDetail = "Scheduling rule #1 references unknown resource queue 'ghost-queue'."
 
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
@@ -287,6 +291,7 @@ resource "anyscale_scheduler_config" "test" {
 // specific and easy to reintroduce - the auto-derivation path is the obvious
 // tool for the job here - which is why the literals are spelled out.
 func TestAccSchedulerConfigResourcePreservesDeclaredOrder(t *testing.T) {
+	t.Parallel()
 	const orderedReadConfig = `{"resource_flavors":[{"name":"cpu-standard"},{"name":"gpu-a10"},{"name":"gpu-h100"}]}`
 	const reorderedReadConfig = `{"resource_flavors":[{"name":"gpu-h100"},{"name":"cpu-standard"},{"name":"gpu-a10"}]}`
 
@@ -412,6 +417,7 @@ resource "anyscale_scheduler_config" "test" {
 // WriteCount confirm the call actually happened and apply actually went
 // through, rather than the step passing for an unrelated reason.
 func TestAccSchedulerConfigResourceProceedsWhenValidateUnavailableAtCreate(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ValidateStatus: http.StatusServiceUnavailable,
 	})
