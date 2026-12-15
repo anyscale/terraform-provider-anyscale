@@ -112,11 +112,10 @@ func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.Schem
 			"cloud_resource_id": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				MarkdownDescription: "The cloud deployment (what the API calls `cloud_deployment_id`; this " +
-					"provider renamed the concept to \"cloud resource\" in v0.13.0) this mapping applies to. When " +
-					"omitted, resolves to the cloud's primary deployment (`is_default`) and is written back to " +
-					"state - omitting it never produces a diff against the resolved value. Identity, along with " +
-					"`cloud_id` - changing it replaces this resource.",
+				MarkdownDescription: "The cloud resource this mapping applies to. When omitted, it defaults to the cloud's primary " +
+					"resource (the one with `is_default` set) and Terraform records that ID, so omitting it " +
+					"never shows a diff. Together with `cloud_id` it identifies the mapping: changing it " +
+					"replaces this resource.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
