@@ -4,6 +4,8 @@
 # (the commit-msg type is needed for the agent-names check on messages)
 # Run manually: pre-commit run --all-files
 # Update hooks: pre-commit autoupdate
+# Without this, every hook also runs at the commit-msg stage.
+default_stages: [pre-commit]
 repos:
   # General file checks
   - repo: https://github.com/pre-commit/pre-commit-hooks
