@@ -3,20 +3,26 @@
 
 Run it as a background task; its exit (with the deltas on stdout) wakes the
 crown, which reports and re-arms it. It only reads: `gh`, `git ls-remote`,
-`crystl shards` and the CASES.md file. It never writes to the repo, GitHub or
-any shard. Saved state lives under <repo>/.court/ (gitignored), so changes
+`crystl` and the CASES.md file. It never writes to the repo, GitHub or any
+shard. Saved state lives under <repo>/.court/ (gitignored), so changes
 between runs are reported on the next start instead of being lost.
 
-It wakes on: an open PR flipping draft/ready or turning red, a failing main
-CI or scheduled workflow, a shard waiting on input or approval, a new tag,
-and any change to the "Needs you" section of .court/CASES.md.
+It wakes on: a PR opening, closing, flipping draft/ready, or (when ready)
+changing head, turning CI-red or conflicting; ci.yml on main, sweep.yml,
+scheduled-acctest.yml or release.yml not succeeding; a shard awaiting input
+or a pending approval or question; a new release tag; and any change to the
+"Needs you" section of .court/CASES.md.
+
+A source that cannot be read (non-zero exit, timeout, missing file) is never
+treated as a change: it keeps its previous value, and if the PR list itself
+cannot be read the whole poll is skipped.
 
     python3 .crystl/crown-monitor.py          # watch; exit 0 on change
     python3 .crystl/crown-monitor.py --once   # print one snapshot and exit
 """
 import hashlib, json, os, re, subprocess, sys, time
 
-WORKFLOWS = ("ci.yml", "sweep.yml", "scheduled-acctest.yml")  # ci.yml is read on main
+WORKFLOWS = ("ci.yml", "sweep.yml", "scheduled-acctest.yml", "release.yml")  # ci.yml is read on main
 POLL_SECONDS = 90
 MAX_POLLS = 480                      # about 12 hours, then exit quietly
 CASES_START, CASES_END = "## Needs you", "## In flight"
@@ -33,51 +39,97 @@ def _root():
 
 ROOT = _root()
 COURT = os.path.join(ROOT, ".court")
-STATE = os.path.join(COURT, "crown-monitor-state.json")
+STATE = os.environ.get("CROWN_MONITOR_STATE") or os.path.join(COURT, "crown-monitor-state.json")
 
 
-def sh(*cmd):
+def sh(*cmd, ok=(0,)):
+    """Stdout of the command, or None if it failed (an unread source is not a change)."""
     try:
-        return subprocess.run(list(cmd), cwd=ROOT, capture_output=True, text=True, timeout=90).stdout
+        r = subprocess.run(list(cmd), cwd=ROOT, capture_output=True, text=True, timeout=90)
     except Exception:
-        return ""
+        return None
+    return r.stdout if r.returncode in ok else None
 
 
-def snap():
+def jload(text):
+    try:
+        return json.loads(text) if text is not None else None
+    except ValueError:
+        return None
+
+
+def parked():
+    """Shards awaiting input, plus pending approvals and open questions (all structured JSON)."""
+    out, ok = [], True
+    shards = jload(sh("crystl", "shards", "--gem", GEM, "--json"))
+    if shards is None:
+        ok = False
+    else:
+        items = shards if isinstance(shards, list) else next(
+            (v for v in shards.values() if isinstance(v, list)), [])
+        out += [f"awaiting:{x.get('name')}" for x in items if isinstance(x, dict) and x.get("awaitingInput")]
+    for cmd, key in (("pending", "pending"), ("askuser", "askuser")):
+        d = jload(sh("crystl", cmd, "--json"))
+        if not isinstance(d, dict):
+            ok = False
+            continue
+        out += [f"{key}:{x.get('id', i)}" for i, x in enumerate(d.get(key) or [])]
+    return sorted(out) if ok else None
+
+
+def snap(prev):
+    """A snapshot dict, or None to skip this poll. Unreadable sources keep their previous value."""
+    prs = jload(sh("gh", "pr", "list", "--state", "open", "--json",
+                   "number,isDraft,headRefOid,title,mergeable", "--limit", str(PR_LIMIT)))
+    if prs is None:
+        return None
     s = {}
-    try:
-        prs = json.loads(sh("gh", "pr", "list", "--state", "open", "--json", "number,isDraft,headRefOid,title", "--limit", str(PR_LIMIT)))
-    except Exception:
-        prs = []
     for p in prs:
-        n = p["number"]
-        failed = any("\tfail" in l for l in sh("gh", "pr", "checks", str(n)).splitlines())
-        s[f"pr{n}"] = ("DRAFT" if p["isDraft"] else "READY",
-                       p["headRefOid"][:7] if not p["isDraft"] else "",
-                       "CI-FAIL" if failed else "", p["title"][:50])
+        n = p["number"]; key = f"pr{n}"
+        if p["isDraft"]:
+            s[key] = ["DRAFT", "", "", p["title"][:50]]
+            continue
+        flags = []
+        checks = sh("gh", "pr", "checks", str(n), ok=(0, 1, 8))     # 1 = failing, 8 = pending
+        old = prev.get(key) if prev else None
+        if checks is None:
+            red = bool(old and "CI-FAIL" in old[2])
+        else:
+            red = any("\tfail" in l for l in checks.splitlines())
+        if red:
+            flags.append("CI-FAIL")
+        m = p.get("mergeable")
+        if m == "CONFLICTING" or (m not in ("MERGEABLE", "CONFLICTING") and old and "CONFLICT" in old[2]):
+            flags.append("CONFLICT")
+        s[key] = ["READY", p["headRefOid"][:7], " ".join(flags), p["title"][:50]]
     for wf in WORKFLOWS:
         branch = ["--branch", "main"] if wf == "ci.yml" else []
-        try:
-            r = json.loads(sh("gh", "run", "list", "--workflow", wf, *branch, "--limit", "1",
-                              "--json", "conclusion,databaseId"))
+        r = jload(sh("gh", "run", "list", "--workflow", wf, *branch, "--limit", "1",
+                     "--json", "conclusion,databaseId"))
+        if r is None:
+            if prev and "wf:" + wf in prev:
+                s["wf:" + wf] = prev["wf:" + wf]
+        else:
             s["wf:" + wf] = (r[0]["conclusion"] or "running") if r else None
-        except Exception:
-            pass
     try:
         text = open(os.path.join(COURT, "CASES.md")).read()
+        m = re.search(re.escape(CASES_START) + r"(.*?)\n" + re.escape(CASES_END), text, re.S)
+        s["needs"] = hashlib.sha256((m.group(1) if m else "").encode()).hexdigest()[:8]
     except OSError:
-        text = ""
-    m = re.search(re.escape(CASES_START) + r"(.*?)\n" + re.escape(CASES_END), text, re.S)
-    s["needs"] = hashlib.md5((m.group(1) if m else "").encode()).hexdigest()[:8]
-    shards = sh("crystl", "shards", "--gem", GEM)
-    s["parked"] = sorted(set(re.findall(r"^\s+(\S+).*?(?:awaiting input|needs you)", shards, re.M)))
-    tags = set(re.findall(r"refs/tags/(v\d+\.\d+\.\d+)", sh("git", "ls-remote", "--tags", "origin", "v*")))
-    s["tag"] = max(tags, key=lambda v: tuple(map(int, v[1:].split(".")))) if tags else ""
+        if prev and "needs" in prev:
+            s["needs"] = prev["needs"]
+    pk = parked()
+    if pk is not None:
+        s["parked"] = pk
+    elif prev and "parked" in prev:
+        s["parked"] = prev["parked"]
+    raw = sh("git", "ls-remote", "--tags", "origin", "v*")
+    if raw is not None:
+        tags = set(re.findall(r"refs/tags/(v\d+\.\d+\.\d+)", raw))
+        s["tag"] = max(tags, key=lambda v: tuple(map(int, v[1:].split(".")))) if tags else ""
+    elif prev and "tag" in prev:
+        s["tag"] = prev["tag"]
     return s
-
-
-def norm(x):
-    return json.loads(json.dumps(x))
 
 
 def diff(a, b):
@@ -85,41 +137,49 @@ def diff(a, b):
     for k in sorted(set(a) | set(b)):
         if a.get(k) != b.get(k) and not (k.startswith("wf:") and "running" in (a.get(k), b.get(k))):
             if k.startswith("pr") and k in a and k in b and a[k][0] == b[k][0] == "DRAFT" and a[k][2] == b[k][2]:
-                continue
+                continue                                  # a draft's head or title moving is noise
             out.append(f"{k}: {a.get(k)} -> {b.get(k)}")
     return out
 
 
 def table(c):
     return "OPEN NOW: " + "; ".join(
-        f"#{k[2:]} {v[0]}{(' ' + v[1]) if v[1] else ''}{' CI-FAIL' if v[2] else ''}"
+        f"#{k[2:]} {v[0]}{(' ' + v[1]) if v[1] else ''}{(' ' + v[2]) if v[2] else ''}"
         for k, v in sorted(c.items()) if k.startswith("pr"))
 
 
 def save(cur):
-    os.makedirs(COURT, exist_ok=True)
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
     json.dump(cur, open(STATE, "w"))
 
 
+def flag(name, default):
+    return int(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
+
+
 def main():
-    cur = norm(snap())
     if "--once" in sys.argv:
-        print(json.dumps(cur, indent=1, sort_keys=True))
-        print(table(cur))
+        cur = snap(None)
+        if cur is None:
+            print("gh pr list failed; no snapshot", file=sys.stderr); sys.exit(1)
+        print(json.dumps(cur, indent=1, sort_keys=True)); print(table(cur))
         return
-    saved = norm(json.load(open(STATE))) if os.path.exists(STATE) else None
-    if saved is not None:                       # changes since the last run
-        ch = diff(saved, cur)
+    poll, polls = flag("--poll-seconds", POLL_SECONDS), flag("--max-polls", MAX_POLLS)
+    base = jload(open(STATE).read()) if os.path.exists(STATE) else None   # changes since the last run
+    for i in range(polls + 1):
+        if i:
+            time.sleep(poll)
+        cur = snap(base)
+        if cur is None:
+            continue                                      # unreadable poll: no report, no state write
+        if base is None:
+            save(cur); base = cur
+            print("armed", len(cur), "items;", table(cur), flush=True)
+            continue
+        ch = diff(base, cur)
         if ch:
             save(cur); print("\n".join(ch)); print(table(cur)); return
-    save(cur); base = cur
-    print("armed", len(base), "items;", table(base), flush=True)
-    for _ in range(MAX_POLLS):
-        time.sleep(POLL_SECONDS)
-        cur = norm(snap()); ch = diff(base, cur)
-        if ch:
-            save(cur); print("\n".join(ch)); print(table(cur)); return
-    print("NO CHANGE", MAX_POLLS * POLL_SECONDS // 3600, "h")
+    print("NO CHANGE", polls * poll // 3600, "h")
 
 
 if __name__ == "__main__":
