@@ -26,5 +26,11 @@ existing hits, goes in its own pull request.
 | Refresh | warning | Mostly the internal sense, but `terraform refresh` is a real command (a code span is ignored). Promote to error once the published pages carry no hits. |
 | Computed | suggestion | Sometimes the exact attribute behavior a reader must act on, and a sentence-initial English "Computed" is a false positive. Revisit after a release with no exceptions added. |
 
+Whole-tree measurement of the published set with these rules (inflected forms
+included, such as "refreshed" and "plan modifiers"): 100 hits. Errors: backend
+47, in state 12, plan modifier 2. Warnings: refresh 34. Suggestions: Computed 5.
+Modelled, legacy, flatten, unmarshal and nil have none. None of the errors
+blocks anyone, because only lines a change adds can fail.
+
 Rules are existence checks with no vocabulary file. Each rule file is one
 word list, one message and one level.

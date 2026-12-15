@@ -3,4 +3,4 @@ message: "'%s' is provider internals; say what the reader sees."
 level: error
 ignorecase: true
 tokens:
-  - unmarshal
+  - 'unmarshal(?:s|led|ed|ling|ing)?'
