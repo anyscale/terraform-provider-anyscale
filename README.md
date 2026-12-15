@@ -8,9 +8,10 @@
 [![Downloads][badge-downloads]](https://registry.terraform.io/providers/anyscale/anyscale/latest)
 
 > [!NOTE]
-> This provider is in beta, before its first stable (1.0) release. A minor release can include
-> breaking changes - a removed or renamed attribute, a plan diff on an existing configuration, or a
-> replaced resource - so pin a version and read the [changelog](CHANGELOG.md) before you upgrade.
+> This provider is in beta and has not reached its first stable (1.0) release. A minor release can
+> include breaking changes - a removed or renamed attribute, a plan diff on an existing
+> configuration, or a replaced resource - so pin a version and read the
+> [changelog](CHANGELOG.md) before you upgrade.
 >
 > Some Anyscale API areas are not covered yet; [Current Beta Capabilities](#current-beta-capabilities)
 > lists what is. To report a problem, see [Feedback](#feedback).
