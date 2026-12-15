@@ -569,7 +569,7 @@ make test-aws-vm-basic     # test-aws-vm-full, test-aws-eks-basic
 make test-gcp-vm-basic     # test-gcp-vm-full, test-gcp-gke-basic
 ```
 
-These run real `terraform apply` **and** `destroy` — check credentials and cloud quotas first.
+These run real `terraform apply` **and** `destroy`, so an agent runs them only when the maintainer says so. Check credentials and cloud quotas first.
 
 ---
 
