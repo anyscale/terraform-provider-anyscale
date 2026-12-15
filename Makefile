@@ -278,6 +278,9 @@ docs-validate: ## Validate provider documentation
 	$(TFPLUGINDOCS) validate --provider-name $(BINARY_NAME)
 	@echo "==> Checking example width..."
 	@.github/scripts/check-example-width.sh $(EXAMPLE_WIDTH)
+	@echo "==> Checking added doc lines for jargon..."
+	@.github/scripts/check-doc-jargon.sh --self-test
+	@.github/scripts/check-doc-jargon.sh
 
 # ============================================================================
 # CLEAN

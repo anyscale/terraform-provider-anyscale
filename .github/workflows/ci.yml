@@ -55,6 +55,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Two commits, so the jargon check can diff a PR's merge commit
+          # against its first parent (the base branch tip).
+          fetch-depth: 2
 
       - name: Detect docs-only diff
         # Lets the two real-infra acctest steps below skip when nothing in
@@ -187,6 +190,8 @@ jobs:
         # (e.g. every resource/data source has a page). Neither subsumes the
         # other.
         if: matrix.shard == 'lint-and-unit'
+        env:
+          DOC_JARGON_BASE: HEAD^1
         run: make docs-validate
 
       - name: Test
