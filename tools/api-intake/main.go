@@ -1,7 +1,10 @@
 // Command api-intake reports backend API changes that can affect this
 // provider. It derives which backend files serve the provider's /api/v2
 // calls, lists commits touching them since the last run, reads override
-// commits touching them since the last run.
+// commits touching them since the last run. Commits that touch none of those
+// files but do change non-test, non-generated code under the CLI or the
+// services and DAO layers are reported as unmapped, so a change the mapping
+// cannot attribute is still visible.
 //
 // It is offline by design: it never runs git fetch or git pull and makes no
 // network calls. It reads whatever is already checked out at the product repo
@@ -13,6 +16,11 @@
 //
 //	product  <sha>  <committer date, ISO 8601>  <ref>
 //	commit   <sha>  <files>  <provider prefixes>  <subject>
+//	unmapped <sha>  <files>  -                    <subject>
+//
+// A commit gets at most one row, in git log order: a commit row if a mapped
+// file affects the provider, otherwise an unmapped row listing the watched
+// files that survive the exclusions in watchedFile.
 //
 // Exit code is 0 whether or not any commit rows follow.
 //
@@ -309,6 +317,7 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 		return nil, nil
 	}
 	files := append(m.files(), registryPath)
+	files = append(files, watchedTrees...)
 	args := append([]string{"log", "--name-only", "--format=%x01%H%x09%s", last + ".." + head, "--"}, files...)
 	out, err := git(c.Product, args...)
 	if err != nil {
@@ -321,9 +330,12 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 		if !ok || sha == "" {
 			continue
 		}
-		fset, pset := map[string]bool{}, map[string]bool{}
+		fset, pset, wset := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		for _, f := range lines[1:] {
 			f = strings.TrimSpace(f)
+			if f != registryPath && m.FileEndpoints[f] == nil && watchedFile(f) {
+				wset[f] = true
+			}
 			switch {
 			case f == registryPath:
 				ps, perr := registryPrefixes(c.Product, sha, m)
@@ -344,6 +356,13 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 			}
 		}
 		if len(fset) == 0 {
+			// A registry edit that serves no provider prefix leaves fset empty, so
+			// the commit still earns an unmapped row for its watched files.
+			if len(wset) > 0 {
+				rows = append(rows, strings.Join([]string{
+					"unmapped", sha[:12], strings.Join(sortedKeys(wset), ","), "-", subj,
+				}, "\t"))
+			}
 			continue
 		}
 		rows = append(rows, strings.Join([]string{
@@ -352,6 +371,36 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 		}, "\t"))
 	}
 	return rows, nil
+}
+
+// watchedTrees are product directories whose changes can alter API behavior
+// without touching a mapped router or model file.
+var watchedTrees = []string{
+	"frontend/cli/anyscale/",
+	"backend/server/services/",
+	"backend/server/database/daos/",
+}
+
+// watchedFile reports whether f lies under a watched tree and is neither a
+// test, generated client or docs code, nor a build file.
+func watchedFile(f string) bool {
+	in := false
+	for _, t := range watchedTrees {
+		if strings.HasPrefix(f, t) {
+			in = true
+		}
+	}
+	if !in || strings.HasPrefix(f, "frontend/cli/anyscale/client/") || strings.Contains(f, "/_private/docgen/") {
+		return false
+	}
+	segs := strings.Split(f, "/")
+	for _, s := range segs[:len(segs)-1] {
+		if s == "tests" || s == "test" {
+			return false
+		}
+	}
+	base := segs[len(segs)-1]
+	return base != "BUILD.bazel" && base != "conftest.py" && (!strings.HasPrefix(base, "test_") || !strings.HasSuffix(base, ".py")) && !strings.HasSuffix(base, "_test.py") && !strings.HasSuffix(base, "_test.go")
 }
 
 // registryPrefixes returns the provider prefixes served by any registration

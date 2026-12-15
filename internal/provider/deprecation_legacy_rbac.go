@@ -8,7 +8,7 @@ import "strings"
 // MarkdownDescription, because the Registry docs do not render DeprecationMessage. The
 // shared explanation lives in the RBAC guide, linked from every callout.
 const (
-	legacyRBACGuideLink = "[Legacy RBAC deprecation](../guides/rbac.md#legacy-rbac-deprecation)"
+	legacyRBACGuideLink = "[Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes)"
 
 	// legacyRBACAttributeNote starts the MarkdownDescription of a deprecated attribute. The
 	// docs already tag the attribute "Deprecated", so this only points at the explanation.
@@ -36,8 +36,8 @@ const (
 	// legacyCollaboratorsDeprecation is for data.anyscale_project's collaborators, the one
 	// legacy read the API now refuses outright in a converted organization (null there,
 	// so the data source itself still works).
-	legacyCollaboratorsDeprecation = "Deprecated for organizations converted to role bindings, where it is null; " +
-		"Anyscale no longer reports legacy collaborators there. Unconverted organizations keep using it."
+	legacyCollaboratorsDeprecation = "Deprecated for organizations converted to role bindings, where it is null. " +
+		"Unconverted organizations keep using it."
 )
 
 // legacyRBACResourceCallout is the top-of-page callout for a deprecated resource.

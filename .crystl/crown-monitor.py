@@ -18,8 +18,24 @@ A source that cannot be read (non-zero exit, timeout, missing file) is never
 treated as a change: it keeps its previous value, and if the PR list itself
 cannot be read the whole poll is skipped.
 
+--stream is for running once under a long-lived monitor: it keeps polling and
+prints one short line per change instead of exiting, so the consumer never
+re-arms it. It uses the same wake conditions and the same state cache, so a
+restart repeats nothing. If the watcher was gone for longer than
+--gap-seconds, the first changes after the gap print as ONE summary line, not
+one per item. A quiet poll refreshes the state file's modification time, so a
+restart after a quiet hour is not mistaken for an outage. A workflow run in
+progress never replaces its last finished result, so a finished-to-finished
+change that happens across a run is still reported. A failed read prints nothing. It prints a heartbeat line every
+--heartbeat-seconds, and a WARN line when the PR list stays unreadable for
+--warn-polls polls in a row, so a stuck watcher cannot pass for a quiet repo.
+A fatal error prints a FATAL line and exits 2.
+
     python3 .crystl/crown-monitor.py          # watch; exit 0 on change
     python3 .crystl/crown-monitor.py --once   # print one snapshot and exit
+    python3 .crystl/crown-monitor.py --stream # watch forever, one line per change
+                  [--poll-seconds N] [--heartbeat-seconds N]
+                  [--gap-seconds N] [--warn-polls N]
 """
 import hashlib, json, os, re, subprocess, sys, time
 
@@ -158,7 +174,86 @@ def flag(name, default):
     return int(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else default
 
 
+def _label(v):
+    return "closed" if v is None else v[0] if v[0] == "DRAFT" else " ".join(x for x in v[:3] if x)
+
+
+def stream_line(a, b, k):
+    """One short line for a changed key (a, b are its old and new values)."""
+    if k.startswith("pr"):
+        n = k[2:]
+        if a is None:
+            return f"#{n} opened {_label(b)} {b[3][:30]}".rstrip()
+        if _label(a) == _label(b) and a[3] != b[3]:
+            return f"#{n} retitled: {b[3][:40]}"
+        return f"#{n} {_label(a)} -> {_label(b)}"
+    if isinstance(a, list) or isinstance(b, list):
+        x, y = set(a or []), set(b or [])
+        return f"{k}: " + " ".join([f"+{i}" for i in sorted(y - x)] + [f"-{i}" for i in sorted(x - y)])[:100]
+    return f"{k}: {a} -> {b}"[:120]
+
+
+def stream(poll, heartbeat, gap_after, warn_polls):
+    """Poll forever, one stdout line per change; see the module docstring."""
+    base = jload(open(STATE).read()) if os.path.exists(STATE) else None
+    now = time.time()
+    last_ok = os.path.getmtime(STATE) if base is not None else now
+    last_hb, polls, changes, bad_run = now, 0, 0, 0
+    print(f"stream start: poll {poll}s heartbeat {heartbeat}s", flush=True)
+    while True:
+        cur = snap(base)
+        now = time.time()
+        polls += 1
+        if cur is None:
+            bad_run += 1                                   # unreadable poll: no report, no state write
+            if bad_run % warn_polls == 0:
+                print(f"WARN PR list unreadable for {bad_run} polls", flush=True)
+        else:
+            bad_run = 0
+            if base is None:
+                save(cur); base = cur
+                print(f"armed {len(cur)} items", flush=True)
+            else:
+                for k in cur:                                  # a run in progress keeps the last finished result
+                    if k.startswith("wf:") and cur[k] == "running" and base.get(k) not in (None, "running"):
+                        cur[k] = base[k]
+                ch = diff(base, cur)
+                quiet = False
+                for k in cur:                                  # first finished result after a run in progress: baseline it silently
+                    if k.startswith("wf:") and base.get(k) == "running" and cur[k] not in (None, "running"):
+                        base = dict(base, **{k: cur[k]}); quiet = True
+                if ch:
+                    keys = [c.split(": ", 1)[0] for c in ch]
+                    if now - last_ok > gap_after:
+                        print(f"gap {int((now - last_ok) // 60)}m: {len(keys)} changes: "
+                              + ", ".join(keys)[:140], flush=True)
+                    else:
+                        for k in keys:
+                            print(stream_line(base.get(k), cur.get(k), k), flush=True)
+                    save(cur); base = cur; changes += len(keys)
+                elif quiet:
+                    save(base)
+                else:
+                    os.utime(STATE, None)                      # a quiet poll still counts as a successful one
+            last_ok = now
+        if now - last_hb >= heartbeat:
+            open_prs = sum(1 for k in (base or {}) if k.startswith("pr"))
+            print(f"hb {time.strftime('%H:%M', time.localtime(now))} polls={polls} "
+                  f"changes={changes} open={open_prs}", flush=True)
+            last_hb = now
+        time.sleep(poll)
+
+
 def main():
+    if "--stream" in sys.argv:
+        try:
+            stream(flag("--poll-seconds", POLL_SECONDS), flag("--heartbeat-seconds", 1800),
+                   flag("--gap-seconds", 600), max(1, flag("--warn-polls", 20)))
+        except Exception as e:                            # a dead watcher must not look like a quiet repo
+            print(f"FATAL {type(e).__name__}: {e}"[:200], flush=True)
+            print(f"FATAL {type(e).__name__}: {e}", file=sys.stderr)
+            sys.exit(2)
+        return
     if "--once" in sys.argv:
         cur = snap(None)
         if cur is None:

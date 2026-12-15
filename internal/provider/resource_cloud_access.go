@@ -754,7 +754,7 @@ func (r *CloudAccessResource) Delete(ctx context.Context, req resource.DeleteReq
 		// Erroring would leave the resource undestroyable short of
 		// 'terraform state rm', which does the same thing less visibly.
 		resp.Diagnostics.AddWarning(orgConvertedSummary, orgConvertedDetail(result.OrgConverted)+fmt.Sprintf(
-			"\n\nOn cloud %s, legacy grants could not be revoked and were left in place; access is governed by role "+
+			"\n\nOn cloud %s, collaborator grants could not be revoked and were left in place; access is governed by role "+
 				"bindings. The resource was removed from Terraform state.", cloudID))
 		return
 	}

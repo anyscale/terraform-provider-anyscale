@@ -346,3 +346,106 @@ func TestRegistryDependenciesChangeReported(t *testing.T) {
 		t.Errorf("dependencies-only registry change not reported: %q", out.String())
 	}
 }
+
+// Commits that change watched code no mapped file covers get one unmapped
+// row; tests, generated code and build files get none; a commit that also
+// touches a mapped file keeps only its commit row.
+func TestUnmappedRows(t *testing.T) {
+	const router = "backend/server/api/product/routers/clouds_router.py"
+	body := "x = 1\n"
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string // "" for no row, else kind|files|prefixes
+	}{
+		{"cli only", map[string]string{"frontend/cli/anyscale/commands/cloud.py": body},
+			"unmapped|frontend/cli/anyscale/commands/cloud.py|-"},
+		{"dao only", map[string]string{"backend/server/database/daos/asyncio/cloud_dao.py": body},
+			"unmapped|backend/server/database/daos/asyncio/cloud_dao.py|-"},
+		{"service only", map[string]string{"backend/server/services/helper.py": body},
+			"unmapped|backend/server/services/helper.py|-"},
+		{"tests directory", map[string]string{"backend/server/services/tests/a.py": body}, ""},
+		{"test directory", map[string]string{"backend/server/services/test/a.py": body}, ""},
+		{"test_ prefix file", map[string]string{"backend/server/services/test_helper.py": body}, ""},
+		{"_test.py suffix file", map[string]string{"backend/server/services/helper_test.py": body}, ""},
+		{"_test.go suffix file", map[string]string{"frontend/cli/anyscale/util_test.go": body}, ""},
+		{"conftest", map[string]string{"backend/server/services/conftest.py": body}, ""},
+		{"generated client", map[string]string{"frontend/cli/anyscale/client/api.py": body}, ""},
+		{"generated docgen", map[string]string{"frontend/cli/anyscale/_private/docgen/gen.py": body}, ""},
+		{"build file", map[string]string{"backend/server/services/BUILD.bazel": "x\n"}, ""},
+		{"outside watched trees", map[string]string{"backend/server/other/a.py": body}, ""},
+		{"cli beside excluded files", map[string]string{
+			"frontend/cli/anyscale/util.py":      body,
+			"frontend/cli/anyscale/tests/t.py":   body,
+			"frontend/cli/anyscale/util_test.go": body,
+		}, "unmapped|frontend/cli/anyscale/util.py|-"},
+		{"mapped router plus service", map[string]string{
+			router:                              fixtureFiles[router] + "# edit\n",
+			"backend/server/services/helper.py": body,
+		}, "commit|" + router + "|/api/v2/clouds"},
+		{"registry comment only", map[string]string{registryPath: fixtureRegistry + "# c\n"}, ""},
+		{"registry comment plus cli", map[string]string{
+			registryPath:                     fixtureRegistry + "# c\n",
+			"frontend/cli/anyscale/util2.py": body,
+		}, "unmapped|frontend/cli/anyscale/util2.py|-"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, base := setup(t)
+			c.Since = base
+			for rel, b := range tc.files {
+				write(t, c.Product, rel, b)
+			}
+			commitAll(t, c.Product, "subject")
+			var out, errb bytes.Buffer
+			if code := run(c, &out, &errb); code != 0 {
+				t.Fatalf("exit %d: %s", code, errb.String())
+			}
+			got := ""
+			for _, l := range strings.Split(commitRowsOf(out.String()), "\n") {
+				if l == "" {
+					continue
+				}
+				f := strings.Split(l, "\t")
+				if len(f) != 5 || f[4] != "subject" {
+					t.Fatalf("malformed row %q", l)
+				}
+				if got != "" {
+					t.Fatalf("more than one row: %q", out.String())
+				}
+				got = f[0] + "|" + f[2] + "|" + f[3]
+			}
+			if got != tc.want {
+				t.Errorf("row %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Rows follow git log order (newest first), with kinds interleaved.
+func TestUnmappedRowsOrder(t *testing.T) {
+	c, base := setup(t)
+	c.Since = base
+	const router = "backend/server/api/product/routers/clouds_router.py"
+	for _, s := range []struct{ msg, rel, body string }{
+		{"first cli", "frontend/cli/anyscale/a.py", "x = 1\n"},
+		{"router", router, fixtureFiles[router] + "# edit\n"},
+		{"second dao", "backend/server/database/daos/b.py", "x = 1\n"},
+	} {
+		write(t, c.Product, s.rel, s.body)
+		commitAll(t, c.Product, s.msg)
+	}
+	var out, errb bytes.Buffer
+	if code := run(c, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	var got []string
+	for _, l := range strings.Split(commitRowsOf(out.String()), "\n") {
+		f := strings.Split(l, "\t")
+		got = append(got, f[0]+"|"+f[4])
+	}
+	want := []string{"unmapped|second dao", "commit|router", "unmapped|first cli"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

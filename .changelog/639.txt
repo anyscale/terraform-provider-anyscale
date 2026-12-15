@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Deprecation text on the RBAC access-model resources and data sources now names the unconverted organization and the deprecated access resources, and the related error messages use the same wording.
+```

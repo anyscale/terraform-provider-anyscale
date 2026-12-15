@@ -38,7 +38,7 @@ output "service_account_emails" {
 }
 
 # base_role and additional_roles are deprecated: see the RBAC guide,
-# "Legacy RBAC deprecation".
+# "Deprecated access resources and attributes".
 output "users_by_base_role" {
   value = {
     for u in data.anyscale_iam_organization_users.humans.users :

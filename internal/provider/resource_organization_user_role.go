@@ -937,7 +937,7 @@ func (r *OrganizationUserRoleResource) deleteOrganizationRole(
 			// Erroring would leave the resource undestroyable short of
 			// 'terraform state rm', which does the same thing less visibly.
 			diags.AddWarning(orgConvertedSummary, orgConvertedDetail(err)+fmt.Sprintf(
-				"\n\nFor %s, legacy deny roles could not be cleared and were left in place; access is governed by role "+
+				"\n\nFor %s, deny roles could not be cleared and were left in place; access is governed by role "+
 					"bindings. The resource was removed from Terraform state.", email))
 		case isOrgConvertingConflict(err):
 			// An error with state KEPT, the opposite of the converted branch:
