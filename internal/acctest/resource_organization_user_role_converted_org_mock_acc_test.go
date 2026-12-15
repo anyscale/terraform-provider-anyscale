@@ -136,6 +136,7 @@ func (s *convOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 // diagnostic: the roles PUT (deny_roles declared, and base_role alone) and the
 // legacy permission_level PUT reached when the roles API answers 501.
 func TestAccOrganizationUserRoleResource_ConvertedOrgCreateErrors(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	cases := []struct {
 		name                  string
@@ -173,6 +174,7 @@ func TestAccOrganizationUserRoleResource_ConvertedOrgCreateErrors(t *testing.T) 
 // resource could not be destroyed without terraform state rm. Driven through
 // the terraform CLI because resource.Test does not surface warnings.
 func TestAccOrganizationUserRoleResource_ConvertedOrgDestroyWarnsAndDropsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgUserRoleServer(t)
 	run := cliDevWorkspace(t, orgUserRoleConfig(server.URL, mock.email, "collaborator", `["image_reader"]`))
@@ -214,6 +216,7 @@ func TestAccOrganizationUserRoleResource_ConvertedOrgDestroyWarnsAndDropsState(t
 // This is also the control for the converted-org tests: the same mock and
 // configs, only the detail differs.
 func TestAccOrganizationUserRoleResource_ConvertedOrgUnrecognizedConflictPassesThrough(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	cases := []struct {
 		name                     string

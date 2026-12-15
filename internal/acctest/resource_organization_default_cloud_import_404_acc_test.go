@@ -18,6 +18,7 @@ import (
 // resource's own clean "Cloud ... was not found." diagnostic, not a silent
 // import or a generic bubbled-up HTTP error.
 func TestAccOrganizationDefaultCloudResource_ImportNonexistentCloud_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_import404_mock"
 	const realDefaultCloudID = "cld_default_cloud_import404_real"
 	const nonexistentCloudID = "cld_does_not_exist_at_all"
