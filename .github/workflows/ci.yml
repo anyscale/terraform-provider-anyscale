@@ -103,6 +103,28 @@ jobs:
         if: matrix.shard == 'lint-and-unit'
         run: .github/scripts/release-acctest-gate.sh --self-test
 
+      - name: Mechanical checks
+        if: matrix.shard == 'lint-and-unit'
+        # The same scripts the pre-commit hooks run, so a contributor without
+        # the hooks installed still gets stopped here. The commit-message scan
+        # reads the PR's commits from the API: the repo squash-merges with
+        # every commit message concatenated into the body on main, so a name
+        # in any of them lands permanently.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          git ls-files -z | xargs -0 .github/scripts/check-agent-names.sh
+          git ls-files -z | xargs -0 .github/scripts/check-product-citations.sh
+          .github/scripts/check-acctest-names.sh
+          .github/scripts/check-doc-paths.sh
+          if [ -n "$PR_NUMBER" ]; then
+            gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits" \
+              --jq '.[].commit.message' | .github/scripts/check-agent-names.sh --stdin
+          fi
+
       - name: Setup Terraform
         # Pinned >= 1.15.0: that release fixed how `terraform init` handles a
         # dev_overrides-active provider whose source has no real registry

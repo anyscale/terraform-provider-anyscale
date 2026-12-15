@@ -1,0 +1,20 @@
+# Deliberate exceptions for check-doc-paths.sh: "<file> <path>", one per line.
+# Each needs a reason. Keep this short; fix the path where it is a real mistake.
+
+# Product-repo paths (relative to the product checkout, stated in the text).
+AGENTS.md internal/services_internal_router.py
+AGENTS.md .buildkite/api_compat.sh
+AGENTS.md .buildkite/microcheck/api-compat.ci.yaml
+
+# terraform-plugin-framework dependency paths, not this repo.
+docs/decisions/container-image-registry-name/README.md internal/fwserver/server_planresourcechange.go
+docs/decisions/service-rollout-outcome/README.md internal/fwserver/server_updateresource.go
+
+# Deferred work: these files live on the pr2-terminate-action branch by design.
+docs/deferred/actions-adoption/README.md internal/provider/action_system_cluster_terminate.go
+docs/deferred/actions-adoption/README.md internal/provider/action_system_cluster_terminate_test.go
+docs/deferred/actions-adoption/README.md examples/actions/anyscale_system_cluster_terminate/action.tf
+docs/deferred/actions-adoption/README.md docs/actions/system_cluster_terminate.md
+
+# Placeholder in an example the reader supplies.
+templates/guides/services.md scripts/smoke-test.sh

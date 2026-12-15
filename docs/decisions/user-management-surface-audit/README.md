@@ -23,8 +23,8 @@ resource "anyscale_organization_user_role" "x" { email = "a@b.com", base_role = 
 ```
 
 The split is deliberate and stated in the schema itself
-(`internal/provider/resource_organization_user.go:129`): roles are managed separately "so only one
-of them ever writes a member's role." Membership and role are genuinely different lifecycles.
+(`internal/provider/resource_iam_organization_user.go`): "Roles are managed separately by
+`anyscale_organization_user_role`." Membership and role are genuinely different lifecycles.
 **Endorsed as-is.**
 
 One backend constraint, already handled: declaring `deny_roles` routes the write to
@@ -44,8 +44,8 @@ guard added to one silently misses the other" (`:15-18`). See Finding 2.
 resource "anyscale_cloud_user_role" "x" { cloud_id = "…", email = "a@b.com", base_role = "writer" }
 ```
 
-Its schema description states the constraint plainly
-(`internal/provider/resource_cloud_user_role.go:70`): the feature is gated behind two independent,
+Its error text states the constraint plainly (`cloudRolesDisabledDetail` in
+`internal/provider/resource_cloud_access.go`): the feature is gated behind two independent,
 separately-controlled backend flags — one for reading roles, one for writing — and the provider
 cannot detect this ahead of time short of trying.
 

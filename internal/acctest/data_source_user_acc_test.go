@@ -103,7 +103,7 @@ func testAccCheckUserCloudIDsContains(resourceName, cloudID string) resource.Tes
 				return nil
 			}
 		}
-		return fmt.Errorf("expected cloud_ids to contain the resolved test cloud %q, got %d entries none matching", cloudID, count)
+		return fmt.Errorf("expected cloud_ids to contain the resolved test cloud, got %d entries none matching", count)
 	}
 }
 
