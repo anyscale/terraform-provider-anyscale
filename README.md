@@ -74,7 +74,7 @@ provider "anyscale" {
   - Cloud IAM mapping
   - Anyscale Scheduler configuration
 - Currently supported ephemeral resources:
-  - Service credentials (live service authentication token, never stored in state)
+  - Service credentials (live service authentication token, never written to Terraform state)
 - **Automatic Detection**: Cloud provider is detected from configuration blocks; region is inferred only from AWS `subnet_ids_to_az`
 - **Flexible Authentication**: Environment variable, credentials file, or provider configuration
 
@@ -176,7 +176,7 @@ contains (see [`.changelog/`](.changelog/)), not a case-by-case severity judgmen
 
 - A release with at least one `breaking-change` fragment is a **minor** bump. `breaking-change` covers
   anything that forces an existing configuration to be edited, produces a plan diff that did not exist
-  before, or replaces a resource that previously updated in place — regardless of how safe, small, or
+  before, or replaces a resource that previously updated in place - regardless of how safe, small, or
   clearly-deserved the underlying fix is.
 - A release with no `breaking-change` fragments (only `added`, `fixed`, `deprecated`, or similar) is a
   **patch** bump.

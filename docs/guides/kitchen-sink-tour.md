@@ -61,7 +61,7 @@ resource "anyscale_cloud_resource" "a_eks" {
 
 Only a multi-resource cloud accepts a second `anyscale_cloud_resource` at all - an all-in-one cloud
 (like the ones the VM/Kubernetes guides build) rejects one outright. The `depends_on` on `a_eks`
-isn't decorative: which resource is "primary" for the cloud is assigned by the backend to whichever
+isn't decorative: which resource is "primary" for the cloud is assigned by Anyscale to whichever
 one was created first, not a field you set, so this ordering is what keeps the VM leg primary. See
 the [Cloud Resources guide](./cloud-resources.md#multiple-resource-deployments-on-one-cloud) for the
 full cardinality rules this relies on.
@@ -132,14 +132,14 @@ away from a 404.
 
 ## Known limitations worth knowing before you extend this
 
-- A first apply can hit a transient `403` on Cloud A's project or default compute config - a
-  backend permission-propagation lag on a freshly-created cloud, not a config problem. Re-applying
+- A first apply can hit a transient `403` on Cloud A's project or default compute config - an
+  Anyscale permission-propagation lag on a freshly-created cloud, not a config problem. Re-applying
   with no changes resolves it.
 - This proves attachment and configuration for the EKS leg, not a running workload - its node group
   is sized for cluster components, not Ray jobs.
 
 See the full [README](https://github.com/anyscale/terraform-provider-anyscale/blob/main/examples/kitchen-sink/README.md)
-for the complete list, including a backend `500` known issue on replacing the EKS resource.
+for the complete list, including an Anyscale `500` known issue on replacing the EKS resource.
 
 ## Running it
 
