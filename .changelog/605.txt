@@ -1,0 +1,3 @@
+```release-note:changed
+resource/anyscale_cloud, resource/anyscale_cloud_resource: Shorter subnet, file storage and Operator identity descriptions; the shared explanation moved to the cloud-resources guide. No behavior change.
+```
