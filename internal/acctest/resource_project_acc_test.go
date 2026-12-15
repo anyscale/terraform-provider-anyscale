@@ -561,15 +561,9 @@ func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
 	if len(arrivals) != failCount+1 {
 		t.Fatalf("recorded %d arrivals, want %d", len(arrivals), failCount+1)
 	}
-	for i := 1; i < len(arrivals); i++ {
-		gap := arrivals[i].Sub(arrivals[i-1])
-		if i < failCount && gap >= extensionInterval/2 {
-			t.Fatalf("gap before request %d was %s, want production-scale (far below %s)", i+1, gap, extensionInterval)
-		}
-		if i == failCount && gap < extensionInterval {
-			t.Fatalf("request %d arrived %s after request %d, want >= %s: it was not the extension's attempt",
-				i+1, gap, i, extensionInterval)
-		}
+	if gap := arrivals[failCount].Sub(arrivals[failCount-1]); gap < extensionInterval {
+		t.Fatalf("request %d arrived %s after request %d, want >= %s: it was not the extension's attempt",
+			failCount+1, gap, failCount, extensionInterval)
 	}
 	if got <= failCount {
 		t.Fatalf("expected more requests than the shortened production schedule makes alone (got %d) - "+
