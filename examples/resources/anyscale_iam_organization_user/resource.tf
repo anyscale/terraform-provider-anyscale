@@ -1,37 +1,30 @@
 # anyscale_iam_organization_user manages MEMBERSHIP only - whether
-# someone is in the organization. It has no writable attributes besides
-# email.
+# someone is in the organization. Its only writable attributes are
+# email and reinvite_if_expired.
 # To manage what a member can DO, use anyscale_organization_user_role,
 # which owns base_role and deny_roles.
 #
 # The split is deliberate: only one resource ever writes a member's
 # role.
 
-# Bring an existing member under management. This resource is keyed by
-# email - not identity_id or user_id, which only exist once someone has
-# accepted an invitation, while email identifies the same person before,
-# during, and after. Declaring it and applying adopts the existing
-# member with no API call; equivalently, you can import the same member
-# instead:
-#   terraform import anyscale_iam_organization_user.existing_user user@example.com
+# Keyed by email, which names the same person before and after they
+# accept an invitation (identity_id and user_id exist only afterward).
+# An existing member is adopted with no API write or email; you can
+# import them instead:
+#   terraform import \
+#     anyscale_iam_organization_user.existing_user user@example.com
 #
-# If the declared person is not already a member, applying this resource
-# sends them an invitation - a human must still accept it before they
-# actually have access (see anyscale_iam_organization_invitation, which
-# offers finer control over an invitation's own lifecycle). This
-# resource cannot remove members, though: destroying it for an adopted
-# member (both examples below) removes nothing from the organization -
-# they keep full access, and a warning says so. Revoking a real member
-# has to happen from the Anyscale console; this provider does not have
-# that capability today.
+# Someone who is not yet a member is sent an invitation, and must accept
+# it before they have access. Destroying this resource never removes a
+# member: an adopted member keeps full access and a warning says so.
+# Remove members from the Anyscale console, or through your identity
+# provider if the organization uses directory sync.
 resource "anyscale_iam_organization_user" "existing_user" {
   email = "user@example.com"
 }
 
-# prevent_destroy here protects the STATE ENTRY, not the person -
-# destroying this resource is harmless to their actual access (see
-# above), but it does silently stop Terraform from tracking them, which
-# is disruptive on its own if you rely on the outputs below.
+# prevent_destroy protects the state entry, not the person: destroying
+# is harmless to their access but stops Terraform tracking them.
 resource "anyscale_iam_organization_user" "admin" {
   email = "admin@example.com"
 
