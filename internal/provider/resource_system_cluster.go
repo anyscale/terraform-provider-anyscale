@@ -2,13 +2,16 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -19,6 +22,13 @@ import (
 // test (~49s to reach Running on the static fixture cloud) with generous
 // real-world headroom - see the timeouts block's CreateDescription.
 const defaultSystemClusterCreateTimeout = 20 * time.Minute
+
+// defaultSystemClusterDeleteTimeout bounds destroy's wait for the cluster to read Terminated.
+// A real terminate takes about 30 seconds; the rest is headroom.
+const defaultSystemClusterDeleteTimeout = 10 * time.Minute
+
+// systemClusterStateTerminated is the state Delete waits for.
+const systemClusterStateTerminated = "Terminated"
 
 // Ensure provider defined types fully satisfy framework interfaces.
 var (
@@ -52,6 +62,7 @@ type SystemClusterResourceModel struct {
 	State              types.String   `tfsdk:"state"`
 	IsEnabled          types.Bool     `tfsdk:"is_enabled"`
 	WorkloadServiceURL types.String   `tfsdk:"workload_service_url"`
+	TerminateOnDestroy types.Bool     `tfsdk:"terminate_on_destroy"`
 	Timeouts           timeouts.Value `tfsdk:"timeouts"`
 }
 
@@ -66,7 +77,7 @@ func (r *SystemClusterResource) Schema(ctx context.Context, req resource.SchemaR
 
 This resource manages the System Cluster of the cloud's primary ` + "`anyscale_cloud_resource`" + `. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
 
-~> **Note:** ` + "`terraform destroy`" + ` only removes this resource from state; the System Cluster keeps running. To stop it, use the console (Clouds > Settings > Observability), the ` + "`anyscale cloud terminate-system-cluster`" + ` CLI command, or the ` + "`anyscale.cloud.terminate_system_cluster`" + ` SDK call.`,
+` + "`terraform destroy`" + ` turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to ` + "`timeouts.delete`" + `, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set ` + "`terminate_on_destroy = false`" + `. To stop managing it in Terraform without stopping it, use a ` + "`removed`" + ` block with ` + "`destroy = false`" + `.`,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -94,6 +105,12 @@ This resource manages the System Cluster of the cloud's primary ` + "`anyscale_c
 				Computed:            true,
 				MarkdownDescription: "Whether the System Cluster is enabled for this cloud. `true` after create; becomes `false` if the cluster is disabled outside Terraform. `true` with a non-running `state` is valid (enabled, then terminated).",
 			},
+			"terminate_on_destroy": schema.BoolAttribute{
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(true),
+				MarkdownDescription: "Whether `terraform destroy` turns off and terminates the System Cluster. Defaults to `true`. Set `false` to leave it running when this resource is destroyed or replaced.",
+			},
 			"workload_service_url": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "The URL the observability dashboards use to reach this System Cluster. Null until the cluster has been created and Anyscale has assigned the URL.",
@@ -103,6 +120,8 @@ This resource manages the System Cluster of the cloud's primary ` + "`anyscale_c
 			"timeouts": timeouts.Block(ctx, timeouts.Opts{
 				Create:            true,
 				CreateDescription: "Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`. Controls only how long Terraform waits; never sent to Anyscale.",
+				Delete:            true,
+				DeleteDescription: "Maximum time to wait for the System Cluster to reach `Terminated` on destroy. Defaults to `10m`. Applies only when `terminate_on_destroy` is `true`; controls only how long Terraform waits.",
 			}),
 		},
 	}
@@ -214,10 +233,9 @@ func (r *SystemClusterResource) Read(ctx context.Context, req resource.ReadReque
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Update only ever runs for a timeouts-only change (cloud_id is
-// RequiresReplace, and timeouts is the only other configurable block), so it
-// needs no enable/start call, just an accurate refresh of the Computed fields
-// alongside adopting the new timeout values.
+// Update runs for a timeouts-only or terminate_on_destroy change (cloud_id is
+// RequiresReplace), so it needs no enable/start call, just an accurate refresh of the Computed
+// fields alongside adopting the new configured values.
 func (r *SystemClusterResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan SystemClusterResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -247,10 +265,18 @@ func (r *SystemClusterResource) Update(ctx context.Context, req resource.UpdateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete removes this resource from Terraform state only. It never calls
-// terminate/disable - see the schema's top-level Note. This resource's
-// entire purpose is ensuring the System Cluster runs; nothing about
-// removing Terraform's record of that should stop it.
+// Delete turns the cloud's System Cluster off and terminates it, then waits for Terminated,
+// when terminate_on_destroy is true. A null or false value leaves the cluster running and only
+// drops the resource from state: null is state written before terminate_on_destroy existed, and
+// it keeps that destroy behavior until the owner applies the plan that sets the attribute.
+//
+// Order matters. Disabling first stops anything from restarting the cluster once it is
+// terminated: the keepalive reconciler and the console's observability pages both call describe
+// with start_cluster=true, which revives a terminated cluster of an enabled cloud. Disabling does
+// not stop a running cluster by itself, so terminate follows. The wait polls with
+// start_cluster=false only; true would restart it. On failure or timeout the resource stays in
+// state, and a second destroy is safe: terminate answers 409 for an already-terminated cluster,
+// which counts as done.
 func (r *SystemClusterResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state SystemClusterResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -258,7 +284,44 @@ func (r *SystemClusterResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	tflog.Info(ctx, "Removing System Cluster from Terraform state only (not stopping the real cluster)", map[string]any{"cloud_id": state.CloudID.ValueString()})
+	cloudID := state.CloudID.ValueString()
+
+	if !state.TerminateOnDestroy.ValueBool() {
+		tflog.Info(ctx, "Removing System Cluster from Terraform state only (terminate_on_destroy is not true)", map[string]any{"cloud_id": cloudID})
+		return
+	}
+
+	timeout, diags := state.Timeouts.Delete(ctx, defaultSystemClusterDeleteTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	tflog.Info(ctx, "Turning off System Cluster", map[string]any{"cloud_id": cloudID})
+	if err := enableSystemCluster(ctx, r.client, cloudID, false); err != nil {
+		AddAPIError(&resp.Diagnostics, "turn off system cluster", err)
+		return
+	}
+
+	tflog.Info(ctx, "Terminating System Cluster", map[string]any{"cloud_id": cloudID})
+	if err := terminateSystemCluster(ctx, r.client, cloudID); err != nil {
+		var statusErr *UnexpectedStatusError
+		switch {
+		case errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound:
+			tflog.Info(ctx, "System Cluster does not exist, nothing to terminate", map[string]any{"cloud_id": cloudID})
+			return
+		case errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusConflict:
+			tflog.Info(ctx, "System Cluster is already terminated", map[string]any{"cloud_id": cloudID})
+		default:
+			AddAPIError(&resp.Diagnostics, "terminate system cluster", err)
+			return
+		}
+	}
+
+	if _, err := waitForSystemClusterState(ctx, r.client, cloudID, systemClusterStateTerminated, timeout); err != nil {
+		AddAPIError(&resp.Diagnostics, "wait for system cluster to terminate", err)
+		return
+	}
 }
 
 // ImportState imports by cloud_id alone - the resource's real identity

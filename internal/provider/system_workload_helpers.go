@@ -61,9 +61,9 @@ const systemWorkloadClusterNameFilter = "system_workload_cluster"
 // endpoint previously called from resource_cloud.go's now-removed updateCloudSystemClusterConfig
 // (anyscale_cloud.enable_system_cluster) - relocated here as part of consolidating System
 // Cluster management into this resource, not reimplemented differently: same path, same query
-// parameter, same empty body/response. enabled=false is a legitimate call this resource never
-// makes itself (delete is state-only, and there is deliberately no exposed "disable" surface) but is kept as a real parameter rather than hardcoded true, since it costs nothing
-// and matches the underlying endpoint's real shape.
+// parameter, same empty body/response. enabled=false is used by Delete (terminate_on_destroy)
+// to stop anything from restarting the cluster; it sets the cloud-wide config flag only and
+// does not stop a running cluster.
 func enableSystemCluster(ctx context.Context, client *Client, cloudID string, enabled bool) error {
 	path := fmt.Sprintf("/api/v2/clouds/%s/update_system_cluster_config?is_enabled=%t", cloudID, enabled)
 	tflog.Debug(ctx, "PUT "+path)
@@ -172,14 +172,13 @@ func describeSystemWorkload(ctx context.Context, client *Client, cloudID string,
 	return &resp.Result, nil
 }
 
-// terminateSystemCluster calls POST /api/v2/system_workload/{cloud_id}/terminate. Nothing in
-// the provider calls it yet: Delete is deliberately state-only (see the resource's own doc
-// comment). It is kept for the deferred anyscale_system_cluster_terminate Action, whose design
-// in docs/deferred/actions-adoption/README.md invokes it.
+// terminateSystemCluster calls POST /api/v2/system_workload/{cloud_id}/terminate, which starts
+// the termination and returns 202 without waiting. The resource's Delete calls it after turning
+// the cloud's System Cluster off.
 //
 // The backend 404s if no system cluster exists for cloudID, and 409s if it is already
 // Terminated (unlike start, already-terminated is an error here, not a silent no-op) - both
-// surface as plain errors through the normal status-check path.
+// surface as *UnexpectedStatusError, which Delete treats as "nothing left to terminate".
 func terminateSystemCluster(ctx context.Context, client *Client, cloudID string) error {
 	path := fmt.Sprintf("/api/v2/system_workload/%s/terminate", cloudID)
 	tflog.Debug(ctx, "POST "+path)
@@ -347,7 +346,7 @@ func evaluateSystemClusterState(result *DescribeSystemWorkloadResult, target, cl
 // consecutive Terminated polls (see waitForSystemClusterStateWithTiming); no other state,
 // Terminating included, ever triggers a start.
 //
-// Consumed by resource_system_cluster.go's Create/Update.
+// Consumed by resource_system_cluster.go's Create (target Running) and Delete (target Terminated).
 func waitForSystemClusterState(ctx context.Context, client *Client, cloudID, target string, timeout time.Duration) (*DescribeSystemWorkloadResult, error) {
 	return waitForSystemClusterStateWithTiming(ctx, client, cloudID, target, timeout, defaultSystemClusterPollInterval)
 }
@@ -422,7 +421,9 @@ func waitForSystemClusterStateWithTiming(ctx context.Context, client *Client, cl
 			consecutiveTerminated = 0
 		}
 
-		if consecutiveTerminated >= 2 && !restarted {
+		// Only a wait for Running may re-issue a start. A wait for Terminated (Delete) must never
+		// pass start_cluster=true: that would restart the cluster being terminated.
+		if target == systemClusterStateRunning && consecutiveTerminated >= 2 && !restarted {
 			tflog.Warn(ctx, "System cluster still Terminated after the expected one-off create-on-read observation; re-issuing start", map[string]any{
 				"cloud_id": cloudID,
 			})

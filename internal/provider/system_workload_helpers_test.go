@@ -773,3 +773,40 @@ func TestFindSystemWorkloadCluster_SendsArchiveStatusAndCloudID(t *testing.T) {
 		t.Errorf("query = %v, want archive_status=ALL, cloud_id=cld_target and name_match", query)
 	}
 }
+
+// Delete waits for Terminated. The wait must go through Terminating, return once the cluster
+// reads Terminated, and never send start_cluster=true: a start would restart the cluster that
+// destroy is stopping.
+func TestWaitForSystemClusterStateWithTiming_TerminatedTargetWaitsOutTerminatingWithoutStarting(t *testing.T) {
+	server, mock := newSystemClusterStatePollTestServer(t, []string{"Running", "Terminating", "Terminating", "Terminated"})
+	client := NewClientWithToken(server.URL, "test-token")
+
+	result, err := waitForSystemClusterStateWithTiming(context.Background(), client, "cld_terminating", systemClusterStateTerminated, 500*time.Millisecond, 5*time.Millisecond)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result == nil || result.Status == nil || *result.Status != "Terminated" {
+		t.Fatalf("result = %+v, want Status Terminated", result)
+	}
+
+	count, values := mock.snapshot()
+	if count != 4 {
+		t.Errorf("requestCount = %d, want 4: the wait must keep polling through Running and Terminating until Terminated", count)
+	}
+	for i, v := range values {
+		if v != "false" {
+			t.Errorf("poll #%d sent start_cluster=%q, want \"false\": waiting for Terminated must never request a start", i+1, v)
+		}
+	}
+}
+
+// A termination that never finishes times out, naming the state it is stuck in.
+func TestWaitForSystemClusterStateWithTiming_TerminatedTargetTimesOutWhileTerminating(t *testing.T) {
+	server, _ := newSystemClusterStatePollTestServer(t, []string{"Terminating"})
+	client := NewClientWithToken(server.URL, "test-token")
+
+	_, err := waitForSystemClusterStateWithTiming(context.Background(), client, "cld_stuck", systemClusterStateTerminated, 30*time.Millisecond, 5*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "Terminated") || !strings.Contains(err.Error(), "currently Terminating") {
+		t.Fatalf("err = %v, want a timeout naming the target Terminated and the current state Terminating", err)
+	}
+}

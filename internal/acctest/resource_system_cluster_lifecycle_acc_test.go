@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // mockSystemClusterServer is a stateful, states-advancing mock proving the real
@@ -44,13 +46,27 @@ type mockSystemClusterServer struct {
 	describeStartCalls []bool // one entry per describe call, value = the start_cluster query param
 	terminateCalled    bool
 
+	// events is every call to the cloud-wide switch, terminate and describe, in order:
+	// "enable:true", "enable:false", "terminate", "describe:start=true", "describe:start=false".
+	events []string
+
+	// terminateCode is the status terminate answers with: 202 (default), 404 (no cluster) or
+	// 409 (already terminated). terminateStuck keeps an accepted termination at Terminating
+	// forever, to exercise the delete timeout.
+	terminateCode  int
+	terminateStuck bool
+
+	terminated         bool  // terminate was accepted (or the cluster was already terminated)
+	postTerminatePolls int32 // describe(start_cluster=false) polls since terminate
+	enabledNow         bool  // the cloud-wide flag, as last set by update_system_cluster_config
+
 	startRequested    bool  // true once the first describe(start_cluster=true) has been seen
 	describePollCount int32 // advances the state machine on each POST-start describe(start_cluster=false) call
 }
 
 func newMockSystemClusterServer(t *testing.T) (*httptest.Server, *mockSystemClusterServer) {
 	t.Helper()
-	s := &mockSystemClusterServer{cloudID: "cld_syscluster_lifecycle"}
+	s := &mockSystemClusterServer{cloudID: "cld_syscluster_lifecycle", enabledNow: true}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
@@ -115,6 +131,8 @@ func newMockSystemClusterServer(t *testing.T) (*httptest.Server, *mockSystemClus
 		enabled := r.URL.Query().Get("is_enabled") == "true"
 		s.mu.Lock()
 		s.enableCalls = append(s.enableCalls, enabled)
+		s.events = append(s.events, fmt.Sprintf("enable:%t", enabled))
+		s.enabledNow = enabled
 		s.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -129,14 +147,29 @@ func newMockSystemClusterServer(t *testing.T) (*httptest.Server, *mockSystemClus
 
 		s.mu.Lock()
 		s.describeStartCalls = append(s.describeStartCalls, startCluster)
+		s.events = append(s.events, fmt.Sprintf("describe:start=%t", startCluster))
 		if startCluster {
 			s.startRequested = true
 		}
 		postStartPoll := !startCluster && s.startRequested
+		terminated, stuck, code := s.terminated, s.terminateStuck, s.terminateCode
+		enabledNow := s.enabledNow
+		var postTerminate int32
+		if terminated && !startCluster {
+			s.postTerminatePolls++
+			postTerminate = s.postTerminatePolls
+		}
 		s.mu.Unlock()
 
 		var status string
 		switch {
+		case terminated && startCluster:
+			// A start after terminate revives the cluster; tests assert it never happens.
+			status = "StartingUp"
+		case terminated && (stuck || postTerminate == 1) && code != http.StatusConflict:
+			status = "Terminating"
+		case terminated:
+			status = "Terminated"
 		case startCluster:
 			// Real observed backend behavior: the create-time
 			// start call returns Terminated immediately; StartingUp is async.
@@ -165,15 +198,23 @@ func newMockSystemClusterServer(t *testing.T) (*httptest.Server, *mockSystemClus
 			"workload_service_url": "https://syscluster-lifecycle.example.com",
 			"workload_service_url_auth": null,
 			"status": %q,
-			"is_enabled": true
-		}}`, status)
+			"is_enabled": %t
+		}}`, status, enabledNow)
 	})
 
 	mux.HandleFunc("/api/v2/system_workload/"+s.cloudID+"/terminate", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		s.terminateCalled = true
+		s.events = append(s.events, "terminate")
+		code := s.terminateCode
+		if code == 0 {
+			code = http.StatusAccepted
+		}
+		if code == http.StatusAccepted || code == http.StatusConflict {
+			s.terminated = true
+		}
 		s.mu.Unlock()
-		w.WriteHeader(http.StatusAccepted)
+		w.WriteHeader(code)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
 
@@ -215,6 +256,13 @@ func (s *mockSystemClusterServer) cloudJSON() string {
 	}`, s.cloudID)
 }
 
+// eventLog returns every switch, terminate and describe call so far, in order.
+func (s *mockSystemClusterServer) eventLog() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.events...)
+}
+
 func (s *mockSystemClusterServer) snapshot() (enableCalls, describeStartCalls []bool, terminateCalled bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -247,8 +295,17 @@ resource "anyscale_cloud" "test" {
 
 resource "anyscale_system_cluster" "test" {
   cloud_id = anyscale_cloud.test.id
-}
+%s}
 `
+
+// syscClusterKeepConfig leaves the cluster running on destroy, so tests about create and import
+// keep asserting that no terminate is ever sent.
+var syscClusterKeepConfig = syscClusterConfig("  terminate_on_destroy = false\n")
+
+// syscClusterConfig is the shared config with extra lines inside the system cluster resource.
+func syscClusterConfig(extra string) string {
+	return fmt.Sprintf(syscClusterBaseConfig, extra)
+}
 
 // TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning: Create
 // must enable-then-start (never skip the enable call - see the mutation-proof
@@ -265,7 +322,7 @@ func TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning(t *testin
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProviderBlock(server.URL) + syscClusterBaseConfig,
+				Config: testAccProviderBlock(server.URL) + syscClusterKeepConfig,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(resourceAddr, "state", "Running"),
 					resource.TestCheckResourceAttr(resourceAddr, "is_enabled", "true"),
@@ -276,7 +333,7 @@ func TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning(t *testin
 			},
 			{
 				// Repeat apply is a pure no-op.
-				Config: testAccProviderBlock(server.URL) + syscClusterBaseConfig,
+				Config: testAccProviderBlock(server.URL) + syscClusterKeepConfig,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(resourceAddr, plancheck.ResourceActionNoop),
@@ -343,13 +400,11 @@ func TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning(t *testin
 	}
 }
 
-// TestAccSystemClusterResource_DeleteIsStateOnly is a mutation-proof test:
-// Delete must remove the resource from Terraform state without ever calling
-// terminate. Asserting terminateCalled==false after a real resource.Test
-// destroy cycle proves this through the actual Delete() code path, not just by
-// reading the source. Because Delete is state-only, anyscale_system_cluster has
-// no sweeper - destroying one never touches the backend, so there is nothing to sweep.
-func TestAccSystemClusterResource_DeleteIsStateOnly(t *testing.T) {
+// TestAccSystemClusterResource_TerminateOnDestroyFalseLeavesItRunning: with
+// terminate_on_destroy = false, destroy only drops the resource from state. It sends no
+// switch-off and no terminate, and never polls.
+func TestAccSystemClusterResource_TerminateOnDestroyFalseLeavesItRunning(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mockServer := newMockSystemClusterServer(t)
@@ -358,21 +413,147 @@ func TestAccSystemClusterResource_DeleteIsStateOnly(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProviderBlock(server.URL) + syscClusterBaseConfig,
-				Check:  resource.TestCheckResourceAttr("anyscale_system_cluster.test", "state", "Running"),
+				Config: testAccProviderBlock(server.URL) + syscClusterKeepConfig,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("anyscale_system_cluster.test", "state", "Running"),
+					resource.TestCheckResourceAttr("anyscale_system_cluster.test", "terminate_on_destroy", "false"),
+				),
 			},
 		},
-		// The framework's own post-test destroy exercises Delete for us - no
-		// extra step needed to trigger it. resource.Test defers a destroy of
-		// any non-empty state after the last step unconditionally
-		// (terraform-plugin-testing's helper/resource/testing_new.go,
-		// runPostTestDestroy) - there is no per-step way to opt out of it.
+		// The framework's own post-test destroy exercises Delete for us.
 	})
 
-	_, _, terminateCalled := mockServer.snapshot()
-	if terminateCalled {
-		t.Error("Delete called terminate - it must be state-only and never touch the real System Cluster")
+	for _, e := range mockServer.eventLog() {
+		if e == "terminate" || e == "enable:false" {
+			t.Errorf("destroy with terminate_on_destroy = false sent %q; it must leave the cluster running (events: %v)", e, mockServer.eventLog())
+		}
 	}
+}
+
+// destroyEvents returns the calls the mock saw from the first switch-off on, which is where
+// Delete starts: Create only ever enables and starts.
+func destroyEvents(t *testing.T, m *mockSystemClusterServer) []string {
+	t.Helper()
+	events := m.eventLog()
+	for i, e := range events {
+		if e == "enable:false" {
+			return events[i:]
+		}
+	}
+	t.Fatalf("destroy never turned the System Cluster off (events: %v)", events)
+	return nil
+}
+
+// TestAccSystemClusterResource_DestroyTurnsOffTerminatesAndWaits: the default destroy turns the
+// cloud-wide switch off first (so nothing restarts the cluster), then terminates it, then polls
+// with start_cluster=false until Terminated. The delete timeout in the config only bounds how
+// long a broken Delete can run.
+func TestAccSystemClusterResource_DestroyTurnsOffTerminatesAndWaits(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	server, mockServer := newMockSystemClusterServer(t)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccProviderBlock(server.URL) + syscClusterConfig("  timeouts {\n    delete = \"30s\"\n  }\n"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("anyscale_system_cluster.test", "state", "Running"),
+					resource.TestCheckResourceAttr("anyscale_system_cluster.test", "terminate_on_destroy", "true"),
+				),
+			},
+		},
+	})
+
+	got := destroyEvents(t, mockServer)
+	if len(got) < 4 || got[0] != "enable:false" || got[1] != "terminate" {
+		t.Fatalf("destroy must turn the cluster off, then terminate it, then poll; got %v", got)
+	}
+	polls := got[2:]
+	for _, e := range polls {
+		if e != "describe:start=false" {
+			t.Errorf("destroy polled with %q; only start_cluster=false may be sent (a start would restart the cluster): %v", e, got)
+		}
+	}
+	// The mock reports Terminating once, then Terminated: Delete must have kept polling past the
+	// first answer instead of returning as soon as terminate was accepted.
+	if len(polls) < 2 {
+		t.Errorf("destroy polled %d time(s); it must wait until Terminated (two polls here): %v", len(polls), got)
+	}
+}
+
+// TestAccSystemClusterResource_DestroyTreatsNoClusterOrTerminatedAsDone: a cluster that is gone
+// (terminate answers 404) or already stopped (409) must not fail destroy.
+func TestAccSystemClusterResource_DestroyTreatsNoClusterOrTerminatedAsDone(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	for _, code := range []int{http.StatusNotFound, http.StatusConflict} {
+		t.Run(fmt.Sprintf("terminate_%d", code), func(t *testing.T) {
+			t.Parallel()
+			server, mockServer := newMockSystemClusterServer(t)
+			mockServer.terminateCode = code
+
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{
+						Config: testAccProviderBlock(server.URL) + syscClusterConfig("  timeouts {\n    delete = \"30s\"\n  }\n"),
+						Check:  resource.TestCheckResourceAttr("anyscale_system_cluster.test", "state", "Running"),
+					},
+				},
+			})
+
+			got := destroyEvents(t, mockServer)
+			if got[0] != "enable:false" || got[1] != "terminate" {
+				t.Errorf("destroy must still turn the cluster off and ask to terminate it; got %v", got)
+			}
+		})
+	}
+}
+
+// TestAccSystemClusterResource_DestroyTimeoutFailsAndKeepsState: a termination that never
+// finishes fails destroy at timeouts.delete and keeps the resource in state; once the
+// termination completes, a second destroy succeeds.
+func TestAccSystemClusterResource_DestroyTimeoutFailsAndKeepsState(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	server, mockServer := newMockSystemClusterServer(t)
+	cfg := testAccProviderBlock(server.URL) + syscClusterConfig("  timeouts {\n    delete = \"1s\"\n  }\n")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: cfg,
+				Check:  resource.TestCheckResourceAttr("anyscale_system_cluster.test", "state", "Running"),
+			},
+			{
+				PreConfig: func() {
+					mockServer.mu.Lock()
+					mockServer.terminateStuck = true
+					mockServer.mu.Unlock()
+				},
+				Config:      cfg,
+				Destroy:     true,
+				ExpectError: regexp.MustCompile(`timed out after 1s`),
+			},
+			{
+				// The termination completes; the framework's own destroy after this step then
+				// succeeds, which proves the failed one left the resource in state to retry.
+				PreConfig: func() {
+					mockServer.mu.Lock()
+					mockServer.terminateStuck = false
+					mockServer.mu.Unlock()
+				},
+				Config: cfg,
+				Check:  resource.TestCheckResourceAttr("anyscale_system_cluster.test", "cluster_id", "cluster_syscluster_lifecycle"),
+			},
+		},
+	})
 }
 
 // TestAccSystemClusterResource_ImportByCloudID covers a create-then-
@@ -398,7 +579,7 @@ func TestAccSystemClusterResource_ImportByCloudID(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProviderBlock(server.URL) + syscClusterBaseConfig,
+				Config: testAccProviderBlock(server.URL) + syscClusterKeepConfig,
 				Check:  resource.TestCheckResourceAttr(resourceAddr, "state", "Running"),
 			},
 			{
@@ -411,13 +592,26 @@ func TestAccSystemClusterResource_ImportByCloudID(t *testing.T) {
 				// pins) - "timeouts are only _sometimes_ added to state ...
 				// just don't compare timeouts at all" per its own comment.
 				// Verified directly against that source, not assumed.
-				Config:            testAccProviderBlock(server.URL) + syscClusterBaseConfig,
+				Config:            testAccProviderBlock(server.URL) + syscClusterKeepConfig,
 				ResourceName:      resourceAddr,
 				ImportState:       true,
 				ImportStateVerify: true,
+				// Import recovers only what the API knows; terminate_on_destroy is a Terraform
+				// setting, so it imports as null (which destroy treats as false) until the next
+				// apply sets it. The check below pins that instead of excluding it silently.
+				ImportStateVerifyIgnore: []string{"terminate_on_destroy"},
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("imported %d instances, want 1", len(states))
+					}
+					if v, ok := states[0].Attributes["terminate_on_destroy"]; ok && v != "" {
+						return fmt.Errorf("imported terminate_on_destroy = %q, want null", v)
+					}
+					return nil
+				},
 			},
 			{
-				Config: testAccProviderBlock(server.URL) + syscClusterBaseConfig,
+				Config: testAccProviderBlock(server.URL) + syscClusterKeepConfig,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PostApplyPostRefresh: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction(resourceAddr, plancheck.ResourceActionNoop),

@@ -1,0 +1,4 @@
+```
+release-note:breaking-change
+resource/anyscale_system_cluster: `terraform destroy` now turns off and terminates the System Cluster and waits until it has stopped; set `terminate_on_destroy = false` to keep the old behavior, and note that after upgrading the first plan shows `terminate_on_destroy` changing to `true` on each existing System Cluster, and until you apply it destroy leaves the cluster running as before.
+```

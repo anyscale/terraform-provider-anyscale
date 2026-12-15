@@ -112,7 +112,14 @@ func upgradeSystemClusterResourceStateV0toV1(ctx context.Context, req resource.U
 		State:              priorState.State,
 		IsEnabled:          priorState.IsEnabled,
 		WorkloadServiceURL: priorState.WorkloadServiceURL,
-		Timeouts:           timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{"create": types.StringType})},
+		// Null, like state written by any version before terminate_on_destroy existed: Delete
+		// reads null as false, so an upgraded resource keeps its old destroy behavior until
+		// its owner applies the plan that sets it.
+		TerminateOnDestroy: types.BoolNull(),
+		Timeouts: timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{
+			"create": types.StringType,
+			"delete": types.StringType,
+		})},
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
