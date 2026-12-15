@@ -60,6 +60,20 @@ resource "anyscale_service" "example" {
   # ray_serve_config.
   rollout_strategy = "ROLLOUT"
 
+  # Optional. Fault tolerance keeps the service answering while its
+  # head node recovers. It needs Redis: set `address` for your own, or
+  # leave `address` out to use the cloud's.
+  ray_gcs_external_storage_config = {
+    address = "redis.internal.example.com:6379"
+  }
+
+  # Optional. Traces the Serve application. Off unless you set this
+  # block.
+  tracing_config = {
+    enabled        = true
+    sampling_ratio = 0.1
+  }
+
   # true turns the service off but keeps its id and hostname; false
   # (the default) restarts it.
   stopped = false
@@ -96,11 +110,13 @@ output "service_base_url" {
 - `max_surge_percent` (Number) Extra capacity, 0-100 percent, to allocate during a rollout. It paces the rollout but does not hold it. Requires resource-constrained upgrades, which Anyscale support enables per cloud; without them, every rollout after create fails with a 400. Drift is not detected; a change takes effect on the next rollout.
 - `project_id` (String) The ID of the project this service starts clusters in. If unset, your organization's default project for the compute config's cloud is used and recorded here. Changing it replaces the service. Its cloud must match `compute_config_id`'s, which plan checks; to move to a compute config on another cloud, change `project_id` in the same apply.
 - `query_auth_token_enabled` (Boolean) Whether requests to the service must carry a bearer token. Defaults to `true`. Changing it rolls out a new version that issues a new token or clears it; read the token with the `anyscale_service_credentials` ephemeral resource.
+- `ray_gcs_external_storage_config` (Attributes) Fault tolerance, which needs Redis. Unset, Anyscale's default applies: on where the cloud has Redis registered, and off elsewhere. Set `address` for your own Redis. Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing). (see [below for nested schema](#nestedatt--ray_gcs_external_storage_config))
 - `registry_login_secret` (String, Sensitive) Name of the secret holding credentials for the private registry in `image_uri`. Requires `image_uri`.
 - `rollout_strategy` (String) `ROLLOUT` (default) starts a new cluster and shifts traffic to it. `IN_PLACE` upgrades the existing cluster, which is faster but allows changing only `ray_serve_config`; plan rejects any other change that rolls out. A change takes effect on the next rollout, and the first deploy always uses `ROLLOUT`. Drift is not detected. See [Rollout strategy](../guides/services.md#rollout-strategy).
 - `stopped` (Boolean) Set `true` to terminate the service but keep its id and hostname; `false` (the default) restarts it under the same id as a new version. Refreshed from `goal_state`, so a service terminated outside Terraform, or by Anyscale after its cluster failed, plans a restart. Cannot be `true` on create. While `true`, inputs that define the deployed version cannot change. See [Stopping and restarting](../guides/services.md#stopping-and-restarting).
 - `tags` (Map of String) Tags to associate with the service. Refreshed from Anyscale; a key removed from this map is deleted from the service.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `tracing_config` (Attributes) Tracing for the Serve application. Unset, tracing is off. Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing). (see [below for nested schema](#nestedatt--tracing_config))
 - `version_name` (String) Name of the version a rollout creates. If unset, Anyscale generates one and it is recorded here. Changing it rolls out a new version. A name can be used once per service, including by failed or rolled-back versions, so a value set here must change with every rollout. See [Version names](../guides/services.md#version-names).
 
 ### Read-Only
@@ -122,6 +138,16 @@ output "service_base_url" {
 - `service_observability_urls` (Attributes) Dashboard URLs for this service. Null until the service finishes its first reconcile; once present, each URL is null if Anyscale has none to report yet. (see [below for nested schema](#nestedatt--service_observability_urls))
 - `service_status_checklist` (Attributes) Per-component status from Anyscale's most recent check. Null for a terminated service and briefly after a new one is created. (see [below for nested schema](#nestedatt--service_status_checklist))
 
+<a id="nestedatt--ray_gcs_external_storage_config"></a>
+### Nested Schema for `ray_gcs_external_storage_config`
+
+Optional:
+
+- `address` (String) Redis address. Omit to use the cloud's registered Redis.
+- `enable` (Boolean) `false` turns fault tolerance off. Defaults to `true`, which still needs Redis: the cloud's, or your own `address`.
+- `redis_certificate_path` (String) Path to the TLS certificate on the head node. Omit for Anyscale's default.
+
+
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`
 
@@ -130,6 +156,16 @@ Optional:
 - `create` (String) How long to wait for the first deploy to reach `RUNNING`, e.g. `45m` or `2h`. Defaults to `60m`. See [Timeouts](../guides/services.md#timeouts).
 - `delete` (String) Maximum time to wait for termination before deleting. Defaults to `60m`.
 - `update` (String) How long to wait for a rollout, restart, or stop. Defaults to `60m`. A rollout still running at the timeout continues, and the next refresh records its result.
+
+
+<a id="nestedatt--tracing_config"></a>
+### Nested Schema for `tracing_config`
+
+Optional:
+
+- `enabled` (Boolean) `false` turns tracing off.
+- `exporter_import_path` (String) Exporter function as `module.submodule:function`. Omit to export to the Serve logs.
+- `sampling_ratio` (Number) Share of traces recorded and exported, 0 to 1.
 
 
 <a id="nestedatt--canary_version"></a>

@@ -49,6 +49,7 @@ func carryDo(t *testing.T, client *provider.Client, method, path string, payload
 // Terraform update may end in a wait error; the assertion is on what the API stored, read back
 // with a GET: the new ray_serve_config is live and the address is kept. IDs are redacted in the log.
 func TestAccServiceResource_InPlaceKeepsOutOfBandGCSAddressRealAPIResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	PreCheck(t)
 
