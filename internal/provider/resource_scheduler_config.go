@@ -238,7 +238,7 @@ func (r *SchedulerConfigResource) Schema(ctx context.Context, req resource.Schem
 	resp.Schema = schema.Schema{
 		Version: 0,
 		MarkdownDescription: "Manages the [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy that decide how workloads are admitted and where they run.\n\n" +
-			"~> **Beta.** The Anyscale Scheduler is a beta product and its fields may change. This config governs *every* workload in the organization: a rule that matches no queue, or a `nominal_quota` of `0`, can stop workloads from starting. Read [the product documentation](https://docs.anyscale.com/scheduler) before your first apply.\n\n" +
+			"~> **This config governs *every* workload in the organization.** A rule that matches no queue, or a `nominal_quota` of `0`, can stop workloads from starting. Read [the product documentation](https://docs.anyscale.com/scheduler) before your first apply.\n\n" +
 			"~> **One config per organization.** An organization has at most one active config and this resource owns the whole document. Declaring `anyscale_scheduler_config` in two places makes them revert each other on every apply, so declare it once. Changes made outside Terraform, in the CLI or console, show as drift and are reverted by the next apply.\n\n" +
 			"~> **`terraform destroy` does not clear it.** The API has no delete operation, so destroying this resource removes it from state while the organization's config stays active. Destroy warns.\n\n" +
 			"Requires the Scheduler to be enabled for your organization. If it is disabled, `terraform plan` warns and `terraform apply` fails, so nothing applies silently.\n\n" +
