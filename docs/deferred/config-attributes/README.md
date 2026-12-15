@@ -31,7 +31,7 @@ breaking change in a minor release (a new version of the provider would need eve
 
 ## Evidence
 
-**State carries over with no upgrader (draft PR #625, kept open as evidence, never to be merged).** A
+**State carries over with no upgrader (draft PR #625, closed unmerged; head `61f24edcdf7dd607bdad9d8cb50e4fcfa0a38cc5`, still reachable at `refs/pull/625/head`).** A
 `resource.Test` against the mock API created `anyscale_cloud_resource.object_storage` with the released
 v0.46.0 (block syntax), then switched to a build with the attribute schema:
 
@@ -99,6 +99,6 @@ Reopen if either becomes true:
   fragment and a green full test run are missing.
 - `timeouts` stays a block on both resources (it is a different primitive), so a restart converts six
   groups per resource, not every block.
-- The spike is draft PR #625.
+- The spike is PR #625 (closed unmerged), head `61f24edcdf7dd607bdad9d8cb50e4fcfa0a38cc5`, reachable at `refs/pull/625/head`.
 - If restarted: convert the groups, fix the six tests, keep schema versions unchanged (no upgrader
   is needed, per the evidence above), add a breaking-change changelog fragment and a short migration guide.
