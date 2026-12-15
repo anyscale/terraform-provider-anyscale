@@ -72,7 +72,7 @@ module "google_anyscale_v2" {
 
 Before you run it:
 
-- `billing_account_id` and `root_folder_number` have no default, because the module creates a **brand-new GCP project** under that folder and bills it to that account. Unlike the AWS guide's module, which only creates a VPC in an existing account, this one needs both.
+- `billing_account_id` and `root_folder_number` have no default, because the module creates a **brand-new GCP project** under that folder and bills it to that account. Unlike the AWS guide's module, which only creates a VPC in an existing account, this one needs both of them.
 - `anyscale_vpc_firewall_allow_access_from_cidrs` (fed from `customer_ingress_cidr_ranges`) takes a single CIDR block as a string, not a list, despite the plural name.
 - There is no external ID to invent, unlike AWS. A workload identity pool provider establishes trust directly, with no long-lived service-account key on either side. See [Google's Workload Identity Federation documentation](https://cloud.google.com/iam/docs/workload-identity-federation).
 - The module creates **two** service accounts: one Anyscale's control plane assumes through workload identity federation to manage clusters, and one attached to the Ray cluster nodes. Both feed the `anyscale_cloud` resource in the next step, like the AWS guide's two IAM roles.
@@ -81,6 +81,10 @@ Before you run it:
 
 ```terraform
 resource "anyscale_cloud" "primary" {
+  # Keep the module's service accounts and IAM policies until the cloud is
+  # destroyed: Anyscale needs them to terminate clusters and delete load balancers.
+  depends_on = [module.google_anyscale_v2]
+
   name           = "my-first-gcp-vm-cloud"
   cloud_provider = "GCP"
   region         = "us-central1"
@@ -108,6 +112,8 @@ resource "anyscale_cloud" "primary" {
 }
 ```
 
+The `depends_on` sets teardown order: without it, `terraform destroy` can remove the IAM policies before Anyscale finishes terminating clusters and deleting load balancers, and the destroy fails.
+
 This resource calls the Anyscale API. Everything in `gcp_config` and `object_storage` comes from the module's outputs, so it only tells Anyscale about the infrastructure you already created.
 
 `is_private_cloud` and `auto_add_user` default to `false`; they are set here only because the full example wires them from variables. `subnet_names` and `firewall_policy_names` are lists holding one entry each; VM compute can spread across more than one subnet if you configure more.
@@ -120,7 +126,7 @@ terraform plan
 terraform apply
 ```
 
-The plan should show the module's GCP resources, including the new project, plus the `anyscale_cloud` resource. If `apply` fails partway with a permission or billing error, check that your credentials have **both** project-creation permission on `root_folder_number` **and** the right to associate a new project with `billing_account_id`. These are separate IAM grants, and either one missing fails the apply.
+The plan should show the module's GCP resources, including the new project, plus the `anyscale_cloud` resource. If `apply` fails partway with a permission or billing error, check that your credentials have **both** project-creation permission on `root_folder_number` **and** the right to associate a new project with `billing_account_id`. These are separate IAM grants, and if either is missing, the apply fails.
 
 Once `apply` succeeds, the cloud is ready for Ray clusters.
 
