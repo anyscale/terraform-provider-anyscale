@@ -121,10 +121,12 @@ func maskCloudIDInCI(w io.Writer, id string) {
 	if id == "" || os.Getenv("GITHUB_ACTIONS") != "true" {
 		return
 	}
-	if _, seen := maskedCloudIDs.LoadOrStore(id, true); seen {
-		return
-	}
-	_, _ = fmt.Fprintf(w, "::add-mask::%s\n", id)
+	// Once.Do blocks every other caller for this ID until the first has
+	// written the command, so nothing can log the ID before it is masked.
+	once, _ := maskedCloudIDs.LoadOrStore(id, new(sync.Once))
+	once.(*sync.Once).Do(func() {
+		_, _ = fmt.Fprintf(w, "::add-mask::%s\n", id)
+	})
 }
 
 // resolveTestCloudID is the resolution behind GetTestCloudID, before the
@@ -373,6 +375,11 @@ func resolveCloudNameToIDCore(cloudName string) (string, int, error) {
 		return "", 0, fmt.Errorf("failed to list clouds: %w", err)
 	}
 
+	// Mask every ID this lookup saw before any caller can log or wake one.
+	for _, cloud := range clouds {
+		maskCloudIDInCI(os.Stdout, cloud.ID)
+	}
+
 	// Find matching cloud(s) across every page - if multiple exist, use the most recent
 	var matchedCloudID string
 	var latestCreatedAt string
@@ -540,7 +547,7 @@ type testCloudRow struct {
 // metadata.next_paging_token. Pagination travels in the query string, which is
 // where the API reads it.
 func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testCloudRow, error) {
-	return provider.PaginatedRequest(ctx, client, "/api/v2/clouds", nil,
+	rows, err := provider.PaginatedRequest(ctx, client, "/api/v2/clouds", nil,
 		func(body []byte) ([]testCloudRow, *string, error) {
 			var resp struct {
 				Results  []testCloudRow `json:"results"`
@@ -553,6 +560,11 @@ func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testClou
 			}
 			return resp.Results, resp.Metadata.NextPagingToken, nil
 		})
+	// Mask before any caller can select, log or wake a discovered cloud.
+	for _, r := range rows {
+		maskCloudIDInCI(os.Stdout, r.ID)
+	}
+	return rows, err
 }
 
 // autoDiscoverTestCloud attempts to find a suitable test cloud automatically.
