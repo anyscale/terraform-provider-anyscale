@@ -79,6 +79,7 @@ func rbExpectBackend(m *roleBindingMockServer, roleID, resourceType, resourceID 
 }
 
 func TestAccIAMRoleGrantResource_MockLifecycle(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingLifecycleMock(t)
 	cloudScope := fmt.Sprintf("cloud_id = %q", rbMockCloud)
 	projectScope := fmt.Sprintf("project_id = %q", rbMockProject)
@@ -147,6 +148,7 @@ func TestAccIAMRoleGrantResource_MockLifecycle(t *testing.T) {
 }
 
 func TestAccIAMRoleGrantResource_MockScopeValidation(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingLifecycleMock(t)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -167,6 +169,7 @@ func TestAccIAMRoleGrantResource_MockScopeValidation(t *testing.T) {
 }
 
 func TestAccIAMRoleDataSource_MockCaseMismatch(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingLifecycleMock(t)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -187,6 +190,7 @@ data "anyscale_iam_role" "test" {
 // import, never recorded as an organization binding: Read would then list
 // the wrong scope and drop it, or the next apply would grant it on the org.
 func TestAccIAMRoleGrantResource_MockImportUnsupportedScope(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingLifecycleMock(t)
 	id := m.seedBinding("user_group", rbMockGroup, rbMockViewer, "dataset", "dst_aaaaaaaaaaaaaaaaaaaaaaaaaa")
 	resource.Test(t, resource.TestCase{

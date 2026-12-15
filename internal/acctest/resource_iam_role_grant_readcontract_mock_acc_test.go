@@ -95,6 +95,7 @@ func rbDestroyed(m *roleBindingMockServer) resource.TestCheckFunc {
 // Flag off: every route 404s, including the probe. Read must error and keep
 // state; step 3's empty plan proves the binding was not removed.
 func TestAccIAMRoleGrantResource_FlagOffKeepsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -123,6 +124,7 @@ func TestAccIAMRoleGrantResource_FlagOffKeepsState(t *testing.T) {
 // Revoked out of band: the listing omits the ID, so refresh removes it and
 // the plan recreates it.
 func TestAccIAMRoleGrantResource_RevokedOutOfBandIsRecreated(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	var first, second string
@@ -158,6 +160,7 @@ func TestAccIAMRoleGrantResource_RevokedOutOfBandIsRecreated(t *testing.T) {
 // refresh tracks the new ID instead of dropping the binding, so the plan is
 // empty and nothing is created (a create would 409 as a duplicate).
 func TestAccIAMRoleGrantResource_RegrantedOutOfBandIsAdopted(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	var first, regranted, second string
@@ -198,6 +201,7 @@ func TestAccIAMRoleGrantResource_RegrantedOutOfBandIsAdopted(t *testing.T) {
 // are pinned: refresh removes the binding and sends no DELETE. In the 404 case
 // the roles probe's 200 is what rules out the flag being off.
 func TestAccIAMRoleGrantResource_DeletedGroupIsRemoved(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for _, tc := range []struct {
 		name  string
@@ -228,6 +232,7 @@ func TestAccIAMRoleGrantResource_DeletedGroupIsRemoved(t *testing.T) {
 // The listing 404s and the probe fails some other way: neither "gone" nor
 // "flag off" is established, so Read must fail closed and keep state.
 func TestAccIAMRoleGrantResource_ProbeFailureFailsClosed(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setGroupGone404(true)
@@ -259,6 +264,7 @@ func TestAccIAMRoleGrantResource_ProbeFailureFailsClosed(t *testing.T) {
 // lost IAM permission gets. The cloud's own read tells them apart: gone (404,
 // or 403 with a warning) removes the grant from state without a DELETE.
 func TestAccIAMRoleGrantResource_DeletedScopeIsRemoved(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for _, status := range []int{http.StatusNotFound, http.StatusForbidden} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
@@ -286,6 +292,7 @@ func TestAccIAMRoleGrantResource_DeletedScopeIsRemoved(t *testing.T) {
 // The listing 403s but the cloud still reads: this identity lost IAM on a
 // live cloud. Read must error and keep state; restoring access plans clean.
 func TestAccIAMRoleGrantResource_LostIAMKeepsStateWithHint(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -313,6 +320,7 @@ func TestAccIAMRoleGrantResource_LostIAMKeepsStateWithHint(t *testing.T) {
 // The cloud is deleted between refresh and delete: DELETE and the re-list
 // both 403, the cloud reads 404, and the destroy succeeds.
 func TestAccIAMRoleGrantResource_DeleteAfterScopeGoneSucceeds(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -332,6 +340,7 @@ func TestAccIAMRoleGrantResource_DeleteAfterScopeGoneSucceeds(t *testing.T) {
 // Read walks every page. The managed binding is last of 61 on the scope, so a
 // Read that checks only the first page (50) removes it and plans a create.
 func TestAccIAMRoleGrantResource_ReadWalksEveryPage(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	for i := range 60 {
@@ -356,6 +365,7 @@ func TestAccIAMRoleGrantResource_ReadWalksEveryPage(t *testing.T) {
 // A duplicate grant is 409. The error must carry an import hint naming the
 // existing binding, found with one listing call, and nothing is adopted.
 func TestAccIAMRoleGrantResource_Duplicate409NamesExistingID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	existing := m.seedBinding("user_group", rbGroup, rbRole, "cloud", rbCloud)
@@ -373,6 +383,7 @@ func TestAccIAMRoleGrantResource_Duplicate409NamesExistingID(t *testing.T) {
 // If the listing that would name the existing binding fails, the 409 still
 // errors with the generic import hint.
 func TestAccIAMRoleGrantResource_Duplicate409GenericHintWhenListingFails(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.seedBinding("user_group", rbGroup, rbRole, "cloud", rbCloud)
@@ -390,6 +401,7 @@ func TestAccIAMRoleGrantResource_Duplicate409GenericHintWhenListingFails(t *test
 
 // Flag off at create: the flag-off diagnostic, not a generic 404.
 func TestAccIAMRoleGrantResource_FlagOffOnCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setFlagOff(true)
@@ -404,6 +416,7 @@ func TestAccIAMRoleGrantResource_FlagOffOnCreate(t *testing.T) {
 // DELETE answers 403 for a binding revoked between refresh and delete. The
 // re-list finds it gone, so the destroy succeeds.
 func TestAccIAMRoleGrantResource_DeleteRevokedConcurrentlySucceeds(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -423,6 +436,7 @@ func TestAccIAMRoleGrantResource_DeleteRevokedConcurrentlySucceeds(t *testing.T)
 // DELETE answers 403 while the binding is still listed: a real permission
 // loss. The destroy must fail, and the binding is still there.
 func TestAccIAMRoleGrantResource_DeleteDeniedErrors(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -451,6 +465,7 @@ func TestAccIAMRoleGrantResource_DeleteDeniedErrors(t *testing.T) {
 
 // Import maps resource_type to the one scope attribute that matches it.
 func TestAccIAMRoleGrantResource_ImportMapsScope(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for _, scope := range []struct{ rt, attr, id string }{
 		{"organization", "organization_id", "org_00000000000000000000000001"},
@@ -503,6 +518,7 @@ resource "anyscale_iam_role_grant" "test" {
 
 // Exactly one scope attribute is required, checked at plan time with no API call.
 func TestAccIAMRoleGrantResource_ScopeExactlyOne(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	for name, scopes := range map[string]string{
@@ -554,6 +570,7 @@ func newRoleMock(t *testing.T) *roleBindingMockServer {
 
 // By name: the exact match among the listing's "contains" results.
 func TestAccIAMRoleDataSource_ByNameExact(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleMock(t)
 	resource.Test(t, resource.TestCase{
@@ -573,6 +590,7 @@ func TestAccIAMRoleDataSource_ByNameExact(t *testing.T) {
 
 // Description is null, not "", when the role has none.
 func TestAccIAMRoleDataSource_NullDescription(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleMock(t)
 	resource.Test(t, resource.TestCase{
@@ -590,6 +608,7 @@ func TestAccIAMRoleDataSource_NullDescription(t *testing.T) {
 
 // Match is case-sensitive; a case-only mismatch errors and names the role.
 func TestAccIAMRoleDataSource_CaseMismatchHint(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleMock(t)
 	resource.Test(t, resource.TestCase{
@@ -602,6 +621,7 @@ func TestAccIAMRoleDataSource_CaseMismatchHint(t *testing.T) {
 
 // An archived role cannot be assigned, so lookup by name excludes it.
 func TestAccIAMRoleDataSource_ArchivedExcludedByName(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleMock(t)
 	resource.Test(t, resource.TestCase{
@@ -614,6 +634,7 @@ func TestAccIAMRoleDataSource_ArchivedExcludedByName(t *testing.T) {
 
 // The name filter is "contains", so the exact match can sit past page one.
 func TestAccIAMRoleDataSource_ByNameWalksEveryPage(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleBindingMockServer(t)
 	for i := range 60 {
@@ -634,6 +655,7 @@ func TestAccIAMRoleDataSource_ByNameWalksEveryPage(t *testing.T) {
 }
 
 func TestAccIAMRoleDataSource_FlagOff(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRoleMock(t)
 	m.setFlagOff(true)

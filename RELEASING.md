@@ -92,6 +92,19 @@ it. Pushing the tag is what triggers the automated release.
   [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest) updates
   within minutes, but the versions list that `terraform init` reads can lag by about 20 minutes.
   Step 4 waits for that list.
+- Each release's `..._SHA256SUMS.sig` is a detached signature over `..._SHA256SUMS`, made with the
+  provider's release key: fingerprint
+  `3511 15CF 6254 2D4E 5FBD 42E6 9BC8 1CFB FC4D 81A6`, uid
+  `Anyscale Terraform Provider <terraform@anyscale.com>`, key ID `9BC81CFBFC4D81A6`. The RSA 4096
+  primary key is the one that signs; the key's `[E]` subkey is encryption-only and never signs a
+  release. The Terraform Registry serves that public key for every version under `signing_keys` in
+  its `/v1/providers/anyscale/anyscale/$VERSION/download/$OS/$ARCH` response, and verifies the same
+  signature before serving the version. To check a download:
+  ```bash
+  VERSION=x.y.z
+  gpg --verify "terraform-provider-anyscale_${VERSION}_SHA256SUMS.sig" \
+    "terraform-provider-anyscale_${VERSION}_SHA256SUMS"
+  ```
 
 ### 4. Bump the upgrade tests' starting version
 The acceptance tests in `internal/acctest/resource_upgrade_latest_release_acc_test.go` apply a

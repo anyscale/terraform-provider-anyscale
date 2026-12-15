@@ -170,6 +170,7 @@ resource "anyscale_cloud_resource" "test" {
 // afterwards must not plan a replacement, and a forced recreate (taint) must
 // send is_k8s=true and re-attach the primary resource to the new cloud.
 func TestAccCloudResource_K8SParentAddedComputeStackRemediationResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newK8SRemediationMock(t)
 	resource.Test(t, resource.TestCase{

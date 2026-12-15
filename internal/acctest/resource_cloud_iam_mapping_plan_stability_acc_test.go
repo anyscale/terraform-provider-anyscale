@@ -115,6 +115,7 @@ func newCloudIAMMappingMockServer(t *testing.T, cloudID, cloudResourceID string)
 // prevents that from ever being reachable through the real Terraform CLI
 // plan/apply path, not just through this provider's own Go code.
 func TestAccCloudIAMMappingResource_ExplicitEmptyRulesRejectedAtPlanTime(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_iammap_empty"
@@ -149,6 +150,7 @@ resource "anyscale_cloud_iam_mapping" "test" {
 // stable, empty plan - proving the rejection above is specific to the `[]`
 // spelling and not to "no mapping" configurations in general.
 func TestAccCloudIAMMappingResource_OmittedRulesConverges(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_iammap_omitted"
@@ -189,6 +191,7 @@ resource "anyscale_cloud_iam_mapping" "test" {
 // the second step plans against reads that same shape. An empty plan
 // therefore means Read maps the absent key back to "", matching the config.
 func TestAccCloudIAMMappingResource_EmptySelectorConverges(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_iammap_emptysel"

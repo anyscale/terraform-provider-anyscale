@@ -1,17 +1,16 @@
 ---
-page_title: "Compute Config: Adopting an Existing Name"
+page_title: "Compute Config: Creating Under an Existing Name"
 subcategory: "Concepts & Reference"
 description: |-
-  How to manage a compute config that already exists, now that creating under an existing name is refused: import it, edit it, apply.
+  What to do when creating a compute config under a name already in use is refused: import it, edit it, apply.
 ---
 
-# Compute Config: Adopting an Existing Name
+# Compute Config: Creating Under an Existing Name
 
-`anyscale_compute_config` no longer adopts an existing config when you create one under a name that
-is already in use in the cloud. Earlier versions did: the create call added a new version to the
-existing config and Terraform began managing it. Now the apply fails with "Compute Config Already
-Exists", so a config that was created by the CLI, the console or another state is never taken over
-by accident.
+`anyscale_compute_config` no longer adopts an existing config when you create one under a name already
+in use in the cloud. Before v0.45.0, create added a new version to the existing config and Terraform
+began managing it. Now the apply fails with "Compute Config Already Exists", so a config created by
+the CLI, console or another state is never taken over by accident.
 
 ## Who is affected
 
@@ -21,7 +20,7 @@ You are affected if a configuration or state relied on that adoption:
   exists, applied from empty state (a new workspace, a new state file, or after `terraform state rm`).
 - A module applied by more than one state, each declaring the same name in the same cloud.
 
-Existing state is not touched: a resource already in state keeps planning and applying as before, and
+Existing state is not touched: a resource Terraform already manages keeps planning and applying as before, and
 editing it still publishes a new version.
 
 ## Manage an existing config: import it
@@ -63,6 +62,6 @@ run `terraform state rm anyscale_compute_config.example` instead of destroying i
 ## Or choose a new name
 
 If you want a separate config rather than a new version of the existing one, give the resource a name
-that is not in use in that cloud. Changing `name` on a resource already in state replaces it, which
+that is not in use in that cloud. Changing `name` on a resource Terraform already manages replaces it, which
 archives the old config; see [Renaming a compute
 config](./compute-config.md#renaming-a-compute-config-or-changing-its-cloud).

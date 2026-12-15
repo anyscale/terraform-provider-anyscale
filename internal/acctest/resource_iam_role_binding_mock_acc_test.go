@@ -170,6 +170,7 @@ func pmRolesCheck(roles map[string][2][]string) statecheck.StateCheck {
 // exactly one scope, and every roles entry names a principal
 // with no empty set; changing the scope replaces the policy.
 func TestAccIAMRoleBindingResource_PlanTimeValidation(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	twoScopes := m.providerBlock() + fmt.Sprintf(`
@@ -212,6 +213,7 @@ resource "anyscale_iam_role_binding" "test" {
 }
 
 func TestAccIAMRoleBindingResource_ScopeChangeReplaces(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seed("user", policyMockCaller, pmOwner, "project", pmProject2)
@@ -236,6 +238,7 @@ func TestAccIAMRoleBindingResource_ScopeChangeReplaces(t *testing.T) {
 // create sends one PUT with the full policy, sets state from
 // generate, and plans empty afterwards.
 func TestAccIAMRoleBindingResource_CreateOnePut(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "project_id", pmProject,
@@ -285,6 +288,7 @@ func TestAccIAMRoleBindingResource_CreateOnePut(t *testing.T) {
 // name dry-runs at plan time and revokes them on apply. The warning text is
 // asserted in TestAccIAMRoleBindingResource_CreateTakeoverWarningCLI.
 func TestAccIAMRoleBindingResource_CreateTakeover(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seed("user", pmBob, pmReader, "project", pmProject)
@@ -322,6 +326,7 @@ func TestAccIAMRoleBindingResource_CreateTakeover(t *testing.T) {
 // a plan made no real policy PUT - and every refusal class survives the
 // round trip to a plan rather than an error.
 func TestAccIAMRoleBindingResource_DryRunRefusals(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	resource.Test(t, resource.TestCase{
@@ -369,6 +374,7 @@ func TestAccIAMRoleBindingResource_DryRunRefusals(t *testing.T) {
 // both retry: the hint still names the entry, and destroy still keeps the
 // frozen binding.
 func TestAccIAMRoleBindingResource_ByIDLookupsRetryPropagation(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.setGetDenials(2)
@@ -394,6 +400,7 @@ func TestAccIAMRoleBindingResource_ByIDLookupsRetryPropagation(t *testing.T) {
 // with the scope unknown at plan, no dry run is made. The warning
 // is asserted in TestAccIAMRoleBindingResource_UnknownScopeWarningCLI.
 func TestAccIAMRoleBindingResource_UnknownScopeSkipsDryRun(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := m.providerBlock() + fmt.Sprintf(`
@@ -434,6 +441,7 @@ resource "anyscale_iam_role_binding" "test" {
 // adding and removing principals updates in place, and the PUT
 // carries the whole new policy.
 func TestAccIAMRoleBindingResource_UpdateInPlace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	updated := []string{
@@ -471,6 +479,7 @@ func TestAccIAMRoleBindingResource_UpdateInPlace(t *testing.T) {
 // a binding added outside Terraform plans its removal; one revoked
 // outside Terraform plans its return.
 func TestAccIAMRoleBindingResource_Drift(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "project_id", pmProject, pmBase()...)
@@ -520,6 +529,7 @@ func (m *policyMockServer) bindingsOn(scopeType, scopeID string) []policyMockBin
 // a cold import by project/<id> recovers the bindings, and a
 // config naming them plans no change.
 func TestAccIAMRoleBindingResource_ImportNoOp(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seed("user_group", pmGroupA, pmReader, "project", pmProject)
@@ -569,6 +579,7 @@ func TestAccIAMRoleBindingResource_ImportNoOp(t *testing.T) {
 }
 
 func TestAccIAMRoleBindingResource_ImportMalformedID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "project_id", pmProject, pmBase()...)
@@ -584,6 +595,7 @@ func TestAccIAMRoleBindingResource_ImportMalformedID(t *testing.T) {
 
 // destroy keeps the caller's own bindings and revokes the rest.
 func TestAccIAMRoleBindingResource_DestroyKeepsOwnBindings(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	resource.Test(t, resource.TestCase{
@@ -615,6 +627,7 @@ func pmFrozenRoles(m *policyMockServer, n int) []string {
 // each frozen refusal adds the named binding and retries; ten are
 // kept, and the rest of the policy is revoked.
 func TestAccIAMRoleBindingResource_DestroyKeepsFrozenBindings(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	frozen := pmFrozenRoles(m, 10)
@@ -634,6 +647,7 @@ func TestAccIAMRoleBindingResource_DestroyKeepsFrozenBindings(t *testing.T) {
 // the eleventh frozen refusal is an error, and nothing is
 // revoked.
 func TestAccIAMRoleBindingResource_DestroyFrozenRetryBound(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	frozen := pmFrozenRoles(m, 11)
@@ -666,6 +680,7 @@ func TestAccIAMRoleBindingResource_DestroyFrozenRetryBound(t *testing.T) {
 // because roles omits it refuses with the edit-roles remedy: the binding
 // keeps working if named in roles, so say that rather than a state rm.
 func TestAccIAMRoleBindingResource_ApplyAdminGroupRemovalKeptInRoles(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	two := pmConfig(m, "project_id", pmProject,
@@ -697,6 +712,7 @@ func TestAccIAMRoleBindingResource_ApplyAdminGroupRemovalKeptInRoles(t *testing.
 // group binding fails at plan time, before anything is applied, with the
 // destroy remedy: nothing is revoked, and the way out is terraform state rm.
 func TestAccIAMRoleBindingResource_DestroyPlanAdminGroupRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "organization_id", pmOrg, pmRole(pmOwner, nil, []string{pmGroupB}))
@@ -728,6 +744,7 @@ func TestAccIAMRoleBindingResource_DestroyPlanAdminGroupRefused(t *testing.T) {
 // a 403 on generate with the scope also 403 removes the policy
 // from state; with the scope still readable it is an error and state stays.
 func TestAccIAMRoleBindingResource_ReadForbidden(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "project_id", pmProject, pmBase()...)
@@ -776,6 +793,7 @@ func TestAccIAMRoleBindingResource_ReadForbidden(t *testing.T) {
 // Role bindings off is the disabled error and keeps state; an unconverted
 // organization is an error naming conversion.
 func TestAccIAMRoleBindingResource_FlagOffKeepsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "project_id", pmProject, pmBase()...)
@@ -802,6 +820,7 @@ func TestAccIAMRoleBindingResource_FlagOffKeepsState(t *testing.T) {
 }
 
 func TestAccIAMRoleBindingResource_UnconvertedOrg(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.setUnconverted(true)
@@ -824,6 +843,7 @@ func TestAccIAMRoleBindingResource_UnconvertedOrg(t *testing.T) {
 // the data source reads the same shape, and a 403 is an error
 // whether the scope is gone or access was lost.
 func TestAccIAMRoleBindingDataSource_Reads(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seed("user_group", pmGroupA, pmReader, "project", pmProject)
@@ -869,6 +889,7 @@ data "anyscale_iam_role_binding" "test" {
 }
 
 func TestAccIAMRoleBindingDataSource_FlagOff(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.setFlagOff(true)
@@ -891,6 +912,7 @@ data "anyscale_iam_role_binding" "test" {
 // plan time, still destroys, and plans empty on unchanged state; the data
 // source refuses to read.
 func TestAccIAMRoleBindingResource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	var azure atomic.Bool
@@ -903,6 +925,7 @@ func TestAccIAMRoleBindingResource_AzureBlocked_MockServer(t *testing.T) {
 }
 
 func TestAccIAMRoleBindingDataSource_AzureBlocked_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	var azure atomic.Bool
@@ -920,6 +943,7 @@ data "anyscale_iam_role_binding" "test" {
 // create errors, Terraform records the resource as tainted, and the next plan
 // replaces it rather than creating it as if nothing had been applied.
 func TestAccIAMRoleBindingResource_ReadBackFailureKeepsTaintedState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	cfg := pmConfig(m, "project_id", pmProject, pmBase()...)

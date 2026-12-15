@@ -1,9 +1,11 @@
 package acctest
 
 import (
+	"flag"
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +22,11 @@ func TestMain(m *testing.M) {
 	// check lived where each sweeper had to remember it (see isSweepDryRun
 	// below). One choke point cannot be forgotten.
 	if sweepRequested() {
+		flag.Parse()
+		if err := checkNameFilterScope(os.Getenv(sweepNameContainsEnv), lookupSweepRun()); err != nil {
+			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
+			os.Exit(1)
+		}
 		if err := assertSweepTargetOrg(); err != nil {
 			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
 			os.Exit(1)
@@ -88,6 +95,47 @@ func resolveSweepMinAge(defaultMinAge time.Duration) (time.Duration, error) {
 	return parsed, nil
 }
 
+// sweepNameContainsEnv narrows the services sweeper to names containing this
+// text. CI's per-run cleanup sets it to the run's tag so the sweep touches
+// only that run's services and can safely use a zero minimum age.
+const sweepNameContainsEnv = "ANYSCALE_SWEEP_NAME_CONTAINS"
+
+// runTagFilterPattern is the only name filter a zero min age accepts: one
+// run's tag with both delimiters, as CI builds it ("-r<run id>a<attempt>-").
+// Anything looser, such as "-" or "tfacc-", would select every active test
+// service.
+var runTagFilterPattern = regexp.MustCompile(`^-r[0-9]+a[0-9]+-$`)
+
+// requireFilterForZeroAge refuses a negative min age outright, and a zero min
+// age unless the name filter is exactly one run's tag: with no age floor the
+// filter is the only thing keeping a sweep off services a live test is using.
+func requireFilterForZeroAge(minAge time.Duration, nameContains string) error {
+	if minAge < 0 {
+		return fmt.Errorf("ANYSCALE_SWEEP_MIN_AGE=%s is negative", minAge)
+	}
+	if minAge == 0 && !runTagFilterPattern.MatchString(nameContains) {
+		return fmt.Errorf("ANYSCALE_SWEEP_MIN_AGE=0 needs %s set to one run's tag, like -r123a1- (got %q): with no age floor a broader filter would delete live test resources", sweepNameContainsEnv, nameContains)
+	}
+	return nil
+}
+
+// checkNameFilterScope refuses a name filter unless the sweep is limited to the
+// services sweeper, the only one that honors it. Any other sweeper would ignore
+// the filter and delete every matching resource at the (possibly zero) min age.
+func checkNameFilterScope(nameContains, sweepRun string) error {
+	if nameContains != "" && sweepRun != "anyscale_service" {
+		return fmt.Errorf("%s is only honored by the anyscale_service sweeper; run with -sweep-run=anyscale_service (got %q)", sweepNameContainsEnv, sweepRun)
+	}
+	return nil
+}
+
+func lookupSweepRun() string {
+	if f := flag.Lookup("sweep-run"); f != nil {
+		return f.Value.String()
+	}
+	return ""
+}
+
 // sweepNow is the clock sharedSweepCutoff reads; tests inject a fake.
 var sweepNow = time.Now
 
@@ -107,6 +155,9 @@ var (
 func sharedSweepCutoff() (time.Time, time.Duration, error) {
 	sweepCutoffOnce.Do(func() {
 		sweepCutoffMinAge, sweepCutoffInitErr = resolveSweepMinAge(defaultSweepMinAge)
+		if sweepCutoffInitErr == nil {
+			sweepCutoffInitErr = requireFilterForZeroAge(sweepCutoffMinAge, os.Getenv(sweepNameContainsEnv))
+		}
 		sweepCutoffValue = sweepNow().Add(-sweepCutoffMinAge)
 	})
 	return sweepCutoffValue, sweepCutoffMinAge, sweepCutoffInitErr

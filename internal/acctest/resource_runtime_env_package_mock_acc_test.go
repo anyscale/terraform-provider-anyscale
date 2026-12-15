@@ -219,6 +219,7 @@ func checkPkgOutputs(name string) resource.TestCheckFunc {
 // TestAccRuntimeEnvPackageResource_basic: Create uploads once, the uploaded zip holds the tree
 // under a single top-level directory without the .gitignored file, and a re-plan is empty.
 func TestAccRuntimeEnvPackageResource_basic(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()
@@ -283,6 +284,7 @@ func checkPkgZip(body []byte, want map[string]string) error {
 // TestAccRuntimeEnvPackageResource_unchangedTreeEmptyPlan: re-creating every file with
 // new mtimes and in a different order plans nothing and uploads nothing.
 func TestAccRuntimeEnvPackageResource_unchangedTreeEmptyPlan(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()
@@ -324,6 +326,7 @@ func TestAccRuntimeEnvPackageResource_unchangedTreeEmptyPlan(t *testing.T) {
 // configuration is unchanged plans an in-place Update with uri unknown, Core accepts the
 // ModifyPlan-set content_hash, and apply uploads a new object without touching the old one.
 func TestAccRuntimeEnvPackageResource_contentChangePlansUpdate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()
@@ -374,6 +377,7 @@ func TestAccRuntimeEnvPackageResource_contentChangePlansUpdate(t *testing.T) {
 // TestAccRuntimeEnvPackageResource_existingObjectSkipsUpload: when the server reports
 // file_exists=true for the content-addressed name, Create uploads nothing.
 func TestAccRuntimeEnvPackageResource_existingObjectSkipsUpload(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	m.alwaysExist = true
@@ -395,6 +399,7 @@ func TestAccRuntimeEnvPackageResource_existingObjectSkipsUpload(t *testing.T) {
 // TestAccRuntimeEnvPackageResource_objectGoneRecreates: when Read's live probe reports the object
 // missing, the resource leaves state, the plan shows a Create, and apply uploads the same name.
 func TestAccRuntimeEnvPackageResource_objectGoneRecreates(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()
@@ -432,6 +437,7 @@ func TestAccRuntimeEnvPackageResource_objectGoneRecreates(t *testing.T) {
 // TestAccRuntimeEnvPackageResource_changedAfterPlanErrors: a file edited after plan,
 // before apply, fails the apply instead of uploading content the plan did not show.
 func TestAccRuntimeEnvPackageResource_changedAfterPlanErrors(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()
@@ -562,6 +568,7 @@ func (s *pkgMockService) expectApplies(want int) resource.TestCheckFunc {
 // is lost and re-uploaded under the same name, the service plans an Update with a value known
 // only after apply, but deploys no new version.
 func TestAccRuntimeEnvPackageResource_serviceRedeploysOnChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	svc := &pkgMockService{}
@@ -635,6 +642,7 @@ resource "anyscale_service" "test" {
 // TestAccRuntimeEnvPackageResource_projectIDSentOnPresign: project_id reaches the presigned-URL
 // request on both the upload (WRITE) and the refresh (READ), and is absent when unset.
 func TestAccRuntimeEnvPackageResource_projectIDSentOnPresign(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()
@@ -704,6 +712,7 @@ resource "anyscale_runtime_env_package" "test" {
 // TestAccRuntimeEnvPackageResource_projectIDChangeReplaces: project_id decides where the package
 // is stored, so changing it plans a replace, not an in-place update.
 func TestAccRuntimeEnvPackageResource_projectIDChangeReplaces(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPkgMockBackend(t)
 	dir := t.TempDir()

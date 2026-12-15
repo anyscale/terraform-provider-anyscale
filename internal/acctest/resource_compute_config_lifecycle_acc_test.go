@@ -243,6 +243,7 @@ func lowercaseResourceKeys(node map[string]any) {
 // -> apply -> plan(empty) -> update(new version) -> import lifecycle against
 // a mock backend carrying the two hazards described in this file's header.
 func TestAccComputeConfigResource_Lifecycle_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMockComputeConfigServer(t)
@@ -436,6 +437,7 @@ func newImportRecoveryMockComputeConfigServer(t *testing.T, configID, configName
 //  3. The recovered values survive the immediate post-import refresh Read
 //     (Read must leave them alone, not wipe them back out).
 func TestAccComputeConfigResource_ImportRecoversWriteOnlyFields(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const configID = "cpt_import_mock"
@@ -606,6 +608,7 @@ func newPerNodeImportRecoveryMockComputeConfigServer(t *testing.T, configID, con
 // profiles are a common customer pattern, so a non-empty plan here calls for
 // a per-node JSON canonicalization fix, not a documented limitation.
 func TestAccComputeConfigResource_ImportRecoversPerNodeAdvancedInstanceConfig(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const configID = "cpt_pernode_import_mock"

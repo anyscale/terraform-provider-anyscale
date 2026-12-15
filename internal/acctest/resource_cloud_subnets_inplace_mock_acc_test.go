@@ -574,6 +574,7 @@ func sortedMapKeys(m map[string]string) []string {
 // map's own pairs. The zones are explicit because live testing showed
 // zones get paired positionally with the request order and mis-pair.
 func TestAccCloudResource_SubnetsToAZChangeUpdatesInPlace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	three := map[string]string{
@@ -628,6 +629,7 @@ func TestAccCloudResource_SubnetsToAZChangeUpdatesInPlace(t *testing.T) {
 // order never reaches the backend (the resources PUT regroups by zone), so the
 // plan modifier normalizes the planned order to the state's order.
 func TestAccCloudResource_SubnetIDsReorderIsEmptyPlan(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	forward := []string{"subnet-realct1", "subnet-realct2", "subnet-realct3"}
@@ -663,6 +665,7 @@ func TestAccCloudResource_SubnetIDsReorderIsEmptyPlan(t *testing.T) {
 // time with the subnet_ids_to_az guidance, because Anyscale derives zones
 // itself and can pair them with the wrong subnets (confirmed live on update).
 func TestAccCloudResource_SubnetIDsSetChangeRefusedAtPlanTime(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.resourceName = "primary-resource-mock"
@@ -697,6 +700,7 @@ func TestAccCloudResource_SubnetIDsSetChangeRefusedAtPlanTime(t *testing.T) {
 // so unchanged config against a drifted list-form cloud plans a set change
 // and is refused with the same guidance. The fix is the map form either way.
 func TestAccCloudResource_SubnetIDsListFormDriftRefusedWithGuidance(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	configList := []string{"subnet-realct1", "subnet-realct2"}
@@ -725,6 +729,7 @@ func TestAccCloudResource_SubnetIDsListFormDriftRefusedWithGuidance(t *testing.T
 // the true zones: Update PUTs once - the form switch counts as a change - and
 // writes the correct pairs.
 func TestAccCloudResource_SubnetIDsToAZSwitchHealsMisPairing(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	list := []string{"subnet-realct1", "subnet-realct2"}
@@ -774,6 +779,7 @@ func TestAccCloudResource_SubnetIDsToAZSwitchHealsMisPairing(t *testing.T) {
 // drift as an in-place Update, and apply reverts it with exactly one PUT
 // carrying the configured pairs - no replace, no ignore_changes workaround.
 func TestAccCloudResource_SubnetsToAZDriftShowsUpdateAndReverts(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	orig := map[string]string{
@@ -819,6 +825,7 @@ func TestAccCloudResource_SubnetsToAZDriftShowsUpdateAndReverts(t *testing.T) {
 // error; the cloud is not tainted, and the next apply with the error cleared
 // proceeds as an ordinary in-place Update.
 func TestAccCloudResource_SubnetUpdateCountMismatchErrorsNotTaints(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	three := map[string]string{
@@ -863,6 +870,7 @@ func TestAccCloudResource_SubnetUpdateCountMismatchErrorsNotTaints(t *testing.T)
 // The active-cluster refusal (source-traced from the backend, no live capture)
 // keeps its designed translation and likewise never taints.
 func TestAccCloudResource_SubnetUpdateActiveClusterErrorsNotTaints(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	three := map[string]string{
@@ -908,6 +916,7 @@ func TestAccCloudResource_SubnetUpdateActiveClusterErrorsNotTaints(t *testing.T)
 // subnets and file_storage change, Update issues exactly ONE resources PUT
 // carrying both - the same request the CLI's cloud update sends.
 func TestAccCloudResource_SubnetAndFileStorageUpdateTogether(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	three := map[string]string{
@@ -997,6 +1006,7 @@ resource "anyscale_cloud_resource" "test" {
 }
 
 func TestAccCloudResourceResource_SubnetsToAZChangeUpdatesInPlace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.resourceName = "primary-resource-mock"
@@ -1033,6 +1043,7 @@ func TestAccCloudResourceResource_SubnetsToAZChangeUpdatesInPlace(t *testing.T) 
 }
 
 func TestAccCloudResourceResource_SubnetIDsSetChangeRefusedAtPlanTime(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.resourceName = "primary-resource-mock"
@@ -1066,6 +1077,7 @@ func TestAccCloudResourceResource_SubnetIDsSetChangeRefusedAtPlanTime(t *testing
 // state - a plan-time refusal never PUTs, and a refusal that first surfaced at
 // apply time would have (one PUT recorded before the 400 came back).
 func TestAccCloudResource_SubnetsToAZChangeManagedCloudRefusal(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.managed = true

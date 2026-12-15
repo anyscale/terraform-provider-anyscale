@@ -140,6 +140,7 @@ resource "echo" %q {}
 // independently-tracked state here, the API's own null-vs-non-null is the signal - so only value
 // assertions are needed; no direct-Open-call helper is required here.
 func TestAccServiceCredentialsEphemeralResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	t.Run("BearerEnabled", func(t *testing.T) {

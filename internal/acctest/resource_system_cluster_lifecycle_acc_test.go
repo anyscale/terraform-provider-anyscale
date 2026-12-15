@@ -321,6 +321,7 @@ func syscClusterConfig(extra string) string {
 // progression, and a repeat apply must be a pure no-op with no additional
 // enable/start calls.
 func TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mockServer := newMockSystemClusterServer(t)
@@ -615,6 +616,7 @@ func TestAccSystemClusterResource_DestroyTimeoutFailsAndKeepsState(t *testing.T)
 // stable under a same-config re-apply - not because it adds independent
 // import coverage.
 func TestAccSystemClusterResource_ImportByCloudID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newMockSystemClusterServer(t)

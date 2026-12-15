@@ -31,6 +31,7 @@ if ((${#existing[@]} == 0)); then
   exit 2
 fi
 
+# shellcheck disable=SC2016 # the single-quoted text is an awk program: $0 must reach awk unexpanded
 find "${existing[@]}" -type f \( -name '*.tf' -o -name '*.sh' \) -print0 \
   | sort -z \
   | xargs -0 awk -v limit="$limit" '

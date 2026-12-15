@@ -11,6 +11,7 @@ import (
 // A binding revoked out of band warns on refresh, naming the role-binding
 // policy hazard, and the plan re-creates it.
 func TestAccIAMRoleGrantResource_RevokedOutOfBandWarnsCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	run := cliDevWorkspace(t, rbConfig(m, rbRole))

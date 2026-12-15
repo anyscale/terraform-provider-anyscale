@@ -45,6 +45,7 @@ resource "terraform_data" "probe" {
 // conversion error), the apply PUTs the resolved list in config order, and
 // the following plan is empty.
 func TestAccCloudResource_InPlaceUnknownSecurityGroupElement_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -97,6 +98,7 @@ func TestAccCloudResource_InPlaceUnknownSecurityGroupElement_MockServer(t *testi
 // whole security_group_ids list unknown behaves the same: update in place,
 // the apply PUTs the resolved values.
 func TestAccCloudResource_InPlaceUnknownWholeSecurityGroupList_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -145,6 +147,7 @@ func TestAccCloudResource_InPlaceUnknownWholeSecurityGroupList_MockServer(t *tes
 // element in gcp_config.subnet_names or gcp_config.firewall_policy_names
 // plans an update in place, and the apply PUTs the resolved list.
 func TestAccCloudResource_InPlaceUnknownElementGCPLists_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	t.Run("subnet_names", func(t *testing.T) {
 		SkipIfNotAcceptanceTest(t)
@@ -234,6 +237,7 @@ func TestAccCloudResource_InPlaceUnknownElementGCPLists_MockServer(t *testing.T)
 // element in kubernetes_config.zones plans an update in place, and the
 // lossless echo still carries the unmodeled custom_image_registry.
 func TestAccCloudResource_InPlaceUnknownElementZones_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newInplaceMixedServer(t, "K8S")
 	base := inplaceK8SConfig(server.URL, `"us-central1-a"`)
@@ -285,6 +289,7 @@ func TestAccCloudResource_InPlaceUnknownElementZones_MockServer(t *testing.T) {
 // Without Its Subnets" - before any PUT, which the mock confirms stays at
 // zero.
 func TestAccCloudResource_UnknownVPCChangeDeferredToApply_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -323,6 +328,7 @@ func TestAccCloudResource_UnknownVPCChangeDeferredToApply_MockServer(t *testing.
 // value is a no-op - the plan is fine, the apply writes nothing, and the
 // re-plan is empty.
 func TestAccCloudResource_UnknownVPCResolvesToSameValue_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -362,6 +368,7 @@ func TestAccCloudResource_UnknownVPCResolvesToSameValue_MockServer(t *testing.T)
 // unable to take an unknown as the list one). Resolving to the same zone is
 // a no-op apply with no PUT.
 func TestAccCloudResource_UnknownSubnetZonePlansFine_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -404,6 +411,7 @@ func TestAccCloudResource_UnknownSubnetZonePlansFine_MockServer(t *testing.T) {
 // still plans the "Cannot Update an Anyscale-Managed Cloud" error, not a
 // conversion error and not a clean plan.
 func TestAccCloudResource_ManagedCloudUnknownChangeRefused_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.managed = true
@@ -440,6 +448,7 @@ func TestAccCloudResource_ManagedCloudUnknownChangeRefused_MockServer(t *testing
 // because resource.Test always ends from the last applied state, which never
 // holds this shape.
 func TestAccCloudResource_DestroyWithUnknownConfigReferral_MockServerCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -476,6 +485,7 @@ func TestAccCloudResource_DestroyWithUnknownConfigReferral_MockServerCLI(t *test
 // ModifyPlan, so the unknown element must plan and apply there too, with
 // the same one-PUT, config-order PUT.
 func TestAccCloudResourceResource_InPlaceUnknownSecurityGroupElement_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.resourceName = "primary-resource-mock"
@@ -528,6 +538,7 @@ func TestAccCloudResourceResource_InPlaceUnknownSecurityGroupElement_MockServer(
 // "Changing subnets in place requires aws_config.subnet_ids_to_az" - and the
 // mock records zero PUTs.
 func TestAccCloudResource_UnknownSubnetListSetChangeDeferredToApply_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")
@@ -570,6 +581,7 @@ func TestAccCloudResource_UnknownSubnetListSetChangeDeferredToApply_MockServer(t
 // unknown object_storage.endpoint plans an in-place update and the apply
 // PUTs the resolved value, with the lossless object_storage echo intact.
 func TestAccCloudResource_InPlaceUnknownObjectStorageEndpoint_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")

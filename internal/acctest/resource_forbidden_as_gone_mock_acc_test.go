@@ -156,6 +156,7 @@ resource "anyscale_cloud" "test" {
 }
 
 func TestAccCloudResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_forbidden_read"
@@ -172,6 +173,7 @@ func TestAccCloudResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) {
 }
 
 func TestAccCloudResource_DeleteForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_forbidden_delete"
@@ -242,6 +244,7 @@ resource "anyscale_cloud_resource" "test" {
 }
 
 func TestAccCloudResourceResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_forbidden_cr_read"
@@ -258,6 +261,7 @@ func TestAccCloudResourceResource_ReadForbiddenTreatedAsGone_MockServer(t *testi
 }
 
 func TestAccCloudResourceResource_DeleteForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_forbidden_cr_delete"
@@ -308,6 +312,7 @@ resource "anyscale_project" "test" {
 }
 
 func TestAccProjectResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	sw := &forbiddenSwitch{}
@@ -323,6 +328,7 @@ func TestAccProjectResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) 
 }
 
 func TestAccProjectResource_DeleteForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	sw := &forbiddenSwitch{}
@@ -384,6 +390,7 @@ func newForbiddenServiceMock(t *testing.T, serviceID string, sw *forbiddenSwitch
 }
 
 func TestAccServiceResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_forbidden_read"
@@ -400,6 +407,7 @@ func TestAccServiceResource_ReadForbiddenTreatedAsGone_MockServer(t *testing.T) 
 }
 
 func TestAccServiceResource_DeleteForbiddenTreatedAsGone_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_forbidden_delete"

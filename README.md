@@ -1,31 +1,24 @@
 # Terraform provider for Anyscale (Beta)
 
-> [!WARNING]
-> ## Beta / Use at Your Own Risk
+[AWS tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud) | [GCP tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud-gcp) | [Kubernetes tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-kubernetes-cloud) | [End-to-end tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/kitchen-sink-tour) | [Authentication](#authentication) | [Access control](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md)
+
+[![Release][badge-release]](https://github.com/anyscale/terraform-provider-anyscale/releases)
+[![Build Status][badge-build]][build-status]
+[![Terraform Version][badge-terraform]](https://github.com/hashicorp/terraform/releases)
+[![Downloads][badge-downloads]](https://registry.terraform.io/providers/anyscale/anyscale/latest)
+
+> [!NOTE]
+> This provider is in beta and has not reached its first stable (1.0) release. A minor release can
+> include breaking changes - a removed or renamed attribute, a plan diff on an existing
+> configuration, or a replaced resource - so pin a version and read the
+> [changelog](CHANGELOG.md) before you upgrade.
 >
-> This Terraform provider is currently in **beta** and is intended for
-> **evaluation, experimentation, and early feedback**.
->
-> **Do not rely on this provider for production infrastructure.**
->
-> Expect:
->
-> - Breaking changes between releases
-> - Incomplete API coverage
-> - Missing features and documentation
-> - Bugs that may result in failed or partial infrastructure changes
-> - State compatibility changes without notice
->
-> Use this provider **at your own risk**.
+> Some Anyscale API areas are not covered yet; [Current Beta Capabilities](#current-beta-capabilities)
+> lists what is. To report a problem, see [Feedback](#feedback).
 
 A Terraform provider for managing Anyscale resources using the Anyscale API v2.
 
-This provider is currently in **beta**. APIs, resource schemas, behavior,
-and Terraform state compatibility may change before the first stable release.
-
-We welcome bug reports and feedback as the provider evolves toward a stable v1.0 release.
-
-This beta provider requires Terraform v1.10 or newer.
+This provider requires Terraform v1.10 or newer.
 
 ```hcl
 terraform {
@@ -81,7 +74,7 @@ provider "anyscale" {
   - Cloud IAM mapping
   - Anyscale Scheduler configuration
 - Currently supported ephemeral resources:
-  - Service credentials (live service authentication token, never stored in state)
+  - Service credentials (live service authentication token, never written to Terraform state)
 - **Automatic Detection**: Cloud provider is detected from configuration blocks; region is inferred only from AWS `subnet_ids_to_az`
 - **Flexible Authentication**: Environment variable, credentials file, or provider configuration
 
@@ -155,8 +148,8 @@ provider "anyscale" {
 ## Examples
 
 > [!NOTE]
-> These examples demonstrate provider functionality during beta. They are
-> not production reference architectures.
+> The examples are starting points. Review sizing, networking and access before using one for a
+> real workload.
 
 See the [`examples/`](examples/) directory for complete, working examples:
 
@@ -183,7 +176,7 @@ contains (see [`.changelog/`](.changelog/)), not a case-by-case severity judgmen
 
 - A release with at least one `breaking-change` fragment is a **minor** bump. `breaking-change` covers
   anything that forces an existing configuration to be edited, produces a plan diff that did not exist
-  before, or replaces a resource that previously updated in place — regardless of how safe, small, or
+  before, or replaces a resource that previously updated in place - regardless of how safe, small, or
   clearly-deserved the underlying fix is.
 - A release with no `breaking-change` fragments (only `added`, `fixed`, `deprecated`, or similar) is a
   **patch** bump.
@@ -242,3 +235,9 @@ each PR needs.
 ## License
 
 [Mozilla Public License 2.0](LICENSE)
+
+[badge-release]: https://img.shields.io/github/v/release/anyscale/terraform-provider-anyscale.svg?style=for-the-badge&labelColor=0066FF&color=CCE0FF
+[badge-build]: https://img.shields.io/github/actions/workflow/status/anyscale/terraform-provider-anyscale/ci.yml?style=for-the-badge&branch=main
+[badge-terraform]: https://img.shields.io/badge/terraform-1.10+%20-623CE4.svg?logo=terraform&style=for-the-badge&labelColor=DDDDDD
+[badge-downloads]: https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fanyscale%2Fanyscale&query=%24.downloads&label=downloads&style=for-the-badge&labelColor=0066FF&color=CCE0FF
+[build-status]: https://github.com/anyscale/terraform-provider-anyscale/actions

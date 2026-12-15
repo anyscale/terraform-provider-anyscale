@@ -28,6 +28,7 @@ resource "anyscale_compute_config" "test" {
 }
 
 func TestAccComputeConfigResource_RemovedAdditionalEntryDoesNotLendResources_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mu, storedDCs := newAdditionalResourcesMockServer(t)
 

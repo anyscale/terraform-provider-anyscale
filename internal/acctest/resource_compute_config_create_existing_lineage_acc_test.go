@@ -186,6 +186,7 @@ resource "anyscale_compute_config" "test" {
 // A live lineage holds the name: Create must refuse and name the import
 // command, without ever sending the create POST.
 func TestAccComputeConfigResource_CreateRefusesLiveLineage_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "tfacc-lineage-live"
@@ -211,6 +212,7 @@ func TestAccComputeConfigResource_CreateRefusesLiveLineage_MockServer(t *testing
 // Nothing live holds the name: Create proceeds, and the lookup it made was
 // scoped to this name, this cloud and live (non-archived) configs only.
 func TestAccComputeConfigResource_CreateProceedsWhenNameFree_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "tfacc-lineage-free"
@@ -251,6 +253,7 @@ func TestAccComputeConfigResource_CreateProceedsWhenNameFree_MockServer(t *testi
 // With new_version=true the backend would add version 2 and Terraform would
 // adopt that lineage; Create must send new_version=false so the backend refuses.
 func TestAccComputeConfigResource_CreateRefusesNameTakenBetweenLookupAndPost_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "tfacc-lineage-race"
@@ -275,6 +278,7 @@ func TestAccComputeConfigResource_CreateRefusesNameTakenBetweenLookupAndPost_Moc
 // Only an archived lineage holds the name: the backend answers 409 (recorded
 // wire shape), and Create must say why instead of a bare API error.
 func TestAccComputeConfigResource_CreateExplainsArchivedNameConflict_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "tfacc-lineage-archived"
@@ -364,6 +368,7 @@ func latestComputeConfigVersion(t *testing.T, name, cloudID string) int64 {
 // Update adds a version to the lineage, so it must send new_version=true (only Create sends
 // false). The mock answers new_version=true on a live lineage with the next version.
 func TestAccComputeConfigResource_UpdateSendsNewVersionTrue_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "tfacc-lineage-update"

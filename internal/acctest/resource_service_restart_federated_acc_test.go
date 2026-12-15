@@ -20,6 +20,7 @@ import (
 //
 // The mock applies that rule: the new version has exactly the connections the apply carried.
 func TestAccServiceResource_RestartKeepsFederatedConnectionsResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const (
@@ -77,6 +78,7 @@ func TestAccServiceResource_RestartKeepsFederatedConnectionsResource(t *testing.
 // not re-read the live service and fill in its ids or its federated configs: a list replaces all of
 // them, federated ones included, as the connection_ids description says.
 func TestAccServiceResource_RestartExplicitConnectionsWinResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const (

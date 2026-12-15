@@ -148,6 +148,7 @@ resource "anyscale_compute_config" "test" {
 // warm_pool is sent on the head and the worker exactly when set, stays in state, plans clean, and
 // a changed name is an in-place update that sends the new name.
 func TestAccComputeConfigResource_WarmPool_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, m := newCCWarmPoolMock(t, nil)
 	sent := func(head bool, want string, wantPresent bool) resource.TestCheckFunc {
@@ -212,6 +213,7 @@ func ccWarmPoolSeed() map[string]any {
 // Import recovers warm_pool, a plain user input the API echoes, and the config that sets it then
 // plans clean.
 func TestAccComputeConfigResource_WarmPoolImport_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newCCWarmPoolMock(t, ccWarmPoolSeed())
 	cfg := ccWarmPoolConfig(server.URL, "head-pool", "gpu-pool")
@@ -237,6 +239,7 @@ func TestAccComputeConfigResource_WarmPoolImport_MockServer(t *testing.T) {
 
 // The data source reports warm_pool on the head and the workers.
 func TestAccComputeConfigDataSource_WarmPool_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newCCWarmPoolMock(t, ccWarmPoolSeed())
 
@@ -313,6 +316,7 @@ resource "anyscale_compute_config" "test" {
 // warm_pool on the nodes of an additional_resources entry is sent on that entry's head and
 // worker and read back into state.
 func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, m := newCCWarmPoolMock(t, nil)
 	sent := func(head bool, want string) resource.TestCheckFunc {
@@ -343,6 +347,7 @@ func TestAccComputeConfigResource_WarmPoolAdditionalResources_MockServer(t *test
 // ValidateConfig reaches the nodes of additional_resources entries: a bad warm_pool name there
 // fails at plan time with the nested path, not at apply.
 func TestAccComputeConfigResource_WarmPoolAdditionalResourcesValidated_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newCCWarmPoolMock(t, nil)
 	resource.Test(t, resource.TestCase{
@@ -365,6 +370,7 @@ func TestAccComputeConfigResource_WarmPoolAdditionalResourcesValidated_MockServe
 // A warm_pool the API returns on a node the config does not name it on is not drift: state keeps
 // null, and the plan stays empty.
 func TestAccComputeConfigResource_WarmPoolOmittedStaysNull_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, m := newCCWarmPoolMock(t, nil)
 	m.echoPool = "api-applied-pool"

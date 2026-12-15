@@ -22,6 +22,7 @@ import (
 // assert the latest one targets the same environment and carries registry_login_secret, that
 // create registers no extra build, and that no environment is created or archived along the way.
 func TestAccContainerImageRegistryResource_ImageURIUpdateInPlace_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_image_uri_update_mock"

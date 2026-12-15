@@ -269,6 +269,7 @@ resource "anyscale_iam_organization_user" "test" {
 // the framework, and read back by Delete. Nothing between those points is
 // stubbed, which is what makes this test able to catch a broken read.
 func TestAccIAMOrganizationUserResourceDestroyAdoptedMemberIsNotEvicted(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	// Seeded as an existing member -> Create must ADOPT.
@@ -317,6 +318,7 @@ func TestAccIAMOrganizationUserResourceDestroyAdoptedMemberIsNotEvicted(t *testi
 // it back. Getting this wrong leaks a live invitation that Terraform no longer
 // tracks and that the person can still accept.
 func TestAccIAMOrganizationUserResourceDestroyInvitedCancelsInvitation(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	// No existing member -> Create must INVITE.
@@ -413,6 +415,7 @@ func TestAccIAMOrganizationUserResourceDestroyInvitedCancelsInvitation(t *testin
 // rewrites the planned value, which Core permits, so Core's consistency check
 // does not save it the way it saves this one.
 func TestAccIAMOrganizationUserResourceImportRoundTripPreservesCasing(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	// Deliberately mixed case, and deliberately NOT what the backend stores.

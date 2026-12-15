@@ -37,7 +37,7 @@ rolls out a new version. `tags`, `rollout_strategy`, `max_surge_percent` and `ti
 
 By default a rollout goes to 100% and the apply waits for it to reach `RUNNING`. To hold the new
 version at a partial share first, see [Canary rollouts](#canary-rollouts). `max_surge_percent`
-only paces the rollout, and the backend rejects it unless Anyscale support has enabled it for
+only paces the rollout, and Anyscale rejects it unless Anyscale support has enabled it for
 your cloud.
 
 ## Canary rollouts
@@ -125,8 +125,8 @@ the job. A canary that fails afterwards is not acted on: check `canary_version.c
 `UNHEALTHY` in your monitoring step and abort as above.
 
 A GitHub Actions workflow that triggers it. The configuration lives in the repository root with
-a remote backend (a runner has no state of its own); add the `ANYSCALE_CLI_TOKEN` secret and your
-backend credentials.
+remote state (a CI runner keeps no state of its own); add the `ANYSCALE_CLI_TOKEN` secret and your
+remote state credentials.
 
 ```yaml
 name: service-rollout
@@ -216,7 +216,7 @@ the failed version used the name. Fix the cause first: the error gives the reaso
 reports one, and otherwise points to the service's events.
 
 If the rollout is still running when the timeout expires, or you interrupt the apply, it continues
-on Anyscale. The next refresh settles it: a success needs no further change, and a rollback plans
+on Anyscale. The next plan settles it: a success needs no further change, and a rollback plans
 the change again.
 
 ## Rolling back
@@ -272,11 +272,11 @@ them is not detected.
 Every rollout sends the service's whole `config`, and Anyscale resets any setting you leave out to
 its default. A service deployed with the CLI and then imported loses what this resource
 does not set, such as `max_uptime_timeout_sec`, gRPC routing, or environment variables, on its
-first rollout from Terraform. Set `grpc_service_names`, `env_vars`, `ray_gcs_external_storage_config`
-and `tracing_config` to match before the first apply.
+first rollout from Terraform. Set `grpc_service_names`, `env_vars`, `ray_gcs_external_storage_config`,
+`tracing_config` and `traffic_policy` to match before the first apply.
 
 A `ROLLOUT` builds the new version only from what Terraform manages, which includes
-`ray_gcs_external_storage_config` and `tracing_config` when you set them. Anything else goes back to
+`ray_gcs_external_storage_config`, `tracing_config` and `traffic_policy` when you set them. Anything else goes back to
 Anyscale's defaults:
 
 - Traffic is split evenly across the version's clusters.
@@ -284,7 +284,12 @@ Anyscale's defaults:
 - Fault tolerance is on where the cloud resource has Redis configured (`aws_config.memorydb_*`,
   `gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`), and off elsewhere.
 
-An `IN_PLACE` update keeps all three: it updates the running version instead of building a new one.
+An `IN_PLACE` update keeps all three - including the current traffic split - but Anyscale ignores `traffic_policy` there, so any change to it, removal included, is rejected at plan time: use `ROLLOUT`.
+
+`traffic_policy` splits one version's traffic across the cloud resources it runs on, by name. With
+`type = "STATIC"`, `static.weights` must name every cloud resource the service runs on, or Anyscale
+rejects the deploy. Terraform shows what you set and does not read it back, so a policy changed
+outside Terraform is not detected.
 
 ## Fault tolerance and tracing
 
@@ -319,8 +324,8 @@ resource "anyscale_service" "example" {
 
 `timeouts` defaults to `60m` for `create`, `update` and `delete`. Anyscale sets no deadline on a
 rollout, so this is the only limit, with two exceptions. A create or update fails as soon as an
-error state is confirmed — a failing version or `service_status_checklist` item, or no component
-status at all — quoting the most specific reason Anyscale offers: the service's error message,
+error state is confirmed - a failing version or `service_status_checklist` item, or no component
+status at all - quoting the most specific reason Anyscale offers: the service's error message,
 else the failing checklist items. An error state no component confirms is bounded to 5 minutes
 while the primary and any canary version are `RUNNING`, quoting the service's newest error event;
 while a version is still starting, the full timeout applies instead. A delete ignores error
@@ -328,7 +333,7 @@ states and waits for `TERMINATED`: the service is being torn down either way. An
 only shifts a held canary's traffic share follows neither rule while that share stays below
 100%; a shift to 100% completes the rollout and follows them (see
 [Canary rollouts](#canary-rollouts)). When a timeout expires the apply fails but the rollout
-continues on Anyscale and is settled on the next refresh (see [Failed rollouts](#failed-rollouts)).
+continues on Anyscale and is settled on the next plan (see [Failed rollouts](#failed-rollouts)).
 
 ## Import
 
@@ -342,6 +347,8 @@ The ID is the service ID. After import, `ray_serve_config` holds the live versio
 connection configs, so declaring the list detaches them on the next rollout. `image_uri` and
 `registry_login_secret` are null, so a configuration that sets them plans one in-place update that
 changes nothing on Anyscale. `grpc_service_names` and `env_vars` are also null, but declaring
-either rolls out a new version, which is what writes them. See
+either rolls out a new version, which is what writes them. `traffic_policy` is the exception: import
+reads it from the live version, so a matching configuration plans no change, and one that omits it
+plans a `ROLLOUT` that resets it to an even split. See
 [Owning config for imported services](#owning-config-for-imported-services) before the first
 apply.

@@ -208,6 +208,7 @@ provider "anyscale" {
 // has no way to derive a credential must produce a real, served warning
 // during apply - not just a struct-level "wasPlaceholder" assertion.
 func TestAccCloudResource_CredentialPlaceholder_WarningActuallyFires(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	binDir := buildProviderBinaryForCLICheck(t)

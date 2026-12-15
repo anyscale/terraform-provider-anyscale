@@ -174,6 +174,7 @@ func TestAccServiceResource_VersionNameOmittedStable_MockServer(t *testing.T) {
 // TestAccServiceResource_VersionNameUnchangedWithDeployRejected: a configured name that does not
 // change while another field rolls out is rejected at plan time, before the backend's 409.
 func TestAccServiceResource_VersionNameUnchangedWithDeployRejected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version-unchanged"
@@ -243,6 +244,7 @@ func TestAccServiceResource_VersionNameReuseTranslated_MockServer(t *testing.T) 
 
 // TestAccServiceResource_InPlaceRejectsVersionNameChange: IN_PLACE keeps the primary's name.
 func TestAccServiceResource_InPlaceRejectsVersionNameChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version-inplace"
@@ -265,6 +267,7 @@ func TestAccServiceResource_InPlaceRejectsVersionNameChange(t *testing.T) {
 // TestAccServiceResource_VersionNameRestartNeedsNewName: restarting a terminated service creates
 // a version, so an unchanged configured name is rejected at plan time.
 func TestAccServiceResource_VersionNameRestartNeedsNewName(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version-restart"
@@ -290,6 +293,7 @@ func TestAccServiceResource_VersionNameRestartNeedsNewName(t *testing.T) {
 // TestAccServiceResource_ImportRecoversVersionName (Test A): import records the primary version's
 // name, so a config that names it plans no rollout.
 func TestAccServiceResource_ImportRecoversVersionName(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-version-import"

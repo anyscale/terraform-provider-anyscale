@@ -135,6 +135,7 @@ func TestAccServiceResource_StopAndRestartResource(t *testing.T) {
 // deploys the new config. Non-deploy inputs change freely while stopped, and a replacement cannot
 // create a stopped service.
 func TestAccServiceResource_StoppedRejectsDeployChangeResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-frozen"
@@ -202,6 +203,7 @@ func TestAccServiceResource_StoppedRejectsDeployChangeResource(t *testing.T) {
 // TestAccServiceResource_CreateStoppedRejectedResource: a service cannot be created stopped; the
 // plan fails before anything is sent.
 func TestAccServiceResource_CreateStoppedRejectedResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-create"
@@ -227,6 +229,7 @@ func TestAccServiceResource_CreateStoppedRejectedResource(t *testing.T) {
 // again. If that restart also deployed a different config, the stop is rejected (the refreshed
 // ray_serve_config differs from config): the known cost of rejecting deploy changes while stopping.
 func TestAccServiceResource_StoppedServiceRestartedOutOfBandResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-oob"
@@ -271,6 +274,7 @@ func TestAccServiceResource_StoppedServiceRestartedOutOfBandResource(t *testing.
 // existed holds null. The first refresh fills it from goal_state: a running service plans empty,
 // and a terminated one plans stopped true -> false and restarts, as it did before this argument.
 func TestAccServiceResource_PreStoppedStateRestartsResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-legacy"
@@ -331,6 +335,7 @@ func TestAccServiceResource_PreStoppedStateRestartsResource(t *testing.T) {
 // stopped = true (Test A, in the import step), and a config that says so plans no stop or restart
 // against the imported state (Test B: the persisted import is what the next step plans against).
 func TestAccServiceResource_ImportStoppedServiceResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "stopped-import"

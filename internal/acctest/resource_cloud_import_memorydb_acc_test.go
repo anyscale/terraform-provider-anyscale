@@ -45,6 +45,7 @@ func newMemoryDBImportMockCloudServer(t *testing.T, cloudID, cloudJSON, resource
 // without ImportStatePersist), so it proves refresh/plan stability of the
 // created resource, not the plan against imported state.
 func TestAccCloudResource_MemoryDBFieldsRecoverOnImport_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_memorydb_import_aws_mock"

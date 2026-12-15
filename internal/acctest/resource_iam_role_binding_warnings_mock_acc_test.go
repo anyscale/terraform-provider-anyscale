@@ -55,6 +55,7 @@ func pmRunOK(t *testing.T, run func(args ...string) ([]tfApplyJSONLine, string, 
 
 // the create plan names each grant the first apply revokes.
 func TestAccIAMRoleBindingResource_CreateTakeoverWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seed("user", pmBob, pmReader, "project", pmProject)
@@ -108,6 +109,7 @@ func pmUpdatePlan(t *testing.T, m *policyMockServer, config string, seed func())
 
 // B: an update that revokes a direct grant warns, listing exactly it.
 func TestAccIAMRoleBindingResource_UpdateRevokesOutsideGrantWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	lines := pmUpdatePlan(t, m, pmConfig(m, "project_id", pmProject, pmBase()...), func() {
@@ -130,6 +132,7 @@ func TestAccIAMRoleBindingResource_UpdateRevokesOutsideGrantWarningCLI(t *testin
 // C: an update that drops a principal the policy granted revokes only a
 // declarative grant, which the plan diff shows; it does not warn.
 func TestAccIAMRoleBindingResource_UpdateRevokesOwnGrantNoWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	run, rewrite := cliDevWorkspaceEditable(t, pmConfig(m, "project_id", pmProject,
@@ -149,6 +152,7 @@ func TestAccIAMRoleBindingResource_UpdateRevokesOwnGrantNoWarningCLI(t *testing.
 
 // D: with both kinds revoked, the warning lists only the direct grant.
 func TestAccIAMRoleBindingResource_UpdateMixedRevokesWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	run, rewrite := cliDevWorkspaceEditable(t, pmConfig(m, "project_id", pmProject,
@@ -172,6 +176,7 @@ func TestAccIAMRoleBindingResource_UpdateMixedRevokesWarningCLI(t *testing.T) {
 
 // E: a revoked grant with no origin counts as granted outside the policy.
 func TestAccIAMRoleBindingResource_UpdateRevokesOriginlessGrantWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	lines := pmUpdatePlan(t, m, pmConfig(m, "project_id", pmProject, pmBase()...), func() {
@@ -189,6 +194,7 @@ func TestAccIAMRoleBindingResource_UpdateRevokesOriginlessGrantWarningCLI(t *tes
 // with the scope unknown at plan, the plan warns once and makes
 // no dry run.
 func TestAccIAMRoleBindingResource_UnknownScopeWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	run := cliDevWorkspace(t, m.providerBlock()+fmt.Sprintf(`
@@ -216,6 +222,7 @@ resource "anyscale_iam_role_binding" "test" {
 // destroy's plan lists what it revokes, and destroy warns naming
 // every binding it kept: the caller's own and each frozen one.
 func TestAccIAMRoleBindingResource_DestroyWarningsCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seedFrozen("user", pmBob, pmWriter, "project", pmProject)
@@ -242,6 +249,7 @@ func TestAccIAMRoleBindingResource_DestroyWarningsCLI(t *testing.T) {
 // a policy whose project is gone is removed from state with the
 // treated-as-deleted warning.
 func TestAccIAMRoleBindingResource_ScopeGoneWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	run := cliDevWorkspace(t, pmConfig(m, "project_id", pmProject, pmBase()...))
@@ -291,6 +299,7 @@ func pmExpectDestroyPlanWarning(t *testing.T, lines []tfApplyJSONLine, revoked, 
 // A frozen 409 in the destroy plan's dry run keeps the binding: the plan
 // succeeds and warns naming it, even when nothing else is revoked.
 func TestAccIAMRoleBindingResource_DestroyPlanKeepsFrozenCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.seedFrozen("user", pmBob, pmWriter, "project", pmProject)
@@ -322,6 +331,7 @@ func pmExpectNoMixHint(t *testing.T, lines []tfApplyJSONLine) {
 // that the scope may be managed twice; the policy's own grants stay out of
 // that list.
 func TestAccIAMRoleBindingResource_DestroyMixHintCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	run := cliDevWorkspace(t, pmConfig(m, "project_id", pmProject, pmBase()...))
@@ -356,6 +366,7 @@ func TestAccIAMRoleBindingResource_DestroyMixHintCLI(t *testing.T) {
 // the scope it names, the remedy, the deleted-scope clause, and the
 // destroy-is-unaffected note.
 func TestAccIAMRoleBindingResource_ManageIAMOnWriteWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	m.setNoIAM("project", pmProject, true)
@@ -399,6 +410,7 @@ func TestAccIAMRoleBindingResource_ManageIAMOnWriteWarningCLI(t *testing.T) {
 // group - this identity cannot bind roles for it - prefixed "If applied,
 // this change fails:".
 func TestAccIAMRoleBindingResource_InvisibleGroupOnWriteWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	invisible := "ug_policyinvisible000000001"

@@ -75,6 +75,7 @@ func recordProjectRoleCalls(t *testing.T, next http.Handler) (http.Handler, *pro
 // asserted empty; otherwise the mock's unrevokable owner keeps each plan
 // non-empty and would hide a project diff.
 func TestAccCloudAccessResource_ProjectRolesGrantedAndKept_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const projectID = "prj_cloudaccess_roles_mock"
@@ -158,6 +159,7 @@ resource "anyscale_cloud_access" "test" {
 // sees service accounts only when it asks for them; before that fix the account was never
 // resolved and landed in ungranted_members. Verified against the real API on 2026-11-03.
 func TestAccCloudAccessResource_ServiceAccountProjectRole_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const projectID = "prj_cloudaccess_sa_mock"

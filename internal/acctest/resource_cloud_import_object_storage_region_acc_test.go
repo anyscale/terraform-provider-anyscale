@@ -100,6 +100,7 @@ func newCloudResourceMockServer(t *testing.T, cloudID, cloudJSON, resourcesJSON,
 // produces the ambiguous null shape; that one proves planning against that
 // shape doesn't replace.
 func TestAccCloudResource_ObjectStorageRegionSemanticEqualOnImport_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_storage_region_import_aws_mock"
@@ -229,6 +230,7 @@ resource "anyscale_cloud" "test" {
 // a destructive replace") - asserted below via plancheck.ResourceActionUpdate,
 // not ResourceActionNoop.
 func TestAccCloudResource_ObjectStorageRegionSelfHealsFromNullState_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_storage_region_selfheal_aws_mock"
@@ -357,6 +359,7 @@ resource "anyscale_cloud" "test" {
 // TestObjectStorageRegionSemanticEqualWithCorrectModifierOrder), so it is not
 // duplicated here.
 func TestAccCloudResourceResource_ObjectStorageRegionSemanticEqualOnImport_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_storage_region_import_aws_mock_plural"

@@ -103,6 +103,7 @@ func newOrgDefaultCloudPointerMockServer(t *testing.T, orgID string, cloudIDs ..
 // which it can only be if the new cloud now reads is_default:true, since Read
 // drops the resource from state otherwise.
 func TestAccOrganizationDefaultCloudResource_UpdateCloudID_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const orgID = "org_default_cloud_update_mock"

@@ -40,6 +40,7 @@ func newOrgNoDefaultCloudMockServer(t *testing.T, orgID, cloudID string, userinf
 }
 
 func TestAccOrganizationDefaultCloudResource_ImportWithNoOrgDefault_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_nodefault_mock"
 	const cloudID = "cld_default_cloud_nodefault_mock"
 

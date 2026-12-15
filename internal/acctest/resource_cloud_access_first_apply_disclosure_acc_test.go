@@ -107,6 +107,7 @@ resource "anyscale_cloud_access" "test" {
 // positive case: a member exists on the cloud, is absent from config
 // (member = {}), and the plan must NAME them - a count is not disclosure.
 func TestAccCloudAccessResource_FirstApplyDisclosureNamesRevokedMembers(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	binDir := buildProviderBinaryForCLICheck(t)
@@ -158,6 +159,7 @@ func TestAccCloudAccessResource_FirstApplyDisclosureNamesRevokedMembers(t *testi
 // and restore the exact undisclosed-revoke hazard the warning exists to
 // remove.
 func TestAccCloudAccessResource_FirstApplyDisclosureFailsLoudlyOnReadError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	binDir := buildProviderBinaryForCLICheck(t)

@@ -37,6 +37,7 @@ func serviceCloudMatchProjectJSON(id string, parentCloudID *string) string {
 // (resource_service_realinfra_acc_test.go's cloud-scoped project is the real-infra side
 // of the same root cause). The apply endpoint below is only reached under mutation.
 func TestAccServiceResource_CloudMatchRejectsMismatch(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	var applyCallCount int32
@@ -108,6 +109,7 @@ resource "anyscale_service" "test" {
 // block the apply. A validator that rejects valid, matching configs would be a worse regression
 // than having no validator at all - this is the false-positive guard.
 func TestAccServiceResource_CloudMatchAllowsMatch(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_cloudmatch_match"
@@ -186,6 +188,7 @@ resource "anyscale_service" "test" {
 // cannot yet compare - proving "no project_id set" doesn't regress into a plan-time crash or a
 // false rejection.
 func TestAccServiceResource_CloudMatchSkipsOnOmittedProjectID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_cloudmatch_omitted_project"
@@ -282,6 +285,7 @@ resource "anyscale_service" "test" {
 // project_id, since compute_config_id can never itself be omitted. Proves Required-but-Unknown
 // does not error.
 func TestAccServiceResource_CloudMatchSkipsOnUnknownComputeConfigID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_cloudmatch_unknown_cc"

@@ -1,0 +1,4 @@
+```
+release-note:changed
+resource/anyscale_cloud_iam_mapping: Simplify the `cloud_resource_id` description to say what it does now, without rename history.
+```

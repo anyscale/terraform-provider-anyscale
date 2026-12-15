@@ -159,6 +159,7 @@ func strategyLine(strategy string) string {
 // changed description, so the plan must fail. Controls on the same path: an unchanged description
 // with a ray_serve_config change (the one change IN_PLACE permits) still applies.
 func TestAccServiceResource_InPlaceRejectsDescriptionChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id, name = "svc_inplace_desc", "inplace-desc"
 	m, server := newRolloutGuardsServer(t, id, name, nil)
@@ -188,6 +189,7 @@ func TestAccServiceResource_InPlaceRejectsDescriptionChange(t *testing.T) {
 // TestAccServiceResource_RolloutAcceptsDescriptionChange: the same description change under
 // ROLLOUT is accepted and deploys.
 func TestAccServiceResource_RolloutAcceptsDescriptionChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id, name = "svc_rollout_desc", "rollout-desc"
 	m, server := newRolloutGuardsServer(t, id, name, nil)
@@ -220,6 +222,7 @@ func connLine(ids ...string) string {
 // null connection_ids (the shape import produces), then the config declares the connections the
 // service already has. That must not deploy. Controls: declaring a different set deploys once.
 func TestAccServiceResource_ConnectionIDsDeclaredAfterOmittedNoRedeploy(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id, name = "svc_conn_declared", "conn-declared"
 	m, server := newRolloutGuardsServer(t, id, name, []string{"con_a", "con_b"})
@@ -250,6 +253,7 @@ func TestAccServiceResource_ConnectionIDsDeclaredAfterOmittedNoRedeploy(t *testi
 // declaration under IN_PLACE must plan clean rather than fail with "connection_ids changed".
 // Control: a different set is still rejected.
 func TestAccServiceResource_ConnectionIDsDeclaredAfterOmittedInPlace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id, name = "svc_conn_inplace", "conn-inplace"
 	m, server := newRolloutGuardsServer(t, id, name, []string{"con_a", "con_b"})
@@ -281,6 +285,7 @@ func TestAccServiceResource_ConnectionIDsDeclaredAfterOmittedInPlace(t *testing.
 // leaves connection_ids null but recovers the live set in primary_version.connection_ids; the
 // next apply of a config declaring that same set must not deploy.
 func TestAccServiceResource_ImportConnectionIDsNoRedeploy(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id, name = "svc_conn_import", "conn-import"
 	m, server := newRolloutGuardsServer(t, id, name, []string{"con_a", "con_b"})

@@ -68,7 +68,7 @@ A cloud can have several `anyscale_cloud_resource`s, for example a second AWS re
 ## Naming differences between resources and data sources
 
 - **Private networking:** `is_private_cloud` on `anyscale_cloud` describes the cloud as a whole; `is_private` on `anyscale_cloud_resource` describes that one resource. They are distinct attributes, not a typo. Both are self-asserted flags: setting either to `true` does not configure or verify any VPN or PrivateLink connectivity, which remains your responsibility.
-- **Lineage tracking and log ingestion:** all three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`. Earlier versions used `enable_lineage_tracking` and `enable_log_ingestion` on the resource and singular data source, and `lineage_tracking_enabled` and `is_aggregated_logs_enabled` on the plural data source. This is a breaking change: configuration and output references that use an old name must be updated. Resource state migrates automatically on the next read, with no `terraform import`; data sources have no state to migrate. See CHANGELOG.md for the release.
+- **Lineage tracking and log ingestion:** all three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`.
 
 ## Deprecated and removed attributes
 
@@ -78,7 +78,7 @@ Only `anyscale_operator_iam_identity`, `zones` and `redis_endpoint` in `kubernet
 
 ### `is_k8s` on the `anyscale_cloud` and `anyscale_clouds` data sources
 
-`is_k8s` exists on both data sources but not on the resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes. To correct a mismatch, see [A cloud registered as non-Kubernetes](#a-cloud-registered-as-non-kubernetes).
+`is_k8s` exists on both data sources but not on the resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes. To correct a mismatch, see [A cloud registered as non-Kubernetes](#a-cloud-registered-as-non-kubernetes). On a cloud that declares its own `kubernetes_config`, `compute_stack` is already `K8S`, so `terraform apply -replace=anyscale_cloud.<name>` alone is enough.
 
 ## Credentials handling
 
@@ -135,7 +135,7 @@ Import needs the cloud's resource listing, so `terraform import anyscale_cloud` 
 
 If the cloud's configuration lives in separate `anyscale_cloud_resource`s and the `anyscale_cloud` itself sets none of `aws_config`, `gcp_config` or `kubernetes_config`, import it as `cloud_id:empty`. Import then recovers none of those blocks and the plan is empty. Without `:empty`, the plan shows a one-time in-place update that removes the recovered blocks from state. Import each `anyscale_cloud_resource` separately.
 
-Import does not recover `credentials`. If your configuration sets it, the first plan after import shows an in-place update with a "Value Recorded Without Replacement" warning. Applying records the value in state and sends nothing; the cloud is unchanged. Use `-replace` only if you want to recreate the cloud with new credentials. Omitting `credentials` plans clean. Changing `credentials` on a cloud created by this provider version or later still replaces it.
+Import does not recover `credentials`. If your configuration sets it, the first plan after import shows an in-place update with a "Value Recorded Without Replacement" warning. Applying records the value and sends nothing; the cloud is unchanged. Use `-replace` only if you want to recreate the cloud with new credentials. Omitting `credentials` plans clean. Changing `credentials` on a cloud created by this provider version or later still replaces it.
 
 Import records whatever exists on the live cloud, not what your `.tf` declares. If a cloud's storage was auto-provisioned or configured outside Terraform and never written into your `.tf`, the next `plan` shows a one-time diff. That reviewable diff is intentional, preferable to a destructive replace. Import also recovers a bucket's `region` only when it differs from the cloud's own region, so a `.tf` that leaves `region` unset plans clean.
 

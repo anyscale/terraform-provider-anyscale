@@ -193,6 +193,7 @@ func (s *mockInvitationServer) snapshot(id string) (mockInvitation, bool) {
 // has its own dedicated regression test above
 // (TestAccIAMOrganizationInvitationResource_MixedCaseEmail_MockServer).
 func TestAccIAMOrganizationInvitationResource_Lifecycle_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, server := newMockInvitationServer(t, false)
@@ -342,6 +343,7 @@ resource "anyscale_iam_organization_invitation" "test" {
 // using a mock that mirrors the real backend's forced-lowercase behavior, so no real invitation
 // email is sent and no rate-limit quota is spent to find out.
 func TestAccIAMOrganizationInvitationResource_MixedCaseEmail_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, _ := newMockInvitationServer(t, true /* lowercaseEmail: mirrors the real backend */)
@@ -404,6 +406,7 @@ resource "anyscale_iam_organization_invitation" "test" {
 // the newly-typed casing - confirmed by real plan/apply, not inferred from the
 // framework source.
 func TestAccIAMOrganizationInvitationResourceCaseOnlyEmailChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockInvitationServer(t, true /* lowercaseEmail: mirrors the real backend */)

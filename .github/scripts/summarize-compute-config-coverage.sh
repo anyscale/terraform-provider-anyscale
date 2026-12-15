@@ -46,7 +46,8 @@ missing=()
   echo "| GCP | $([ "$has_gcp" -eq 1 ] && echo '✅ yes' || echo '❌ no') |"
   echo "| Kubernetes | $([ "$has_k8s" -eq 1 ] && echo '✅ yes' || echo '❌ no') |"
   if [ "${#missing[@]}" -gt 0 ]; then
-    missing_joined=$(IFS=,; echo "${missing[*]}" | sed 's/,/, /g')
+    missing_joined=$(IFS=,; echo "${missing[*]}")
+    missing_joined=${missing_joined//,/, }
     echo ""
     echo "> ⚠️ **This run did NOT exercise Compute Config on: ${missing_joined}.** The provider matrix tests (\`TestAccComputeConfigResource_Basic\`, \`TestAccComputeConfigResource_K8S\`) skip a provider cleanly when this test org has no cloud of that type - they still report PASS, so this callout exists specifically so that PASS is never read as \"all three providers verified.\" See \`internal/acctest/helpers.go\`'s \`GetAllVMClouds\`/\`GetAllK8sClouds\` and this repo's known CI-org fixture gap (one AWS cloud only, as of this writing)."
   fi

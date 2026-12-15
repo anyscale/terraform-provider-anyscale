@@ -88,6 +88,7 @@ resource "anyscale_cloud" "test" {
 // child failed) reads compute_stack from is_k8s, so refresh and plan do not
 // turn it into a replacement of the parent.
 func TestAccCloudResource_EmptyK8SParentKeepsComputeStackResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, created := newEmptyCloudMock(t)
 	cfg := emptyCloudConfig(server.URL, "K8S")
@@ -119,6 +120,7 @@ func TestAccCloudResource_EmptyK8SParentKeepsComputeStackResource(t *testing.T) 
 
 // A VM parent reads VM and stays put.
 func TestAccCloudResource_EmptyVMParentReadsVMResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, created := newEmptyCloudMock(t)
 	cfg := emptyCloudConfig(server.URL, "VM")
@@ -150,6 +152,7 @@ func TestAccCloudResource_EmptyVMParentReadsVMResource(t *testing.T) {
 // A transient resource-list failure must not move an empty K8S parent to the
 // API's VM: the refresh keeps the prior compute_stack, so the plan is empty.
 func TestAccCloudResource_EmptyK8SParentListFailureKeepsComputeStackResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	var failList atomic.Bool
 	server, _ := newEmptyCloudMockFailing(t, &failList)

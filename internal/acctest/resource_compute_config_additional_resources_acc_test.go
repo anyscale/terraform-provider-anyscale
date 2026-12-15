@@ -123,6 +123,7 @@ func additionalResourcesDeploymentConfigEntry(cloudResource string) map[string]a
 }
 
 func TestAccComputeConfigResource_AdditionalResourcesPrimaryMatchedByName_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mu, storedDCs := newAdditionalResourcesMockServer(t)
@@ -200,6 +201,7 @@ resource "anyscale_compute_config" "test" {
 // the deterministic cold-lookup fallback (first entry = primary, rest =
 // name-sorted additional) rather than a specific configured order.
 func TestAccComputeConfigDataSource_AdditionalResourcesNotSilentlyTruncated_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mu, storedDCs := newAdditionalResourcesMockServer(t)

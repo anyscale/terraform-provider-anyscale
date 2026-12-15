@@ -89,6 +89,7 @@ func (m *containerImagesPaginationMock) handler(t *testing.T) http.HandlerFunc {
 // include_archived as sent. It replaces the unbounded real-org listing _Basic
 // used to do, whose runtime grew with the org's (never-deleted) archived set.
 func TestAccContainerImagesDataSource_Pagination_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	mock := &containerImagesPaginationMock{}

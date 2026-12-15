@@ -182,6 +182,7 @@ func TestAccCloudResource_ConvertedOrgAutoAddUserUpdateErrors(t *testing.T) {
 // The same refusal at create time, where auto_add_user = true is applied
 // right after the cloud is created.
 func TestAccCloudResource_ConvertedOrgAutoAddUserCreateErrors(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	mock.set(http.StatusConflict, convOrgConvertedDetail)
@@ -263,6 +264,7 @@ func TestAccCloudResource_ConvertedOrgAutoAddUserCreateDeletesCloud(t *testing.T
 // next plan as an update - which errors without tainting, like Update's
 // own converted-org path - instead of leaving a tainted replacement behind.
 func TestAccCloudResource_ConvertedOrgAutoAddUserCreateDeleteFailsWarnsInstead(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	mock.set(http.StatusConflict, convOrgConvertedDetail)
@@ -334,6 +336,7 @@ resource "anyscale_cloud" "test" {
 // cloud is created and before the resource add and the readiness wait, and the
 // cloud is not deleted.
 func TestAccCloudResource_AutoAddUserAppliedBeforeResourceAdd(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	var deletesAfterCreate int
@@ -370,6 +373,7 @@ func TestAccCloudResource_AutoAddUserAppliedBeforeResourceAdd(t *testing.T) {
 // auto_add_user = true must still be applied there; before it was, the
 // readback reported false and the apply failed as an inconsistent result.
 func TestAccCloudResource_EmptyCloudAppliesAutoAddUser(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	resource.Test(t, resource.TestCase{
@@ -388,6 +392,7 @@ func TestAccCloudResource_EmptyCloudAppliesAutoAddUser(t *testing.T) {
 
 // The converted-organization refusal on an empty cloud is undone the same way.
 func TestAccCloudResource_ConvertedOrgEmptyCloudAutoAddUserDeletesCloud(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	mock.set(http.StatusConflict, convOrgConvertedDetail)

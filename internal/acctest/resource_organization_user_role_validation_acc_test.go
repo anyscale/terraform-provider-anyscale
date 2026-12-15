@@ -32,6 +32,7 @@ resource "anyscale_organization_user_role" "mock" {
 // An email configured with capitals must apply and then plan clean: the API
 // returns it lowercased, and the configured spelling is what state keeps.
 func TestAccOrganizationUserRoleResource_MixedCaseEmailPlansClean(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	httpServer, _ := newMockOrgUserRoleServer(t)
 	const addr = "anyscale_organization_user_role.mock"
@@ -60,6 +61,7 @@ func TestAccOrganizationUserRoleResource_MixedCaseEmailPlansClean(t *testing.T) 
 // backend returns the set in its own fixed order. Positive control: the same
 // roles in canonical order.
 func TestAccOrganizationUserRoleResource_DenyRolesOrderPlansClean(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for name, roles := range map[string]string{
 		"canonical_order_control": `["image_reader", "image_reader_no_base_images"]`,
@@ -86,6 +88,7 @@ func TestAccOrganizationUserRoleResource_DenyRolesOrderPlansClean(t *testing.T) 
 // the backend's value and the next plan shows the drift: only a reordering is
 // kept in the configured order, never a different set.
 func TestAccOrganizationUserRoleResource_DenyRolesRealDriftStillShows(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	httpServer, mock := newMockOrgUserRoleServer(t)
 	cfg := orgUserRoleConfig(httpServer.URL, mock.email, "collaborator", `["image_reader_no_base_images", "image_reader"]`)
@@ -107,6 +110,7 @@ func TestAccOrganizationUserRoleResource_DenyRolesRealDriftStillShows(t *testing
 // Duplicates in deny_roles are a plan-time error, not an apply-time
 // "inconsistent result".
 func TestAccOrganizationUserRoleResource_DenyRolesDuplicateRejectedAtPlan(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	httpServer, mock := newMockOrgUserRoleServer(t)
 	resource.Test(t, resource.TestCase{
@@ -125,6 +129,7 @@ func TestAccOrganizationUserRoleResource_DenyRolesDuplicateRejectedAtPlan(t *tes
 // Values outside the backend's enums are plan-time errors. Controls: the valid
 // values apply.
 func TestAccOrganizationUserRoleResource_InvalidRolesRejectedAtPlan(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	cases := []struct {
 		name, base, deny, wantErr string
@@ -159,6 +164,7 @@ func TestAccOrganizationUserRoleResource_InvalidRolesRejectedAtPlan(t *testing.T
 // strength of a transient failure. Positive control: the same configs succeed
 // when the lookup works.
 func TestAccOrganizationUserRoleResource_PerUserLookupFailureIsAnError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	surfaces := map[string]func(url string, mock *mockOrgUserRoleServer) string{
@@ -206,6 +212,7 @@ data "anyscale_iam_organization_users" "all" {}
 // lowercases emails, and Core rejects a result that changes a configured value.
 // Positive control: the lowercase spelling, which was never affected.
 func TestAccIAMOrganizationUserDataSource_MixedCaseEmailLookup(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for name, email := range map[string]string{
 		"lowercase_control": "org-role-mock@example.com",
@@ -233,6 +240,7 @@ data "anyscale_iam_organization_user" "u" {
 // pre-seeded out of band, with ImportStatePersist so the imported state carries
 // into the plan. Positive control: the lowercase spelling.
 func TestAccOrganizationUserRoleResource_ColdImportMixedCaseEmailPlansNoOp(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for name, email := range map[string]string{
 		"lowercase_control": "org-role-mock@example.com",
@@ -265,6 +273,7 @@ func TestAccOrganizationUserRoleResource_ColdImportMixedCaseEmailPlansNoOp(t *te
 // not a replace, and the plan is clean afterwards. Positive control: a different
 // address still replaces.
 func TestAccOrganizationUserRoleResource_CaseOnlyEmailEditUpdatesInPlace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const addr = "anyscale_organization_user_role.mock"
 	httpServer, mock := newMockOrgUserRoleServer(t)

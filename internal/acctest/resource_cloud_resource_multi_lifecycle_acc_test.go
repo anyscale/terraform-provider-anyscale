@@ -339,6 +339,7 @@ func awsConfigBlockLifecycle(letter string) string {
 // strictly after block "a" commits - without it Terraform's default
 // parallelism could race the two Creates and make the scenario flaky.
 func TestAccCloudResourceMulti_DistinctExplicitNames(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_multi_mock_a"
@@ -408,6 +409,7 @@ resource "anyscale_cloud_resource" "b" {
 // cloud/region/stack/provider still need an EXPLICIT distinct name (see
 // DistinctExplicitNames above) -- documented behavior, not a bug.
 func TestAccCloudResourceMulti_BothOmitName_RequiredArgumentError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_multi_mock_b"
@@ -474,6 +476,7 @@ resource "anyscale_cloud_resource" "b" {
 // this is a per-attribute value check, independent of the two-block
 // collision scenarios elsewhere in this file.
 func TestAccCloudResourceMulti_EmptyName_PlanError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_multi_mock_d"
@@ -522,6 +525,7 @@ resource "anyscale_cloud_resource" "a" {
 // infra in the first place - only the mock's old (incorrect) upsert model
 // ever made it look like a self-heal.
 func TestAccCloudResourceMulti_DuplicateExplicitName_ReturnsConflict(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_multi_mock_c"
