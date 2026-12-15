@@ -191,6 +191,7 @@ const resName = "anyscale_compute_config.test"
 // stay in state with no diff, a reordered spelling of the same set plans no change, and a
 // malformed spelling does plan a change.
 func TestAccComputeConfigResource_AcceleratorSetReadBackNormalized_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, m := newAcceleratorMock(t, true, nil)
 
@@ -232,6 +233,7 @@ func TestAccComputeConfigResource_AcceleratorSetReadBackNormalized_MockServer(t 
 // A set stored in canonical form and imported into a config that spells it differently plans no
 // change. The Config step reads the persisted import state.
 func TestAccComputeConfigResource_AcceleratorSetImportNoDiff_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	seed := map[string]any{
 		"id": "cpt_accel", "name": "tfacc-accel", "version": 1,
@@ -264,6 +266,7 @@ func TestAccComputeConfigResource_AcceleratorSetImportNoDiff_MockServer(t *testi
 // GPU count beside required_resources.accelerator alone is not rejected at plan time. A newer
 // backend accepts it.
 func TestAccComputeConfigResource_AcceleratorAliasAloneNewBackend_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newAcceleratorMock(t, true, nil)
 	resource.Test(t, resource.TestCase{
@@ -283,6 +286,7 @@ func TestAccComputeConfigResource_AcceleratorAliasAloneNewBackend_MockServer(t *
 // An older backend refuses the same config; the answer comes from the API at apply, not from a
 // plan-time rejection.
 func TestAccComputeConfigResource_AcceleratorAliasAloneOldBackend_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newAcceleratorMock(t, false, nil)
 	resource.Test(t, resource.TestCase{
@@ -301,6 +305,7 @@ func TestAccComputeConfigResource_AcceleratorAliasAloneOldBackend_MockServer(t *
 
 // A set with no GPU count still fails at plan time: every backend refuses it.
 func TestAccComputeConfigResource_AcceleratorSetWithoutGPUFailsPlan_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newAcceleratorMock(t, true, nil)
 	resource.Test(t, resource.TestCase{
@@ -318,6 +323,7 @@ func TestAccComputeConfigResource_AcceleratorSetWithoutGPUFailsPlan_MockServer(t
 // A respelled set beside a real change still plans the update: the plan is collapsed to state
 // only when the respelling is the whole difference.
 func TestAccComputeConfigResource_AcceleratorSetRespelledWithRealChange_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newAcceleratorMock(t, true, nil)
 	cfg := func(set string, maxNodes int) string {
@@ -359,6 +365,7 @@ resource "anyscale_compute_config" "test" {
 // The backend stores a one-name set `in(L4)` as the bare name L4, so the two spellings are the
 // same selector: applying either and planning the other changes nothing.
 func TestAccComputeConfigResource_AcceleratorSingleNameSet_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newAcceleratorMock(t, true, nil)
 

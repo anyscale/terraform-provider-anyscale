@@ -40,6 +40,7 @@ func expectCreateRequests(s *mockComputeConfigServer, want int) resource.TestChe
 // then fail the apply as an inconsistent result. It must be rejected at plan
 // time, before anything is sent.
 func TestAccComputeConfigResource_UnrecognizedMarketTypeRejectedAtPlan_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 
@@ -63,6 +64,7 @@ func TestAccComputeConfigResource_UnrecognizedMarketTypeRejectedAtPlan_MockServe
 
 // Positive control on the same path: a recognized value applies and round-trips.
 func TestAccComputeConfigResource_RecognizedMarketTypeApplies_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 

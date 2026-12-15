@@ -90,6 +90,7 @@ func newTwoCloudComputeConfigMockServer(t *testing.T, cloudAID, cloudBID, config
 // evidence of exactly the bug this guard exists to prevent, though the test
 // asserts on the error rather than depending on that as its primary signal).
 func TestAccComputeConfigResource_CloudImmutable_ErrorGuard_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudAID = "cld_cc3b_a"

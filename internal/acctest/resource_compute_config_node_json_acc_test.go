@@ -34,6 +34,7 @@ resource "anyscale_compute_config" "test" {
 }
 
 func TestAccComputeConfigResource_NodeJSONComparedSemantically_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newMockComputeConfigServerWithState(t)
 	// Valid JSON that is not in the compact, key-sorted form the API echoes back.
@@ -56,6 +57,7 @@ func TestAccComputeConfigResource_NodeJSONComparedSemantically_MockServer(t *tes
 }
 
 func TestAccComputeConfigResource_NodeInvalidJSONRejectedAtPlan_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 
@@ -79,6 +81,7 @@ func TestAccComputeConfigResource_NodeInvalidJSONRejectedAtPlan_MockServer(t *te
 // Positive control on the same path: jsonencode output already matches the
 // API's form and applies cleanly on every provider version.
 func TestAccComputeConfigResource_NodeJSONEncodedApplies_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newMockComputeConfigServerWithState(t)
 

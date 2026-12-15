@@ -124,6 +124,7 @@ func newReadErrorsMockServer(t *testing.T) (*httptest.Server, *readErrorsMockSer
 // (real 404) must be detected and removed from state on the next refresh -
 // not silently reported as still healthy.
 func TestAccComputeConfigResource_ReadRemovesOnGenuine404_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, state := newReadErrorsMockServer(t)
@@ -173,6 +174,7 @@ resource "anyscale_compute_config" "test" {
 // (not just 404), so this exact scenario would have removed the resource
 // with no error at all.
 func TestAccComputeConfigResource_ReadSurfacesTransientErrorWithoutRemoving_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, state := newReadErrorsMockServer(t)
@@ -214,6 +216,7 @@ resource "anyscale_compute_config" "test" {
 // exist must produce a clear "not found" diagnostic, not silently proceed
 // and create an empty phantom resource with no error at all.
 func TestAccComputeConfigResource_ImportBogusIDProducesClearDiagnostic_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newReadErrorsMockServer(t)
