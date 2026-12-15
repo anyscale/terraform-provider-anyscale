@@ -2,7 +2,10 @@
 
 [AWS tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud) | [GCP tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud-gcp) | [Kubernetes tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-kubernetes-cloud) | [End-to-end tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/kitchen-sink-tour) | [Authentication](#authentication) | [Access control](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md)
 
-[![Build](https://img.shields.io/github/actions/workflow/status/anyscale/terraform-provider-anyscale/ci.yml?branch=main&style=for-the-badge&logo=github)](https://github.com/anyscale/terraform-provider-anyscale/actions/workflows/ci.yml) [![Terraform](https://img.shields.io/badge/terraform-%E2%89%A5%201.10-844FBA?style=for-the-badge&logo=terraform&logoColor=white)](https://developer.hashicorp.com/terraform/install) [![Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fanyscale%2Fanyscale&query=%24.version&label=registry&prefix=v&style=for-the-badge&logo=terraform&logoColor=white&color=844FBA)](https://registry.terraform.io/providers/anyscale/anyscale/latest) [![Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fanyscale%2Fanyscale&query=%24.downloads&label=downloads&style=for-the-badge&logo=terraform&logoColor=white&color=844FBA)](https://registry.terraform.io/providers/anyscale/anyscale/latest)
+[![Release][badge-release]](https://registry.terraform.io/providers/anyscale/anyscale/latest)
+[![Build Status][badge-build]][build-status]
+[![Terraform Version][badge-terraform]](https://github.com/hashicorp/terraform/releases)
+[![Downloads][badge-downloads]](https://registry.terraform.io/providers/anyscale/anyscale/latest)
 
 > [!WARNING]
 > ## Beta / Use at Your Own Risk
@@ -246,3 +249,9 @@ each PR needs.
 ## License
 
 [Mozilla Public License 2.0](LICENSE)
+
+[badge-release]: https://img.shields.io/github/v/release/anyscale/terraform-provider-anyscale.svg?style=for-the-badge&labelColor=0066FF&color=CCE0FF
+[badge-build]: https://img.shields.io/github/actions/workflow/status/anyscale/terraform-provider-anyscale/ci.yml?style=for-the-badge&branch=main
+[badge-terraform]: https://img.shields.io/badge/terraform-1.10+%20-623CE4.svg?logo=terraform&style=for-the-badge&labelColor=DDDDDD
+[badge-downloads]: https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fanyscale%2Fanyscale&query=%24.downloads&label=downloads&style=for-the-badge&labelColor=0066FF&color=CCE0FF
+[build-status]: https://github.com/anyscale/terraform-provider-anyscale/actions
