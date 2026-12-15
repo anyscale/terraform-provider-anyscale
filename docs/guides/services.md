@@ -235,7 +235,7 @@ redeploys what the configuration says. To keep the change, copy it into the conf
 
 `stopped = true` terminates the service and keeps its id, hostname and record. `false` (default)
 restarts it under the same id as a new version. A service terminated outside Terraform, or by
-Anyscale after its cluster failed, refreshes to `stopped = true`, so the next plan restarts it
+Anyscale after its cluster failed, reads back as `stopped = true`, so the next plan restarts it
 unless the configuration says `true`.
 
 - A service cannot be created with `stopped = true`.
