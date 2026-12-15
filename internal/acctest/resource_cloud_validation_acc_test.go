@@ -2,7 +2,11 @@ package acctest
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -719,4 +723,76 @@ func TestAccCloudResource_FileStorageIDDerivedMountTargetsNoMisfire(t *testing.T
 func TestAccCloudResourceResource_FileStorageIDDerivedMountTargetsNoMisfire(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	runFileStorageIDDerivedMountTargetsNoMisfire(t, derivedFSCloudResource, "cld_fsid_nomisfire_res_mock", "fsid-nomisfire-res")
+}
+
+// TestAccCloudResource_FileStorageConflictUnknownAtPlan pins the apply-time
+// repeat of the file_storage conflict check. file_storage_id comes from a
+// sibling resource's output, so it is unknown at plan time and the plan-time
+// ConflictsWith validators cannot see it; Create must refuse before the name
+// lookup, POST /api/v2/clouds or add_resource, so nothing is created and no
+// cloud is left behind. The mock counts those requests and fails the test if
+// any arrives.
+func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+
+	var posts, addResources atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+			posts.Add(1)
+		case strings.HasSuffix(r.URL.Path, "/add_resource"):
+			addResources.Add(1)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+			w.WriteHeader(http.StatusOK)
+			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = fmt.Fprint(w, `{"error": {"detail": "unexpected request"}}`)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		if p, a := posts.Load(), addResources.Load(); p != 0 || a != 0 {
+			t.Errorf("Create sent %d POST /api/v2/clouds and %d add_resource requests, want 0 of each", p, a)
+		}
+	})
+
+	config := testAccProviderBlock(server.URL) + `
+resource "terraform_data" "fs" {
+  input = "fs-from-sibling"
+}
+
+resource "anyscale_cloud" "test" {
+  name           = "fs-conflict-unknown-at-plan"
+  cloud_provider = "GCP"
+  compute_stack  = "K8S"
+  region         = "us-central1"
+
+  kubernetes_config {
+    anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
+    zones                          = ["us-central1-a"]
+  }
+
+  object_storage {
+    bucket_name = "tfacc-fs-conflict-bucket"
+  }
+
+  file_storage {
+    file_storage_id         = terraform_data.fs.output
+    persistent_volume_claim = "test-pvc"
+  }
+}
+`
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      config,
+				ExpectError: regexp.MustCompile(fsConflictErrIDPVC),
+			},
+		},
+	})
 }
