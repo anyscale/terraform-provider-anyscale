@@ -44,7 +44,8 @@ env:
 jobs:
   ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # acctest-resource needs the longer cap: see the budget on its test step.
+    timeout-minutes: ${{ matrix.shard == 'acctest-resource' && 45 || 40 }}
     strategy:
       fail-fast: false
       matrix:
@@ -298,10 +299,18 @@ jobs:
         # Same docs-only skip and hermetic mode as "Acceptance Tests - Data
         # Sources" above - see that step's comment.
         if: matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true'
+        # Time budget against the job's timeout-minutes (45 for this shard): setup
+        # ~1 + this step 34 + the cleanup step 8 = 43. Recent full runs of this
+        # step took 18.5-20 minutes. go test's own timeout (32m) fires before the
+        # step's, so the job is never killed with the cleanup still waiting.
+        timeout-minutes: 34
         env:
           ANYSCALE_CLI_TOKEN: ${{ secrets.ANYSCALE_CLI_TOKEN }}
           ANYSCALE_TEST_CREATE_CLOUD: 1
           CREDENTIALS_WITHHELD: ${{ steps.creds.outputs.withheld }}
+          # Goes into the real-API service names so the cleanup step below can
+          # find exactly this run's services if the run is cancelled mid-test.
+          ANYSCALE_TEST_RUN_TAG: r${{ github.run_id }}a${{ github.run_attempt }}
         run: |
           set -o pipefail
           if [ "$CREDENTIALS_WITHHELD" = "true" ]; then export ANYSCALE_TEST_CREDENTIALS_WITHHELD=1; fi
@@ -313,10 +322,10 @@ jobs:
           cd internal/acctest
           export TF_ACC=1
           set +e
-          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 35m -test.parallel 4 \
+          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 32m -test.parallel 4 \
             -test.run "$REAL_SERVICE_ACCTESTS" > /tmp/acctest-real-service.log 2>&1 &
           bg_pid=$!
-          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 35m -test.parallel 4 \
+          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 32m -test.parallel 4 \
             -test.run '^TestAcc[A-Za-z]+Resource' \
             -test.skip "$CONTAINER_IMAGE_ACCTESTS|$REAL_SERVICE_ACCTESTS" 2>&1 | tee /tmp/acctest.log
           main_rc=${PIPESTATUS[0]}
@@ -331,6 +340,42 @@ jobs:
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest.log "Acceptance Tests - Resources"
           .github/scripts/summarize-compute-config-coverage.sh /tmp/acctest.log "Acceptance Tests - Resources"
           if [ "$main_rc" -ne 0 ] || [ "$bg_rc" -ne 0 ]; then exit 1; fi
+
+      - name: Terminate this run's real-API services
+        # A cancelled or timed-out run never reaches terraform destroy, so its
+        # live services keep counting against the cloud's service quota. This
+        # terminates the services whose name carries this run's tag. always()
+        # so it also runs after a cancel. The name filter is what makes a
+        # zero minimum age safe: the sweeper refuses it without one, and
+        # refuses the filter outside the services sweeper. The leading and
+        # trailing "-" stop r1a1 from matching r1a10. A failed terminate fails
+        # this step.
+        if: always() && matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true' && steps.creds.outputs.withheld != 'true'
+        # Lists, terminates, waits 60s, lists again for late creates, then waits up
+        # to 5m for TERMINATED: about 7m at most.
+        timeout-minutes: 8
+        env:
+          ANYSCALE_CLI_TOKEN: ${{ secrets.ANYSCALE_CLI_TOKEN }}
+          ANYSCALE_SWEEP_NAME_CONTAINS: -r${{ github.run_id }}a${{ github.run_attempt }}-
+          ANYSCALE_SWEEP_MIN_AGE: 0s
+          # The 60s re-list catches a create that finished after a cancel; a run
+          # that succeeded has none, so it skips the wait.
+          ANYSCALE_SWEEP_RELIST: ${{ job.status == 'success' && 'false' || 'true' }}
+        run: |
+          # The log goes to a file because the sweep's org check prints the
+          # fixture cloud's ID and this repository is public: print only the
+          # service lines, and redact cloud IDs from anything shown on failure.
+          set +e
+          TF_ACC=1 go test ./internal/acctest/ -v -timeout 7m \
+            -sweep=anyscale -sweep-run=anyscale_service > /tmp/service-cleanup.log 2>&1
+          rc=$?
+          set -e
+          grep -E 'sweep:anyscale_service\] ' /tmp/service-cleanup.log || true
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::service cleanup failed (rc=$rc); services of this run may still be running"
+            sed -E 's/cld_[A-Za-z0-9_]+/cld_<redacted>/g' /tmp/service-cleanup.log | tail -40
+            exit 1
+          fi
 
       - name: Acceptance Tests - Container Images
         # The resource tests acctest-resource skips (see CONTAINER_IMAGE_ACCTESTS

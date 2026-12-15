@@ -541,6 +541,13 @@ colleague's account or any identity whose role you can't afford to have changed.
   IDs your run creates and clean up only those; leaked records are the sweeper's job. Its 2h age
   guard reduces the risk of racing a live test but cannot rule it out: a test can run longer than 2h
   or keep using a record it created earlier.
+- **Tests that create live compute name it with the run tag.** The real-API service tests use
+  `UniqueName(t, RunTaggedSlug("<slug>"))`; CI sets `ANYSCALE_TEST_RUN_TAG` (`r<run id>a<attempt>`),
+  and an `always()` step in `acctest-resource` terminates that run's services, so a cancelled run
+  cannot leave them counting against the cloud's service quota. That step runs
+  `-sweep-run=anyscale_service` with `ANYSCALE_SWEEP_NAME_CONTAINS=-<tag>-` and
+  `ANYSCALE_SWEEP_MIN_AGE=0s`. The sweeper refuses a zero min age unless the filter is exactly one run tag (`-r<digits>a<digits>-`), and the filter
+  outside the services sweeper. Never use either by hand against the shared org.
 - Example-based targets wrap apply/destroy in a bash EXIT trap, so destroy fires on apply failure or
   ctrl-C. If you still suspect a leak, run `make sweep-dry-run`.
 
