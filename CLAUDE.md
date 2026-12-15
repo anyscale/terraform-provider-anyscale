@@ -331,8 +331,9 @@ are order-sensitive, so a recovered `RequiresReplace` list whose element order d
 would force replacement on import. It does not happen: the backend preserves order end to end, and
 nothing sorts. `security_group_ids` → `aws_security_groups`, `firewall_policy_names` →
 `gcp_firewall_policy_ids`, and the GCP subnet list → `gcp_subnet_ids` are all
-`Column(PSQL_JSONB())` (`aws_security_groups` and `gcp_subnet_ids` on `CloudResourceModel`, `gcp_firewall_policy_ids` and
-`gcp_subnet_ids` on `CloudResourceGCPModel`, all in `server/database/models/models.py`), and JSON
+`mapped_column(PSQL_JSONB(), ...)` fields (`aws_security_groups` and `gcp_subnet_ids` on `CloudResourceModel`,
+`gcp_firewall_policy_ids` and `gcp_subnet_ids` on `CloudResourceGCPModel`, all in
+`server/database/models/models.py`), and JSON
 array element order is preserved by definition — that part is documented, undisputed PostgreSQL
 behavior, so it is asserted rather than re-tested. Writes go through `list(...)`
 (`transform_cloud_resource_model_to_cloud_resource_record` in `cloud_resources_dao.py`) and protobuf
