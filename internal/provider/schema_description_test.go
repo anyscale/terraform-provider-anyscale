@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -53,8 +54,17 @@ func walkSchemaDescriptions(root string, schema any) []schemaDescription {
 		if v.Kind() != reflect.Struct {
 			return
 		}
-		if f := v.FieldByName("MarkdownDescription"); f.IsValid() && f.Kind() == reflect.String && f.String() != "" {
-			out = append(out, schemaDescription{path: path, text: f.String()})
+		// tfplugindocs publishes MarkdownDescription and falls back to Description when it is empty
+		// (the timeouts blocks and some provider arguments set only Description).
+		text := ""
+		for _, field := range []string{"MarkdownDescription", "Description"} {
+			if f := v.FieldByName(field); f.IsValid() && f.Kind() == reflect.String && f.String() != "" {
+				text = f.String()
+				break
+			}
+		}
+		if text != "" {
+			out = append(out, schemaDescription{path: path, text: text})
 		}
 		for _, group := range []string{"Attributes", "Blocks"} {
 			f := v.FieldByName(group)
@@ -94,6 +104,14 @@ func providerSchemaDescriptions(t *testing.T) []schemaDescription {
 		d.Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: "anyscale"}, md)
 		out = append(out, walkSchemaDescriptions("data source "+md.TypeName, datasourceSchemaOf(t, d))...)
 	}
+	// The provider's own arguments render as list items on the index page too.
+	ps := &provider.SchemaResponse{}
+	p.Schema(ctx, provider.SchemaRequest{}, ps)
+	if ps.Diagnostics.HasError() {
+		t.Fatalf("provider Schema() returned diagnostics: %s", ps.Diagnostics)
+	}
+	out = append(out, walkSchemaDescriptions("provider anyscale", ps.Schema)...)
+
 	pe, ok := p.(provider.ProviderWithEphemeralResources)
 	if !ok {
 		t.Fatal("the provider does not implement ProviderWithEphemeralResources")
@@ -110,13 +128,17 @@ func providerSchemaDescriptions(t *testing.T) []schemaDescription {
 	return out
 }
 
+// blankLine matches a blank line as CommonMark sees it: a line with nothing on it, or only spaces,
+// tabs or a carriage return (CRLF text). Any of these ends the attribute's list item.
+var blankLine = regexp.MustCompile(`\n[ \t]*\r?\n`)
+
 // blankLineOffenders returns the paths of descriptions that contain a blank line.
 func blankLineOffenders(descs []schemaDescription) map[string]bool {
 	offenders := map[string]bool{}
 	for _, d := range descs {
 		// The schema's own description (a path without a dot after the type name) renders as page
 		// prose, where paragraphs are fine; only attribute and block descriptions sit in a list item.
-		if strings.Contains(d.text, "\n\n") && strings.Count(d.path, ".") > 0 {
+		if blankLine.MatchString(d.text) && strings.Count(d.path, ".") > 0 {
 			offenders[d.path] = true
 		}
 	}
@@ -203,6 +225,23 @@ func TestBlankLineRatchetLogic(t *testing.T) {
 		t.Fatalf("offenders = %v, want only the attribute description (the schema's own description is exempt)", offenders)
 	}
 
+	blank := map[string]string{
+		"empty line":                    "a\n\nb",
+		"spaces only":                   "a\n   \nb",
+		"tab only":                      "a\n\t\nb",
+		"CRLF":                          "a\r\n\r\nb",
+		"CRLF with spaces":              "a\r\n  \r\nb",
+		"single newline is not blank":   "a\nb",
+		"trailing newline is not blank": "a\n",
+		"CRLF line break is not blank":  "a\r\nb",
+	}
+	for name, text := range blank {
+		want := !strings.Contains(name, "not blank")
+		if got := blankLine.MatchString(text); got != want {
+			t.Errorf("%s: blankLine.MatchString(%q) = %t, want %t", name, text, got, want)
+		}
+	}
+
 	cases := map[string]struct {
 		allow    map[string]bool
 		wantErrs int
@@ -224,5 +263,41 @@ func TestBlankLineRatchetLogic(t *testing.T) {
 				t.Fatalf("errors %v do not contain %q", rec.errs, c.wantText)
 			}
 		})
+	}
+}
+
+// TestSchemaDescriptionWalkerCoverage checks the walker reaches what the docs publish: the
+// provider's own arguments, and the Description fallback for fields with no MarkdownDescription.
+func TestSchemaDescriptionWalkerCoverage(t *testing.T) {
+	type field struct {
+		Description         string
+		MarkdownDescription string
+	}
+	type schemaLike struct {
+		Attributes map[string]field
+	}
+	got := walkSchemaDescriptions("x", schemaLike{Attributes: map[string]field{
+		"plain":    {Description: "plain only"},
+		"markdown": {Description: "ignored", MarkdownDescription: "markdown wins"},
+		"empty":    {},
+	}})
+	want := map[string]string{"x.plain": "plain only", "x.markdown": "markdown wins"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want paths %v", got, want)
+	}
+	for _, d := range got {
+		if want[d.path] != d.text {
+			t.Errorf("%s = %q, want %q", d.path, d.text, want[d.path])
+		}
+	}
+
+	paths := map[string]bool{}
+	for _, d := range providerSchemaDescriptions(t) {
+		paths[d.path] = true
+	}
+	for _, p := range []string{"provider anyscale.api_url"} {
+		if !paths[p] {
+			t.Errorf("the walk does not reach %s", p)
+		}
 	}
 }
