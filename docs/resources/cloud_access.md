@@ -3,7 +3,7 @@
 page_title: "anyscale_cloud_access Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  ~> Deprecated for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See Legacy RBAC deprecation ../guides/rbac.md#legacy-rbac-deprecation.
+  ~> Deprecated for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See Deprecated access resources and attributes ../guides/rbac.md#deprecated-access-resources-and-attributes.
   Manages the complete member list of one Anyscale cloud: cloud roles, deny roles, and each member's project roles on the projects your configuration names. A converted organization ../guides/rbac.md#organization-access-mode refuses these writes.
   ~> This resource is authoritative. Any member not declared in member is revoked, including people granted access in the Anyscale console and including on the first apply; those members appear nowhere in plan output.
   A clean plan is not proof that nobody has unintended access: organization admins and your own identity are invisible to this resource, project roles are compared only for the projects you name, and a console role change between writer and owner is not detected. Only manage a given cloud from one Terraform state, and put lifecycle { prevent_destroy = true } on production clouds. A project role for a member with no cloud role is a plan-time error.
@@ -12,7 +12,7 @@ description: |-
 
 # anyscale_cloud_access (Resource)
 
-~> **Deprecated** for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See [Legacy RBAC deprecation](../guides/rbac.md#legacy-rbac-deprecation).
+~> **Deprecated** for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes).
 
 Manages the **complete** member list of one Anyscale cloud: cloud roles, deny roles, and each member's project roles on the projects your configuration names. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes.
 
@@ -25,7 +25,8 @@ The resource refuses to create or update when the cloud has `auto_add_user` enab
 ## Example Usage
 
 ```terraform
-# Deprecated: see the RBAC guide, "Legacy RBAC deprecation".
+# Deprecated: see the RBAC guide,
+# "Deprecated access resources and attributes".
 # anyscale_cloud_access is AUTHORITATIVE over this cloud's entire member
 # list. Anyone with access to the cloud who is not declared in `member`
 # below is REVOKED, including on the very first apply -- including

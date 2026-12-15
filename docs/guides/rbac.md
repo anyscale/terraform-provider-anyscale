@@ -2,7 +2,7 @@
 page_title: "RBAC: Roles Across Organizations, Clouds, and Projects"
 subcategory: "Concepts & Reference"
 description: |-
-  Managing access with this provider, for a first-time administrator and for reference: the grant model and prerequisites, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, legacy RBAC deprecation, and which resource manages what.
+  Managing access with this provider, for a first-time administrator and for reference: the grant model and prerequisites, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, deprecated access resources and attributes, and which resource manages what.
 ---
 
 # RBAC: Roles Across Organizations, Clouds, and Projects
@@ -34,7 +34,7 @@ Two resources write grants, and you never use both on the same scope:
 **Membership is separate from access.** In a converted organization, joining grants a person
 nothing: a new member holds no role until an admin grants one, usually to a group the person
 belongs to - most broadly the All Users group every member joins automatically. The
-`owner`/`collaborator` base roles belong to the legacy model; see
+`owner`/`collaborator` base roles apply only in an unconverted organization; see
 [Organization access mode](#organization-access-mode).
 
 For a runnable, end-to-end tutorial of every RBAC resource, see
@@ -488,7 +488,7 @@ cannot apply in the same run as the invitation loop for someone who has not yet 
 it in a second run once invitations are accepted. See the full staged workflow in
 [`examples/resources/organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/organization_user_workflow).
 
-## Legacy RBAC deprecation
+## Deprecated access resources and attributes
 
 The resources and attributes that manage or report access through collaborator and policy records
 are deprecated. They keep working in an unconverted organization, a converted organization refuses
@@ -659,7 +659,7 @@ accepted and has no effect. Roles are referenced by ID, so renaming a role never
 | "Policy Would Revoke a Frozen Role Binding" | An `anyscale_iam_role_binding` policy would remove a binding Anyscale froze, including the organization admin group's. The error names the binding; add it to `roles` to keep it. |
 | "Policy Would Revoke Your Own Role Binding" | The policy omits a direct binding this identity holds; the API never lets an identity revoke its own. Name it in `roles` to keep it, or apply with a different identity. |
 | "Cannot Manage User Group" | The group exists but this identity cannot change it: it does not manage IAM on at least one scope the group's bindings reach. Nothing was changed. Use an organization admin token, or manage the group outside Terraform. |
-| "Organization Is Converting to Role Bindings" | The conversion is still running and legacy writes are refused. Retry after it finishes. |
+| "Organization Is Converting to Role Bindings" | The conversion is still running, so writes through the deprecated resources are refused. Retry after it finishes. |
 | "Cannot Grant a Role to the Provider's Own Identity" | Bind a user group the identity belongs to, or apply with a different identity. |
 | "Cannot Revoke the Provider's Own Role Grant" | Revoke it in the console or with a different identity, or run `terraform state rm`. |
 | Binding disappears from state | It was revoked outside Terraform, or its group, cloud or project was deleted. The next plan recreates it; for a deleted cloud or project, remove the grant from configuration instead. |

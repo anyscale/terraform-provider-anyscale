@@ -1,5 +1,5 @@
 # Enable and start this cloud's System Cluster (task/actor observability
-# dashboards). Creating this resource waits until it reaches RUNNING.
+# dashboards). Creating this resource waits until it reaches Running.
 # Later applies do not restart a terminated cluster; use `terraform
 # apply -replace` for that.
 resource "anyscale_system_cluster" "primary" {

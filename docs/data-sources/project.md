@@ -30,7 +30,7 @@ output "project_directory_name" {
 }
 
 # collaborators is deprecated: see the RBAC guide,
-# "Legacy RBAC deprecation".
+# "Deprecated access resources and attributes".
 output "project_collaborators" {
   value       = data.anyscale_project.by_name.collaborators
   description = "Current collaborators on the project"
@@ -54,7 +54,7 @@ output "project_description_by_id" {
 
 ### Read-Only
 
-- `collaborators` (Attributes List, Deprecated) See [Legacy RBAC deprecation](../guides/rbac.md#legacy-rbac-deprecation). List of collaborators with access to this project. (see [below for nested schema](#nestedatt--collaborators))
+- `collaborators` (Attributes List, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). List of collaborators with access to this project. (see [below for nested schema](#nestedatt--collaborators))
 - `created_at` (String) Timestamp when the project was created.
 - `creator_id` (String) The ID of the user who created the project.
 - `description` (String) Description of the project.
