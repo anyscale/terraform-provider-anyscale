@@ -1,15 +1,4 @@
-```release-note:changed
-resource/anyscale_cloud: Reword attribute descriptions to say what Anyscale does, with no change in behavior.
 ```
-
-```release-note:changed
-resource/anyscale_cloud_resource: Reword attribute descriptions to say what Anyscale does, with no change in behavior.
-```
-
-```release-note:changed
-data-source/anyscale_cloud: Reword attribute descriptions to say what Anyscale does, with no change in behavior.
-```
-
-```release-note:changed
-data-source/anyscale_clouds: Reword attribute descriptions to say what Anyscale does, with no change in behavior.
+release-note:changed
+provider: Reword attribute descriptions on the cloud and cloud resource resources and the cloud and clouds data sources to say what Anyscale does, with no change in behavior.
 ```
