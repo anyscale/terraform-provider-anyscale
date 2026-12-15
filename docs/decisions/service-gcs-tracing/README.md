@@ -1,7 +1,7 @@
 # Design: `anyscale_service` `ray_gcs_external_storage_config` and `tracing_config`
 
 **Status: built. Gate 1 closed (real API, static test cloud). Gate 2 is
-`TestAccServiceResource_GcsTracingWriteThrough`; mock tests in
+`TestAccServiceResource_GcsTracingWriteThroughRealAPIResource`; mock tests in
 `internal/acctest/resource_service_gcs_tracing_acc_test.go`.**
 Builds on `service-inputs-parity` and `service-rollout-outcome`. Product monorepo read-only.
 
@@ -60,7 +60,7 @@ The mock asserts the omission instead.
 
 ## Gate 2: framework/Core contract
 
-`TestAccServiceResource_GcsTracingWriteThrough` (real API, static test cloud, child records only).
+`TestAccServiceResource_GcsTracingWriteThroughRealAPIResource` (real API, static test cloud, child records only).
 It needs no Redis and no custom address, and the service is RUNNING at every step:
 
 1. ROLLOUT with `tracing_config {enabled = true, sampling_ratio = 0.5}` and

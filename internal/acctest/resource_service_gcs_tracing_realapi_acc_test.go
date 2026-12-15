@@ -15,7 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// TestAccServiceResource_GcsTracingWriteThrough is the real-API check of ray_gcs_external_storage_config
+// TestAccServiceResource_GcsTracingWriteThroughRealAPIResource is the real-API check of ray_gcs_external_storage_config
 // and tracing_config (docs/decisions/service-gcs-tracing, Gate 2). It needs no Redis and no
 // unhealthy service: the service is RUNNING at every step. One service, five steps:
 //
@@ -33,10 +33,11 @@ import (
 // The backend's own refusal is the Gate 1 probe row. A custom Redis address is covered by the mock
 // tests only: no live deploy with one has been verified here.
 //
-//	TF_ACC=1 go test ./internal/acctest -run '^TestAccServiceResource_GcsTracingWriteThrough$' -v -count=1
+//	TF_ACC=1 go test ./internal/acctest -run '^TestAccServiceResource_GcsTracingWriteThroughRealAPIResource$' -v -count=1
 //
 // Set ANYSCALE_TEST_LOG_IDS=1 to log the service id.
-func TestAccServiceResource_GcsTracingWriteThrough(t *testing.T) {
+func TestAccServiceResource_GcsTracingWriteThroughRealAPIResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	PreCheck(t)
 
