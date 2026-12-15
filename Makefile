@@ -279,6 +279,7 @@ docs-validate: ## Validate provider documentation
 	@echo "==> Checking example width..."
 	@.github/scripts/check-example-width.sh $(EXAMPLE_WIDTH)
 	@echo "==> Checking added doc lines for jargon..."
+	@.github/scripts/check-doc-jargon.sh --self-test
 	@.github/scripts/check-doc-jargon.sh
 
 # ============================================================================
