@@ -278,7 +278,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"subnet_ids": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "List of subnet IDs, compared as a set: reordering alone is never a change; changing which subnets it contains is rejected at plan time because Anyscale derives the zones itself and can pair them with the wrong subnets - change subnets in place by rewriting them as `subnet_ids_to_az` (it wins when both are set). A subnet change made outside Terraform also surfaces as this error. VPC membership and capacity are not verified by the provider. VM compute only: rejected on a Kubernetes cloud, whose networking comes from `kubernetes_config.zones`.",
+						MarkdownDescription: "Subnet IDs, compared as a set: reordering is not a change. Changing which subnets it contains is rejected at plan time, so rewrite the new ones as `subnet_ids_to_az` (it wins when both are set). See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage). VM compute only: a Kubernetes cloud takes its networking from `kubernetes_config.zones`. VPC membership and capacity are not checked.",
 						PlanModifiers: []planmodifier.List{
 							awsSubnetIDsPlanModifier{},
 						},
@@ -435,7 +435,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				Attributes: map[string]schema.Attribute{
 					"anyscale_operator_iam_identity": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The IAM identity for the Anyscale operator. AWS EKS: the ARN of an IAM role whose trust policy allows `pods.eks.amazonaws.com`, wired to the operator through an `aws_eks_pod_identity_association` (see the [Anyscale EKS IAM documentation](https://docs.anyscale.com/iam/eks)). A node group's IAM role will NOT work (it trusts `ec2.amazonaws.com`), and the provider cannot see trust policies, so a wrong role fails at runtime, not at `terraform plan`. GCP GKE: service account email (see the [Anyscale GKE IAM documentation](https://docs.anyscale.com/iam/gke)). Azure AKS: the managed identity's principal ID, not its client ID (the client ID belongs only in the operator's own values.yaml).",
+						MarkdownDescription: "AWS EKS: the ARN of an IAM role whose trust policy allows `pods.eks.amazonaws.com`; a node group's role will not work, and a wrong role fails at runtime, not at plan. See [Anyscale EKS IAM](https://docs.anyscale.com/iam/eks) and [Step 3 of the EKS guide](../guides/create-a-kubernetes-cloud.md#step-3-give-the-operator-its-own-iam-identity). GCP GKE: a service account email. Azure AKS: the managed identity's principal ID, not its client ID.",
 					},
 					"zones": schema.ListAttribute{
 						ElementType:         types.StringType,
@@ -493,7 +493,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_path": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "The mount path for the file storage. Only meaningful on GCP Filestore and Azure/Generic NFS-backed clouds: AWS rejects it at plan time, and it is ignored with `persistent_volume_claim`/`csi_ephemeral_volume_driver` (mutually exclusive with both). Null when the backend has no value. On GCP, if `mount_targets` is unset Anyscale auto-discovers the Filestore share and overwrites this value. `file_storage` is not refreshed on read, so state keeps the import-time value and `terraform plan` warns on drift; see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud). Applying a new value corrects state in place; if config already equals the stale value, re-import.",
+						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it at plan time, and it is ignored with `persistent_volume_claim` or `csi_ephemeral_volume_driver`. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
 						PlanModifiers: []planmodifier.String{
 							fileStorageDerivedStringModifier{},
 						},
@@ -527,7 +527,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_targets": schema.ListNestedAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Mount targets, each an address with an optional zone: the NFS-style mechanism, mutually exclusive with `persistent_volume_claim`/`csi_ephemeral_volume_driver`. Derived from `file_storage_id` when unset (and re-derived when that ID changes); set it only to pin a value, e.g. a sibling EFS/Filestore module output (see the aws-vm/gcp-vm examples). `file_storage` is not refreshed on read, so this is a create/import-time snapshot and `terraform plan` warns if the address later changes; see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud). Applying a new value corrects state in place; if config already equals the stale value, re-import.",
+						MarkdownDescription: "NFS mount addresses, each with an optional zone; mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`. Derived from `file_storage_id` when unset and re-derived when that ID changes, so set it only to pin a known address, such as a sibling EFS or Filestore module output. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
 						PlanModifiers: []planmodifier.List{
 							fileStorageDerivedListModifier{},
 						},
