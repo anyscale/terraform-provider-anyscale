@@ -7,51 +7,29 @@ description: |-
 
 # Create a Kubernetes cloud (AWS EKS)
 
-This walks through registering a new AWS **Kubernetes (EKS) cloud** with Anyscale: provisioning an
-EKS cluster, registering it as an `anyscale_cloud`, then installing the Anyscale Operator so the
-cloud can actually run workloads. If you haven't read [Create a VM
-cloud](./create-a-vm-cloud.md) yet, start there first - a Kubernetes cloud is a meaningfully bigger
-lift than a VM cloud, and this guide assumes you're already comfortable with the basic
-provider/`anyscale_cloud` shape from that one.
+This walks through registering a new AWS **Kubernetes (EKS) cloud** with Anyscale: provisioning an EKS cluster, registering it as an `anyscale_cloud`, then installing the Anyscale Operator (the in-cluster component that connects the cluster to Anyscale) so the cloud can run workloads. A Kubernetes cloud is a bigger lift than a VM cloud; read [Create a VM cloud](./create-a-vm-cloud.md) first for the basic provider and `anyscale_cloud` shape.
 
-**This is more involved than the VM walkthrough, on purpose - set expectations up front:**
+What to expect:
 
-- It's still the **all-in-one pattern** (one `anyscale_cloud` resource, `compute_stack = "K8S"`),
-  but a K8S cloud needs a real, running Kubernetes control plane to point at, and a real workload
-  - the [Anyscale Operator](https://docs.anyscale.com/clouds/kubernetes/gateway-envoy) - actually
-  running inside that cluster before the cloud can do anything.
-- Getting the Operator installed and reachable takes **two separate `terraform apply` runs**, not
-  one. This isn't a workaround for a bug in this provider - it's a real, documented limitation of
-  how Terraform's Kubernetes provider resolves custom resources (explained in Step 4 below).
-- The full apply takes 15-25 minutes and creates on the order of 100 AWS resources (an EKS cluster
-  and its node groups are not fast or small).
+- It is still the **all-in-one pattern** (one `anyscale_cloud`, `compute_stack = "K8S"`), but the cloud needs a running Kubernetes cluster and the [Anyscale Operator](https://docs.anyscale.com/clouds/kubernetes/gateway-envoy) installed in it before it can do anything.
+- Installing the Operator takes **two `terraform apply` runs**, not one. The Kubernetes provider resolves custom resources against the live cluster at plan time (Step 5 explains).
+- The full apply takes 15-25 minutes and creates around 100 AWS resources.
 
-Everything here is also available as a complete, runnable configuration at
-[`examples/aws-eks-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/aws-eks-basic) -
-its [README](https://github.com/anyscale/terraform-provider-anyscale/blob/main/examples/aws-eks-basic/README.md)
-has the exact command sequence, the full variable and output reference, and a troubleshooting
-section for the landmines called out below. Treat this guide as the orientation tour and that
-README as the manual you keep open while running it.
+The complete, runnable configuration is [`examples/aws-eks-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/aws-eks-basic). Its [README](https://github.com/anyscale/terraform-provider-anyscale/blob/main/examples/aws-eks-basic/README.md) has the exact command sequence, the variable and output reference, and troubleshooting. Use this guide as the orientation and that README as the manual.
 
 ## What you'll need
 
-- Terraform >= 1.10
-- The AWS CLI, installed and authenticated - not just AWS credentials in the usual Terraform
-  sense. This example's `kubernetes`/`helm` provider blocks fetch a short-lived cluster auth token
-  by shelling out to `aws eks get-token` at apply time (an "exec plugin"), rather than minting one
-  token up front, because a single apply here runs long enough to outlive a token grabbed early
-- AWS credentials with permission to create VPCs, EKS clusters, IAM roles, and S3 buckets
-- Anyscale credentials (`ANYSCALE_CLI_TOKEN` or `~/.anyscale/credentials.json`)
-- `helm` installed locally, to run a required one-time chart download (Step 4 explains why)
+- Terraform >= 1.10.
+- The AWS CLI, installed and authenticated. The `kubernetes` and `helm` provider blocks fetch a short-lived cluster token by running `aws eks get-token` at apply time, because one apply here outlives a token fetched up front.
+- AWS credentials that can create VPCs, EKS clusters, IAM roles and S3 buckets.
+- Anyscale credentials (`ANYSCALE_CLI_TOKEN` or `~/.anyscale/credentials.json`).
+- `helm` installed locally, to download one chart by hand (Step 5).
 
-Unlike the VM cloud guide, you do **not** need an Anyscale org ID or an external ID here - those
-exist to build an AWS IAM trust policy for VM clouds specifically. A K8S cloud authenticates
-through the Anyscale Operator's own IAM identity instead (Step 3 below).
+Unlike the VM guide, you need no Anyscale organization ID or external ID: those build the IAM trust policy for VM clouds. A K8S cloud authenticates through the Operator's own IAM identity (Step 3).
 
 ## Step 1: Configure the providers
 
-A Kubernetes cloud needs two more providers than a VM cloud: `kubernetes` and `helm`, to install
-the Operator and its Gateway into the cluster you're about to create.
+A Kubernetes cloud needs two more providers than a VM cloud, `kubernetes` and `helm`, to install the Operator and its Gateway into the new cluster.
 
 ```terraform
 terraform {
@@ -81,34 +59,17 @@ provider "aws" {
 provider "anyscale" {}
 ```
 
-The `kubernetes` and `helm` provider blocks themselves need to authenticate against a cluster that
-doesn't exist until partway through this same apply - see the full example's `versions.tf` for the
-exec-plugin idiom that makes that work, rather than repeating the wiring here.
+The `kubernetes` and `helm` blocks must authenticate to a cluster that does not exist until partway through the apply. The example's `versions.tf` shows the exec-plugin wiring that makes that work.
 
 ## Step 2: Provision the EKS cluster and supporting AWS infrastructure
 
-Same shape as the VM cloud guide's module usage, scaled up: a VPC via Anyscale's [cloud foundation
-modules](https://github.com/anyscale/terraform-aws-anyscale-cloudfoundation-modules), an S3 bucket
-for object storage, and an EKS cluster via
-[`terraform-aws-modules/eks`](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws/latest).
-The full example's `aws_eks.tf` configures node groups for cluster components, general CPU
-workloads, and (optionally) GPU workloads - there's real depth there (Bottlerocket node images,
-`before_compute` addon ordering, per-GPU-type node group generation) that's worth reading in the
-full README rather than summarizing again here.
+The same shape as the VM guide, scaled up: a VPC from Anyscale's [cloud foundation modules](https://github.com/anyscale/terraform-aws-anyscale-cloudfoundation-modules), an S3 bucket for object storage, and an EKS cluster from [`terraform-aws-modules/eks`](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws/latest). The example's `aws_eks.tf` adds node groups for cluster components, CPU workloads and optional GPU workloads; see its README for the details.
 
 ## Step 3: Give the Operator its own IAM identity
 
-This is the first genuinely K8S-specific gotcha, and it's worth understanding rather than just
-copying: the Anyscale Operator runs as a **pod**, not an EC2 instance, so it can't reuse your node
-group's IAM role - that role's trust policy only allows `ec2.amazonaws.com` to assume it (instance
-profile assumption), not `pods.eks.amazonaws.com`. Without a role that trusts the latter, the
-Operator pod fails to start with an IMDS/credentials error that has nothing obviously to do with
-IAM trust policies.
+The Operator runs as a **pod**, so it cannot reuse your node group's IAM role: that role's trust policy lets only `ec2.amazonaws.com` assume it, not `pods.eks.amazonaws.com`. Without a role that trusts the latter, the Operator pod fails to start with an IMDS or credentials error that does not mention trust policies.
 
-The fix is [EKS Pod
-Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html): a dedicated role,
-trusted by `pods.eks.amazonaws.com`, associated with the Operator's specific namespace and service
-account:
+The fix is [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html): a dedicated role trusted by `pods.eks.amazonaws.com`, associated with the Operator's namespace and service account:
 
 ```terraform
 resource "aws_iam_role" "anyscale_operator" {
@@ -134,14 +95,16 @@ resource "aws_eks_pod_identity_association" "anyscale_operator" {
 }
 ```
 
-That role also needs permission to read/write the object storage bucket the cloud is about to
-register (the Operator checks it as part of its own startup verification) - see
-`anyscale_operator_iam.tf` in the full example for the exact policy.
+The role also needs read and write access to the object storage bucket, which the Operator checks at startup. The example attaches that policy as `aws_iam_role_policy.anyscale_operator_s3` in `anyscale_operator_iam.tf`; the next steps depend on it so it is created first and destroyed last.
 
 ## Step 4: Register the cloud
 
 ```terraform
 resource "anyscale_cloud" "primary" {
+  # Keep the Operator role's policy until the cloud is destroyed; a role
+  # ARN reference alone does not order the policy.
+  depends_on = [aws_iam_role_policy.anyscale_operator_s3]
+
   name           = "my-first-k8s-cloud"
   cloud_provider = "AWS"
   region         = "us-east-2"
@@ -159,33 +122,16 @@ resource "anyscale_cloud" "primary" {
 }
 ```
 
-`anyscale_operator_iam_identity` points at the role from Step 3, **not** the node group's role -
-that's the whole point of giving the Operator its own identity. This resource is Computed with a
-`cloud_resource_id` attribute once it applies successfully; that's the real, populated ID you pass
-to the Operator during installation, in the next step.
+`anyscale_operator_iam_identity` is the role from Step 3, **not** the node group's role. The `depends_on` keeps the role's policy in place until the cloud is destroyed, so teardown happens in order. After apply, the cloud's `cloud_resource_id` attribute holds the ID you give the Operator in the next step.
 
 ## Step 5: Install the Gateway and the Anyscale Operator
 
-The cloud you just registered doesn't do anything until the Anyscale Operator is actually running
-in the cluster and reachable from outside it. This is where the two-apply requirement comes in:
+The cloud does nothing until the Operator runs in the cluster and is reachable from outside it.
 
-**Why two applies, specifically:** installing the Operator's ingress path means creating Gateway
-API objects (a `Gateway`, a `GatewayClass`) that depend on [Envoy
-Gateway](https://gateway.envoyproxy.io/)'s CRDs already being registered in the cluster. Terraform
-resolves a `kubernetes_manifest` resource's schema against the **live cluster, at plan time** - not
-apply time - so a single `terraform apply` can't both install those CRDs (via `helm_release`) and
-plan a `kubernetes_manifest` that depends on them; the CRDs simply aren't there yet when that
-plan step runs. This is a documented limitation of the Kubernetes provider itself, not a bug in
-this design.
+**Why two applies:** the Operator's ingress path uses Gateway API objects (a `Gateway` and a `GatewayClass`) that need [Envoy Gateway](https://gateway.envoyproxy.io/)'s CRDs (custom resource definitions) to be registered first. Terraform checks a `kubernetes_manifest` against the live cluster at plan time, so one apply cannot both install the CRDs with `helm_release` and plan a `kubernetes_manifest` that needs them. This is a limitation of the Kubernetes provider, gated here by a boolean variable:
 
-The practical split, gated by a boolean variable:
-
-- **First apply** (`install_gateway_resources = false`, the default): creates the EKS cluster,
-  registers the Anyscale cloud, and installs Envoy Gateway's CRDs and controller via `helm_release`
-  - which has no plan-time dependency on the CRDs it's about to create.
-- **Second apply** (`install_gateway_resources = true`): now that the CRDs exist, creates the
-  `Gateway`/`GatewayClass` objects and installs the Anyscale Operator itself via `helm_release`,
-  pointing it at the cloud you registered in Step 4:
+- **First apply** (`install_gateway_resources = false`, the default): creates the EKS cluster, registers the cloud, and installs Envoy Gateway's CRDs and controller with `helm_release`.
+- **Second apply** (`install_gateway_resources = true`): creates the `Gateway` and `GatewayClass` objects and installs the Anyscale Operator with `helm_release`, pointed at the cloud from Step 4:
 
   ```terraform
   resource "helm_release" "anyscale_operator" {
@@ -194,6 +140,16 @@ The practical split, gated by a boolean variable:
     chart            = "anyscale-operator"
     namespace        = "anyscale-operator"
     create_namespace = false
+
+    # Install after the Gateway, the cloud, Pod Identity and the S3 policy
+    # exist, and uninstall before they go. A role ARN reference alone does
+    # not order the policy.
+    depends_on = [
+      kubernetes_manifest.gateway,
+      anyscale_cloud.primary,
+      aws_eks_pod_identity_association.anyscale_operator,
+      aws_iam_role_policy.anyscale_operator_s3,
+    ]
 
     values = [
       yamlencode({
@@ -217,23 +173,15 @@ The practical split, gated by a boolean variable:
   }
   ```
 
-The real example resolves that `hostname` value automatically (reading the Gateway's address back
-via a `kubernetes_resource` data source once it reaches `Programmed`), and handles one more
-non-obvious detail: the Operator's helm values want `cloud_resource_id` in its raw underscored
-form, but the TLS certificate it creates uses the same ID with underscores swapped for dashes. Both
-forms matter in different places - see `gateway_operator.tf` and the full README's troubleshooting
-section rather than re-deriving this by hand.
+The example fills in `hostname` by reading the Gateway's address once it is `Programmed`. It also handles that the Operator's Helm values want `cloud_resource_id` in its raw underscored form, while the TLS certificate it creates uses the same ID with underscores swapped for dashes. See `gateway_operator.tf` and the README's troubleshooting section.
 
-**One more one-time prerequisite before either apply**: at the time of writing, the Terraform Helm
-provider can't pull the Envoy Gateway chart directly from its OCI registry (a real upstream
-provider limitation, not a config issue), so you pull it once yourself:
+**One-time prerequisite before either apply:** at the time of writing, the Terraform Helm provider cannot pull the Envoy Gateway chart from its OCI registry (an upstream provider limitation, not a config issue), so pull it yourself once:
 
 ```bash
 helm pull oci://docker.io/envoyproxy/gateway-helm --version 1.8.2 -d examples/aws-eks-basic/.charts
 ```
 
-Skipping this fails the first apply immediately with a clear message telling you to run that
-command, rather than a confusing partial failure.
+Without it, the first apply stops immediately with a message telling you to run this command.
 
 ## Running it
 
@@ -257,15 +205,8 @@ terraform destroy
 
 ## See also
 
-- The full [`examples/aws-eks-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/aws-eks-basic)
-  README covers everything this guide intentionally skipped: the complete variable/output
-  reference, Bottlerocket node group details, GPU node group configuration, and a troubleshooting
-  section for each landmine mentioned above.
-- [Cloud Resources guide](./cloud-resources.md) - provider support matrix and known limitations
-  across every cloud shape this provider supports, not just this one.
-- [Create a VM cloud (AWS)](./create-a-vm-cloud.md) - the simpler sibling to this guide, if you
-  landed here first.
-- [Kitchen Sink tour](./kitchen-sink-tour.md) - a tour of a representative subset of this
-  provider's resources and data sources, including a second cloud resource sharing this same EKS cluster's VPC.
-- [Anyscale's own Gateway (Envoy) setup documentation](https://docs.anyscale.com/clouds/kubernetes/gateway-envoy) -
-  the manual/CLI equivalent of what Step 5 automates.
+- The [`examples/aws-eks-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/aws-eks-basic) README: variable and output reference, Bottlerocket and GPU node groups, and troubleshooting.
+- [Cloud Resources guide](./cloud-resources.md): provider support and known limitations across every cloud shape.
+- [Create a VM cloud (AWS)](./create-a-vm-cloud.md): the simpler sibling to this guide.
+- [Kitchen Sink tour](./kitchen-sink-tour.md): a tour of representative resources and data sources, including a second cloud resource sharing this EKS cluster's VPC.
+- [Anyscale's Gateway (Envoy) setup documentation](https://docs.anyscale.com/clouds/kubernetes/gateway-envoy): the manual equivalent of Step 5.

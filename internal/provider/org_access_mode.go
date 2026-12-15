@@ -78,7 +78,7 @@ func isOrgConvertingConflict(err error) bool {
 // promising a one-to-one mapping: legacy roles and role binding roles are
 // different catalogs.
 func orgConvertedDetail(err error) string {
-	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses legacy access writes. " +
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses writes through the deprecated access resources. " +
 		"Manage access with anyscale_iam_role_grant, on a user group (user_group_id) or on a user (user_id). " + orgAccessModeGuide
 }
 
@@ -102,7 +102,7 @@ func addOrgConvertedError(diags *diag.Diagnostics, err error, outcome string) {
 // access, so the resource cannot be refreshed, written or destroyed - only
 // removed from state and replaced.
 func orgConvertedReadDetail(err error) string {
-	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the legacy " +
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
 		"collaborator reads this resource depends on. Remove the anyscale_cloud_access resource from the configuration, " +
 		"run `terraform state rm` on it, and manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
 }
@@ -127,8 +127,8 @@ const orgConvertingSummary = "Organization Is Converting to Role Bindings"
 // waiting (or restarting a stalled conversion).
 func orgConvertingDetail(err error) string {
 	return extractAPIErrorDetail(err) + "\n\nA conversion of this organization to role bindings is running, so Anyscale " +
-		"refuses legacy access writes until it finishes. Retry once the conversion completes; if it stopped, retry it " +
-		"in the migration wizard. Until then, do not change the legacy access this configuration declares - nothing " +
+		"refuses writes through the deprecated access resources until it finishes. Retry once the conversion completes; if it stopped, retry it " +
+		"in the migration wizard. Until then, do not change the access this configuration declares - nothing " +
 		"needs migrating by hand. " + orgAccessModeGuide
 }
 
@@ -146,7 +146,7 @@ func addOrgConvertingError(diags *diag.Diagnostics, err error, outcome string) {
 // organization still uses legacy access management. outcome, when set, says
 // what that means for the operation.
 func addOrgNotConvertedError(diags *diag.Diagnostics, err error, outcome string) {
-	detail := extractAPIErrorDetail(err) + "\n\nThis organization still uses legacy access management, so Anyscale refuses role binding writes " +
+	detail := extractAPIErrorDetail(err) + "\n\nThis organization has not been converted to role bindings, so Anyscale refuses role binding writes " +
 		"until an organization admin converts it to role bindings in Users & IAM. Until then, manage access with " +
 		"anyscale_cloud_access and anyscale_organization_user_role. " + orgAccessModeGuide
 	if outcome != "" {

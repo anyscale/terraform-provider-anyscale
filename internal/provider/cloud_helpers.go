@@ -250,8 +250,7 @@ func resolvableByName(c CloudResult) bool {
 }
 
 // cloudIDByName returns the ID of the cloud named name, or "" if none matches. Cloud names are
-// unique per organization among non-deleted clouds, so at most one resolvable cloud can match;
-// the first is returned.
+// unique per organization among non-deleted clouds, so at most one resolvable cloud can match.
 func cloudIDByName(clouds []CloudResult, name string) string {
 	for _, c := range clouds {
 		if c.Name == name && resolvableByName(c) {
