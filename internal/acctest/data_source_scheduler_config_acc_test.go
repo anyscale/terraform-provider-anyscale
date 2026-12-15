@@ -28,6 +28,7 @@ data "anyscale_scheduler_config" "test" {}
 // nested values intact, and the version/created_at/creator_id metadata carried
 // through alongside it.
 func TestAccSchedulerConfigDataSourceReadsActiveConfig(t *testing.T) {
+	t.Parallel()
 	const readConfig = `{
 	  "resource_flavors": [
 	    {
@@ -131,6 +132,7 @@ func TestAccSchedulerConfigDataSourceReadsActiveConfig(t *testing.T) {
 // too. Both were verified against a build that materialized an empty slice:
 // both stayed green, this one goes red.
 func TestAccSchedulerConfigDataSourceOmittedSectionsReadAsNull(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig:     `{"resource_flavors":[{"name":"cpu-standard"}]}`,
 		InitialVersion: 3,
@@ -193,6 +195,7 @@ func TestAccSchedulerConfigDataSourceOmittedSectionsReadAsNull(t *testing.T) {
 // {}` - a map rather than a slice, which is what confirms the `.%` path is the
 // one under test here.
 func TestAccSchedulerConfigDataSourceEmptyConfigReadsAllSectionsNull(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig:     `{}`,
 		InitialVersion: 5,
@@ -232,6 +235,7 @@ func TestAccSchedulerConfigDataSourceEmptyConfigReadsAllSectionsNull(t *testing.
 // Mutation-proofed: against a build that accepted 404, the step failed reporting
 // an expected error that never arrived.
 func TestAccSchedulerConfigDataSourceErrorsWhenNoActiveConfig(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		GetStatus: 404,
 		GetBody:   `{"error":{"detail":"No active scheduler config found."}}`,
@@ -262,6 +266,7 @@ func TestAccSchedulerConfigDataSourceErrorsWhenNoActiveConfig(t *testing.T) {
 // Mutation-proofed: against a build whose Read set empty state instead of
 // erroring, the step failed with `expected an error but got none`.
 func TestAccSchedulerConfigDataSourceErrorsWhenSchedulerDisabled(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		GetStatus: 403,
 		GetBody:   `{"error":{"detail":"Global Resource Scheduler is not enabled for this organization."}}`,
@@ -288,6 +293,7 @@ func TestAccSchedulerConfigDataSourceErrorsWhenSchedulerDisabled(t *testing.T) {
 // hand-written read-back document rather than derived from it, which is what
 // makes them capable of disagreeing with the implementation.
 func TestAccSchedulerConfigDataSourcePreservesOrder(t *testing.T) {
+	t.Parallel()
 	const readConfig = `{
 	  "resource_flavors": [{"name": "gpu-h100"}, {"name": "cpu-standard"}, {"name": "gpu-a10"}],
 	  "scheduling_rules": [

@@ -167,6 +167,7 @@ func (m *cloudResourceFileStorageMock) storedPVC(name string) string {
 // PUT body so the round-trip does not wipe it server-side, and leaves a clean
 // plan behind.
 func TestAccCloudResourceResource_FileStorageInPlaceUpdate_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_cres_fs_update_mock"

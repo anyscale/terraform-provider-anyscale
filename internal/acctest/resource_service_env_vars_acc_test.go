@@ -83,6 +83,7 @@ func TestAccServiceResource_EnvVarsSentAsServiceConfig_MockServer(t *testing.T) 
 
 // TestAccServiceResource_InPlaceRejectsEnvVarsChange: IN_PLACE ignores the service config.
 func TestAccServiceResource_InPlaceRejectsEnvVarsChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-env-inplace"

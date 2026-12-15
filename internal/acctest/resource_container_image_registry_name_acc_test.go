@@ -85,6 +85,7 @@ func newRegistryColdImportMockServer(t *testing.T, templateID, buildID, realBack
 // its real name on import, not null. Before name became Computed, ImportState was a bare
 // ImportStatePassthroughID recovering nothing, so this would have failed.
 func TestAccContainerImageRegistryResource_NameColdImportRecoversRealBackendValue(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_coldimport_mock"
@@ -145,6 +146,7 @@ resource "anyscale_container_image_registry" "test" {
 // removed, since a stably-null state trivially plans empty regardless of whether the attribute
 // ever gets filled.
 func TestAccContainerImageRegistryResource_NamePlanStableOnceRecovered(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_planstable_mock"

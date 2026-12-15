@@ -78,6 +78,7 @@ func pmDestroyWarnsAndSucceeds(t *testing.T, refusal func(m *policyMockServer)) 
 // caller's own role binding - and the destroy must still succeed, warning
 // with the forecast instead of erroring.
 func TestAccIAMRoleBindingResource_DestroySurvivesRefusedPlanCheckCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	pmDestroyWarnsAndSucceeds(t, func(m *policyMockServer) {
 		// Seeded after the apply: refresh pulls it into state, the plan sees
@@ -90,6 +91,7 @@ func TestAccIAMRoleBindingResource_DestroySurvivesRefusedPlanCheckCLI(t *testing
 // caller's own binding is what the policy would revoke, so their plan-time
 // check refuses - the exact case that blocked destroy before, now a warning.
 func TestAccIAMRoleBindingResource_DestroyBySecondIdentityCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	pmDestroyWarnsAndSucceeds(t, func(m *policyMockServer) {
 		m.addScope("user", pmSecondCaller)
@@ -102,6 +104,7 @@ func TestAccIAMRoleBindingResource_DestroyBySecondIdentityCLI(t *testing.T) {
 // the destroy test, changed configuration: the plan warns, the apply errors,
 // and no binding changes on the backend.
 func TestAccIAMRoleBindingResource_ApplyStillRefusesAfterPlanWarningCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	changed := pmConfig(m, "project_id", pmProject,
@@ -149,6 +152,7 @@ func TestAccIAMRoleBindingResource_ApplyStillRefusesAfterPlanWarningCLI(t *testi
 // re-plan against an unchanged state-and-config reaches the provider, but the
 // dry-run does not fire.
 func TestAccIAMRoleBindingResource_UnchangedPlanSkipsPolicyCheckCLI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newPolicyMock(t)
 	run := cliDevWorkspace(t, pmConfig(m, "project_id", pmProject, pmBase()...))

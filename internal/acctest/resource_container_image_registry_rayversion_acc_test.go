@@ -220,6 +220,7 @@ func newRegistryRayVersionMockServer(t *testing.T, templateID, buildID, name, im
 //     also proves ResolvedRayVersion() genuinely prefers byod_ray_version over ray_version
 //     rather than merely falling through to it because the other field happened to be nil.
 func TestAccContainerImageRegistryResource_RayVersionUnset_PopulatesOnRefresh_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f4_unset_mock"
@@ -289,6 +290,7 @@ resource "anyscale_container_image_registry" "test" {
 // IsNull()/IsUnknown() check, this backend value would leak into state and either fight the
 // user's config every plan or trigger a spurious RequiresReplace.
 func TestAccContainerImageRegistryResource_RayVersionSet_PreservedDespiteBackendMismatch_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f4_set_mock"
@@ -352,6 +354,7 @@ resource "anyscale_container_image_registry" "test" {
 // stable, non-null value ("latest") - this must be stored as-is, not treated as an error and
 // not coerced to null, and must not keep re-planning once resolved.
 func TestAccContainerImageRegistryResource_RayVersionUnset_NonVersionTagResolvesStably_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f4_nonversion_mock"

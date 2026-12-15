@@ -150,6 +150,7 @@ var serviceDSFixture = []serviceDSMockService{
 }
 
 func TestAccServiceDataSource_ByID_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newServiceDSMockServer(t, serviceDSFixture)
 	const ds = "data.anyscale_service.test"
@@ -192,6 +193,7 @@ data "anyscale_service" "test" {
 }
 
 func TestAccServiceDataSource_ByName_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newServiceDSMockServer(t, serviceDSFixture)
 
@@ -225,6 +227,7 @@ data "anyscale_service" "by_name" {
 }
 
 func TestAccServicesDataSource_Basic_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newServiceDSMockServer(t, serviceDSFixture)
 	const ds = "data.anyscale_services.test"
@@ -252,6 +255,7 @@ data "anyscale_services" "test" {}
 }
 
 func TestAccServicesDataSource_FilterByProjectID_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newServiceDSMockServer(t, serviceDSFixture)
 	const ds = "data.anyscale_services.by_project"

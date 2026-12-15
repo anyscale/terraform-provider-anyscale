@@ -65,6 +65,7 @@ func newOrgDefaultCloudErrorStatusMockServer(t *testing.T, orgID, cloudID string
 // decoded to is_default=false, so Read silently removed the resource and the
 // next plan proposed re-creating it.
 func TestAccOrganizationDefaultCloudResource_ReadErrorStatusKeepsState_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_readerr_mock"
 	const cloudID = "cld_default_cloud_readerr_mock"
 	var failStatus atomic.Int32
@@ -108,6 +109,7 @@ resource "anyscale_organization_default_cloud" "test" {
 // asserts that a non-404 error on import's GET /clouds/{cloud_id} reports an
 // API error, not "Not The Organization Default".
 func TestAccOrganizationDefaultCloudResource_ImportErrorStatus_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_importerr_mock"
 	const cloudID = "cld_default_cloud_importerr_mock"
 	var failStatus atomic.Int32

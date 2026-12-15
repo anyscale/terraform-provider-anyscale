@@ -134,6 +134,7 @@ func putObjectStorage(body string) map[string]any {
 // Terraform live values like cluster_instance_profile_id ride through), and
 // the following plan is empty.
 func TestAccCloudResource_InPlaceSecurityGroupChange_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	resource.Test(t, resource.TestCase{
@@ -187,6 +188,7 @@ func TestAccCloudResource_InPlaceSecurityGroupChange_MockServer(t *testing.T) {
 // TestAccCloudResourceResource_InPlaceSecurityGroupChange_MockServer mirrors
 // I1 on anyscale_cloud_resource: same one-PUT, lossless-rehearsal contract.
 func TestAccCloudResourceResource_InPlaceSecurityGroupChange_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.resourceName = "primary-resource-mock"
@@ -216,6 +218,7 @@ func TestAccCloudResourceResource_InPlaceSecurityGroupChange_MockServer(t *testi
 // key (absent clears - never an explicit empty value), the mock stores the
 // cleared deployment, and the following plan is empty.
 func TestAccCloudResource_InPlaceRemovalClears_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	resource.Test(t, resource.TestCase{
@@ -265,6 +268,7 @@ func TestAccCloudResource_InPlaceRemovalClears_MockServer(t *testing.T) {
 // update on the next plan (Read refreshes non-null state attributes), and
 // the apply reverts it with one PUT.
 func TestAccCloudResource_InPlaceDriftShowsUpdateAndReverts_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	resource.Test(t, resource.TestCase{
@@ -307,6 +311,7 @@ func TestAccCloudResource_InPlaceDriftShowsUpdateAndReverts_MockServer(t *testin
 // clears any field a sent block leaves out, so an update that drops it
 // would wipe it.
 func TestAccCloudResource_InPlaceObjectStorageEchoesUnmodeledFields_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	resource.Test(t, resource.TestCase{
@@ -358,6 +363,7 @@ func TestAccCloudResource_InPlaceObjectStorageEchoesUnmodeledFields_MockServer(t
 // Anyscale-managed cloud, an in-place attribute change fails the plan with
 // the managed-cloud refusal and no PUT is ever issued.
 func TestAccCloudResource_InPlaceManagedCloudChangeRefused_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	mock.managed = true
@@ -384,6 +390,7 @@ func TestAccCloudResource_InPlaceManagedCloudChangeRefused_MockServer(t *testing
 // may only change together with its subnets; changing it alone fails the
 // plan with the VPC-membership error, and no PUT is issued.
 func TestAccCloudResource_VPCChangeWithoutSubnetsRefused_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	resource.Test(t, resource.TestCase{
@@ -409,6 +416,7 @@ func TestAccCloudResource_VPCChangeWithoutSubnetsRefused_MockServer(t *testing.T
 // refusals on the AWS side: removing vpc_id (a VM stack needs one) must
 // fail the plan, and no PUT may be issued.
 func TestAccCloudResource_InPlaceVPCRemovalRefused_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSubnetsInPlaceServer(t)
 	base := inPlaceCloudConfig(server.URL, "sg-realct1", "", "")

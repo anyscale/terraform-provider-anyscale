@@ -147,6 +147,7 @@ func lineageDetailOf(status int) string {
 // lineage refusal above - any
 // settings write, not just lineage, rolls the create back.
 func TestAccCloudResource_AggregatedLogsRefusalAtCreateRollsBack_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.failLogsFrom(1)
@@ -209,6 +210,7 @@ resource "anyscale_cloud" "test" {
 // provider did not create it. The create (adoption) succeeds with a warning,
 // state records the configured value, and the next plan is an update.
 func TestAccCloudResource_AdoptedCloudSettingFailureNeverDeletes_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.setAdoptList(true)
@@ -260,6 +262,7 @@ func TestAccCloudResource_AdoptedCloudSettingFailureNeverDeletes_MockServer(t *t
 // overwrote the plan value would fail the apply as an inconsistent result
 // and taint the adopted cloud - this test fails against that behavior.
 func TestAccCloudResource_AdoptedCloudAppliesConfiguredAutoAddUser_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.setAdoptList(true)
@@ -305,6 +308,7 @@ resource "anyscale_cloud" "test" {
 // converges; a re-attempt that fails downgrades to a warning and the create
 // still succeeds with the configured value recorded.
 func TestAccCloudResource_ReadbackReappliesDroppedSetting_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.flipLogsAfterAddResource = true
@@ -333,6 +337,7 @@ func TestAccCloudResource_ReadbackReappliesDroppedSetting_MockServer(t *testing.
 // warning: apply succeeds, state records the configured value (and
 // over-reports it until the next refresh), next plan is an update.
 func TestAccCloudResource_ReadbackReattemptFailureWarnsInstead_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.flipLogsAfterAddResource = true
@@ -492,6 +497,7 @@ resource "anyscale_cloud" "test" {
 // the readiness wait, it would error and leave the cloud tainted for the
 // next apply to replace - this test fails against that behavior.
 func TestAccCloudResource_LineageRefusalAtCreateRollsBack_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.setLineageStatus(http.StatusForbidden)
@@ -529,6 +535,7 @@ func TestAccCloudResource_LineageRefusalAtCreateRollsBack_MockServer(t *testing.
 // The same refusal on an empty cloud has the same shape - the settings
 // all run before the empty-cloud early return.
 func TestAccCloudResource_EmptyCloudLineageRefusalRollsBack_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.setLineageStatus(http.StatusForbidden)
@@ -572,6 +579,7 @@ resource "anyscale_cloud" "test" {
 // a replace). Erroring the create instead would taint the cloud - this
 // test fails against that behavior.
 func TestAccCloudResource_SettingRefusalDeleteFailsWarnsInstead_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newCloudSettingsGateServer(t)
 	mock.setLineageStatus(http.StatusForbidden)

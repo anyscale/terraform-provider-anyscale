@@ -25,6 +25,7 @@ import (
 // The mock stores the description each apply sends and returns it on GET, as
 // the backend does, so the test also proves the change converges.
 func TestAccServiceResource_DescriptionOnlyChangeRedeploys(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_description_redeploy"

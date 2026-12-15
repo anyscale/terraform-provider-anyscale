@@ -141,6 +141,7 @@ func runGuardConfigForbidding(t *testing.T, m *k8sParentMock, config string, exp
 
 // An empty parent created without is_k8s must refuse a K8S resource before any write.
 func TestAccCloudResource_K8SOnNonK8SEmptyParentRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, false, "")
 	// An empty parent has no machine-pool resources to remove, so the \"also removes its machine-pool\" clause must be absent
@@ -155,6 +156,7 @@ func TestAccCloudResource_K8SOnNonK8SEmptyParentRefused(t *testing.T) {
 
 // A PCP-only parent has no primary yet, so the K8S resource would become it: refused.
 func TestAccCloudResource_K8SOnPCPOnlyParentRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, false, `{"name": "pool", "cloud_resource_id": "cldrsrc_pcp", "provider": "PCP", "compute_stack": "VM"}`)
 	runK8sGuard(t, m, regexp.MustCompile(`(?s)Needs a Kubernetes Parent Cloud.*also\s+removes\s+its\s+machine-pool \(PCP\)\s+resources`))
@@ -165,6 +167,7 @@ func TestAccCloudResource_K8SOnPCPOnlyParentRefused(t *testing.T) {
 
 // A parent already holding a VM resource is the mixed-stack case: allowed.
 func TestAccCloudResource_K8SAddedToMixedStackParentAllowed(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, false, `{"name": "default", "cloud_resource_id": "cldrsrc_vm", "provider": "AWS", "compute_stack": "VM", "is_default": true, "region": "us-west-2"}`)
 	runK8sGuard(t, m, nil)
@@ -175,6 +178,7 @@ func TestAccCloudResource_K8SAddedToMixedStackParentAllowed(t *testing.T) {
 
 // A parent created with is_k8s = true is the intended shape: allowed.
 func TestAccCloudResource_K8SOnK8SParentAllowed(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, true, "")
 	runK8sGuard(t, m, nil)
@@ -186,6 +190,7 @@ func TestAccCloudResource_K8SOnK8SParentAllowed(t *testing.T) {
 // A non-K8S resource is never subject to the K8S parent guard, even on an
 // empty parent with is_k8s = false.
 func TestAccCloudResource_VMOnNonK8SEmptyParentAllowedResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newK8sParentMock(t, false, "")
 	m.addBody = `{"name": "vm-extra", "cloud_resource_id": "cldrsrc_vmextra", "provider": "AWS", "compute_stack": "VM",

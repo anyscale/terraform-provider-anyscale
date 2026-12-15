@@ -90,6 +90,7 @@ func newLoginSecretServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 // new build carrying it, since the live build's secret is unknown; changing it
 // again registers another.
 func TestAccContainerImageRegistryResource_LoginSecretAfterColdImportRegistersBuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, writes := newLoginSecretServer(t)
 
@@ -134,6 +135,7 @@ func TestAccContainerImageRegistryResource_LoginSecretAfterColdImportRegistersBu
 }
 
 func TestAccContainerImageRegistryResource_LoginSecretAddedAfterCreateUpdatesInPlace_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, writes := newLoginSecretServer(t)
 
@@ -164,6 +166,7 @@ func TestAccContainerImageRegistryResource_LoginSecretAddedAfterCreateUpdatesInP
 }
 
 func TestAccContainerImageRegistryResource_LoginSecretChangeUpdatesInPlace_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, writes := newLoginSecretServer(t)
 
@@ -227,6 +230,7 @@ resource "anyscale_cloud" "test" {
 }
 
 func TestAccCloudResource_CredentialsAdoptedAfterColdImport_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	inner, mock := newMockCloudCreateTimeServer(t)
 	server, writes := newWriteCountingProxy(t, inner)
@@ -257,6 +261,7 @@ func TestAccCloudResource_CredentialsAdoptedAfterColdImport_MockServer(t *testin
 }
 
 func TestAccCloudResource_CredentialsAddedAfterCreateReplaces_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newMockCloudCreateTimeServer(t)
 

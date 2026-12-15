@@ -209,6 +209,7 @@ func TestAccCloudResource_MountPathPVCConflict(t *testing.T) {
 // null (no schema Default, and the mock backend returns no file_storage
 // at all here), not the old fabricated "/mnt/shared".
 func TestAccCloudResource_MountPathPVCDefaultNoMisfire(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_mountpath_pvc_nomisfire_mock"
@@ -299,6 +300,7 @@ func TestAccCloudResource_SubnetNamesK8SRejected(t *testing.T) {
 // real Create through the framework's own validator dispatch, the same
 // reasoning as TestAccCloudResource_MountPathPVCDefaultNoMisfire.
 func TestAccCloudResource_SubnetNamesVMMultipleAllowed(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_subnetnames_vm_multi_mock"
@@ -780,6 +782,7 @@ func fileStorageConflictUnknownAtPlanSteps(config string) []resource.TestStep {
 // nothing is created. The mock counts the name lookup, POST /api/v2/clouds and
 // add_resource requests and fails the test if any arrives.
 func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server := newFileStorageConflictMock(t)
 
@@ -821,6 +824,7 @@ resource "anyscale_cloud" "test" {
 // TestAccCloudResource_FileStorageConflictUnknownAtPlan: same unknown-at-plan
 // file_storage_id, same refusal at apply, nothing sent to the API.
 func TestAccCloudResourceResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server := newFileStorageConflictMock(t)
 

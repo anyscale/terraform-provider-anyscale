@@ -122,6 +122,7 @@ func newOrgDefaultCloudMockServer(t *testing.T, orgID, cloudID string, knownClou
 // have matched by coincidence (the mock starts isDefault:false precisely so
 // there is no coincidental match available).
 func TestAccOrganizationDefaultCloudResource_Lifecycle_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_mock"
 	const cloudID = "cld_default_cloud_mock"
 	server, mockServer := newOrgDefaultCloudMockServer(t, orgID, cloudID, nil)
@@ -211,6 +212,7 @@ resource "anyscale_organization_default_cloud" "test" {
 // resource's own client-side check. Prove it fires as a clean, specific
 // diagnostic - not a silent success and not a generic bubbled-up Go error.
 func TestAccOrganizationDefaultCloudResource_BogusCloudID_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_bogus_mock"
 	const cloudID = "cld_default_cloud_bogus_mock"
 	const bogusCloudID = "cld_does_not_exist"
@@ -242,6 +244,7 @@ resource "anyscale_organization_default_cloud" "test" {
 // current organization default: it must fail, not silently import garbage
 // state, and the diagnostic names the cloud that is the default.
 func TestAccOrganizationDefaultCloudResource_ImportNotCurrentDefault_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_notdefault_mock"
 	const realDefaultCloudID = "cld_default_cloud_notdefault_real"
 	const nonDefaultCloudID = "cld_default_cloud_notdefault_other"
@@ -274,6 +277,7 @@ resource "anyscale_organization_default_cloud" "test" {
 // reads false) and plans a replace that re-asserts cloud_id - not a silent
 // no-op, and not an error.
 func TestAccOrganizationDefaultCloudResource_Drift_MockServer(t *testing.T) {
+	t.Parallel()
 	const orgID = "org_default_cloud_drift_mock"
 	const cloudID = "cld_default_cloud_drift_mock"
 	server, m := newOrgDefaultCloudMockServer(t, orgID, cloudID, nil)

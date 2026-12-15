@@ -50,6 +50,7 @@ func lastCreateRequest(s *mockComputeConfigServer) (map[string]any, error) {
 }
 
 func TestAccComputeConfigResource_RemovingOptionalOnlyFieldsClearsThem_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 	const addr = "anyscale_compute_config.test"
@@ -104,6 +105,7 @@ func TestAccComputeConfigResource_RemovingOptionalOnlyFieldsClearsThem_MockServe
 
 // Control: never set plans nothing on re-apply.
 func TestAccComputeConfigResource_OptionalOnlyFieldsNeverSetPlanEmpty_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newMockComputeConfigServerWithState(t)
 	config := optionalOnlyConfig(server.URL, "cc-optional-never", "", "", "")

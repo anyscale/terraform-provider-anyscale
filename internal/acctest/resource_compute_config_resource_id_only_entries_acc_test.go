@@ -207,6 +207,7 @@ resource "anyscale_compute_config" "test" {
 // the provider writes when config omits cloud_resource, so leaving it unset
 // would silently move the primary to the default on the first update.
 func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa"), idOnlyEntry("cldrsrc_bbb")))
@@ -241,6 +242,7 @@ func TestAccComputeConfigResource_ImportResolvesResourceIDOnlyEntries_MockServer
 // the resolved name: leaving it unset would make the next update send the
 // primary unnamed, which the backend resolves to the default - a silent move.
 func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryRecordsNonDefault_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")))
@@ -267,6 +269,7 @@ func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryRecordsNonDefau
 // with no top-level cloud_resource: that is exactly what an unset value means,
 // so the common config that omits it plans clean.
 func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryStaysUnset_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMockWithDefault(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa")), "cldrsrc_aaa")
@@ -292,6 +295,7 @@ func TestAccComputeConfigResource_ImportSingleResourceIDOnlyEntryStaysUnset_Mock
 // Two entries whose primary is the cloud's default keep importing with no
 // top-level cloud_resource; only the additional entry is placed.
 func TestAccComputeConfigResource_ImportDefaultResourceIDOnlyEntriesStayUnset_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMockWithDefault(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa"), idOnlyEntry("cldrsrc_bbb")), "cldrsrc_aaa")
@@ -320,6 +324,7 @@ func TestAccComputeConfigResource_ImportDefaultResourceIDOnlyEntriesStayUnset_Mo
 
 // An id that is not a resource of the cloud is an error that names it.
 func TestAccComputeConfigResource_ImportUnresolvableResourceIDNamesIt_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa"), idOnlyEntry("cldrsrc_gone")))
@@ -340,6 +345,7 @@ func TestAccComputeConfigResource_ImportUnresolvableResourceIDNamesIt_MockServer
 // import naming the id, the same as the multi-entry path: leaving it unset
 // would mean "the default resource", the silent-move hazard.
 func TestAccComputeConfigResource_ImportSingleUnresolvableResourceIDNamesIt_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_gone")))
@@ -360,6 +366,7 @@ func TestAccComputeConfigResource_ImportSingleUnresolvableResourceIDNamesIt_Mock
 // null cloud_resource, which would mean the default resource. Re-running is
 // cheap; guessing is not.
 func TestAccComputeConfigResource_ImportResourceLookupErrorFails_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMockBrokenResources(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")))
@@ -396,6 +403,7 @@ func additionalResourcesBlock(names ...string) string {
 // steps (state carries forward): the backend returns only ids, so Create and
 // every Read must resolve names, and the second step must plan as expected.
 func TestAccComputeConfigResource_ResourceIDOnlyEntriesPlanClean_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	// An explicit non-default primary round-trips: same config twice, no diff.
@@ -462,6 +470,7 @@ func TestAccComputeConfigResource_ResourceIDOnlyEntriesPlanClean_MockServer(t *t
 // An Update with cloud_resource set sends that name on the primary entry, so a
 // recorded non-default primary survives a later version.
 func TestAccComputeConfigResource_UpdateSendsPrimaryName_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, m := newIDOnlyMock(t, nil)
@@ -493,6 +502,7 @@ func TestAccComputeConfigResource_UpdateSendsPrimaryName_MockServer(t *testing.T
 // The data source reads the same raw shape: with two id-only entries it used to
 // fail as ambiguous, and now reports the resolved names.
 func TestAccComputeConfigDataSource_ResolvesResourceIDOnlyEntries_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa"), idOnlyEntry("cldrsrc_bbb")))
@@ -524,6 +534,7 @@ data "anyscale_compute_config" "test" {
 // name: a null cloud_resource means "the cloud's primary resource", so leaving
 // it null would misreport the config as targeting the default.
 func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryNonDefault_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")))
@@ -539,6 +550,7 @@ func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryNonDefault_MockServ
 
 // A single id-only entry on the cloud's default resource stays null.
 func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDefault_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMockWithDefault(t, idOnlyRecord(idOnlyEntry("cldrsrc_aaa")), "cldrsrc_aaa")
@@ -556,6 +568,7 @@ func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDefault_MockServer(
 // config outlived it) does not fail the read: a data source refreshes on every
 // plan, destroy included, so cloud_resource is null and a warning says why.
 func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDangling_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMock(t, idOnlyRecord(idOnlyEntry("cldrsrc_gone")))
@@ -572,6 +585,7 @@ func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryDangling_MockServer
 // A 403 on the cloud's resource list (a token without read access to the
 // cloud) likewise leaves cloud_resource null rather than failing the read.
 func TestAccComputeConfigDataSource_SingleResourceIDOnlyEntryForbiddenList_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newIDOnlyMockFull(t, idOnlyRecord(idOnlyEntry("cldrsrc_bbb")), "cldrsrc_ccc", http.StatusForbidden)

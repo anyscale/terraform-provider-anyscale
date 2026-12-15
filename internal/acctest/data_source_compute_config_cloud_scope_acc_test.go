@@ -142,6 +142,7 @@ func newComputeConfigSearchMockServer(t *testing.T, templates []mockComputeTempl
 // name is the positive control on the same path: its versions still list in
 // full.
 func TestAccComputeConfigDataSource_VersionsScopedToCloud_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudA = "cld_scope_a"
@@ -201,6 +202,7 @@ data "anyscale_compute_config" "solo" {
 // the provider package's unit test, since resource.Test cannot observe
 // warnings).
 func TestAccComputeConfigDataSource_ByNamePrefersNonArchived_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudA = "cld_arch_a"

@@ -34,6 +34,7 @@ resource "anyscale_scheduler_config" "test" {
 // the resource from state rather than report it healthy - the next plan then
 // shows a create, not a no-op.
 func TestAccSchedulerConfigResource_ReadRemovesOnGenuine404_MockServer(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig: schedulerReadImportTestConfig,
 	})
@@ -70,6 +71,7 @@ func TestAccSchedulerConfigResource_ReadRemovesOnGenuine404_MockServer(t *testin
 // already-active config, recovering its document and computed metadata with
 // no preceding local Create.
 func TestAccSchedulerConfigResource_ImportAdoptsActiveConfig_MockServer(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig:     schedulerReadImportTestConfig,
 		InitialVersion: 7,
@@ -117,6 +119,7 @@ func TestAccSchedulerConfigResource_ImportAdoptsActiveConfig_MockServer(t *testi
 // case - an import ID that is not the token's own organization must fail
 // clearly rather than silently importing the wrong org's config.
 func TestAccSchedulerConfigResource_ImportOrgIDMismatch_MockServer(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig:     schedulerReadImportTestConfig,
 		InitialVersion: 1,
@@ -143,6 +146,7 @@ func TestAccSchedulerConfigResource_ImportOrgIDMismatch_MockServer(t *testing.T)
 // (mock never seeded a version) must fail clearly, not import an empty
 // phantom resource.
 func TestAccSchedulerConfigResource_ImportNoActiveConfig_MockServer(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{})
 	defer server.Close()
 	config := schedulerReadImportHCL(server.URL)
@@ -166,6 +170,7 @@ func TestAccSchedulerConfigResource_ImportNoActiveConfig_MockServer(t *testing.T
 // admission-gate response must hard-fail the import, unlike Read's
 // warn-and-retain behavior for the same condition.
 func TestAccSchedulerConfigResource_ImportSchedulerNotEnabled_MockServer(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		GetStatus: http.StatusForbidden,
 		GetBody:   `{"error":{"detail":"Anyscale Scheduler is not enabled for this organization."}}`,

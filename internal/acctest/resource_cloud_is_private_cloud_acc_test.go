@@ -159,6 +159,7 @@ func newIsPrivateCloudMockServer(t *testing.T, cloudID string) (*httptest.Server
 // error. The false case is a regression guard in the other direction: it
 // stays clean either way, proving the wiring didn't flip the default.
 func TestAccCloudResource_IsPrivateCloudRoundTrip_MockServer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		isPrivate bool
@@ -215,6 +216,7 @@ resource "anyscale_cloud" "test" {
 // faithfully, rather than a fresh mock that could accidentally paper over
 // the exact seam under test.
 func TestAccCloudResourceResource_IsPrivateRoundTrip_MockServer(t *testing.T) {
+	t.Parallel()
 	const cloudID = "cld_ipc_cr_mock"
 	server, _ := newMultiResourceMockServer(t, cloudID)
 
@@ -263,6 +265,7 @@ resource "anyscale_cloud_resource" "test" {
 // it absent - not merely "false", since a present-but-false key would still
 // be a real deviation from the CLI's AWS behavior.
 func TestAccCloudResource_IsPrivateServiceCloudPerProviderGuard_MockServer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name          string
 		cloudProvider string

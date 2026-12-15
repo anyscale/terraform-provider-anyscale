@@ -185,6 +185,7 @@ func (s *mockCloudCreateTimeServer) snapshot() (putCalled, putValue bool) {
 // by reverting the fix locally and rerunning: this test goes red with a real
 // inconsistent-result apply error, not just a failed assertion.
 func TestAccCloudResource_AggregatedLogsEnabled_AppliesAtCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mockServer := newMockCloudCreateTimeServer(t)
@@ -252,6 +253,7 @@ resource "anyscale_cloud" "test" {
 // be applied there; before it was, the readback reported false and the apply
 // failed as an inconsistent result.
 func TestAccCloudResource_EmptyCloudAppliesAggregatedLogsEnabled(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockCloudCreateTimeServer(t)
 	resource.Test(t, resource.TestCase{

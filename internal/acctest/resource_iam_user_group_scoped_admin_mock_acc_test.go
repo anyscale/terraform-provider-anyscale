@@ -33,6 +33,7 @@ var scopedAdminRefusal = regexp.MustCompile(`Cannot Manage User Group`)
 // group must still exist with its members, and the resource must stay in
 // state.
 func TestAccIAMUserGroupResource_MockScopedDeleteRefusedKeepsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	const name = "tfacc-ug-scoped-del"
@@ -80,6 +81,7 @@ variable "none" {
 // PATCH answers the scoped 404. The rename must fail with the diagnostic and
 // the group keep its old name.
 func TestAccIAMUserGroupResource_MockScopedRenameRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	const name = "tfacc-ug-scoped-rename"
@@ -125,6 +127,7 @@ resource "anyscale_iam_user_group" "test" {
 // members resource's Delete: the member-removal write answers the scoped 404.
 // The destroy must fail, keep all members, and keep both resources in state.
 func TestAccIAMUserGroupMembersResource_MockScopedDeleteRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	const name = "tfacc-ug-scoped-members-del"
@@ -172,6 +175,7 @@ resource "anyscale_iam_user_group" "test" {
 // until the scope is restored - although the mock's behavior here IS the
 // backend's upsert semantics, so the error is what matters.
 func TestAccIAMUserGroupMembersResource_MockScopedMembershipChangeRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB)
 	const name = "tfacc-ug-scoped-members-add"
@@ -208,6 +212,7 @@ func TestAccIAMUserGroupMembersResource_MockScopedMembershipChangeRefused(t *tes
 // 404s - so the destroy succeeds exactly as it does today for a group deleted
 // out of band, leaving nothing stranded in state.
 func TestAccIAMUserGroupResource_MockGoneAfterWriteDestroySucceeds(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	const name = "tfacc-ug-gone-after-write"
@@ -235,6 +240,7 @@ func TestAccIAMUserGroupResource_MockGoneAfterWriteDestroySucceeds(t *testing.T)
 // organization with the manage-access diagnostic, names the operation and
 // scope, and creates nothing.
 func TestAccIAMUserGroupResource_MockCreateForbidden(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	m.setCreateForbidden("Permission denied.")

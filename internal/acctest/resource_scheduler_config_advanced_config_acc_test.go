@@ -37,6 +37,7 @@ import (
 // jsontypes.NormalizedType{} makes step 2 fail with a whitespace/key-order diff
 // on both flavors.
 func TestAccSchedulerConfigResourceAdvancedInstanceConfigSemanticEquality(t *testing.T) {
+	t.Parallel()
 	// Serve the two flavor blobs mangled the way the real API mangles them:
 	// keys in a different order than they were written, and integers widened
 	// to floats.
@@ -120,6 +121,7 @@ resource "anyscale_scheduler_config" "test" {
 // The fix is a documentation one, and the schema description carries it: write
 // 1, or use jsonencode(), and the question does not arise.
 func TestAccSchedulerConfigResourceAdvancedInstanceConfigNumericFormDiffers(t *testing.T) {
+	t.Parallel()
 	server := newMockSchedulerConfigServer(t, `{"resource_flavors":[{"name":"numeric","advanced_instance_config":{"cpu":1.0}}]}`)
 	defer server.Close()
 

@@ -17,6 +17,7 @@ import (
 )
 
 func TestAccSchedulerConfigResource_DestroyIsStateOnly_MockServer(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig: schedulerReadImportTestConfig,
 	})

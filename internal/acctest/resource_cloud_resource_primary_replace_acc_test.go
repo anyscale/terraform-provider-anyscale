@@ -75,6 +75,7 @@ resource "anyscale_cloud_resource" "b" {
 }
 
 func TestAccCloudResourcePrimaryReplace_PlanError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_primary_replace"

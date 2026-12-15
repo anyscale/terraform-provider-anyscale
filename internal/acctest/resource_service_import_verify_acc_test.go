@@ -171,6 +171,7 @@ func newServiceImportVerifyMockServer(t *testing.T, serviceID string) (*httptest
 // both of Read's secondary refresh paths are exercised: a Read that stopped
 // refreshing either would leave it null after import and fail verification.
 func TestAccServiceResource_ImportStateVerify_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_import_verify"

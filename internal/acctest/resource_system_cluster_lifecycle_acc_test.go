@@ -256,6 +256,7 @@ resource "anyscale_system_cluster" "test" {
 // progression, and a repeat apply must be a pure no-op with no additional
 // enable/start calls.
 func TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mockServer := newMockSystemClusterServer(t)
@@ -350,6 +351,7 @@ func TestAccSystemClusterResource_CreateEnablesStartsAndPollsToRunning(t *testin
 // reading the source. Because Delete is state-only, anyscale_system_cluster has
 // no sweeper - destroying one never touches the backend, so there is nothing to sweep.
 func TestAccSystemClusterResource_DeleteIsStateOnly(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, mockServer := newMockSystemClusterServer(t)
@@ -389,6 +391,7 @@ func TestAccSystemClusterResource_DeleteIsStateOnly(t *testing.T) {
 // stable under a same-config re-apply - not because it adds independent
 // import coverage.
 func TestAccSystemClusterResource_ImportByCloudID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newMockSystemClusterServer(t)

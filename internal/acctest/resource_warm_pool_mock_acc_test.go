@@ -40,6 +40,7 @@ func warmPoolExpectCalls(m *warmPoolMockServer, want ...string) resource.TestChe
 // reports its name and the defaults; a limit change updates in place with PUT,
 // never a replace; an unchanged config then plans clean.
 func TestAccWarmPoolResource_MockLifecycle(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	resource.Test(t, resource.TestCase{
@@ -88,6 +89,7 @@ func TestAccWarmPoolResource_MockLifecycle(t *testing.T) {
 // Changing a setting the API cannot change replaces the pool (DELETE then
 // POST) instead of sending a PUT that would 409.
 func TestAccWarmPoolResource_MockFixedSettingReplaces(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	resource.Test(t, resource.TestCase{
@@ -107,6 +109,7 @@ func TestAccWarmPoolResource_MockFixedSettingReplaces(t *testing.T) {
 // A pool deleted outside Terraform leaves state; the next apply creates it
 // with POST, and no PUT upsert re-creates it silently.
 func TestAccWarmPoolResource_MockDeletedOutOfBandRecreates(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	resource.Test(t, resource.TestCase{
@@ -130,6 +133,7 @@ func TestAccWarmPoolResource_MockDeletedOutOfBandRecreates(t *testing.T) {
 // the configured pool, and neither an update nor a destroy touches the
 // unrelated one.
 func TestAccWarmPoolResource_MockReplacedPoolNotAdopted(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	var firstID, secondID string
@@ -175,6 +179,7 @@ func TestAccWarmPoolResource_MockReplacedPoolNotAdopted(t *testing.T) {
 // Import by "<cloud_id>/<name>" recovers every argument, including the cloud
 // resource name when the pool carries none (taken from the cloud's list).
 func TestAccWarmPoolResource_MockImport(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	cfg := warmPoolConfig(m, `  market               = "SPOT"
@@ -206,6 +211,7 @@ func TestAccWarmPoolResource_MockImport(t *testing.T) {
 }
 
 func TestAccWarmPoolResource_MockValidation(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	cases := []struct {
@@ -259,6 +265,7 @@ func (a armReplace) CheckPlan(_ context.Context, _ plancheck.CheckPlanRequest, _
 // not written to: Update's guard read catches it, no PUT is sent, and the
 // replacement keeps its settings.
 func TestAccWarmPoolResource_MockUpdateGuardsReplacedPool(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	resource.Test(t, resource.TestCase{
@@ -297,6 +304,7 @@ func TestAccWarmPoolResource_MockUpdateGuardsReplacedPool(t *testing.T) {
 // A pool replaced after refresh but before the destroy is not deleted:
 // Delete's guard read catches it and the replacement survives.
 func TestAccWarmPoolResource_MockDeleteGuardsReplacedPool(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newWarmPoolMockServer(t)
 	var firstID string

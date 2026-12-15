@@ -161,6 +161,7 @@ resource "anyscale_cloud_access" "test" {
 // singular lookup in any plan pass (the skip), so the destroy proceeds even
 // though a lookup in that pass would read "owner" and error.
 func TestAccCloudAccessResource_DestroySurvivesOutOfBandOrgAdmin_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	g := newCloudAccessAdminGateServer(t)
 
@@ -216,6 +217,7 @@ func TestAccCloudAccessResource_DestroySurvivesOutOfBandOrgAdmin_MockServer(t *t
 // is recorded in ungranted_members and the apply converges, by design), so a
 // downgrade here would be a silent acceptance. The error is the refusal.
 func TestAccCloudAccessResource_ChangedAdminDeclarationStillErrors_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	g := newCloudAccessAdminGateServer(t)
 

@@ -124,6 +124,7 @@ func newCloudDeploymentFlagsMockServer(t *testing.T) *httptest.Server {
 }
 
 func TestAccComputeConfigResource_CloudDeploymentNestsInFlags_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newCloudDeploymentFlagsMockServer(t)

@@ -607,6 +607,7 @@ func TestAccServiceResource_RolledBackRolloutFails(t *testing.T) {
 // the traced 409 for a rollout already in progress), state must keep the prior deploy fields so
 // the next plan shows the change again.
 func TestAccServiceResource_ApplyFailureKeepsPriorConfig(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "outcome-apply-fails"
@@ -808,6 +809,7 @@ func (s privateStrippingServer) ReadResource(ctx context.Context, req *tfprotov6
 // then detects a later out-of-band deploy.
 // The live v1 is enriched, so treating missing tracking as drift would show a diff.
 func TestAccServiceResource_LegacyStateSeedsTrackingResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "outcome-legacy"
@@ -866,6 +868,7 @@ func TestAccServiceResource_LegacyStateSeedsTrackingResource(t *testing.T) {
 // TestAccServiceResource_ImportSeedsTrackingResource: a cold import plans empty against a
 // matching config, and the seeded tracking detects a later out-of-band deploy.
 func TestAccServiceResource_ImportSeedsTrackingResource(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "outcome-import"

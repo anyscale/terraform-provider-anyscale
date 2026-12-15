@@ -257,6 +257,7 @@ resource "anyscale_cloud_access" "test" {
 // write is attempted. The create must fail with the dedicated read
 // diagnostic - naming the resource's exit - and leave nothing in state.
 func TestAccCloudAccessResource_ConvertedOrgCreateRefusedAtMemberRead(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	m.setConverted(true)
@@ -317,6 +318,7 @@ func TestAccCloudAccessResource_ConvertedOrgCreateRefusedAtMemberRead(t *testing
 // PlanOnly step, whose first plan is a NON-refresh plan, so `member` is
 // compared against raw state too.
 func TestAccCloudAccessResource_ConvertedOrgUpdateKeepsPriorState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	original := testAccProviderBlock(m.server.URL) +
@@ -355,6 +357,7 @@ func TestAccCloudAccessResource_ConvertedOrgUpdateKeepsPriorState(t *testing.T) 
 // PUT is the first refused write. That refusal must abort the update the same
 // way: the converted-org error, no further writes, and the prior state kept.
 func TestAccCloudAccessResource_ConvertedOrgBetweenMembershipAndRoleAborts(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	original := testAccProviderBlock(m.server.URL) +
@@ -423,6 +426,7 @@ func TestAccCloudAccessResource_ConvertedOrgBetweenMembershipAndRoleAborts(t *te
 // this test pins still runs for a state whose last good refresh predates the
 // conversion, so the CLI destroyer is driven with refresh disabled.
 func TestAccCloudAccessResource_ConvertedOrgDestroyWarnsAndDropsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	run := cliDevWorkspace(t, fmt.Sprintf(`
@@ -481,6 +485,7 @@ provider "anyscale" {
 // or planning a no-op over stale state. The resource stays in state, but
 // neither plan nor apply can pretend the member list is known.
 func TestAccCloudAccessResource_ConvertedOrgRefreshRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	config := testAccProviderBlock(m.server.URL) +
@@ -520,6 +525,7 @@ func TestAccCloudAccessResource_ConvertedOrgRefreshRefused(t *testing.T) {
 // the project's roles as absent - "absent" is a revoke instruction to this
 // authoritative resource.
 func TestAccCloudAccessResource_ConvertedOrgProjectRolesRefreshRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	config := testAccProviderBlock(m.server.URL) +
@@ -550,6 +556,7 @@ func TestAccCloudAccessResource_ConvertedOrgProjectRolesRefreshRefused(t *testin
 // must fail with the retry diagnostic - not the converted-org one, which
 // would tell the practitioner to migrate before the migration even finished.
 func TestAccCloudAccessResource_ConvertingOrgCreateRefusedWithRetryDiagnostic(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	m.setConverting(true)
@@ -595,6 +602,7 @@ func TestAccCloudAccessResource_ConvertingOrgCreateRefusedWithRetryDiagnostic(t 
 // Driven through the real terraform CLI with refresh disabled, for the same
 // reason as the converted-org destroy above.
 func TestAccCloudAccessResource_ConvertingOrgDestroyKeepsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
 	run := cliDevWorkspace(t, fmt.Sprintf(`
@@ -661,6 +669,7 @@ provider "anyscale" {
 // for the same reason. The plan still proposes the create - the warning
 // fails closed on naming, not on planning.
 func TestAccCloudAccessResource_ConvertedOrgFirstApplyDisclosureRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	binDir := buildProviderBinaryForCLICheck(t)

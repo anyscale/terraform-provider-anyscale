@@ -164,6 +164,7 @@ func newFileStorageUpdateMockServer(
 // schema -json` has no requires-replace field; it's computed per-plan), so
 // this can only be proven with a real plan, which is what this test runs.
 func TestAccCloudResource_FileStorageAddIsUpdatable(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_filestorage_add_updatable_mock"
@@ -263,6 +264,7 @@ resource "anyscale_cloud" "test" {
 // state-only assertion could pass even if the PUT body itself had dropped a
 // field the mock happened not to overwrite.
 func TestAccCloudResource_FileStorageUpdateDoesNotWipeSiblings(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_filestorage_nowipe_mock"
@@ -368,6 +370,7 @@ resource "anyscale_cloud" "test" {
 // clearing file_storage must not collaterally wipe kubernetes_config or
 // object_storage.
 func TestAccCloudResource_FileStorageClearingWorks(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_filestorage_clear_mock"
@@ -475,6 +478,7 @@ resource "anyscale_cloud" "test" {
 // ImportStateVerify is deliberately not used here: there is no prior Create
 // state in this test to verify against.
 func TestAccCloudResource_FileStorageImportRecoversValue(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_filestorage_import_mock"
@@ -548,6 +552,7 @@ resource "anyscale_cloud" "test" {
 // the same match, and proving one without the other cannot show the
 // substring match is selective rather than matching everything.
 func TestAccCloudResource_FileStorageUpdateRunningClustersError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_filestorage_clusters_mock"
@@ -652,6 +657,7 @@ resource "anyscale_cloud" "test" {
 // plus a negative control (none set) proving the guard is selective rather
 // than firing unconditionally.
 func TestAccCloudResource_FileStorageManagedCloudRefusal(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_filestorage_managed_mock"
@@ -804,6 +810,7 @@ func newMountPathMockCloudServer(t *testing.T, cloudID, cloudJSON, resourcesJSON
 // state value, so re-applying the same config plans a no-op rather than a
 // change to a value the backend already resolved.
 func TestAccCloudResource_MountPathOmittedDoesNotForceReplace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_mountpath_omit_noreplace_mock"

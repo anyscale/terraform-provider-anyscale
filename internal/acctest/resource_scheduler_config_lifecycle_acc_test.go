@@ -19,6 +19,7 @@ import (
 // identical to success right up until the version counter climbs on every
 // apply of unchanged config.
 func TestAccSchedulerConfigResourceLifecycleCreateAndNoOpReplan(t *testing.T) {
+	t.Parallel()
 	readConfig := `{"resource_flavors":[{"name":"cpu-standard","selector":[{"key":"node.kubernetes.io/instance-type","operator":"in","values":["m5.xlarge"]}]}],"resource_queues":[{"name":"default","cohort_name":"prod","preemption":{"reclaim_within_cohort":"lower_priority","borrow_within_cohort":"never","within_resource_queue":"never"},"resource_groups":[{"covered_resources":["cpu","memory_gb"],"flavors":[{"name":"cpu-standard","resources":[{"name":"cpu","nominal_quota":16,"lending_limit":4,"borrowing_limit":8}]}]}]}],"scheduling_rules":[{"resource_queue":"default","selector":[{"key":"team","operator":"in","values":["ml-platform"]}],"priority_policy":{"default":100,"min":0,"max":200,"on_violation":"force_update"}}],"recycle_policy":{"rotation_interval":"24h","max_workloads":50,"max_idle_duration":"10m"}}`
 
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{ReadConfig: readConfig})
@@ -152,6 +153,7 @@ resource "anyscale_scheduler_config" "test" {
 // already match the new config and the step spuriously plan no-op instead of
 // update.
 func TestAccSchedulerConfigResourceLifecycleUpdateInPlace(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{})
 	defer server.Close()
 
@@ -240,6 +242,7 @@ resource "anyscale_scheduler_config" "test" {
 //     real backend's read, but recycle_policy has no such net - an empty
 //     object round-trips into state as-is.
 func TestAccSchedulerConfigResourceLifecycleRawBodyOmitsAbsentSections(t *testing.T) {
+	t.Parallel()
 	server, srv := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig: `{"resource_flavors":[{"name":"cpu-standard"}]}`,
 	})
@@ -333,6 +336,7 @@ resource "anyscale_scheduler_config" "test" {
 // resource has no delete verb), and the next refresh writes the empty list
 // again. Keep this test for that reason, not merely as a regression guard.
 func TestAccSchedulerConfigResourceLifecycleOmittedSectionsReadAsNull(t *testing.T) {
+	t.Parallel()
 	server, _ := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig: `{"resource_flavors":[{"name":"cpu-standard"}]}`,
 	})

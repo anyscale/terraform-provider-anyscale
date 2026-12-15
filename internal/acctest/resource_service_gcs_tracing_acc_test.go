@@ -84,6 +84,7 @@ func TestAccServiceResource_GcsTracingSentAsWritten(t *testing.T) {
 // TestAccServiceResource_GcsTracingStateEqualsConfig: the backend-filled redis_certificate_path
 // and enable never reach state.
 func TestAccServiceResource_GcsTracingStateEqualsConfig(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id = "svc_gcs_tracing_state"
 	_, server := newInPlaceCarryServer(t, id, id, "prj_gcs_tracing", liveGCSConfigJSON, liveTracingConfigJSON)
@@ -211,6 +212,7 @@ func TestAccServiceResource_GcsTracingInPlaceAddTracingRejectedAtPlan(t *testing
 // attributes with nothing else changed is itself a deploy, sent without the keys. m.apply fails the
 // test if no second PUT /apply happened, so a plan diff that never deploys cannot pass.
 func TestAccServiceResource_GcsTracingRolloutRemovalAloneDeploys(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const id = "svc_gcs_tracing_removal_alone"
 	m, server := newInPlaceCarryServer(t, id, id, "prj_gcs_tracing", liveGCSConfigJSON, liveTracingConfigJSON)

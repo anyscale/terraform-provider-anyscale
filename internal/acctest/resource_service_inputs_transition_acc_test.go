@@ -84,6 +84,7 @@ func (s preParityServer) ReadResource(ctx context.Context, req *tfprotov6.ReadRe
 // TestAccServiceResource_PreParityStateRefreshesClean_MockServer (Gate 2): state written before
 // these attributes existed refreshes to populated values with an empty plan and no deploy.
 func TestAccServiceResource_PreParityStateRefreshesClean_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-transition"

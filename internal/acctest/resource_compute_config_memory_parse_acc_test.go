@@ -124,6 +124,7 @@ func newMemoryParseMockServer(t *testing.T) *httptest.Server {
 }
 
 func TestAccComputeConfigResource_MemoryUnitStringParsesToBytes_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMemoryParseMockServer(t)
