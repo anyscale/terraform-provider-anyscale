@@ -10,19 +10,20 @@
 #   check-agent-names.sh --stdin        scan commit messages piped on stdin (CI)
 #   check-agent-names.sh FILE...        scan files (pre-commit, CI)
 #
-# Paths under .crystl/, .claude/, .agents/ and the two agent instruction files
-# are skipped: they legitimately describe the rule.
+# Paths under .crystl/, .claude/, .agents/, the two agent instruction files and
+# scripts/court-up.sh (which launches the court) are skipped: they name the
+# agents on purpose.
 set -euo pipefail
 
 p="tfp"
-roles="architect|forge|assayer|scribe|shipwright"
+roles="architect|forge|assayer|scribe|shipwright|hand|crossreview"
 # Names such as tfp-<role>, and crystl/<shard> branch names (but not the
 # .crystl/ directory).
-pattern="${p}-(${roles})|(^|[^.A-Za-z])crystl/[A-Za-z0-9]"
+pattern="${p}-(${roles})([^A-Za-z0-9]|$)|(^|[^.A-Za-z])crystl/[A-Za-z0-9]"
 
 skip() {
   case "$1" in
-    .crystl/* | .claude/* | .agents/* | AGENTS.md | CLAUDE.md | .github/scripts/check-agent-names.sh) return 0 ;;
+    .crystl/* | .claude/* | .agents/* | AGENTS.md | CLAUDE.md | scripts/court-up.sh | .github/scripts/check-agent-names.sh) return 0 ;;
   esac
   return 1
 }
