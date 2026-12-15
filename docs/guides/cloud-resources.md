@@ -38,7 +38,7 @@ pass the complete URI in `object_storage.bucket_name` yourself; unlike AWS's `s3
 doesn't already start with `abfss://` fails at plan time.
 
 Kubernetes (`compute_stack = "K8S"`) is supported for AWS, GCP, and Azure, via either the
-**all-in-one pattern** (`anyscale_cloud` with an embedded `kubernetes_config` block) or the
+**all-in-one pattern** (`anyscale_cloud` with an embedded `kubernetes_config` attribute) or the
 **multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both with `compute_stack = "K8S"`; see below for why the parent needs it). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
 for cluster requirements and how `kubernetes_config`'s fields map to the Anyscale Operator installation.
 Previously, a K8S-only configuration was misclassified as an empty cloud
@@ -75,7 +75,7 @@ backend issue under investigation, not something this provider can currently ret
 
 An all-in-one `anyscale_cloud` (one with `aws_config`, `gcp_config`, `azure_config`, or
 `kubernetes_config`) is checked for what it needs before any cloud is created: `compute_stack`, a `region`
-(inferred only from `aws_config.subnet_ids_to_az`, so set it explicitly otherwise), and the blocks its
+(inferred only from `aws_config.subnet_ids_to_az`, so set it explicitly otherwise), and the config groups its
 provider and compute stack require. A gap fails at plan time when the values are known, otherwise at the
 start of apply, and in neither case leaves a cloud behind. The checks do not apply when a cloud with the same
 `name` already exists, since apply adopts it instead of creating one; a plan that would otherwise fail looks the
@@ -239,7 +239,7 @@ If you don't set `credentials` explicitly, the provider derives one: from `aws_c
 a VM cloud, or from `kubernetes_config.anyscale_operator_iam_identity` for a Kubernetes cloud on AWS,
 GCP, or Azure alike. The Kubernetes derivation is ceremonial — real authentication is the operator's
 own workload identity, not this field — but it's a real, valid credential, not a placeholder. Only when
-derivation itself comes up empty (most commonly: a VM cloud's config block is present but left out the
+derivation itself comes up empty (most commonly: a VM cloud's config attribute is present but left out the
 actual role or service-account field, or a Kubernetes cloud omits `anyscale_operator_iam_identity`
 entirely) does the provider fall back to generating a placeholder so `apply` can still succeed — the
 resulting cloud won't be able to provision any real infrastructure. For an all-in-one cloud that hits
@@ -320,14 +320,14 @@ File storage's `mount_path` and `mount_targets` are not read back from Anyscale 
 ## Importing an existing cloud
 
 If you already manage a cloud's configuration through this provider, upgrading changes nothing:
-config blocks are never touched by regular `plan`/`apply` reads, only by `terraform import` itself, so
+config attributes are never touched by regular `plan`/`apply` reads, only by `terraform import` itself, so
 there's nothing new for an already-populated state to notice.
 
 Plain `terraform import` on `anyscale_cloud` or `anyscale_cloud_resource` used to leave every config
-block null (import only ever set `id`), which meant the next `plan` saw your `.tf` configuration as a
+group null (import only ever set `id`), which meant the next `plan` saw your `.tf` configuration as a
 brand new addition to a `RequiresReplace` attribute and forced a destructive replace of a live cloud.
 Import now also recovers `object_storage` and `file_storage` directly from the live resource, in
-addition to the block(s) the compute stack requires:
+addition to the config group(s) the compute stack requires:
 
 - A **VM** cloud/resource recovers `aws_config` (AWS) or `gcp_config` (GCP) — whichever matches its
   provider — plus `object_storage` and `file_storage` whenever the live resource actually has them.
@@ -337,12 +337,12 @@ addition to the block(s) the compute stack requires:
   K8S regardless of provider, Azure included, so both have always been recovered — plus `file_storage`
   whenever the live resource actually has it, which is new.
 - `aws_config`, `gcp_config`, and `azure_config` are still **never** recovered for a K8S cloud/resource,
-  even if you actually configured one: K8S doesn't require a provider-specific block the way VM does,
+  even if you actually configured one: K8S doesn't require a provider-specific attribute the way VM does,
   and unlike `object_storage`/`file_storage` these remain out of scope for import recovery. Add these
   to your `.tf` after importing if you use them; expect a replace on the next `apply`; there's no
-  supported way around that for these specific blocks.
+  supported way around that for these specific attributes.
 
-Import needs the cloud's resource listing to recover those blocks, so `terraform import
+Import needs the cloud's resource listing to recover those groups, so `terraform import
 anyscale_cloud` fails if that request fails rather than importing without them; retry the import.
 
 If the cloud's configuration lives in separate `anyscale_cloud_resource` resources and the `anyscale_cloud` itself sets none of `aws_config`, `gcp_config` or `kubernetes_config`, import it as `cloud_id:empty`. Import then recovers none of those blocks, so the plan after import is empty. Without `:empty`, the plan shows a one-time in-place update that removes the recovered blocks from state. Import each `anyscale_cloud_resource` separately.
@@ -361,7 +361,7 @@ One tradeoff worth knowing: at import time the provider can't see your `.tf`, on
 `object_storage` and `file_storage` recover whatever genuinely exists on the backend regardless of what
 your configuration declares (with one deliberate exception — see `mount_targets` below). If a cloud's storage was auto-provisioned (or configured outside
 Terraform) and was never written into your `.tf`, importing it now surfaces a one-time reconcile diff
-on the very next `plan` — where before, that same gap stayed silent because these blocks were never
+on the very next `plan` — where before, that same gap stayed silent because these groups were never
 recovered at all. This is the intended tradeoff: a reviewable diff is safer than the destructive
 replace this fix exists to prevent. It also only ever affects a fresh `terraform import` from here
 forward — none of this runs outside `ImportState`, so an already-imported, already-applied cloud's
@@ -412,7 +412,7 @@ A few more things worth knowing:
 - Importing an `anyscale_cloud` that was originally created empty (the multi-resource cloud pattern) but already has a
   resource attached looks, from the API, identical to one created all-in-one — both simply have a
   default resource present. Importing in that situation recovers the resource's config - the required
-  provider block plus `object_storage`/`file_storage` whenever present - into the *cloud's* own
+  provider config plus `object_storage`/`file_storage` whenever present - into the *cloud's* own
   configuration, as if it were all-in-one. If you're recovering a multi-resource cloud deployment,
   import the `anyscale_cloud_resource` itself as well to get resource-level configuration into the
   right place.

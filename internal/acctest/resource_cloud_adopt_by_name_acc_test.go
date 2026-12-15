@@ -86,13 +86,13 @@ resource "anyscale_cloud" "test" {
   name           = %q
   cloud_provider = "AWS"
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-adopt"
     subnet_ids         = ["subnet-a"]
     security_group_ids = ["sg-adopt"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "s3://adopt-bucket"
   }
 }

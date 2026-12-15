@@ -177,7 +177,7 @@ func TestAccCloudResourceResource_FileStorageInPlaceUpdate_MockServer(t *testing
 		fileStorage := ""
 		if pvc != "" {
 			fileStorage = fmt.Sprintf(`
-  file_storage {
+  file_storage = {
     persistent_volume_claim = %q
   }
 `, pvc)
@@ -190,12 +190,12 @@ resource "anyscale_cloud_resource" "test" {
   region         = "us-central1"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-cres-fs-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-cres-fs-update-bucket"
   }
 %[3]s%[4]s}

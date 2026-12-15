@@ -31,7 +31,7 @@ resource "anyscale_cloud_resource" "primary" {
   cloud_provider = "GCP"
 
   # Kubernetes Configuration (required for K8S compute_stack)
-  kubernetes_config {
+  kubernetes_config = {
     # IAM role ARN for the Anyscale operator running in EKS (required)
     anyscale_operator_iam_identity = google_service_account.gke_nodes.email
 
@@ -48,7 +48,7 @@ resource "anyscale_cloud_resource" "primary" {
   # scenario never imports, so it can't cover an import round-trip fix -
   # that regression guard lives in the acctest suite instead), simply
   # because there's no reason to change a value that already works.
-  object_storage {
+  object_storage = {
     bucket_name = module.anyscale_cloudstorage.cloudstorage_bucket_name
   }
 }

@@ -79,7 +79,7 @@ resource "anyscale_cloud" "test" {
   region           = "us-east-2"
   is_private_cloud = true
 
-  aws_config {
+  aws_config = {
     vpc_id            = "vpc-storagetest"
     subnet_ids_to_az = {
       "subnet-storagetest1" = "us-east-2a"
@@ -92,13 +92,13 @@ resource "anyscale_cloud" "test" {
   }
 
   # Customer mirror: bucket_name ONLY - no region, no endpoint.
-  object_storage {
+  object_storage = {
     bucket_name = "my-bucket"
   }
 
   # Customer mirror: file_storage_id only - mount_path omitted (resolves to
   # null; AWS has no backend field for it).
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-storagetest123"
   }
 }
@@ -174,7 +174,7 @@ resource "anyscale_cloud" "test" {
   region           = "us-east-2"
   is_private_cloud = true
 
-  aws_config {
+  aws_config = {
     vpc_id            = "vpc-mounttargets"
     subnet_ids_to_az = {
       "subnet-mounttargets1" = "us-east-2a"
@@ -186,11 +186,11 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_mounttargets-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-mounttargets-bucket"
   }
 
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-mt123"
 %s
   }
@@ -343,16 +343,16 @@ resource "anyscale_cloud" "test" {
   region           = "us-east-2"
   is_private_cloud = true
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/storagetest-k8s-operator"
     zones                          = ["us-east-2a", "us-east-2b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-k8s-bucket"
   }
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "storagetest-pvc"
   }
 }

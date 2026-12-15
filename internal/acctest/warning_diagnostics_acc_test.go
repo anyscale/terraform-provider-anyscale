@@ -115,7 +115,7 @@ resource "anyscale_cloud" "test" {
   cloud_provider = "AWS"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/fake"
     namespace                      = "custom-ns"
     ingress_host                   = "anyscale.example.com"
@@ -124,7 +124,7 @@ resource "anyscale_cloud" "test" {
     kubeconfig_path                = "/tmp/kubeconfig"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "fake-bucket"
   }
 }
@@ -231,7 +231,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-test123"
     subnet_ids_to_az   = { "subnet-test1" = "us-east-2a" }
     security_group_ids = ["sg-test1"]

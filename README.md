@@ -82,7 +82,7 @@ provider "anyscale" {
   - Anyscale Scheduler configuration
 - Currently supported ephemeral resources:
   - Service credentials (live service authentication token, never stored in state)
-- **Automatic Detection**: Cloud provider is detected from configuration blocks; region is inferred only from AWS `subnet_ids_to_az`
+- **Automatic Detection**: Cloud provider is detected from the configuration attributes; region is inferred only from AWS `subnet_ids_to_az`
 - **Flexible Authentication**: Environment variable, credentials file, or provider configuration
 
 ## Current Limitations

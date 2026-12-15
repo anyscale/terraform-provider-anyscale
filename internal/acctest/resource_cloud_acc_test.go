@@ -211,7 +211,7 @@ resource "anyscale_cloud" "test" {
 
 %s
 
-  object_storage {
+  object_storage = {
     // Deliberately BARE (no gs:// prefix) - this is the realistic example
     // form (examples/gcp-gke-basic wires the same bare module output) and is
     // what surfaced a real bug live via ANYSCALE_TEST_REAL_INFRA=1:

@@ -28,7 +28,7 @@ resource "anyscale_cloud" "primary" {
   # available but is gated per organization, so this example leaves it off.
   aggregated_logs_enabled = true
 
-  # No gcp_config, object_storage, or file_storage blocks
+  # No gcp_config, object_storage, or file_storage attributes
   # This creates an "empty" cloud - resources attached via anyscale_cloud_resource
 
 }
@@ -49,7 +49,7 @@ resource "anyscale_cloud_resource" "primary" {
   is_private    = var.is_private_cloud
 
   # GCP Configuration
-  gcp_config {
+  gcp_config = {
     project_id    = module.google_anyscale_v2.project_id
     provider_name = module.google_anyscale_v2.iam_workload_identity_provider_name
     vpc_name      = module.google_anyscale_v2.vpc_name
@@ -71,21 +71,18 @@ resource "anyscale_cloud_resource" "primary" {
   }
 
   # Object Storage (GCS)
-  object_storage {
+  object_storage = {
     bucket_name = module.google_anyscale_v2.cloudstorage_bucket_name
   }
 
   # File Storage (Filestore) - only if enabled
-  dynamic "file_storage" {
-    for_each = var.enable_filestore ? [1] : []
-    content {
-      file_storage_id = module.google_anyscale_v2.filestore_name
-      mount_path      = "/mnt/shared"
-      mount_targets = [{
-        address = module.google_anyscale_v2.filestore_ip_addresses[0]
-        zone    = var.gcp_zone
-      }]
-    }
-  }
+  file_storage = var.enable_filestore ? {
+    file_storage_id = module.google_anyscale_v2.filestore_name
+    mount_path      = "/mnt/shared"
+    mount_targets = [{
+      address = module.google_anyscale_v2.filestore_ip_addresses[0]
+      zone    = var.gcp_zone
+    }]
+  } : null
 
 }

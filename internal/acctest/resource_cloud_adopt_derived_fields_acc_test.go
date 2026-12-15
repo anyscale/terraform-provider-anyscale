@@ -66,14 +66,14 @@ resource "anyscale_cloud" "test" {
   region         = "us-east-2"
   compute_stack  = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-adopt"
     subnet_ids         = ["subnet-a"]
     security_group_ids = ["sg-adopt"]
     %s
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "s3://adopt-bucket"
   }
   %s
@@ -97,7 +97,7 @@ func TestAccCloudResource_AdoptByNameResolvesDerivedFields(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config: adoptDerivedConfig(server.URL, `memorydb_cluster_name = "adopt-memdb"`, `
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-adopt"
   }`),
 			ConfigPlanChecks: resource.ConfigPlanChecks{

@@ -72,8 +72,13 @@ func TestCloudResourceSchema_EveryReplaceModifierIsPrimaryGuarded(t *testing.T) 
 					types = append(types, fmt.Sprintf("%T", m))
 				}
 				walkAttrs(p+".", a.NestedObject.Attributes)
+			case schema.SingleNestedAttribute:
+				for _, m := range a.PlanModifiers {
+					types = append(types, fmt.Sprintf("%T", m))
+				}
+				walkAttrs(p+".", a.Attributes)
 			case schema.Int64Attribute, schema.SetAttribute, schema.ObjectAttribute,
-				schema.SingleNestedAttribute, schema.SetNestedAttribute,
+				schema.SetNestedAttribute,
 				schema.MapNestedAttribute, schema.NumberAttribute, schema.Float64Attribute,
 				schema.Int32Attribute, schema.Float32Attribute, schema.DynamicAttribute:
 				t.Errorf("%s: attribute type %T is not covered by this test or by a guard wrapper; add both", p, a)

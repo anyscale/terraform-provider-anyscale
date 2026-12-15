@@ -237,12 +237,12 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = %[2]q
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = %[3]q
   }
 %[4]s%[5]s}
@@ -261,12 +261,12 @@ resource "anyscale_cloud_resource" "test" {
   region         = "us-central1"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = %[3]q
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = %[4]q
   }
 %[5]s%[6]s}
@@ -279,7 +279,7 @@ func derivedFSBlock(id string) string {
 		return ""
 	}
 	return fmt.Sprintf(`
-  file_storage {
+  file_storage = {
     file_storage_id = %q
   }
 `, id)
@@ -442,7 +442,7 @@ func runFileStorageUpdateKeepsNullMountTargets(t *testing.T, kind derivedFSKind,
 			{
 				PreConfig: func() { backend.noDeriveOnAdd.Store(false) },
 				Config: kind.config(server.URL, cloudID, resName, `
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-a"
     mount_path      = "/explicit"
   }
@@ -612,12 +612,12 @@ resource "anyscale_cloud" "test" {
   name           = %[1]q
   cloud_provider = "GCP"
 %[2]s%[3]s
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = %[4]q
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = %[5]q
   }
 }

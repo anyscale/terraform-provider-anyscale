@@ -91,12 +91,12 @@ resource "anyscale_cloud_resource" "k8s" {
   region         = "us-west-2"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/op"
     zones                          = ["us-west-2a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "k8s-bucket"
   }
 }
@@ -208,7 +208,7 @@ resource "anyscale_cloud_resource" "vm" {
   region         = "us-west-2"
   compute_stack  = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-guard"
     subnet_ids_to_az = {
       "subnet-guard" = "us-west-2a"
@@ -219,7 +219,7 @@ resource "anyscale_cloud_resource" "vm" {
     external_id               = "guard-ext"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "vm-bucket"
   }
 }

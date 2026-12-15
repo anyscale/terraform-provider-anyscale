@@ -137,7 +137,7 @@ resource "anyscale_cloud" "primary" {
   is_private_cloud = false
   auto_add_user    = false
 
-  gcp_config {
+  gcp_config = {
     project_id    = module.google_anyscale_v2.project_id
     provider_name = module.google_anyscale_v2.iam_workload_identity_provider_name
     vpc_name      = module.google_anyscale_v2.vpc_name
@@ -149,7 +149,7 @@ resource "anyscale_cloud" "primary" {
     firewall_policy_names = [module.google_anyscale_v2.vpc_firewall_policy_name]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = module.google_anyscale_v2.cloudstorage_bucket_name
     region      = "us-central1"
   }

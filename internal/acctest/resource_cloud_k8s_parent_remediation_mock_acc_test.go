@@ -152,11 +152,11 @@ resource "anyscale_cloud_resource" "test" {
   region         = "us-west-2"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/op"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "s3://k8sparent-bucket"
   }
 }

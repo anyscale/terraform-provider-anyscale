@@ -37,16 +37,16 @@ names.
   from a fixed role name so the cloud can name it before the module creates it), plus
   `aggregated_logs_enabled` hardcoded to `true` (fixed in this example, not exposed as variables;
   `lineage_tracking_enabled` is left off because it is gated per organization). It deliberately has no
-  `aws_config`, `object_storage`, or `file_storage` block of its own - that's what makes it "empty," and it's why
+  `aws_config`, `object_storage`, or `file_storage` attribute of its own - that's what makes it "empty," and it's why
   the `is_empty_cloud` output below reads `true`
 - A separate `anyscale_cloud_resource.primary`, attached via `cloud_id = anyscale_cloud.primary.id`
   and sharing the same `name` value (`var.cloud_name` again - safe, since a resource's `name` only
   has to be unique per cloud, not globally), carrying `region`, `compute_stack = "VM"`, `is_private`
-  (from the same `var.is_private_cloud`), the `aws_config` block (VPC/subnets/security group/IAM
+  (from the same `var.is_private_cloud`), the `aws_config` attribute (VPC/subnets/security group/IAM
   roles from the module, plus MemoryDB fields populated only when `enable_memorydb = true`), and
-  the `object_storage` block
-- A `dynamic "file_storage"` block on that same resource, present only when `enable_efs = true`
-  (`for_each = var.enable_efs ? [1] : []`) - when enabled it wires up the module's EFS file system
+  the `object_storage` attribute
+- A `file_storage` attribute on that same resource, set only when `enable_efs = true`
+  (`var.enable_efs ? {...} : null`) - when enabled it wires up the module's EFS file system
   and its first mount target IP
 - Optionally, when the respective toggle is on: an EFS file system (`enable_efs`) and a MemoryDB
   cluster for Ray GCS fault tolerance (`enable_memorydb`) - both `false` by default, so a plain
@@ -117,7 +117,7 @@ infrastructure a plain `terraform apply` creates.
 | `common_prefix` | Prefix for AWS resource names; must be unique per scenario/run, max 30 chars | `as-aws-vm-` |
 | `anyscale_s3_force_destroy` | Allow `terraform destroy` to remove a non-empty S3 bucket | `true` |
 | `tags` | A map of tags applied to every taggable resource | `{test = "true", environment = "test"}` |
-| `enable_efs` | Attach an EFS file system via a `dynamic "file_storage"` block | `false` |
+| `enable_efs` | Attach an EFS file system via the `file_storage` attribute | `false` |
 | `enable_memorydb` | Wire a MemoryDB cluster into `aws_config` for Ray GCS fault tolerance | `false` |
 | `vpc_cidr_block` | CIDR block for the VPC the cloud foundation module creates | `172.24.0.0/16` |
 | `vpc_public_subnets` | Public subnet CIDR blocks within the VPC | `["172.24.21.0/24", "172.24.22.0/24", "172.24.23.0/24"]` |

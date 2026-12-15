@@ -4,7 +4,7 @@ Creates a new GCP project and registers it with Anyscale as a `VM` cloud, using 
 **multi-resource cloud pattern**: an empty `anyscale_cloud` resource, followed by a separate
 `anyscale_cloud_resource` that attaches the actual GCP configuration to it. This is the
 consolidated ("full") GCP VM scenario - unlike [`gcp-vm-basic`](../gcp-vm-basic/)'s all-in-one
-pattern (a single resource with an embedded `gcp_config` block), the cloud and its resource
+pattern (a single resource with an embedded `gcp_config` attribute), the cloud and its resource
 deployment are managed as two independent resources here, and Filestore (shared storage) and
 Memorystore (Ray GCS fault tolerance) are both available as opt-in feature toggles rather than
 omitted outright.
@@ -32,12 +32,12 @@ in place of Filestore and Memorystore), see [`aws-vm`](../aws-vm/).
   `aggregated_logs_enabled` toggle (hardcoded `true` in this example; `lineage_tracking_enabled` is
   left off because it is gated per organization). No `gcp_config`, `object_storage`, or `file_storage`
   block lives on the cloud itself - following the multi-resource pattern's rule that
-  `compute_stack` and the provider config blocks belong on the attached resource, not the parent
+  `compute_stack` and the provider config attributes belong on the attached resource, not the parent
   cloud
 - A separate `anyscale_cloud_resource` (`anyscale_cloud_resource.primary`) attached to that cloud
   via `cloud_id`, carrying the real `gcp_config` (project, workload identity provider, VPC,
   subnet, both service accounts, firewall policy, and the Memorystore endpoint when enabled), the
-  `object_storage` block for the GCS bucket, and a conditional `file_storage` block for Filestore
+  `object_storage` attribute for the GCS bucket, and a conditional `file_storage` attribute for Filestore
   when enabled
 
 Note that `is_private_cloud` (on the cloud) and `is_private` (on the cloud resource) are two

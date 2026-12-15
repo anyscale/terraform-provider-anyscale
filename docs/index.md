@@ -110,6 +110,7 @@ Concepts & Reference:
 
 - [Kitchen Sink: A Tour of the Provider](guides/kitchen-sink-tour.md) - once the basics feel comfortable, a representative subset of this provider's resources and data sources, wired together.
 - [RBAC: Roles Across Organizations, Clouds, and Projects](guides/rbac.md) - how access control is split across the organization, cloud, and project scopes.
+- [Upgrading to v0.47.0: Cloud Config Is Now Set With `=`](guides/v0.47-config-attributes.md) - the one-line syntax change for `aws_config`, `object_storage`, `file_storage` and the other cloud config groups; no state changes.
 - [Cloud Resources: Provider Support, Naming, and Known Limitations](guides/cloud-resources.md) - cloud provider support and naming differences between the Cloud resources and data sources.
 - [Compute Config: Versioning, Identity, and Write-Only Fields](guides/compute-config.md) - the versioning model and identity attributes behind the schema table.
 - [Compute Config: Adopting an Existing Name](guides/compute-config-existing-name.md) - what to do when a create is refused because the name already exists in the cloud.

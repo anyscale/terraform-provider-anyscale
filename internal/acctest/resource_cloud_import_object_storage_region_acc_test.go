@@ -140,7 +140,7 @@ resource "anyscale_cloud" "test" {
   region           = "us-east-2"
   is_private_cloud = true
 
-  aws_config {
+  aws_config = {
     vpc_id            = "vpc-storageregiontest"
     subnet_ids_to_az = {
       "subnet-storageregiontest1" = "us-east-2a"
@@ -156,7 +156,7 @@ resource "anyscale_cloud" "test" {
   # the cloud's own region. Not an oversight - do not "clean up" to match
   # the omitted-region test next door; that would test a different (already
   # fine) case.
-  object_storage {
+  object_storage = {
     bucket_name = "my-region-bucket"
     region      = "us-east-2"
   }
@@ -262,7 +262,7 @@ resource "anyscale_cloud" "test" {
   region           = "us-east-2"
   is_private_cloud = true
 
-  aws_config {
+  aws_config = {
     vpc_id            = "vpc-storageregionselfheal"
     subnet_ids_to_az = {
       "subnet-storageregionselfheal1" = "us-east-2a"
@@ -274,7 +274,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_storageregionselfheal-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-selfheal-bucket"%s
   }
 }
@@ -389,7 +389,7 @@ resource "anyscale_cloud_resource" "test" {
   compute_stack = "VM"
   region        = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id            = "vpc-storageregiontestplural"
     subnet_ids_to_az = {
       "subnet-storageregiontestplural1" = "us-east-2a"
@@ -403,7 +403,7 @@ resource "anyscale_cloud_resource" "test" {
 
   # THE explicit-equal case, same as the singular resource's test - region
   # set on purpose, to the same value as the cloud's own region.
-  object_storage {
+  object_storage = {
     bucket_name = "my-region-bucket-plural"
     region      = "us-east-2"
   }

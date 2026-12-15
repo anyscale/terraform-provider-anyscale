@@ -1,7 +1,7 @@
 # GCP VM Basic Example
 
 Creates a new GCP project and registers it with Anyscale as a `VM` cloud, using the **all-in-one
-pattern** (a single `anyscale_cloud` resource with an embedded `gcp_config` block). Unlike
+pattern** (a single `anyscale_cloud` resource with an embedded `gcp_config` attribute). Unlike
 `gcp-gke-basic`'s Kubernetes pattern, this is the simplest possible path to a working Anyscale
 cloud on GCP: no Kubernetes cluster, no Filestore, no Memorystore - just a project, a VPC, a GCS
 bucket, and the service accounts Anyscale needs to manage VM-based Ray clusters.

@@ -18,7 +18,7 @@ resource "anyscale_cloud" "primary" {
   auto_add_user    = var.auto_add_user
 
   # AWS Configuration
-  aws_config {
+  aws_config = {
     vpc_id           = module.aws_anyscale_v2.anyscale_vpc_id
     subnet_ids_to_az = module.aws_anyscale_v2.anyscale_vpc_public_subnet_ids_az_map
 
@@ -30,10 +30,10 @@ resource "anyscale_cloud" "primary" {
   }
 
   # Object Storage (S3)
-  object_storage {
+  object_storage = {
     bucket_name = module.aws_anyscale_v2.anyscale_s3_bucket_id
   }
 
-  # No file_storage block - EFS disabled
+  # No file_storage attribute - EFS disabled
 
 }

@@ -706,9 +706,8 @@ func regionModifierTestSchema() schema.Schema {
 			"region": schema.StringAttribute{
 				Optional: true,
 			},
-		},
-		Blocks: map[string]schema.Block{
-			"object_storage": schema.SingleNestedBlock{
+			"object_storage": schema.SingleNestedAttribute{
+				Optional: true,
 				Attributes: map[string]schema.Attribute{
 					"bucket_name": schema.StringAttribute{Optional: true},
 					"region": schema.StringAttribute{

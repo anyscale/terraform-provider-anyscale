@@ -143,12 +143,12 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-east-2"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/forbidden-operator"
     zones                          = ["us-east-2a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "forbidden-bucket"
   }
 }
@@ -229,12 +229,12 @@ resource "anyscale_cloud_resource" "test" {
   compute_stack = "K8S"
   region        = "us-east-2"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/forbidden-operator"
     zones                          = ["us-east-2a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "forbidden-bucket"
   }
 }

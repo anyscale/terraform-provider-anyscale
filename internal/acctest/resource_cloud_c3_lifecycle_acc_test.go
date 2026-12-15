@@ -159,7 +159,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-real123"
     subnet_ids_to_az = {
       "subnet-real1" = "us-east-2a"
@@ -172,7 +172,7 @@ resource "anyscale_cloud" "test" {
     external_id                = "org_real-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-bucket-name"
   }
 }
@@ -237,7 +237,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-central1"
 
-  gcp_config {
+  gcp_config = {
     project_id                         = "real-gcp-project"
     vpc_name                           = "real-vpc"
     subnet_names                       = ["real-subnet-1"]
@@ -245,7 +245,7 @@ resource "anyscale_cloud" "test" {
     dataplane_service_account_email    = "real-dp@real-gcp-project.iam.gserviceaccount.com"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "gs://real-gcs-bucket"
   }
 }
@@ -303,11 +303,11 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   # region deliberately omitted
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/real-k8s-operator"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-k8s-bucket"
   }
 }
@@ -360,17 +360,17 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-east-2"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/real-k8s-operator"
     zones                          = ["us-east-2a", "us-east-2b"]
     redis_endpoint                 = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-k8s-bucket"
   }
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "real-pvc-name"
   }
 }
@@ -439,17 +439,17 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "real-gke-operator@real-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
     redis_endpoint                 = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "gs://real-gke-bucket"
   }
 
-  file_storage {
+  file_storage = {
     csi_ephemeral_volume_driver = "ephemeral.csi.example.com"
   }
 }
@@ -587,12 +587,12 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-east-2"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/cold-import-operator"
     zones                          = ["us-east-2a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "cold-import-bucket"
   }
 }
@@ -632,12 +632,12 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-east-2"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/cold-import-operator"
     zones                          = ["us-east-2a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "cold-import-bucket"
   }
 }
@@ -711,7 +711,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id       = "vpc-real123"
     subnet_ids_to_az = {
       "subnet-real1" = "us-east-2a"
@@ -723,7 +723,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_real-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-bucket-name"
   }
 }

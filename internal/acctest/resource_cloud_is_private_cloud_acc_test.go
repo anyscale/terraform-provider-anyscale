@@ -228,7 +228,7 @@ resource "anyscale_cloud_resource" "test" {
 
 ` + awsConfigBlockLifecycle("ipc") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-ipc"
   }
 }

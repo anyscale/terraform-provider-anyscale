@@ -22,7 +22,7 @@ resource "anyscale_cloud" "primary" {
   # available but is gated per organization, so this example leaves it off.
   aggregated_logs_enabled = true
 
-  # No aws_config, object_storage, or file_storage blocks
+  # No aws_config, object_storage, or file_storage attributes
   # This creates an "empty" cloud - resources attached via anyscale_cloud_resource
 
 }
@@ -43,7 +43,7 @@ resource "anyscale_cloud_resource" "primary" {
   is_private    = var.is_private_cloud
 
   # AWS Configuration
-  aws_config {
+  aws_config = {
     vpc_id           = module.aws_anyscale_v2.anyscale_vpc_id
     subnet_ids_to_az = module.aws_anyscale_v2.anyscale_vpc_public_subnet_ids_az_map
 
@@ -60,20 +60,17 @@ resource "anyscale_cloud_resource" "primary" {
   }
 
   # Object Storage (S3)
-  object_storage {
+  object_storage = {
     bucket_name = module.aws_anyscale_v2.anyscale_s3_bucket_id
   }
 
   # File Storage (EFS) - only if enabled
-  dynamic "file_storage" {
-    for_each = var.enable_efs ? [1] : []
-    content {
-      file_storage_id = module.aws_anyscale_v2.anyscale_efs_id
+  file_storage = var.enable_efs ? {
+    file_storage_id = module.aws_anyscale_v2.anyscale_efs_id
 
-      mount_targets = [{
-        address = module.aws_anyscale_v2.anyscale_efs_mount_target_ips[0]
-      }]
-    }
-  }
+    mount_targets = [{
+      address = module.aws_anyscale_v2.anyscale_efs_mount_target_ips[0]
+    }]
+  } : null
 
 }

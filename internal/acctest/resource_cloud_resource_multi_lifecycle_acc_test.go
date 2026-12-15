@@ -353,7 +353,7 @@ resource "anyscale_cloud_resource" "a" {
 
 ` + awsConfigBlockLifecycle("a") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-a"
   }
 }
@@ -367,7 +367,7 @@ resource "anyscale_cloud_resource" "b" {
 
 ` + awsConfigBlockLifecycle("b") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-b"
   }
 }
@@ -421,7 +421,7 @@ resource "anyscale_cloud_resource" "a" {
 
 ` + awsConfigBlockLifecycle("a") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-a"
   }
 }
@@ -434,7 +434,7 @@ resource "anyscale_cloud_resource" "b" {
 
 ` + awsConfigBlockLifecycle("b") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-b"
   }
 }
@@ -488,7 +488,7 @@ resource "anyscale_cloud_resource" "a" {
 
 ` + awsConfigBlockLifecycle("a") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-a"
   }
 }
@@ -536,7 +536,7 @@ resource "anyscale_cloud_resource" "a" {
 
 ` + awsConfigBlockLifecycle("a") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-a"
   }
 }
@@ -550,7 +550,7 @@ resource "anyscale_cloud_resource" "b" {
 
 ` + awsConfigBlockLifecycle("b") + `
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-b"
   }
 }

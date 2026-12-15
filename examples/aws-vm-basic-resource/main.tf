@@ -13,7 +13,7 @@ resource "anyscale_cloud" "primary" {
   cloud_provider = "AWS"
   region         = var.aws_region
   credentials    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.access_role_name}"
-  # No file_storage block - EFS disabled
+  # No file_storage attribute - EFS disabled
   auto_add_user = var.auto_add_user
 }
 
@@ -32,7 +32,7 @@ resource "anyscale_cloud_resource" "primary" {
   is_private    = var.is_private_cloud
 
   # AWS Configuration
-  aws_config {
+  aws_config = {
     vpc_id           = module.aws_anyscale_v2.anyscale_vpc_id
     subnet_ids_to_az = module.aws_anyscale_v2.anyscale_vpc_public_subnet_ids_az_map
 
@@ -44,7 +44,7 @@ resource "anyscale_cloud_resource" "primary" {
   }
 
   # Object Storage (S3)
-  object_storage {
+  object_storage = {
     bucket_name = module.aws_anyscale_v2.anyscale_s3_bucket_id
   }
 

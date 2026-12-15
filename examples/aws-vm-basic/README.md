@@ -1,7 +1,7 @@
 # AWS VM Basic Example
 
 Creates a new AWS VPC and registers it with Anyscale as a `VM` cloud, using the **all-in-one
-pattern** (a single `anyscale_cloud` resource with an embedded `aws_config` block). Unlike
+pattern** (a single `anyscale_cloud` resource with an embedded `aws_config` attribute). Unlike
 `gcp-gke-basic`'s Kubernetes pattern, this is the simplest possible path to a working Anyscale
 cloud on AWS: no Kubernetes cluster, no EFS, no MemoryDB - just a VPC, an S3 bucket, and the IAM
 roles Anyscale needs to manage VM-based Ray clusters in your account.

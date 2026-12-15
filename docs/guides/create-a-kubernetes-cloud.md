@@ -147,12 +147,12 @@ resource "anyscale_cloud" "primary" {
   region         = "us-east-2"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = aws_iam_role.anyscale_operator.arn
     zones                          = module.anyscale_vpc.availability_zones
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = module.anyscale_s3.s3_bucket_id
     region      = "us-east-2"
   }

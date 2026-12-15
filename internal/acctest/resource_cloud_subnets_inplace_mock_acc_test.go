@@ -540,7 +540,7 @@ resource "anyscale_cloud" "test" {
   region         = "us-east-2"
 %s
 
-  aws_config {
+  aws_config = {
     vpc_id                      = "vpc-realct123"
     security_group_ids          = ["sg-realct1"]
     controlplane_iam_role_arn   = "arn:aws:iam::123456789012:role/real-crossaccount"
@@ -550,7 +550,7 @@ resource "anyscale_cloud" "test" {
     %s
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-ct-bucket"
   }
 }
@@ -983,7 +983,7 @@ resource "anyscale_cloud_resource" "test" {
   region        = "us-east-2"
   compute_stack = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id                      = "vpc-realct123"
     security_group_ids          = ["sg-realct1"]
     controlplane_iam_role_arn   = "arn:aws:iam::123456789012:role/real-crossaccount"

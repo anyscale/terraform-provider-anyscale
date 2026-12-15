@@ -86,7 +86,7 @@ resource "anyscale_cloud" "test" {
   region           = "us-east-2"
   is_private_cloud = true
 
-  aws_config {
+  aws_config = {
     vpc_id            = "vpc-memorydbtest"
     subnet_ids_to_az = {
       "subnet-memorydbtest1" = "us-east-2a"

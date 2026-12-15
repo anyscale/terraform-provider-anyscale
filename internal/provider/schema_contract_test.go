@@ -504,9 +504,9 @@ func TestComputeConfigCC6DataSourceTopologyParity(t *testing.T) {
 func assertFileStorageUpdatableInPlace(t *testing.T, s schema.Schema) {
 	t.Helper()
 
-	fileStorageBlock, ok := s.Blocks["file_storage"].(schema.SingleNestedBlock)
+	fileStorageBlock, ok := s.Attributes["file_storage"].(schema.SingleNestedAttribute)
 	if !ok {
-		t.Fatalf("file_storage is not a schema.SingleNestedBlock (got %T)", s.Blocks["file_storage"])
+		t.Fatalf("file_storage is not a schema.SingleNestedAttribute (got %T)", s.Attributes["file_storage"])
 	}
 
 	// Named explicitly rather than ranged over the map, so an attribute added
@@ -792,9 +792,9 @@ func TestMemoryDBMemorystoreFieldsComputedWithCorrectModifierOrder(t *testing.T)
 			for _, fc := range fields {
 				fc := fc
 				t.Run(fc.block+"."+fc.field, func(t *testing.T) {
-					block, ok := s.Blocks[fc.block].(schema.SingleNestedBlock)
+					block, ok := s.Attributes[fc.block].(schema.SingleNestedAttribute)
 					if !ok {
-						t.Fatalf("%s is not a schema.SingleNestedBlock (got %T)", fc.block, s.Blocks[fc.block])
+						t.Fatalf("%s is not a schema.SingleNestedAttribute (got %T)", fc.block, s.Attributes[fc.block])
 					}
 					attr, ok := block.Attributes[fc.field].(schema.StringAttribute)
 					if !ok {
@@ -853,9 +853,9 @@ func TestObjectStorageRegionSemanticEqualWithCorrectModifierOrder(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := schemaOf(t, tc.res)
-			objectStorageBlock, ok := s.Blocks["object_storage"].(schema.SingleNestedBlock)
+			objectStorageBlock, ok := s.Attributes["object_storage"].(schema.SingleNestedAttribute)
 			if !ok {
-				t.Fatalf("object_storage is not a schema.SingleNestedBlock (got %T)", s.Blocks["object_storage"])
+				t.Fatalf("object_storage is not a schema.SingleNestedAttribute (got %T)", s.Attributes["object_storage"])
 			}
 			region, ok := objectStorageBlock.Attributes["region"].(schema.StringAttribute)
 			if !ok {

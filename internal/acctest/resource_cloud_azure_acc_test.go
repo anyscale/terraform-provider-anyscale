@@ -59,17 +59,17 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "eastus"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "11111111-2222-3333-4444-555555555555"
     zones                          = ["1", "2"]
     redis_endpoint                 = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = %[1]q
   }
 
-  azure_config {
+  azure_config = {
     tenant_id = "66666666-7777-8888-9999-aaaaaaaaaaaa"
   }
 }

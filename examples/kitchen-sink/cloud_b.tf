@@ -9,7 +9,7 @@ resource "anyscale_cloud" "b" {
   region         = var.aws_region
   compute_stack  = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id             = module.anyscale_vpc.vpc_id
     subnet_ids_to_az   = module.anyscale_vpc.public_subnet_ids_az_map
     security_group_ids = [aws_security_group.shared.id]
@@ -19,7 +19,7 @@ resource "anyscale_cloud" "b" {
     external_id               = module.anyscale_iam_roles_b.iam_anyscale_access_role_external_id
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = module.anyscale_s3.s3_bucket_id
   }
 

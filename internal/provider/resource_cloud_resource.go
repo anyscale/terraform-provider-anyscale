@@ -285,11 +285,36 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
-		},
+			// ─── Object Storage ───────────────────────────────────
+			"object_storage": schema.SingleNestedAttribute{
+				Optional:            true,
+				MarkdownDescription: "Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure.",
+				Attributes: map[string]schema.Attribute{
+					"bucket_name": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "The bucket name (e.g., my-bucket for S3, gs://my-bucket for GCP). Updated in place. A bare name and its scheme-prefixed form (s3://, gs://) are treated as the same bucket for plan purposes, so a bucket written with either form imports without a diff.",
+						PlanModifiers: []planmodifier.String{
+							bucketNameSemanticEqualPlanModifier{},
+						},
+					},
+					"region": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "Bucket region, if different from the cloud resource's region. Updated in place. A value equal to the cloud resource's own region is equivalent to leaving it unset: the backend cannot store the two apart, and both read back as null. A cloud resource from an older provider version with a null value reconciles with a one-time in-place update, never a replace.",
+						PlanModifiers: []planmodifier.String{
+							// See the doc comment on
+							// regionSemanticEqualPlanModifier (cloud_helpers.go).
+							regionSemanticEqualPlanModifier{},
+						},
+					},
+					"endpoint": schema.StringAttribute{
+						Optional:            true,
+						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it on the backend.",
+					},
+				},
+			},
 
-		Blocks: map[string]schema.Block{
-			// ─── AWS Configuration ────────────────────────────────
-			"aws_config": schema.SingleNestedBlock{
+			"aws_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "AWS-specific configuration. See the [Anyscale AWS cloud configuration documentation](https://docs.anyscale.com/clouds/aws/configure) for the full set of resources Anyscale expects (VPC, subnets, IAM roles, security groups) and how they map to the fields below.",
 				Attributes: map[string]schema.Attribute{
 					"vpc_id": schema.StringAttribute{
@@ -363,9 +388,8 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 				},
 			},
-
-			// ─── GCP Configuration ────────────────────────────────
-			"gcp_config": schema.SingleNestedBlock{
+			"gcp_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "GCP-specific configuration. See the [Anyscale GCP cloud configuration documentation](https://docs.anyscale.com/clouds/gcp/configure) for the full set of resources Anyscale expects (VPC, subnets, service accounts, firewall policies) and how they map to the fields below.",
 				Attributes: map[string]schema.Attribute{
 					"project_id": schema.StringAttribute{
@@ -435,9 +459,8 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 				},
 			},
-
-			// ─── Azure Configuration ──────────────────────────────
-			"azure_config": schema.SingleNestedBlock{
+			"azure_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "Azure-specific configuration. Required when cloud_provider is AZURE. Azure clouds are Kubernetes-only (AKS) - Anyscale does not support Azure VM clouds, so compute_stack must be \"K8S\"; setting azure_config with any other compute_stack is a plan-time error. Unlike aws_config/gcp_config, this has a single field: AKS setup creates no VNet/subnet resources of its own, and real authentication is operator workload-identity federation (see kubernetes_config.anyscale_operator_iam_identity), not network or IAM-role wiring.",
 				Attributes: map[string]schema.Attribute{
 					"tenant_id": schema.StringAttribute{
@@ -449,9 +472,8 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 				},
 			},
-
-			// ─── Kubernetes Configuration ─────────────────────────
-			"kubernetes_config": schema.SingleNestedBlock{
+			"kubernetes_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "Kubernetes-specific configuration. Required when compute_stack is K8S. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes) for cluster requirements and how these fields map to the Anyscale Operator installation.",
 				Attributes: map[string]schema.Attribute{
 					"anyscale_operator_iam_identity": schema.StringAttribute{
@@ -475,36 +497,8 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 				},
 			},
-
-			// ─── Object Storage ───────────────────────────────────
-			"object_storage": schema.SingleNestedBlock{
-				MarkdownDescription: "Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure.",
-				Attributes: map[string]schema.Attribute{
-					"bucket_name": schema.StringAttribute{
-						Optional:            true,
-						MarkdownDescription: "The bucket name (e.g., my-bucket for S3, gs://my-bucket for GCP). Updated in place. A bare name and its scheme-prefixed form (s3://, gs://) are treated as the same bucket for plan purposes, so a bucket written with either form imports without a diff.",
-						PlanModifiers: []planmodifier.String{
-							bucketNameSemanticEqualPlanModifier{},
-						},
-					},
-					"region": schema.StringAttribute{
-						Optional:            true,
-						MarkdownDescription: "Bucket region, if different from the cloud resource's region. Updated in place. A value equal to the cloud resource's own region is equivalent to leaving it unset: the backend cannot store the two apart, and both read back as null. A cloud resource from an older provider version with a null value reconciles with a one-time in-place update, never a replace.",
-						PlanModifiers: []planmodifier.String{
-							// See the doc comment on
-							// regionSemanticEqualPlanModifier (cloud_helpers.go).
-							regionSemanticEqualPlanModifier{},
-						},
-					},
-					"endpoint": schema.StringAttribute{
-						Optional:            true,
-						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it on the backend.",
-					},
-				},
-			},
-
-			// ─── File Storage ─────────────────────────────────────
-			"file_storage": schema.SingleNestedBlock{
+			"file_storage": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster.",
 				Attributes: map[string]schema.Attribute{
 					"file_storage_id": schema.StringAttribute{
@@ -579,6 +573,9 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 				},
 			},
+		},
+
+		Blocks: map[string]schema.Block{
 			"timeouts": timeouts.Block(ctx, timeouts.Opts{
 				Create:            true,
 				CreateDescription: "Maximum time to wait for a newly created cloud resource to become ready (e.g. `20m`, `1h`). Defaults to `30m`. Purely local to this provider - never sent to or read from the Anyscale API.",
@@ -1250,7 +1247,7 @@ func (r *CloudResourceResource) ImportState(ctx context.Context, req resource.Im
 
 	results, err := listCloudResources(ctx, r.client, cloudID)
 	if err != nil {
-		tflog.Warn(ctx, "Failed to list cloud resources during import; config blocks will not be recovered - the subsequent Read will surface any real error", map[string]any{"cloud_id": cloudID, "error": err.Error()})
+		tflog.Warn(ctx, "Failed to list cloud resources during import; config will not be recovered - the subsequent Read will surface any real error", map[string]any{"cloud_id": cloudID, "error": err.Error()})
 		return
 	}
 

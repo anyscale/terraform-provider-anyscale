@@ -229,7 +229,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			"credentials": schema.StringAttribute{
 				Optional:            true,
 				Sensitive:           true,
-				MarkdownDescription: "Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config blocks when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded in state without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).",
+				MarkdownDescription: "Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config attributes when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded in state without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).",
 				PlanModifiers: []planmodifier.String{
 					RequiresReplaceUnlessUnrecoverable("credentials", "cloud"),
 				},
@@ -265,11 +265,9 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-		},
 
-		Blocks: map[string]schema.Block{
-			// ─── AWS Configuration ────────────────────────────────
-			"aws_config": schema.SingleNestedBlock{
+			"aws_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "AWS-specific configuration. Required when cloud_provider is AWS and using all-in-one pattern. See the [Anyscale AWS cloud configuration documentation](https://docs.anyscale.com/clouds/aws/configure) for the full set of resources Anyscale expects (VPC, subnets, IAM roles, security groups) and how they map to the fields below.",
 				Attributes: map[string]schema.Attribute{
 					"vpc_id": schema.StringAttribute{
@@ -343,9 +341,8 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 				},
 			},
-
-			// ─── GCP Configuration ────────────────────────────────
-			"gcp_config": schema.SingleNestedBlock{
+			"gcp_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "GCP-specific configuration. Required when cloud_provider is GCP and using all-in-one pattern. See the [Anyscale GCP cloud configuration documentation](https://docs.anyscale.com/clouds/gcp/configure) for the full set of resources Anyscale expects (VPC, subnets, service accounts, firewall policies) and how they map to the fields below.",
 				Attributes: map[string]schema.Attribute{
 					"project_id": schema.StringAttribute{
@@ -415,9 +412,8 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 				},
 			},
-
-			// ─── Azure Configuration ──────────────────────────────
-			"azure_config": schema.SingleNestedBlock{
+			"azure_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "Azure-specific configuration. Required when cloud_provider is AZURE. Azure clouds are Kubernetes-only (AKS), so compute_stack must be \"K8S\"; azure_config with any other compute_stack is a plan-time error. Unlike aws_config/gcp_config it has a single field: AKS creates no VNet/subnet of its own, and authentication is operator workload-identity federation (see kubernetes_config.anyscale_operator_iam_identity).",
 				Attributes: map[string]schema.Attribute{
 					"tenant_id": schema.StringAttribute{
@@ -429,9 +425,8 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 				},
 			},
-
-			// ─── Kubernetes Configuration ─────────────────────────
-			"kubernetes_config": schema.SingleNestedBlock{
+			"kubernetes_config": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "Kubernetes-specific configuration. Required when compute_stack is K8S. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes) for cluster requirements and how these fields map to the Anyscale Operator installation.",
 				Attributes: map[string]schema.Attribute{
 					"anyscale_operator_iam_identity": schema.StringAttribute{
@@ -455,9 +450,8 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 				},
 			},
-
-			// ─── Object Storage ───────────────────────────────────
-			"object_storage": schema.SingleNestedBlock{
+			"object_storage": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure.",
 				Attributes: map[string]schema.Attribute{
 					"bucket_name": schema.StringAttribute{
@@ -482,9 +476,8 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 				},
 			},
-
-			// ─── File Storage ─────────────────────────────────────
-			"file_storage": schema.SingleNestedBlock{
+			"file_storage": schema.SingleNestedAttribute{
+				Optional:            true,
 				MarkdownDescription: "File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster.",
 				Attributes: map[string]schema.Attribute{
 					"file_storage_id": schema.StringAttribute{
@@ -559,6 +552,9 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 				},
 			},
+		},
+
+		Blocks: map[string]schema.Block{
 			"timeouts": timeouts.Block(ctx, timeouts.Opts{
 				Create:            true,
 				CreateDescription: "Maximum time to wait for a newly created cloud to become ready (e.g. `20m`, `1h`). Defaults to `30m`. Purely local to this provider - never sent to or read from the Anyscale API.",
@@ -807,7 +803,7 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if wasPlaceholder && !isEmptyCloud {
 		resp.Diagnostics.AddWarning(
 			"Placeholder Credentials Generated",
-			"No credentials were provided, and none could be derived from the aws_config/gcp_config/azure_config block; "+
+			"No credentials were provided, and none could be derived from the aws_config/gcp_config/azure_config attribute; "+
 				"a placeholder credential was generated so the apply could proceed. This cloud will not have valid "+
 				"infrastructure access until you set the credentials attribute explicitly, or supply the field the "+
 				"provider derives it from (e.g. aws_config.controlplane_iam_role_arn, or the GCP/Azure equivalents).",
@@ -1752,7 +1748,7 @@ func (r *CloudResource) detachMachinePoolsFromCloud(ctx context.Context, cloudID
 // listCloudResources opens with on non-status errors and which would double
 // in the diagnostic detail; named as a variable so the prefix-duplication
 // test can pin the phrase through the same value production uses.
-const cloudImportRecoverOp = "recover the cloud's configuration blocks during import; retry the import"
+const cloudImportRecoverOp = "recover the cloud's configuration during import; retry the import"
 
 // ImportState imports an existing resource into Terraform state.
 //
@@ -1801,7 +1797,7 @@ func (r *CloudResource) ImportState(ctx context.Context, req resource.ImportStat
 
 	cloudResp, err := DoRequestAndParse[CloudResponse](ctx, r.client, "GET", fmt.Sprintf("/api/v2/clouds/%s", cloudID), nil, http.StatusOK)
 	if err != nil {
-		tflog.Warn(ctx, "Failed to read cloud during import; config blocks will not be recovered - the subsequent Read will surface any real error", map[string]any{"cloud_id": cloudID, "error": err.Error()})
+		tflog.Warn(ctx, "Failed to read cloud during import; config will not be recovered - the subsequent Read will surface any real error", map[string]any{"cloud_id": cloudID, "error": err.Error()})
 		return
 	}
 

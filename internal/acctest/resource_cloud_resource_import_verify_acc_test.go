@@ -175,7 +175,7 @@ resource "anyscale_cloud_resource" "test" {
   compute_stack = "VM"
   region        = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-iv-secondary"
     subnet_ids_to_az = {
       "subnet-iv-secondary-a" = "us-east-2a"
@@ -187,11 +187,11 @@ resource "anyscale_cloud_resource" "test" {
     external_id               = "iv-secondary-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "iv-secondary-bucket"
   }
 
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-iv-secondary"
   }
 }

@@ -32,7 +32,7 @@ resource "anyscale_cloud_resource" "test" {
   name          = %[1]q
   compute_stack = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-both-null-guard"
     subnet_ids_to_az = {
       "subnet-both-null-guard" = "us-east-2a"
@@ -43,7 +43,7 @@ resource "anyscale_cloud_resource" "test" {
     external_id               = "both-null-guard-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-both-null-guard"
   }
 }

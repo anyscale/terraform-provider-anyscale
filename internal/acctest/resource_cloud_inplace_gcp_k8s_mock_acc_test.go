@@ -321,12 +321,12 @@ func TestAccCloudResource_InPlaceKubernetesRemovalsRefused(t *testing.T) {
 	noOperator := strings.Replace(base,
 		`    anyscale_operator_iam_identity = "inplace-operator@my-gcp-project.iam.gserviceaccount.com"`, "", 1)
 	noKubeBlock := strings.Replace(base, `
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "inplace-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a"]
   }`, "", 1)
 	noObjectStorage := strings.Replace(base, `
-  object_storage {
+  object_storage = {
     bucket_name = "inplace-mixed-bucket"
   }`, "", 1)
 	resource.Test(t, resource.TestCase{
@@ -468,12 +468,12 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "inplace-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = [%s]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "inplace-mixed-bucket"
   }
 }
@@ -492,7 +492,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-central1"
 
-  gcp_config {
+  gcp_config = {
     project_id                    = "my-gcp-project"
     provider_name                 = "provider-name"
     vpc_name                      = "vpc-inplace-mock"
@@ -501,7 +501,7 @@ resource "anyscale_cloud" "test" {
     dataplane_service_account_email    = "dataplane@my-gcp-project.iam.gserviceaccount.com"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "inplace-mixed-bucket"
   }
 }

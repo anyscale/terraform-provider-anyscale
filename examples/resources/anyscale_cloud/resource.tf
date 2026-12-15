@@ -11,7 +11,7 @@ resource "anyscale_cloud" "aws_example" {
   is_private_cloud         = false
 
   # AWS-specific configuration
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-0343edeee0eab27c3"
     subnet_ids_to_az = {
       "subnet-086ac7bba68e3c1c3" = "us-east-2a"
@@ -25,7 +25,7 @@ resource "anyscale_cloud" "aws_example" {
   }
 
   # Object storage configuration
-  object_storage {
+  object_storage = {
     # s3:// prefix added automatically
     bucket_name = "my-anyscale-bucket"
   }
@@ -38,7 +38,7 @@ resource "anyscale_cloud" "gcp_example" {
   region         = "us-central1"
   compute_stack  = "VM"
 
-  gcp_config {
+  gcp_config = {
     project_id                         = "my-project-123"
     provider_name                      = "projects/123/locations/global/workloadIdentityPools/anyscale/providers/anyscale"
     vpc_name                           = "anyscale-vpc"
@@ -47,7 +47,7 @@ resource "anyscale_cloud" "gcp_example" {
     dataplane_service_account_email    = "cluster@my-project.iam.gserviceaccount.com"
   }
 
-  object_storage {
+  object_storage = {
     # Include the gs:// prefix explicitly for GCP (unlike AWS, where a
     # bare bucket name is fine either way) - see the "Cloud Resources"
     # guide for why.
@@ -72,7 +72,7 @@ resource "anyscale_cloud" "eks_example" {
   region         = "us-west-2"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::xxx:role/anyscale-eks-operator-role"
     zones                          = ["us-west-2a", "us-west-2b"]
     # Optional: a Redis endpoint reachable from the data plane, used for
@@ -81,7 +81,7 @@ resource "anyscale_cloud" "eks_example" {
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-eks-bucket"
   }
 
@@ -90,7 +90,7 @@ resource "anyscale_cloud" "eks_example" {
   # csi_ephemeral_volume_driver are alternatives to it, not additions -
   # set only one (see the GKE example below for the
   # persistent_volume_claim form).
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-0abc123def456789"
 
     mount_targets = [{
@@ -110,14 +110,14 @@ resource "anyscale_cloud" "gke_example" {
   region         = "us-central1"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "gke-nodes@my-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
 
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     # Include the gs:// prefix explicitly for GCP, same as the GCP VM
     # example above.
     bucket_name = "gs://my-gke-bucket"
@@ -127,7 +127,7 @@ resource "anyscale_cloud" "gke_example" {
   # as an alternative to EFS/Filestore-style mount_targets (see the EKS
   # example above) - set only one of persistent_volume_claim,
   # csi_ephemeral_volume_driver, or mount_targets.
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "my-shared-storage-pvc"
   }
 }
@@ -150,11 +150,11 @@ resource "anyscale_cloud" "aks_example" {
   region         = "eastus2"
   compute_stack  = "K8S"
 
-  azure_config {
+  azure_config = {
     tenant_id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
   }
 
-  kubernetes_config {
+  kubernetes_config = {
     # The managed identity's PRINCIPAL ID, not its client ID - the
     # reference AKS setup flow uses principal ID here and client ID only
     # in the operator's own values.yaml.
@@ -165,7 +165,7 @@ resource "anyscale_cloud" "aks_example" {
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     # Azure uses its own abfss:// URI, never s3:// or gs:// - passed
     # through verbatim with no prefix rewriting. Must include the full
     # container@account.dfs.core.windows.net form, not just a bucket
@@ -180,7 +180,7 @@ resource "anyscale_cloud" "empty" {
   cloud_provider = "AWS"
   region         = "us-east-2"
 
-  # No config blocks = empty cloud
+  # No config attributes = empty cloud
   # Resources added via anyscale_cloud_resource
 }
 

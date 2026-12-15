@@ -95,13 +95,13 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-forms"
     %s
     security_group_ids = ["sg-forms"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "s3://forms-bucket"
   }
 }
@@ -121,13 +121,13 @@ resource "anyscale_cloud_resource" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-forms"
     %s
     security_group_ids = ["sg-forms"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "s3://forms-bucket"
   }
 }

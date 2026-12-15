@@ -190,18 +190,18 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-filestorage-updatable-bucket"
   }
 }
 `
 	withFileStorage := baseConfig[:len(baseConfig)-2] + `
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "ray-shared-pvc"
   }
 }
@@ -291,16 +291,16 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-filestorage-nowipe-bucket"
   }
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim = %[1]q
   }
 }
@@ -395,17 +395,17 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-filestorage-clear-bucket"
   }
 `
 	withFileStorage := baseConfig + `
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "ray-shared-pvc"
   }
 }
@@ -500,7 +500,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
@@ -574,16 +574,16 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-filestorage-clusters-bucket"
   }
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim = %[1]q
   }
 }
@@ -668,16 +668,16 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-filestorage-managed-bucket"
   }
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim = %[1]q
   }
 }
@@ -836,7 +836,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-central1"
 
-  gcp_config {
+  gcp_config = {
     project_id                     = "my-gcp-project"
     provider_name                  = "projects/my-gcp-project/serviceAccounts/anyscale@my-gcp-project.iam.gserviceaccount.com"
     vpc_name                       = "vpc-mountpath"
@@ -845,13 +845,13 @@ resource "anyscale_cloud" "test" {
     dataplane_service_account_email    = "cluster@my-gcp-project.iam.gserviceaccount.com"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-mountpath-omit-bucket"
   }
 
   # mount_path deliberately omitted - the backend resolves and returns a
   # real value; this config never sets it.
-  file_storage {
+  file_storage = {
     file_storage_id = "filestore-omit-test"
   }
 }

@@ -295,7 +295,7 @@ Known source→derived pairs on the cloud resources: `subnet_ids`→`zones`;
 Per-field status changes, so check the schema and the "Import round-trip gaps" section in
 `WORKBENCH.md` rather than trusting a status line here. As of `9dd5ecc` the derived slots that
 absorb config-omission (`Optional+Computed`) are `mount_targets`, `mount_path`,
-`memorydb_cluster_arn`, and `memorystore_endpoint`.
+`memorydb_cluster_arn`, `memorydb_cluster_endpoint`, and `memorystore_endpoint`.
 
 **`kubernetes_config.zones` was listed here as the one remaining exposed slot. It is not an instance
 of this bug class — do not "fix" it.** The shape facts are true (`Optional` + `RequiresReplace`, no

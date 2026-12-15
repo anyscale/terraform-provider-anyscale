@@ -159,7 +159,7 @@ resource "anyscale_cloud" "test" {
   region                   = "us-east-2"
   aggregated_logs_enabled  = true
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-realct123"
     subnet_ids_to_az = {
       "subnet-realct1" = "us-east-2a"
@@ -171,7 +171,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_real-external-id-ct"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-ct-bucket"
   }
 }
@@ -380,7 +380,7 @@ resource "anyscale_cloud" "test" {
   region                    = "us-east-2"
   aggregated_logs_enabled   = true
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-realct123"
     subnet_ids_to_az = {
       "subnet-realct1" = "us-east-2a"
@@ -392,7 +392,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_real-external-id-ct"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-ct-bucket"
   }
 }
@@ -466,7 +466,7 @@ resource "anyscale_cloud" "test" {
   region                     = "us-east-2"
   lineage_tracking_enabled   = %t
 
-  aws_config {
+  aws_config = {
     vpc_id             = "vpc-realct123"
     subnet_ids_to_az = {
       "subnet-realct1" = "us-east-2a"
@@ -478,7 +478,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_real-external-id-ct"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-ct-bucket"
   }
 }

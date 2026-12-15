@@ -207,7 +207,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 %s
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-realct123"
     subnet_ids_to_az = {
       "subnet-realct1" = "us-east-2a"
@@ -219,7 +219,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_real-external-id-ct"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "real-ct-bucket"
   }
 }

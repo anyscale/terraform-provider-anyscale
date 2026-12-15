@@ -18,7 +18,7 @@ resource "anyscale_cloud" "primary" {
   auto_add_user    = var.auto_add_user
 
   # GCP Configuration
-  gcp_config {
+  gcp_config = {
     project_id    = module.google_anyscale_v2.project_id
     provider_name = module.google_anyscale_v2.iam_workload_identity_provider_name
     vpc_name      = module.google_anyscale_v2.vpc_name
@@ -31,10 +31,10 @@ resource "anyscale_cloud" "primary" {
   }
 
   # Object Storage (GCS)
-  object_storage {
+  object_storage = {
     bucket_name = module.google_anyscale_v2.cloudstorage_bucket_name
   }
 
-  # No file_storage block - Filestore disabled
+  # No file_storage attribute - Filestore disabled
 
 }

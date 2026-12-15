@@ -228,7 +228,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 
-  aws_config {
+  aws_config = {
     vpc_id           = "vpc-syscluster-lc"
     subnet_ids_to_az = {
       "subnet-lc-1" = "us-east-2a"
@@ -240,7 +240,7 @@ resource "anyscale_cloud" "test" {
     external_id               = "org_syscluster-lc-external-id"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "syscluster-lc-bucket"
   }
 }

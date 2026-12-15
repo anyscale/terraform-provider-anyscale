@@ -197,7 +197,7 @@ resource "anyscale_cloud_resource" "test" {
   cloud_provider = "GENERIC"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/fake"
   }
 }

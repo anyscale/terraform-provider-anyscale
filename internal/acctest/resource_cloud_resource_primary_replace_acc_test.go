@@ -35,7 +35,7 @@ resource "anyscale_cloud_resource" "a" {
   region        = "us-east-2"
   compute_stack = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id = %[2]q
     subnet_ids_to_az = {
       "subnet-a1" = "us-east-2a"
@@ -45,7 +45,7 @@ resource "anyscale_cloud_resource" "a" {
     dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/a-cluster-node"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-a"
   }
 }
@@ -57,7 +57,7 @@ resource "anyscale_cloud_resource" "b" {
   compute_stack = "VM"
   depends_on    = [anyscale_cloud_resource.a]
 
-  aws_config {
+  aws_config = {
     vpc_id = %[3]q
     subnet_ids_to_az = {
       "subnet-b1" = "us-east-2a"
@@ -67,7 +67,7 @@ resource "anyscale_cloud_resource" "b" {
     dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/b-cluster-node"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-b"
   }
 }

@@ -8,7 +8,7 @@ empty-cloud-plus-resource wiring on its own, before reaching for a configuration
 on top of it.
 
 Its all-in-one sibling with the identical minimal scope is [aws-vm-basic](../aws-vm-basic/) - a
-single `anyscale_cloud` resource with an embedded `aws_config` block, instead of two separate
+single `anyscale_cloud` resource with an embedded `aws_config` attribute, instead of two separate
 resources. The AWS infrastructure the two provision (VPC, security group, S3 bucket, IAM roles) is
 the same either way; what differs is only how the Anyscale-side cloud is expressed in Terraform -
 read that example's README alongside this one if you're deciding which pattern fits. Its own fuller
@@ -40,10 +40,10 @@ second `anyscale_cloud_resource` alongside `primary`.
   derives its compute stack from whichever resource ends up attached to it rather than declaring one
   on the parent
 - A separate `anyscale_cloud_resource` (`compute_stack = "VM"`) attached to that cloud via
-  `cloud_id = anyscale_cloud.primary.id`, carrying `is_private` plus the `aws_config` block
+  `cloud_id = anyscale_cloud.primary.id`, carrying `is_private` plus the `aws_config` attribute
   (`vpc_id`, `subnet_ids_to_az`, `security_group_ids`, `controlplane_iam_role_arn`,
   `dataplane_iam_role_arn`, `external_id`, all sourced from the module above) and an
-  `object_storage` block for the S3 bucket - no `file_storage` block, since EFS isn't wired up
+  `object_storage` attribute for the S3 bucket - no `file_storage` attribute, since EFS isn't wired up
   anywhere in this scenario, not even as an optional toggle
 - On top of the cloud: three `anyscale_compute_config` variants (`basic`, `advanced` - showing
   custom resources, labels, and advanced instance config, and `simple`), all taking

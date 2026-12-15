@@ -234,16 +234,16 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "tfacc-gke-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-mountpath-nomisfire-bucket"
   }
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "ray-shared-pvc"
   }
 }
@@ -319,7 +319,7 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-central1"
 
-  gcp_config {
+  gcp_config = {
     project_id    = "my-gcp-project"
     vpc_name      = "anyscale-vpc"
     subnet_names  = ["anyscale-subnet-1", "anyscale-subnet-2"]
@@ -407,7 +407,7 @@ resource "anyscale_cloud" "test" {
   region        = "eastus"
   compute_stack = "VM"
 
-  azure_config {
+  azure_config = {
     tenant_id = "00000000-0000-0000-0000-000000000000"
   }
 }
@@ -424,7 +424,7 @@ func testAccCloudResourcePVCCSIConflictConfig(name string) string {
 resource "anyscale_cloud" "test" {
   name = "%s"
 
-  file_storage {
+  file_storage = {
     persistent_volume_claim     = "test-pvc"
     csi_ephemeral_volume_driver = "test.csi.driver"
   }
@@ -448,9 +448,9 @@ resource "anyscale_cloud" "test" {
   cloud_provider = "AWS"
   compute_stack  = "K8S"
 
-  kubernetes_config {}
+  kubernetes_config = {}
 
-  file_storage {
+  file_storage = {
     mount_path = "/mnt/cluster_storage"
   }
 }
@@ -468,9 +468,9 @@ func testAccCloudResourceMountPathAWSInferredConfig(name string) string {
 resource "anyscale_cloud" "test" {
   name = "%s"
 
-  aws_config {}
+  aws_config = {}
 
-  file_storage {
+  file_storage = {
     mount_path = "/mnt/cluster_storage"
   }
 }
@@ -487,7 +487,7 @@ func testAccCloudResourceMountPathPVCConflictConfig(name string) string {
 resource "anyscale_cloud" "test" {
   name = "%s"
 
-  file_storage {
+  file_storage = {
     mount_path              = "/mnt/cluster_storage"
     persistent_volume_claim = "test-pvc"
   }
@@ -507,7 +507,7 @@ resource "anyscale_cloud" "test" {
   name          = "%s"
   compute_stack = "K8S"
 
-  gcp_config {
+  gcp_config = {
     subnet_names = ["anyscale-subnet-1"]
   }
 }
@@ -522,7 +522,7 @@ resource "anyscale_cloud" "test" {
   name          = "%s"
   compute_stack = "K8S"
 
-  aws_config {
+  aws_config = {
     subnet_ids = ["subnet-0abc123def456789"]
   }
 }
@@ -538,7 +538,7 @@ resource "anyscale_cloud" "test" {
   name          = "%s"
   compute_stack = "K8S"
 
-  aws_config {
+  aws_config = {
     subnet_ids_to_az = {
       "subnet-0abc123def456789" = "us-east-2a"
     }
@@ -552,11 +552,11 @@ func testAccCloudResourceRedisMemoryDBConflictConfig(name string) string {
 resource "anyscale_cloud" "test" {
   name = "%s"
 
-  kubernetes_config {
+  kubernetes_config = {
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  aws_config {
+  aws_config = {
     memorydb_cluster_endpoint = "memorydb.example.com:6379"
   }
 }
@@ -588,7 +588,7 @@ var fileStorageConflictCloud = fileStorageConflictKind{
 resource "anyscale_cloud" "test" {
   name = "%s"
 
-  file_storage {
+  file_storage = {
 %s
   }
 }
@@ -606,16 +606,16 @@ resource "anyscale_cloud_resource" "test" {
   region         = "us-central1"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
     zones                          = ["us-central1-a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-fs-conflict-bucket"
   }
 
-  file_storage {
+  file_storage = {
 %s
   }
 }
@@ -794,16 +794,16 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
     zones                          = ["us-central1-a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-fs-conflict-bucket"
   }
 
-  file_storage {
+  file_storage = {
     file_storage_id         = terraform_data.fs.output
     persistent_volume_claim = "test-pvc"
   }
@@ -836,16 +836,16 @@ resource "anyscale_cloud_resource" "test" {
   region         = "us-central1"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
     zones                          = ["us-central1-a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "tfacc-fs-conflict-bucket"
   }
 
-  file_storage {
+  file_storage = {
     file_storage_id         = terraform_data.fs.output
     persistent_volume_claim = "test-pvc"
   }

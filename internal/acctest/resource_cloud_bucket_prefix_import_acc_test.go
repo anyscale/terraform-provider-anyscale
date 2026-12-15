@@ -86,12 +86,12 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "K8S"
   region         = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "bucket-prefix-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = %q
   }
 }
@@ -204,12 +204,12 @@ resource "anyscale_cloud_resource" "test" {
   compute_stack = "K8S"
   region        = "us-central1"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "bucket-prefix-operator@my-gcp-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a"]
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "bucket-prefix-gcs"
   }
 }

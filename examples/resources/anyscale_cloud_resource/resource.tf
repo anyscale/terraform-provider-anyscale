@@ -5,7 +5,7 @@ resource "anyscale_cloud_resource" "aws_vm" {
   region        = "us-east-2"
   compute_stack = "VM"
 
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-0343edeee0eab27c3"
     subnet_ids_to_az = {
       "subnet-086ac7bba68e3c1c3" = "us-east-2a"
@@ -23,7 +23,7 @@ resource "anyscale_cloud_resource" "aws_vm" {
     #   "arn:aws:iam::xxx:instance-profile/cluster-node"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-bucket"
   }
 }
@@ -34,7 +34,7 @@ resource "anyscale_cloud_resource" "gcp_vm" {
   name          = "vm-gcp-us-central1"
   compute_stack = "VM"
 
-  gcp_config {
+  gcp_config = {
     project_id                         = "my-project-123"
     provider_name                      = "projects/123/locations/global/workloadIdentityPools/anyscale/providers/anyscale"
     vpc_name                           = "anyscale-vpc"
@@ -43,7 +43,7 @@ resource "anyscale_cloud_resource" "gcp_vm" {
     dataplane_service_account_email    = "cluster@my-project.iam.gserviceaccount.com"
   }
 
-  object_storage {
+  object_storage = {
     # Include the gs:// prefix explicitly for GCP (unlike AWS, where a
     # bare bucket name is fine either way) - see the "Cloud Resources"
     # guide for why.
@@ -56,11 +56,11 @@ resource "anyscale_cloud_resource" "eks_with_efs" {
   cloud_id = "cld_k8s123"
   name     = "k8s-aws-us-west-2"
   region   = "us-west-2"
-  # required here: no aws_config block below to infer it from
+  # required here: no aws_config below to infer it from
   cloud_provider = "AWS"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::xxx:role/anyscale-eks-operator"
     zones                          = ["us-west-2a", "us-west-2b"]
     # Optional: a Redis endpoint reachable from the data plane, used for
@@ -69,11 +69,11 @@ resource "anyscale_cloud_resource" "eks_with_efs" {
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-eks-bucket"
   }
 
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-0abc123def456789"
 
     mount_targets = [{
@@ -94,18 +94,18 @@ resource "anyscale_cloud_resource" "eks_with_efs" {
 resource "anyscale_cloud_resource" "gke_with_csi" {
   cloud_id = "cld_k8s456"
   name     = "k8s-gcp-us-central1"
-  # required here: no gcp_config block below to infer it from
+  # required here: no gcp_config below to infer it from
   cloud_provider = "GCP"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "gke-nodes@my-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
 
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     # Include the gs:// prefix explicitly for GCP - see the "Cloud
     # Resources" guide for why.
     bucket_name = "gs://my-gke-bucket"
@@ -115,7 +115,7 @@ resource "anyscale_cloud_resource" "gke_with_csi" {
   # EFS-style mount_targets shown on the AWS example above - set only
   # one of persistent_volume_claim, csi_ephemeral_volume_driver, or
   # mount_targets.
-  file_storage {
+  file_storage = {
     csi_ephemeral_volume_driver = "csi.example.com"
 
     # persistent_volume_claim = "my-shared-storage-pvc"

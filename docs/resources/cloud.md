@@ -26,7 +26,7 @@ resource "anyscale_cloud" "aws_example" {
   is_private_cloud         = false
 
   # AWS-specific configuration
-  aws_config {
+  aws_config = {
     vpc_id = "vpc-0343edeee0eab27c3"
     subnet_ids_to_az = {
       "subnet-086ac7bba68e3c1c3" = "us-east-2a"
@@ -40,7 +40,7 @@ resource "anyscale_cloud" "aws_example" {
   }
 
   # Object storage configuration
-  object_storage {
+  object_storage = {
     # s3:// prefix added automatically
     bucket_name = "my-anyscale-bucket"
   }
@@ -53,7 +53,7 @@ resource "anyscale_cloud" "gcp_example" {
   region         = "us-central1"
   compute_stack  = "VM"
 
-  gcp_config {
+  gcp_config = {
     project_id                         = "my-project-123"
     provider_name                      = "projects/123/locations/global/workloadIdentityPools/anyscale/providers/anyscale"
     vpc_name                           = "anyscale-vpc"
@@ -62,7 +62,7 @@ resource "anyscale_cloud" "gcp_example" {
     dataplane_service_account_email    = "cluster@my-project.iam.gserviceaccount.com"
   }
 
-  object_storage {
+  object_storage = {
     # Include the gs:// prefix explicitly for GCP (unlike AWS, where a
     # bare bucket name is fine either way) - see the "Cloud Resources"
     # guide for why.
@@ -87,7 +87,7 @@ resource "anyscale_cloud" "eks_example" {
   region         = "us-west-2"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "arn:aws:iam::xxx:role/anyscale-eks-operator-role"
     zones                          = ["us-west-2a", "us-west-2b"]
     # Optional: a Redis endpoint reachable from the data plane, used for
@@ -96,7 +96,7 @@ resource "anyscale_cloud" "eks_example" {
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     bucket_name = "my-eks-bucket"
   }
 
@@ -105,7 +105,7 @@ resource "anyscale_cloud" "eks_example" {
   # csi_ephemeral_volume_driver are alternatives to it, not additions -
   # set only one (see the GKE example below for the
   # persistent_volume_claim form).
-  file_storage {
+  file_storage = {
     file_storage_id = "fs-0abc123def456789"
 
     mount_targets = [{
@@ -125,14 +125,14 @@ resource "anyscale_cloud" "gke_example" {
   region         = "us-central1"
   compute_stack  = "K8S"
 
-  kubernetes_config {
+  kubernetes_config = {
     anyscale_operator_iam_identity = "gke-nodes@my-project.iam.gserviceaccount.com"
     zones                          = ["us-central1-a", "us-central1-b"]
 
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     # Include the gs:// prefix explicitly for GCP, same as the GCP VM
     # example above.
     bucket_name = "gs://my-gke-bucket"
@@ -142,7 +142,7 @@ resource "anyscale_cloud" "gke_example" {
   # as an alternative to EFS/Filestore-style mount_targets (see the EKS
   # example above) - set only one of persistent_volume_claim,
   # csi_ephemeral_volume_driver, or mount_targets.
-  file_storage {
+  file_storage = {
     persistent_volume_claim = "my-shared-storage-pvc"
   }
 }
@@ -165,11 +165,11 @@ resource "anyscale_cloud" "aks_example" {
   region         = "eastus2"
   compute_stack  = "K8S"
 
-  azure_config {
+  azure_config = {
     tenant_id = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
   }
 
-  kubernetes_config {
+  kubernetes_config = {
     # The managed identity's PRINCIPAL ID, not its client ID - the
     # reference AKS setup flow uses principal ID here and client ID only
     # in the operator's own values.yaml.
@@ -180,7 +180,7 @@ resource "anyscale_cloud" "aks_example" {
     redis_endpoint = "redis.ray-system.svc.cluster.local:6379"
   }
 
-  object_storage {
+  object_storage = {
     # Azure uses its own abfss:// URI, never s3:// or gs:// - passed
     # through verbatim with no prefix rewriting. Must include the full
     # container@account.dfs.core.windows.net form, not just a bucket
@@ -195,7 +195,7 @@ resource "anyscale_cloud" "empty" {
   cloud_provider = "AWS"
   region         = "us-east-2"
 
-  # No config blocks = empty cloud
+  # No config attributes = empty cloud
   # Resources added via anyscale_cloud_resource
 }
 
@@ -227,17 +227,17 @@ output "is_empty_cloud" {
 
 - `aggregated_logs_enabled` (Boolean) Whether aggregated log ingestion is enabled for this cloud. Previously named `enable_log_ingestion`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
 - `auto_add_user` (Boolean, Deprecated) See [Legacy RBAC deprecation](../guides/rbac.md#legacy-rbac-deprecation). Whether to automatically add users to this cloud. While enabled, the backend refuses to leave any user without cloud access, so revoking a specific user's access to this cloud fails until it is disabled.
-- `aws_config` (Block, Optional) AWS-specific configuration. Required when cloud_provider is AWS and using all-in-one pattern. See the [Anyscale AWS cloud configuration documentation](https://docs.anyscale.com/clouds/aws/configure) for the full set of resources Anyscale expects (VPC, subnets, IAM roles, security groups) and how they map to the fields below. (see [below for nested schema](#nestedblock--aws_config))
-- `azure_config` (Block, Optional) Azure-specific configuration. Required when cloud_provider is AZURE. Azure clouds are Kubernetes-only (AKS), so compute_stack must be "K8S"; azure_config with any other compute_stack is a plan-time error. Unlike aws_config/gcp_config it has a single field: AKS creates no VNet/subnet of its own, and authentication is operator workload-identity federation (see kubernetes_config.anyscale_operator_iam_identity). (see [below for nested schema](#nestedblock--azure_config))
+- `aws_config` (Attributes) AWS-specific configuration. Required when cloud_provider is AWS and using all-in-one pattern. See the [Anyscale AWS cloud configuration documentation](https://docs.anyscale.com/clouds/aws/configure) for the full set of resources Anyscale expects (VPC, subnets, IAM roles, security groups) and how they map to the fields below. (see [below for nested schema](#nestedatt--aws_config))
+- `azure_config` (Attributes) Azure-specific configuration. Required when cloud_provider is AZURE. Azure clouds are Kubernetes-only (AKS), so compute_stack must be "K8S"; azure_config with any other compute_stack is a plan-time error. Unlike aws_config/gcp_config it has a single field: AKS creates no VNet/subnet of its own, and authentication is operator workload-identity federation (see kubernetes_config.anyscale_operator_iam_identity). (see [below for nested schema](#nestedatt--azure_config))
 - `cloud_provider` (String) Cloud provider: AWS, GCP, or AZURE. Inferred from whichever of aws_config/gcp_config/azure_config is set. An empty cloud, or one with only kubernetes_config, must set it to match the anyscale_cloud_resource you attach: it otherwise defaults to AWS, changing it later replaces the cloud, and on an empty VM cloud services then fail. AZURE supports K8S only (AKS); azure_config with any other compute_stack is a plan-time error. GENERIC is not yet supported.
 - `compute_stack` (String) Compute stack type: `VM` or `K8S`. Required with an embedded config (`aws_config`, `gcp_config`, or `kubernetes_config`). When omitted, this reflects the primary resource's stack (typically `VM`). Changing it replaces the cloud.
-- `credentials` (String, Sensitive) Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config blocks when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded in state without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).
-- `file_storage` (Block, Optional) File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster. (see [below for nested schema](#nestedblock--file_storage))
-- `gcp_config` (Block, Optional) GCP-specific configuration. Required when cloud_provider is GCP and using all-in-one pattern. See the [Anyscale GCP cloud configuration documentation](https://docs.anyscale.com/clouds/gcp/configure) for the full set of resources Anyscale expects (VPC, subnets, service accounts, firewall policies) and how they map to the fields below. (see [below for nested schema](#nestedblock--gcp_config))
+- `credentials` (String, Sensitive) Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config attributes when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded in state without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).
+- `file_storage` (Attributes) File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster. (see [below for nested schema](#nestedatt--file_storage))
+- `gcp_config` (Attributes) GCP-specific configuration. Required when cloud_provider is GCP and using all-in-one pattern. See the [Anyscale GCP cloud configuration documentation](https://docs.anyscale.com/clouds/gcp/configure) for the full set of resources Anyscale expects (VPC, subnets, service accounts, firewall policies) and how they map to the fields below. (see [below for nested schema](#nestedatt--gcp_config))
 - `is_private_cloud` (Boolean) Whether this cloud is private - the equivalent of `anyscale cloud register --private-network`, which places Ray clusters in private subnets. Self-asserted: the value is sent as-is and nothing validates or provisions private connectivity, so `true` without it already in place plans and applies cleanly but clusters may be unreachable. Changing it replaces the cloud.
-- `kubernetes_config` (Block, Optional) Kubernetes-specific configuration. Required when compute_stack is K8S. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes) for cluster requirements and how these fields map to the Anyscale Operator installation. (see [below for nested schema](#nestedblock--kubernetes_config))
+- `kubernetes_config` (Attributes) Kubernetes-specific configuration. Required when compute_stack is K8S. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes) for cluster requirements and how these fields map to the Anyscale Operator installation. (see [below for nested schema](#nestedatt--kubernetes_config))
 - `lineage_tracking_enabled` (Boolean) Whether lineage tracking is enabled for this cloud. Previously named `enable_lineage_tracking`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
-- `object_storage` (Block, Optional) Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure. (see [below for nested schema](#nestedblock--object_storage))
+- `object_storage` (Attributes) Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure. (see [below for nested schema](#nestedatt--object_storage))
 - `region` (String) The region where the cloud is deployed. Inferred only from the availability zones in `aws_config.subnet_ids_to_az`, and defaults to us-east-1 for an empty cloud; every other cloud (GCP, Kubernetes, or AWS with `subnet_ids`) must set it explicitly. For AWS, Anyscale does not support the China or GovCloud partitions.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 
@@ -247,7 +247,7 @@ output "is_empty_cloud" {
 - `id` (String) The unique identifier of the cloud.
 - `is_empty_cloud` (Boolean) Whether this cloud was created without embedded resource configuration. Use anyscale_cloud_resource to attach resources separately.
 
-<a id="nestedblock--aws_config"></a>
+<a id="nestedatt--aws_config"></a>
 ### Nested Schema for `aws_config`
 
 Optional:
@@ -265,7 +265,7 @@ Optional:
 - `vpc_id` (String) The VPC ID where Anyscale resources will be deployed. Updates in place only together with a subnet change (the subnets must live in the new VPC); changing it without one, or removing it, is rejected at plan time.
 
 
-<a id="nestedblock--azure_config"></a>
+<a id="nestedatt--azure_config"></a>
 ### Nested Schema for `azure_config`
 
 Optional:
@@ -273,7 +273,7 @@ Optional:
 - `tenant_id` (String) The Azure tenant ID (maps to the Anyscale API's AzureConfig.tenant_id, and the CLI's `--azure-tenant-id`).
 
 
-<a id="nestedblock--file_storage"></a>
+<a id="nestedatt--file_storage"></a>
 ### Nested Schema for `file_storage`
 
 Optional:
@@ -294,7 +294,7 @@ Optional:
 
 
 
-<a id="nestedblock--gcp_config"></a>
+<a id="nestedatt--gcp_config"></a>
 ### Nested Schema for `gcp_config`
 
 Optional:
@@ -311,7 +311,7 @@ Optional:
 - `vpc_name` (String) The VPC network name.
 
 
-<a id="nestedblock--kubernetes_config"></a>
+<a id="nestedatt--kubernetes_config"></a>
 ### Nested Schema for `kubernetes_config`
 
 Optional:
@@ -321,7 +321,7 @@ Optional:
 - `zones` (List of String) List of availability zones for the Kubernetes cluster.
 
 
-<a id="nestedblock--object_storage"></a>
+<a id="nestedatt--object_storage"></a>
 ### Nested Schema for `object_storage`
 
 Optional:
@@ -346,10 +346,10 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# All-in-one: config blocks are set on this resource
+# All-in-one: config attributes are set on this resource
 terraform import anyscale_cloud.example cld_abc123
 
-# Split: config blocks live on anyscale_cloud_resource
+# Split: config attributes live on anyscale_cloud_resource
 terraform import anyscale_cloud.example cld_abc123:empty
 
 # Import does not recover `credentials`. If your config sets it, the

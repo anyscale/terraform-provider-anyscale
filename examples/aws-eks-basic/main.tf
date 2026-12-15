@@ -21,7 +21,7 @@ resource "anyscale_cloud" "primary" {
   compute_stack  = "K8S"
 
   # Kubernetes Configuration (required for K8S compute_stack)
-  kubernetes_config {
+  kubernetes_config = {
     # IAM role ARN for the Anyscale operator running in EKS (required). NOT the node group's own
     # role (see anyscale_operator_iam.tf) -- that role can't be assumed by the Operator pod via EKS
     # Pod Identity.
@@ -32,7 +32,7 @@ resource "anyscale_cloud" "primary" {
   }
 
   # Object Storage (S3) - required for K8S
-  object_storage {
+  object_storage = {
     bucket_name = module.anyscale_s3.s3_bucket_id
   }
 
