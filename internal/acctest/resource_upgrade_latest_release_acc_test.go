@@ -38,7 +38,7 @@ import (
 // latestReleasedProviderVersion is the provider release the upgrade tests start from. It is
 // bumped by hand, as a step of the release checklist, when a release ships, so the tests always
 // cover the upgrade users actually perform.
-const latestReleasedProviderVersion = "0.43.6"
+const latestReleasedProviderVersion = "0.46.0"
 
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
