@@ -167,21 +167,42 @@ func TestAccServiceResource_GcsTracingCreateWithoutAttributesOmitsKeys(t *testin
 		}})
 }
 
-// TestAccServiceResource_GcsTracingInPlaceAddRejectedAtPlan: adding either setting under IN_PLACE
-// is rejected by the provider before any apply is sent. The mock would accept the apply, so only
-// the plan-time guard can produce this error.
-func TestAccServiceResource_GcsTracingInPlaceAddRejectedAtPlan(t *testing.T) {
-	SkipIfNotAcceptanceTest(t)
-	const id = "svc_gcs_tracing_inplace_add"
+// runGCSTracingInPlaceAddRejected creates a service with neither attribute, then adds one under
+// IN_PLACE. The mock would accept the apply, so only the plan-time guard can produce the error.
+func runGCSTracingInPlaceAddRejected(t *testing.T, id, attr string) {
+	t.Helper()
 	_, server := newInPlaceCarryServer(t, id, id, "prj_gcs_tracing", "", "")
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{Config: gcsTracingService(id, "main:app", "")(server.URL)},
 			{
-				Config:      gcsTracingService(id, "main:app_v2", `  rollout_strategy = "IN_PLACE"`+gcsTracingAttrs)(server.URL),
+				Config:      gcsTracingService(id, "main:app_v2", `  rollout_strategy = "IN_PLACE"`+attr)(server.URL),
 				ExpectError: regexp.MustCompile(`Invalid Change Under IN_PLACE Rollout Strategy`),
 			},
 		},
 	})
+}
+
+// TestAccServiceResource_GcsTracingInPlaceAddGCSRejectedAtPlan: adding only
+// ray_gcs_external_storage_config under IN_PLACE is rejected before any apply is sent.
+func TestAccServiceResource_GcsTracingInPlaceAddGCSRejectedAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	runGCSTracingInPlaceAddRejected(t, "svc_gcs_inplace_add_gcs", `
+  ray_gcs_external_storage_config = {
+    address = "redis.tfacc-probe.invalid:6379"
+  }
+`)
+}
+
+// TestAccServiceResource_GcsTracingInPlaceAddTracingRejectedAtPlan: adding only tracing_config
+// under IN_PLACE is rejected before any apply is sent.
+func TestAccServiceResource_GcsTracingInPlaceAddTracingRejectedAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	runGCSTracingInPlaceAddRejected(t, "svc_gcs_inplace_add_tracing", `
+  tracing_config = {
+    enabled        = true
+    sampling_ratio = 0.5
+  }
+`)
 }
