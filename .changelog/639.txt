@@ -5,12 +5,12 @@ resource/anyscale_cloud: Reword the deprecated `auto_add_user` link text to say 
 
 ```
 release-note:changed
-resource/anyscale_cloud_access: Reword the deprecation callout and example comment to say "unconverted organization" and "deprecated access resources" instead of "legacy".
+resource/anyscale_cloud_access: Reword the deprecation callout, the example comment and the role-bindings error messages to say "unconverted organization" and "deprecated access resources" instead of "legacy".
 ```
 
 ```
 release-note:changed
-resource/anyscale_organization_user_role: Reword the deprecation callout and example comment to say "unconverted organization" and "deprecated access resources" instead of "legacy".
+resource/anyscale_organization_user_role: Reword the deprecation callout, the example comment and the role-bindings error messages to say "unconverted organization" and "deprecated access resources" instead of "legacy".
 ```
 
 ```
