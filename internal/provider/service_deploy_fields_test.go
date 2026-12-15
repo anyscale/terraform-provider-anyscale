@@ -157,3 +157,22 @@ func TestServiceAuthChangedIgnoresUnrefreshedState(t *testing.T) {
 		t.Error("false -> true not counted as a change")
 	}
 }
+
+// TestServiceGCSTracingRemovalIsAChange: removing either attribute (state set, plan null) is a
+// change, so it deploys on its own under ROLLOUT.
+func TestServiceGCSTracingRemovalIsAChange(t *testing.T) {
+	set := types.ObjectValueMust(serviceTracingAttrTypes, map[string]attr.Value{
+		"enabled":              types.BoolValue(true),
+		"sampling_ratio":       types.Float64Value(0.5),
+		"exporter_import_path": types.StringNull(),
+	})
+	state := ServiceResourceModel{
+		RayGCSExternalStorageConfig: types.ObjectNull(serviceRayGCSAttrTypes),
+		TracingConfig:               set,
+	}
+	plan := state
+	plan.TracingConfig = types.ObjectNull(serviceTracingAttrTypes)
+	if !serviceGCSTracingChanged(&plan, &state) {
+		t.Error("removing tracing_config is not reported as a change")
+	}
+}

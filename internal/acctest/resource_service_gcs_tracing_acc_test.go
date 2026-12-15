@@ -206,3 +206,32 @@ func TestAccServiceResource_GcsTracingInPlaceAddTracingRejectedAtPlan(t *testing
   }
 `)
 }
+
+// TestAccServiceResource_GcsTracingRolloutRemovalAloneDeploys: under ROLLOUT, removing both
+// attributes with nothing else changed is itself a deploy, sent without the keys. m.apply fails the
+// test if no second PUT /apply happened, so a plan diff that never deploys cannot pass.
+func TestAccServiceResource_GcsTracingRolloutRemovalAloneDeploys(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	const id = "svc_gcs_tracing_removal_alone"
+	m, server := newInPlaceCarryServer(t, id, id, "prj_gcs_tracing", liveGCSConfigJSON, liveTracingConfigJSON)
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: gcsTracingService(id, "main:app", gcsTracingAttrs)(server.URL)},
+			{
+				// Same import path: the removal is the only change.
+				Config: gcsTracingService(id, "main:app", "")(server.URL),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("anyscale_service.test", plancheck.ResourceActionUpdate),
+				}},
+				Check: func(*terraform.State) error {
+					body := m.apply(t, 1)
+					if err := wantNoField(body, "ray_gcs_external_storage_config"); err != nil {
+						return err
+					}
+					return wantNoField(body, "tracing_config")
+				},
+			},
+		},
+	})
+}
