@@ -3,4 +3,5 @@ message: "Name the access model the reader uses ('unconverted organization', 'ro
 level: error
 ignorecase: true
 tokens:
-  - legacy
+  - 'legacy'
+  - 'legacies'

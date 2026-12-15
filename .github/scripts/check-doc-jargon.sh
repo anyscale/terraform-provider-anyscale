@@ -71,7 +71,7 @@ run_vale() {
 # returns 1 if any is an error. Warnings and suggestions are printed with a
 # "note" prefix.
 report() {
-  local out
+  local out rc=0
   out=$(awk -F'\t' '
     NR == FNR { added[$0] = 1; next }
     ($1 ":" $2) in added {
@@ -80,21 +80,21 @@ report() {
       if ($3 == "error") bad = 1
     }
     END { exit bad ? 1 : 0 }
-  ' "$1" "$2") && local rc=0 || local rc=$?
+  ' "$1" "$2") || rc=$?
   [[ -n "$out" ]] && printf '%s\n' "$out"
   return "$rc"
 }
 
 require_vale() {
   command -v vale >/dev/null 2>&1 || {
-    echo "doc-jargon: vale is not installed; install Vale $VALE_VERSION (brew install vale, or the release tarball)" >&2
+    echo "doc-jargon: vale is not installed; install Vale $VALE_VERSION from its release tarball (https://github.com/vale-cli/vale/releases/tag/v$VALE_VERSION; brew cannot pin a version) and jq" >&2
     exit 2
   }
-  command -v jq >/dev/null 2>&1 || { echo "doc-jargon: jq is not installed" >&2; exit 2; }
+  command -v jq >/dev/null 2>&1 || { echo "doc-jargon: jq is not installed; install jq along with Vale $VALE_VERSION" >&2; exit 2; }
   local got
   got=$(vale --version) || { echo "doc-jargon: vale --version failed" >&2; exit 2; }
   [[ "$got" == "vale version $VALE_VERSION" ]] || {
-    echo "doc-jargon: found \"$got\"; install Vale $VALE_VERSION" >&2
+    echo "doc-jargon: found \"$got\"; install Vale $VALE_VERSION from its release tarball (https://github.com/vale-cli/vale/releases/tag/v$VALE_VERSION; brew cannot pin a version)" >&2
     exit 2
   }
 }
@@ -136,7 +136,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
     'an unchanged backend line' \
     'an added backend line' \
     'Refresh is only a warning' \
-    'a `backend` code span' >"$tmp/docs/resources/f.md"
+    "a \`backend\` code span" >"$tmp/docs/resources/f.md"
   run_vale "$tmp" docs/resources/f.md >"$tmp/alerts" || exit 2
   printf 'docs/resources/f.md:2\ndocs/resources/f.md:3\ndocs/resources/f.md:4\n' >"$tmp/added"
   rc=0

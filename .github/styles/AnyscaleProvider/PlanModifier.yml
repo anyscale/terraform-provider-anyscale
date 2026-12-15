@@ -3,4 +3,4 @@ message: "'%s' is provider internals; say what the reader sees, such as a plan d
 level: error
 ignorecase: true
 tokens:
-  - plan modifier
+  - 'plan[ -]modifiers?'

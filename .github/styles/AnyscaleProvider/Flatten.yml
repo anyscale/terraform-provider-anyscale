@@ -3,4 +3,4 @@ message: "'%s' is provider internals; say what the reader sees."
 level: error
 ignorecase: true
 tokens:
-  - flatten
+  - 'flatten(?:s|ed|ing)?'

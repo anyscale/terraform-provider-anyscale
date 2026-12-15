@@ -3,4 +3,4 @@ message: "'%s' describes provider internals; say when the value updates or what 
 level: warning
 ignorecase: true
 tokens:
-  - refresh
+  - 'refresh(?:es|ed|ing)?'
