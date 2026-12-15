@@ -723,6 +723,8 @@ type ServiceVersionResult struct {
 	// are kept as the raw JSON the API returned so an IN_PLACE update can send them back unchanged.
 	RayGCSExternalStorageConfig json.RawMessage `json:"ray_gcs_external_storage_config"`
 	TracingConfig               json.RawMessage `json:"tracing_config"`
+	// TrafficPolicy is the version's traffic policy as the API returned it. Only ImportState reads it.
+	TrafficPolicy json.RawMessage `json:"traffic_policy"`
 }
 
 // ServiceStatusChecklistResult mirrors the backend's ServiceStatusChecklist. Modeled as lists

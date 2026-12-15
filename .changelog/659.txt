@@ -1,0 +1,4 @@
+```
+release-note:added
+resource/anyscale_service: Add `traffic_policy` to split a version's traffic across the cloud resources it runs on, evenly (`EQUAL`) or by weight (`STATIC`). A `ROLLOUT` sends it, removing it resets the next version to an even split, and `IN_PLACE` rejects any change to it. Import reads it from the live version.
+```

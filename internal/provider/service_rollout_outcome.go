@@ -288,6 +288,7 @@ func withPriorServiceDeployFields(m, prior ServiceResourceModel) ServiceResource
 	m.EnvVars = prior.EnvVars
 	m.RayGCSExternalStorageConfig = prior.RayGCSExternalStorageConfig
 	m.TracingConfig = prior.TracingConfig
+	m.TrafficPolicy = prior.TrafficPolicy
 	m.VersionName = prior.VersionName
 	return m
 }
