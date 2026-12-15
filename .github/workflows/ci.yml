@@ -126,6 +126,17 @@ jobs:
               --jq '.[].commit.message' | .github/scripts/check-agent-names.sh --stdin
           fi
 
+      - name: ShellCheck
+        if: matrix.shard == 'lint-and-unit'
+        # Pinned so a new ShellCheck release cannot change the result of an
+        # unchanged PR. Default severity: notes and style findings fail too;
+        # a deliberate exception is an inline `# shellcheck disable=` with a
+        # reason.
+        run: |
+          set -euo pipefail
+          git ls-files -z -- '.github/scripts/*.sh' 'scripts/*.sh' \
+            | xargs -0 pipx run --spec 'shellcheck-py==0.11.0.1' shellcheck
+
       - name: Setup Terraform
         # Pinned >= 1.15.0: that release fixed how `terraform init` handles a
         # dev_overrides-active provider whose source has no real registry

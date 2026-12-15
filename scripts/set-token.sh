@@ -24,13 +24,17 @@ fi
 echo ""
 echo "Example API calls:"
 echo "  # List user groups"
+# shellcheck disable=SC2016 # the placeholder is printed literally for the reader, never expanded
 echo '  curl -H "Authorization: Bearer $ANYSCALE_CLI_TOKEN" https://console.anyscale.com/api/v2/user_groups | python3 -m json.tool'
 echo ""
 echo "  # List organization users"
+# shellcheck disable=SC2016 # the placeholder is printed literally for the reader, never expanded
 echo '  curl -H "Authorization: Bearer $ANYSCALE_CLI_TOKEN" https://console.anyscale.com/api/v2/organization_collaborators?count=10 | python3 -m json.tool'
 echo ""
 echo "  # Get policy bindings for clouds"
+# shellcheck disable=SC2016 # the placeholder is printed literally for the reader, never expanded
 echo '  curl -H "Authorization: Bearer $ANYSCALE_CLI_TOKEN" https://console.anyscale.com/api/v2/policy/clouds | python3 -m json.tool'
 echo ""
 echo "  # Get current user info"
+# shellcheck disable=SC2016 # the placeholder is printed literally for the reader, never expanded
 echo '  curl -H "Authorization: Bearer $ANYSCALE_CLI_TOKEN" https://console.anyscale.com/api/v2/userinfo | python3 -m json.tool'
