@@ -129,6 +129,8 @@ write_imports_tf() {
 # a plan that only imports exits 2 even when the imported state matches the configuration exactly
 # ("Plan: N to import, 0 to add, 0 to change, 0 to destroy"). So the saved plan's JSON is judged
 # instead, and must satisfy all of:
+#   - terraform show printed a JSON plan object (empty or unparseable output is a failure, never a
+#     pass: the checks below would otherwise see no fields and flag nothing);
 #   - the plan is complete;
 #   - every resource change and every output change is a no-op;
 #   - every address in <resources> was imported by the plan, with exactly the expected ID.
@@ -142,6 +144,9 @@ expect_clean_import_plan() {
     fail "$label: plan errored (exit $rc; full plan output above)"
   fi
   plan_json=$(terraform show -json "$import_plan") || fail "$label: could not read the saved plan"
+  [ -n "$plan_json" ] || fail "$label: terraform show printed nothing for the saved plan"
+  jq -e 'type == "object"' <<<"$plan_json" >/dev/null 2>&1 ||
+    fail "$label: terraform show did not print a JSON plan object"
   incomplete=$(jq -r 'if .complete == true then empty else "complete=\(.complete)" end' <<<"$plan_json") ||
     fail "$label: could not read the saved plan"
   [ -z "$incomplete" ] || fail "$label: the plan is not complete ($incomplete); full plan above"
