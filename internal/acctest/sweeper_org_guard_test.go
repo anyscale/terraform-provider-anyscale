@@ -125,7 +125,15 @@ func assertSweepTargetOrg() error {
 				"  If this IS the right org, the fixture cloud is missing - restore it before sweeping",
 			defaultKnownGoodCloudName, err, where)
 	}
-	fmt.Fprintf(os.Stderr, "[sweep] target org confirmed: fixture cloud %s resolved to %s\n",
-		defaultKnownGoodCloudName, id)
+	logSweepOrgConfirmed(os.Stdout, os.Stderr, defaultKnownGoodCloudName, id)
 	return nil
+}
+
+// logSweepOrgConfirmed reports that the fixture cloud resolved. The line never
+// carries the cloud ID: sweep logs are public, and the ID adds nothing the name
+// does not. The ID is also masked (maskW is where `::add-mask::` goes) in case
+// anything later prints it.
+func logSweepOrgConfirmed(maskW, logW io.Writer, name, id string) {
+	maskCloudIDInCI(maskW, id)
+	_, _ = fmt.Fprintf(logW, "[sweep] target org confirmed: fixture cloud %s resolved\n", name)
 }
