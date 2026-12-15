@@ -215,7 +215,15 @@ func (f *flattener) walk(s map[string]any, name string, required bool, stack []s
 	typ, tnull := schemaType(s)
 	nullable = nullable || tnull
 
-	if name != "" && len(alts) == 0 && len(allOf) == 0 {
+	if len(allOf) > 0 {
+		f.walkAllOf(s, allOf, name, required, nullable, stack)
+		for _, a := range alts {
+			f.walk(withNullable(a, nullable), name, required, stack)
+		}
+		return
+	}
+
+	if name != "" && len(alts) == 0 {
 		fld := specField{Type: typ, Required: required, Nullable: nullable}
 		if enum, ok := s["enum"].([]any); ok {
 			for _, e := range enum {
@@ -246,12 +254,92 @@ func (f *flattener) walk(s map[string]any, name string, required bool, stack []s
 	if ap, ok := s["additionalProperties"].(map[string]any); ok {
 		f.walk(ap, name+"{}", false, stack)
 	}
-	for _, a := range allOf {
-		f.walk(withNullable(a, nullable), name, required, stack)
-	}
 	for _, a := range alts {
 		f.walk(withNullable(a, nullable), name, required, stack)
 	}
+}
+
+// walkAllOf flattens a schema whose allOf lists branches that must ALL hold. Each branch (and the
+// schema's own keywords, which count as one more) is flattened on its own, then a field that more
+// than one branch describes is combined conjunctively: required if any branch requires it, and an
+// enum narrows to the values every branch allows. anyOf and oneOf keep the union rules in record.
+func (f *flattener) walkAllOf(s map[string]any, allOf []map[string]any, name string, required, nullable bool, stack []string) {
+	branches := append([]map[string]any(nil), allOf...)
+	own := map[string]any{}
+	for k, v := range s {
+		switch k {
+		case "allOf", "anyOf", "oneOf":
+		default:
+			own[k] = v
+		}
+	}
+	for _, k := range []string{"properties", "items", "additionalProperties", "enum", "type"} {
+		if _, ok := own[k]; ok {
+			branches = append(branches, own)
+			break
+		}
+	}
+	combined := map[string]specField{}
+	for _, b := range branches {
+		sub := &flattener{doc: f.doc, out: map[string]specField{}, prefix: f.prefix, dir: f.dir}
+		sub.walk(withNullable(b, nullable), name, required, stack)
+		for k, fld := range sub.out {
+			if prev, ok := combined[k]; ok {
+				combined[k] = andField(prev, fld)
+			} else {
+				combined[k] = fld
+			}
+		}
+	}
+	for k, fld := range combined {
+		f.recordKey(k, fld)
+	}
+}
+
+// andField combines two descriptions of one field that must both hold.
+func andField(a, b specField) specField {
+	switch {
+	case a.Type == "any":
+		a.Type = b.Type
+	case b.Type != "any" && a.Type != b.Type:
+		a.Type = joinTypes(a.Type, b.Type)
+	}
+	a.Required = a.Required || b.Required
+	a.Nullable = a.Nullable && b.Nullable
+	switch {
+	case len(a.Enum) == 0:
+		a.Enum = b.Enum
+	case len(b.Enum) > 0:
+		a.Enum = intersectSorted(a.Enum, b.Enum)
+	}
+	return a
+}
+
+func joinTypes(a, b string) string {
+	set := map[string]bool{}
+	for _, t := range strings.Split(a+"|"+b, "|") {
+		set[t] = true
+	}
+	ts := make([]string, 0, len(set))
+	for t := range set {
+		ts = append(ts, t)
+	}
+	sort.Strings(ts)
+	return strings.Join(ts, "|")
+}
+
+func intersectSorted(a, b []string) []string {
+	in := map[string]bool{}
+	for _, v := range b {
+		in[v] = true
+	}
+	var out []string
+	for _, v := range a {
+		if in[v] {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // withNullable carries a parent's nullability into a branch so the field it records keeps it.
@@ -303,7 +391,10 @@ func joinField(parent, name string) string {
 // record stores a field; when two branches record the same field, the type keeps the union and the
 // field is required only if every branch says so.
 func (f *flattener) record(name string, fld specField) {
-	k := f.key(name)
+	f.recordKey(f.key(name), fld)
+}
+
+func (f *flattener) recordKey(k string, fld specField) {
 	if old, ok := f.out[k]; ok {
 		if old.Type != fld.Type {
 			set := map[string]bool{}

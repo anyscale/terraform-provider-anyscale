@@ -434,3 +434,26 @@ func TestSpecNullableThroughRef(t *testing.T) {
 		})
 	}
 }
+
+// allOf is conjunctive: a field required in any branch is required, and enums narrow to the values
+// every branch allows. A union (as anyOf gets) would hide both changes.
+func TestSpecAllOfIsConjunctive(t *testing.T) {
+	str := `{"type":"string"}`
+	t.Run("required in one branch", func(t *testing.T) {
+		old := specDoc(t, obj(`"a":`+str), `{}`, "")
+		cur := specDoc(t, `{"allOf":[`+obj(`"a":`+str)+`,`+obj(`"a":`+str, "a")+`]}`, `{}`, "")
+		wantRows(t, diffDocs(t, old, cur), row("became-required", "in:a", "optional -> required"))
+	})
+	t.Run("enums intersect", func(t *testing.T) {
+		old := specDoc(t, obj(`"f":{"type":"string","enum":["a","b","c"]}`), `{}`, "")
+		cur := specDoc(t, obj(`"f":{"allOf":[{"type":"string","enum":["a","b"]},{"enum":["b","c"]}]}`), `{}`, "")
+		wantRows(t, diffDocs(t, old, cur),
+			row("enum-value-removed", "in:f", "a"),
+			row("enum-value-removed", "in:f", "c"))
+	})
+	t.Run("anyOf still unions", func(t *testing.T) {
+		old := specDoc(t, obj(`"f":{"type":"string","enum":["a"]}`), `{}`, "")
+		cur := specDoc(t, obj(`"f":{"anyOf":[{"type":"string","enum":["a"]},{"type":"string","enum":["b"]}]}`), `{}`, "")
+		wantRows(t, diffDocs(t, old, cur), row("enum-value-added", "in:f", "b"))
+	})
+}
