@@ -18,6 +18,7 @@ import (
 // than from Terraform state, because state after apply is just the plan
 // written back and would look correct even if Update never sent the PUT.
 func TestAccCloudIAMMappingResource_UpdateInPlace_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_iammap_update"

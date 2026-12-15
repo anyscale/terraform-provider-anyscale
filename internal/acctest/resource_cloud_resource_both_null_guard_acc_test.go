@@ -17,6 +17,7 @@ import (
 // more than the old runtime check did: Core rejects the plan up front,
 // before the provider is ever invoked.
 func TestAccCloudResourceResource_BothNullCloudSelectorRejected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	mux := http.NewServeMux()

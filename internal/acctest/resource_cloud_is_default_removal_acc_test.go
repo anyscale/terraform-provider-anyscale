@@ -27,6 +27,7 @@ import (
 // post-import plan step: without ImportStatePersist it would plan against
 // Create's state, not the imported one.
 func TestAccCloudResource_IsDefaultRemovalNoSpuriousDiff(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, _ := newMockCloudCreateTimeServer(t)

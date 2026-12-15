@@ -630,6 +630,7 @@ func (s *mockCloudAccessServer) handleProjects(w http.ResponseWriter, r *http.Re
 }
 
 func TestAccCloudAccessResourceImportRoundTrip(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMockCloudAccessServer(t)

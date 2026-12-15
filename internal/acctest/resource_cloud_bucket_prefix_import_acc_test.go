@@ -103,6 +103,7 @@ resource "anyscale_cloud" "test" {
 // records gs://bucket-prefix-gcs), then plan a config naming the same bucket
 // bare. The plan must not replace the cloud.
 func TestAccCloudResource_ImportedGCSBucketPrefix_BareConfigPlansNoReplace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_bucket_prefix_gcp"
@@ -145,6 +146,7 @@ func TestAccCloudResource_ImportedGCSBucketPrefix_BareConfigPlansNoReplace(t *te
 // in-place contract (docs/decisions/cloud-resource-inplace-update/README.md)
 // the change is an UPDATE, not a REPLACE.
 func TestAccCloudResource_ImportedGCSBucketPrefix_DifferentBucketPlansUpdate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_bucket_prefix_gcp"
@@ -178,6 +180,7 @@ func TestAccCloudResource_ImportedGCSBucketPrefix_DifferentBucketPlansUpdate(t *
 // is the same Test B for anyscale_cloud_resource, which carries its own
 // bucket_name schema and modifier list.
 func TestAccCloudResourceResource_ImportedGCSBucketPrefix_BareConfigPlansNoReplace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_bucket_prefix_gcp_plural"

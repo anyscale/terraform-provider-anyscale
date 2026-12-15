@@ -25,6 +25,7 @@ import (
 // TestAccCloudResource_Lifecycle_K8S_MockServer's AWS case and
 // TestAccCloudResource_Lifecycle_GCP_K8S_MockServer's GCP case).
 func TestAccCloudResource_Lifecycle_AzureK8S_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c3_azure_k8s_mock"

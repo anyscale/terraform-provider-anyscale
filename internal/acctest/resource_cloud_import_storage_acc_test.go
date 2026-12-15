@@ -41,6 +41,7 @@ import (
 // post-import plan step would add nothing: without ImportStatePersist it
 // plans against Create's state, not the imported one.
 func TestAccCloudResource_ImportRecoversStorageBlocks_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_storage_import_aws_mock"
@@ -221,6 +222,7 @@ func newMountTargetsImportMockServer(t *testing.T, cloudID string) *httptest.Ser
 // stability against that recovered value is
 // TestAccCloudResource_MountTargetsRecoveredShapeIsPlanStable_AWSVM.
 func TestAccCloudResource_ImportRecoversMountTargets_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMountTargetsImportMockServer(t, "cld_mount_targets_import_aws_mock")
@@ -269,6 +271,7 @@ func TestAccCloudResource_ImportRecoversMountTargets_AWSVM(t *testing.T) {
 // recovered value so state holds exactly what import recovers (see the Test A
 // sibling's ImportStateCheck), step 2 omits it as a real config does.
 func TestAccCloudResource_MountTargetsRecoveredShapeIsPlanStable_AWSVM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMountTargetsImportMockServer(t, "cld_mount_targets_shape_aws_mock")
@@ -311,6 +314,7 @@ func TestAccCloudResource_MountTargetsRecoveredShapeIsPlanStable_AWSVM(t *testin
 // while this mock sends "region": null like the VM test, so a K8S-specific
 // flatten path that mishandled an explicit null would be caught here.
 func TestAccCloudResource_ImportRecoversStorageBlocks_K8S(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_storage_import_k8s_mock"
