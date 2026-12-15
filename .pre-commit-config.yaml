@@ -45,6 +45,14 @@ repos:
         # Anything that feeds, or is, a generated page. docs/decisions and
         # docs/deferred are hand-written, so they do not trigger it.
         files: '(\.go$|^templates/|^examples/(resources|data-sources|provider|ephemeral-resources)/|^docs/(?!decisions/|deferred/))'
+      - id: doc-jargon
+        name: added published prose avoids banned words (Vale)
+        entry: .github/scripts/check-doc-jargon.sh
+        language: system
+        pass_filenames: false
+        # Needs Vale 3.31.0 (the script says so if it is missing or another
+        # version); CI is the backstop.
+        files: '(^README\.md$|^templates/guides/|^docs/(index\.md|resources/|data-sources/|ephemeral-resources/)|^\.vale\.ini$|^\.github/(styles/|scripts/check-doc-jargon\.sh$))'
       - id: agent-names
         name: no agent or shard names in files
         entry: .github/scripts/check-agent-names.sh

@@ -1,0 +1,6 @@
+extends: existence
+message: "Say what the reader sees, for example 'Anyscale', instead of '%s'."
+level: error
+ignorecase: true
+tokens:
+  - backend

@@ -182,6 +182,23 @@ jobs:
           make docs
           git diff --exit-code || (echo "Docs are out of date. Run 'make docs' locally." && exit 1)
 
+      - name: Install Vale
+        # Pinned release binary, verified against a committed SHA-256 (no
+        # `vale sync`, no PyPI wrapper that downloads its own binary). Keep the
+        # version in step with VALE_VERSION in check-doc-jargon.sh.
+        if: matrix.shard == 'lint-and-unit'
+        env:
+          VALE_VERSION: 3.31.0
+          VALE_SHA256: 78a1eb4c3ba135e90867cad31d4c3833aa14fb996a1ac1c8c15b1bdadf95c407
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/vale.tar.gz" \
+            "https://github.com/vale-cli/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
+          echo "${VALE_SHA256}  $RUNNER_TEMP/vale.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/vale-bin"
+          tar -xzf "$RUNNER_TEMP/vale.tar.gz" -C "$RUNNER_TEMP/vale-bin" vale
+          echo "$RUNNER_TEMP/vale-bin" >> "$GITHUB_PATH"
+
       - name: Validate Docs
         # Distinct from Generate Docs above: that step proves docs/ is
         # regenerated and non-stale relative to templates+schema; this runs
