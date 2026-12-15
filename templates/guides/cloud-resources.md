@@ -68,7 +68,7 @@ A cloud can have several `anyscale_cloud_resource`s, for example a second AWS re
 ## Naming differences between resources and data sources
 
 - **Private networking:** `is_private_cloud` on `anyscale_cloud` describes the cloud as a whole; `is_private` on `anyscale_cloud_resource` describes that one resource. They are distinct attributes, not a typo. Both are self-asserted flags: setting either to `true` does not configure or verify any VPN or PrivateLink connectivity, which remains your responsibility.
-- **Lineage tracking and log ingestion:** all three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`. Earlier versions used `enable_lineage_tracking` and `enable_log_ingestion` on the resource and singular data source, and `lineage_tracking_enabled` and `is_aggregated_logs_enabled` on the plural data source. This is a breaking change: configuration and output references that use an old name must be updated. Resource state migrates automatically on the next read, with no `terraform import`; data sources have no state to migrate. See CHANGELOG.md for the release.
+- **Lineage tracking and log ingestion:** all three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`.
 
 ## Deprecated and removed attributes
 

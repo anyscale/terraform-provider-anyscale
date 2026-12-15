@@ -139,7 +139,7 @@ func (d *CloudsDataSource) Schema(ctx context.Context, req datasource.SchemaRequ
 	}
 	itemAttributes["aggregated_logs_enabled"] = schema.BoolAttribute{
 		Computed:            true,
-		MarkdownDescription: "Whether aggregated log ingestion is enabled for this cloud. Renamed from is_aggregated_logs_enabled in this release for uniform <noun>_enabled naming with lineage_tracking_enabled - see CHANGELOG.md for the migration note.",
+		MarkdownDescription: "Whether aggregated log ingestion is enabled for this cloud.",
 	}
 	// Deliberately NOT shared with the singular anyscale_cloud data source via
 	// cloudSharedAttributes, despite the identical field name: the two are

@@ -112,9 +112,7 @@ tearing down; it is not yet terminal. Only `succeeded`, `failed`, and `canceled`
 
 `id` is the **cluster environment ID** on both resources — a durable identifier for the underlying
 entity that doesn't change across builds/revisions, and the only identity attribute either resource
-exposes. (Earlier provider versions also exposed a separate `cluster_environment_id` attribute that was
-always identical to `id`; it has been removed as redundant — see the upgrade note below if you're
-migrating from a version that still has it.)
+exposes.
 
 `build_id` is a different kind of handle: the ID of the *latest* build for this image. Unlike `id`, it
 can change without the resource itself being replaced. On `anyscale_container_image_build`, it changes
@@ -139,30 +137,6 @@ Review that plan before applying.
 `anyscale_container_image_build` is not exposed this way. It reports the build it last created, not the
 latest; these attributes change only when a `containerfile` or `containerfile_path` change builds a new
 revision, or a `name` or `project_id` change replaces the image.
-
-### If you're upgrading from a version with `cluster_environment_id`, or where `registry.id` was a build ID
-
-Two related changes to `anyscale_container_image_registry` ship together in the same release, and both
-are handled by the same automatic `StateUpgrader` the next time you run `plan` or `apply` — there's no
-re-import and no manual steps either way:
-
-- **`registry.id` used to be a build ID; it's now the cluster environment ID.** The upgrader rewrites
-  `id` to the cluster environment identity already present in your state, and initializes the new
-  `digest` attribute (see above) to null so it can populate on the following refresh.
-- **`cluster_environment_id` is removed.** It used to sit alongside `id` as an always-identical,
-  redundant value; now `id` is the only identity attribute this resource exposes. The upgrader simply
-  drops the attribute from state — there's nothing to migrate it to, since `id` already carries the same
-  value.
-
-The one real exception to "seamless": **anything outside Terraform** that read either of these — a saved
-`terraform output`, a script, a `terraform state show | jq` pipeline, a CI variable — gets no automatic
-fix, since the upgrader only covers Terraform's own state, not every external consumer of it. If you have
-tooling like that, referencing `cluster_environment_id` or expecting a build ID from `registry.id`,
-update it to read `id` going forward.
-
-The **import key** changed the same way: `terraform import anyscale_container_image_registry.<name>`
-now takes a cluster environment ID, not a build ID. See this resource's own
-[Import section](../resources/container_image_registry.md#import) for a copy-pasteable example.
 
 ## Importing an existing container image
 
