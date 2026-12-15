@@ -61,7 +61,7 @@ If the cloud has no System Cluster yet (never enabled, or enabled but never star
 			},
 			"is_enabled": schema.BoolAttribute{
 				Computed:            true,
-				MarkdownDescription: "Whether the System Cluster is enabled for this cloud, or `null` if the cloud has no System Cluster yet - the only call that answers it would create one.",
+				MarkdownDescription: "Whether the System Cluster is enabled for this cloud, or `null` if the cloud has no System Cluster yet - the only call that answers it would create one if the cloud is enabled.",
 			},
 			"workload_service_url": schema.StringAttribute{
 				Computed:            true,
