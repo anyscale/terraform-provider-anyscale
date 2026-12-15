@@ -493,7 +493,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_path": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it at plan time, and it is mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it at plan time, and setting it with `persistent_volume_claim` or `csi_ephemeral_volume_driver` is rejected at plan time. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
 						PlanModifiers: []planmodifier.String{
 							fileStorageDerivedStringModifier{},
 						},
@@ -506,7 +506,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"persistent_volume_claim": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver` - the backend rejects both being set. Also mutually exclusive with `mount_path`, which has no effect once this is set.",
+						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Setting it with `csi_ephemeral_volume_driver` or `mount_path` is rejected at plan time.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
@@ -516,7 +516,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"csi_ephemeral_volume_driver": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim` - the backend rejects both being set. Also mutually exclusive with `mount_path`, which has no effect once this is set.",
+						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Setting it with `persistent_volume_claim` or `mount_path` is rejected at plan time.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),

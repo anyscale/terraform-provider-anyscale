@@ -217,11 +217,11 @@ Optional:
 
 Optional:
 
-- `csi_ephemeral_volume_driver` (String) CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim` - the backend rejects both being set. Also mutually exclusive with `mount_path`, which has no effect once this is set.
+- `csi_ephemeral_volume_driver` (String) CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Setting it with `persistent_volume_claim` or `mount_path` is rejected at plan time.
 - `file_storage_id` (String) The file storage ID (EFS ID, Filestore name, etc.).
-- `mount_path` (String) Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it at plan time, and it is mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).
+- `mount_path` (String) Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it at plan time, and setting it with `persistent_volume_claim` or `csi_ephemeral_volume_driver` is rejected at plan time. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).
 - `mount_targets` (Attributes List) NFS mount addresses, each with an optional zone; mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`. Derived from `file_storage_id` when unset and re-derived when that ID changes, so set it only to pin a known address, such as a sibling EFS or Filestore module output. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage). (see [below for nested schema](#nestedatt--file_storage--mount_targets))
-- `persistent_volume_claim` (String) Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver` - the backend rejects both being set. Also mutually exclusive with `mount_path`, which has no effect once this is set.
+- `persistent_volume_claim` (String) Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Setting it with `csi_ephemeral_volume_driver` or `mount_path` is rejected at plan time.
 
 <a id="nestedatt--file_storage--mount_targets"></a>
 ### Nested Schema for `file_storage.mount_targets`
