@@ -101,11 +101,30 @@ func resolveDefaultKnownGoodCloudID(t *testing.T) string {
 // re-resolved if the cloud is gone.
 func GetTestCloudID(t *testing.T) string {
 	id := resolveTestCloudID(t)
+	maskCloudIDInCI(os.Stdout, id)
 	cloudIDMutex.Lock()
 	name := cachedTestCloudName
 	cloudIDMutex.Unlock()
 	ensureCloudAwake(t, id, cloudLabelFor(name))
 	return id
+}
+
+var maskedCloudIDs sync.Map
+
+// maskCloudIDInCI asks GitHub Actions to redact id from the rest of the job
+// log, once per ID. The `::add-mask::` workflow command is documented to mask
+// the value in subsequent log output and is not itself shown. Framework
+// failure output (for example a TestCheckResourceAttr mismatch) prints values
+// this package does not author, so masking is what keeps the ID out of public
+// logs. It does nothing outside GitHub Actions.
+func maskCloudIDInCI(w io.Writer, id string) {
+	if id == "" || os.Getenv("GITHUB_ACTIONS") != "true" {
+		return
+	}
+	if _, seen := maskedCloudIDs.LoadOrStore(id, true); seen {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "::add-mask::%s\n", id)
 }
 
 // resolveTestCloudID is the resolution behind GetTestCloudID, before the
@@ -267,6 +286,7 @@ func validateCloudExists(cloudID string) bool {
 // unrelated 404 deep inside a test. Any other error fails too, rather than
 // skipping, so an API outage cannot turn the suite green.
 func requireTestCloudExists(t *testing.T, cloudID string) {
+	maskCloudIDInCI(os.Stdout, cloudID)
 	t.Helper()
 	skipIfCredentialsWithheld(t)
 	client, err := GetTestClient()
@@ -275,18 +295,18 @@ func requireTestCloudExists(t *testing.T, cloudID string) {
 	}
 	resp, err := client.DoRequest(context.Background(), "GET", fmt.Sprintf("/api/v2/clouds/%s", cloudID), nil)
 	if err != nil {
-		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: failed to look up cloud %s: %v", cloudID, err)
+		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: failed to look up the cloud: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return
 	case http.StatusNotFound:
-		t.Fatalf("ANYSCALE_TEST_CLOUD_ID=%s does not name a cloud visible to this token (404). "+
-			"Check the ID and that ANYSCALE_CLI_TOKEN belongs to the same org, or unset it to use the default test cloud.", cloudID)
+		t.Fatalf("ANYSCALE_TEST_CLOUD_ID does not name a cloud visible to this token (404). " +
+			"Check the ID and that ANYSCALE_CLI_TOKEN belongs to the same org, or unset it to use the default test cloud.")
 	default:
 		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: looking up cloud %s returned status %d: %s", cloudID, resp.StatusCode, string(body))
+		t.Fatalf("ANYSCALE_TEST_CLOUD_ID: looking up the cloud returned status %d: %s", resp.StatusCode, string(body))
 	}
 }
 
