@@ -63,6 +63,7 @@ func rbUserStateChecks(userID string) []statecheck.StateCheck {
 // user principal listing), and import recovers user_id with user_group_id
 // null.
 func TestAccIAMRoleGrantResource_UserPrincipalLifecycle(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -92,6 +93,7 @@ func TestAccIAMRoleGrantResource_UserPrincipalLifecycle(t *testing.T) {
 // A user binding revoked out of band is removed from state on refresh and
 // recreated: Read follows user_id to the user principal listing.
 func TestAccIAMRoleGrantResource_UserPrincipalRevokedOutOfBandIsRecreated(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	var first string
@@ -117,6 +119,7 @@ func TestAccIAMRoleGrantResource_UserPrincipalRevokedOutOfBandIsRecreated(t *tes
 // Importing a binding created outside Terraform recovers the user principal.
 // Asserted inside the import step, which is where the imported values live.
 func TestAccIAMRoleGrantResource_UserPrincipalColdImport(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	id := m.seedBinding("user", rbUserA, rbRole, "cloud", rbCloud)
@@ -152,6 +155,7 @@ func TestAccIAMRoleGrantResource_UserPrincipalColdImport(t *testing.T) {
 // A group binding imported after the change still maps to user_group_id with
 // user_id null.
 func TestAccIAMRoleGrantResource_GroupPrincipalColdImportLeavesUserNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	id := m.seedBinding("user_group", rbGroup, rbRole, "cloud", rbCloud)
@@ -180,6 +184,7 @@ func TestAccIAMRoleGrantResource_GroupPrincipalColdImportLeavesUserNull(t *testi
 
 // Exactly one principal: both, or neither, is rejected before any request.
 func TestAccIAMRoleGrantResource_PrincipalExactlyOne(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	both := m.providerBlock() + fmt.Sprintf(`
@@ -213,6 +218,7 @@ resource "anyscale_iam_role_grant" "test" {
 // Changing the user, or switching between a group and a user, replaces the
 // binding: there is no in-place update of a grant.
 func TestAccIAMRoleGrantResource_PrincipalChangeReplaces(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	replace := resource.ConfigPlanChecks{
@@ -251,6 +257,7 @@ func TestAccIAMRoleGrantResource_PrincipalChangeReplaces(t *testing.T) {
 
 // Changing the group replaces the binding, as it did before user principals.
 func TestAccIAMRoleGrantResource_GroupChangeReplaces(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	const otherGroup = "ug_00000000000000000000000002"
@@ -277,6 +284,7 @@ func TestAccIAMRoleGrantResource_GroupChangeReplaces(t *testing.T) {
 // The API refuses a grant to the caller's own user (403). The diagnostic
 // names the provider's identity and the way forward, and nothing is created.
 func TestAccIAMRoleGrantResource_SelfGrantRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -294,6 +302,7 @@ func TestAccIAMRoleGrantResource_SelfGrantRefused(t *testing.T) {
 // The API refuses to revoke the caller's own binding (403). Destroy fails
 // with a diagnostic that offers terraform state rm, and the binding stays.
 func TestAccIAMRoleGrantResource_SelfRevokeRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setAllowSelf(true)

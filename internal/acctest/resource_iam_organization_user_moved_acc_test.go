@@ -89,6 +89,7 @@ func realTestProvider() fwprovider.Provider {
 }
 
 func TestAccIAMOrganizationUserResource_MovedFromOldType_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mockServer := newMockCollaboratorLifecycleServer(t)

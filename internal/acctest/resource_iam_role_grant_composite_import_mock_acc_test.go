@@ -34,6 +34,7 @@ resource "anyscale_iam_role_grant" "test" {
 // type and scope type. Asserted inside the import step, where the imported
 // values live; the other principal attribute is null.
 func TestAccIAMRoleGrantResource_CompositeImportRecoversBinding(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	cases := []struct {
 		name, principalType, principalAttr, principalID, otherAttr, scopeType, scopeAttr, scopeID string
@@ -85,6 +86,7 @@ func TestAccIAMRoleGrantResource_CompositeImportRecoversBinding(t *testing.T) {
 // The import-block form with a composite id, as a practitioner would write
 // it: the plan imports the existing binding with no changes.
 func TestAccIAMRoleGrantResource_CompositeImportBlock(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	want := m.seedBinding("user_group", rbGroup, rbRole, "cloud", rbCloud)
@@ -118,6 +120,7 @@ import {
 // The principal holds a different role on the scope: no binding matches, so
 // import fails and nothing is created.
 func TestAccIAMRoleGrantResource_CompositeImportNoMatch(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.seedBinding("user_group", rbGroup, "rol_00000000000000000000000077", "cloud", rbCloud)
@@ -143,6 +146,7 @@ func TestAccIAMRoleGrantResource_CompositeImportNoMatch(t *testing.T) {
 
 // The match is found past the first page of the principal listing.
 func TestAccIAMRoleGrantResource_CompositeImportWalksEveryPage(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	for i := 0; i < 60; i++ {
@@ -172,6 +176,7 @@ func TestAccIAMRoleGrantResource_CompositeImportWalksEveryPage(t *testing.T) {
 // With the feature off, a composite import gets the flag-off diagnostic, as
 // Read does, not a no-match error.
 func TestAccIAMRoleGrantResource_CompositeImportFlagOff(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setFlagOff(true)
@@ -192,6 +197,7 @@ func TestAccIAMRoleGrantResource_CompositeImportFlagOff(t *testing.T) {
 // A malformed id is a config error that names both accepted formats, and
 // reaches no write route.
 func TestAccIAMRoleGrantResource_CompositeImportMalformed(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	for name, id := range map[string]string{
 		"four_parts":      fmt.Sprintf("cloud/%s/user_group/%s", rbCloud, rbGroup),

@@ -71,6 +71,7 @@ func newPreRenameInvitationProviderFactories() map[string]func() (tfprotov6.Prov
 }
 
 func TestAccIAMOrganizationInvitationResource_MovedFromOldType_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, _ := newMockInvitationServer(t, false)
