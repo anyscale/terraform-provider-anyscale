@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -488,7 +489,13 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				Attributes: map[string]schema.Attribute{
 					"file_storage_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The file storage ID (EFS ID, Filestore name, etc.).",
+						MarkdownDescription: "The file storage ID (EFS ID, Filestore name, etc.). Setting it with `persistent_volume_claim` or `csi_ephemeral_volume_driver` is rejected at plan time.",
+						Validators: []validator.String{
+							stringvalidator.ConflictsWith(
+								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
+								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
+							),
+						},
 					},
 					"mount_path": schema.StringAttribute{
 						Optional:            true,
@@ -506,7 +513,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"persistent_volume_claim": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver` - the backend rejects both being set. Also mutually exclusive with `mount_path`, which has no effect once this is set.",
+						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Setting it with `csi_ephemeral_volume_driver`, `mount_path`, `mount_targets` or `file_storage_id` is rejected at plan time: Anyscale accepts only one shared-storage mechanism.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
@@ -516,7 +523,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"csi_ephemeral_volume_driver": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim` - the backend rejects both being set. Also mutually exclusive with `mount_path`, which has no effect once this is set.",
+						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Setting it with `persistent_volume_claim`, `mount_path`, `mount_targets` or `file_storage_id` is rejected at plan time: Anyscale accepts only one shared-storage mechanism.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
@@ -527,9 +534,15 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_targets": schema.ListNestedAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Mount targets, each an address with an optional zone: the NFS-style mechanism, mutually exclusive with `persistent_volume_claim`/`csi_ephemeral_volume_driver`. Derived from `file_storage_id` when unset (and re-derived when that ID changes); set it only to pin a value, e.g. a sibling EFS/Filestore module output (see the aws-vm/gcp-vm examples). `file_storage` is not refreshed on read, so this is a create/import-time snapshot and `terraform plan` warns if the address later changes; see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud). Applying a new value corrects state in place; if config already equals the stale value, re-import.",
+						MarkdownDescription: "Mount targets for NFS-style storage, each an address with an optional zone. Setting it with `persistent_volume_claim` or `csi_ephemeral_volume_driver` is rejected at plan time. Derived from `file_storage_id` when unset (and re-derived when that ID changes); set it only to pin a value, e.g. a sibling EFS/Filestore module output (see the aws-vm/gcp-vm examples). `file_storage` is not refreshed on read, so this is a create/import-time snapshot and `terraform plan` warns if the address later changes; see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud). Applying a new value corrects state in place; if config already equals the stale value, re-import.",
 						PlanModifiers: []planmodifier.List{
 							fileStorageDerivedListModifier{},
+						},
+						Validators: []validator.List{
+							listvalidator.ConflictsWith(
+								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
+								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
+							),
 						},
 						NestedObject: schema.NestedAttributeObject{
 							Attributes: map[string]schema.Attribute{
