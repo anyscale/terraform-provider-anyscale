@@ -223,13 +223,13 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
 				DeprecationMessage:  legacyAutoAddUserDeprecation,
-				MarkdownDescription: legacyRBACAttributeNote + "Whether to automatically add users to this cloud. While enabled, the backend refuses to leave any user without cloud access, so revoking a specific user's access to this cloud fails until it is disabled.",
+				MarkdownDescription: legacyRBACAttributeNote + "Whether to automatically add users to this cloud. While enabled, Anyscale refuses to leave any user without cloud access, so revoking a specific user's access to this cloud fails until it is disabled.",
 			},
 
 			"credentials": schema.StringAttribute{
 				Optional:            true,
 				Sensitive:           true,
-				MarkdownDescription: "Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config blocks when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded in state without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).",
+				MarkdownDescription: "Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config blocks when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).",
 				PlanModifiers: []planmodifier.String{
 					RequiresReplaceUnlessUnrecoverable("credentials", "cloud"),
 				},
@@ -335,7 +335,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"memorydb_cluster_endpoint": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "MemoryDB cluster endpoint address, formatted as `<name>.<random>.clustercfg.memorydb.<region>.amazonaws.com:6379`. Requires TLS: use a `rediss://` prefix. Derived from `memorydb_cluster_name` when unset, like `memorydb_cluster_arn`; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (the backend rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: "MemoryDB cluster endpoint address, formatted as `<name>.<random>.clustercfg.memorydb.<region>.amazonaws.com:6379`. Requires TLS: use a `rediss://` prefix. Derived from `memorydb_cluster_name` when unset, like `memorydb_cluster_arn`; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							stringplanmodifier.RequiresReplace(),
@@ -407,7 +407,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"memorystore_endpoint": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Memorystore endpoint address. Unlike AWS MemoryDB, Memorystore does not support TLS for this connection. Derived from `memorystore_instance_name` when unset; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (the backend rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: "Memorystore endpoint address. Unlike AWS MemoryDB, Memorystore does not support TLS for this connection. Derived from `memorystore_instance_name` when unset; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							stringplanmodifier.RequiresReplace(),
@@ -445,7 +445,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"redis_endpoint": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Endpoint of a Redis service reachable from the data plane (e.g. `redis.ray-system.svc.cluster.local:6379`). Used for Ray GCS fault tolerance. Conflicts with `aws_config.memorydb_cluster_endpoint` and `gcp_config.memorystore_endpoint` - the backend rejects more than one GCS fault-tolerance backing store on the same cloud.",
+						MarkdownDescription: "Endpoint of a Redis service reachable from the data plane (e.g. `redis.ray-system.svc.cluster.local:6379`). Used for Ray GCS fault tolerance. Conflicts with `aws_config.memorydb_cluster_endpoint` and `gcp_config.memorystore_endpoint` - Anyscale rejects more than one GCS fault-tolerance backing store on the same cloud.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("aws_config").AtName("memorydb_cluster_endpoint"),
@@ -469,7 +469,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"region": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Bucket region, if different from the cloud's region. Updated in place. A value equal to the cloud's own region is equivalent to leaving it unset: the backend cannot store the two apart, and both read back as null. A cloud from an older provider version with a null value reconciles with a one-time in-place update, never a replace.",
+						MarkdownDescription: "Bucket region, if different from the cloud's region. Updated in place. A value equal to the cloud's own region is equivalent to leaving it unset: Anyscale cannot store the two apart, and both read back as null. A cloud from an older provider version with a null value reconciles with a one-time in-place update, never a replace.",
 						PlanModifiers: []planmodifier.String{
 							// See the doc comment on
 							// regionSemanticEqualPlanModifier (cloud_helpers.go).
@@ -478,7 +478,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"endpoint": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it on the backend.",
+						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it in Anyscale.",
 					},
 				},
 			},

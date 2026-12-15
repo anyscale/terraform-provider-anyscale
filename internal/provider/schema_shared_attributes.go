@@ -56,11 +56,11 @@ func cloudSharedAttributes() map[string]schema.Attribute {
 		},
 		"is_default": schema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "Whether this cloud is the organization's default cloud. Computed as a direct comparison against the org's default-cloud pointer for this specific cloud only - no fallback substitution based on what else the caller can see. Contrast the `anyscale_clouds` (plural) data source's own `is_default`, which can substitute a different cloud when the caller cannot see the org's actual default - see that data source's description before relying on its `is_default` for this same question.",
+			MarkdownDescription: "Whether this cloud is the organization's default cloud. Checked against the organization's default-cloud setting for this cloud only, with no fallback to another cloud the caller can see. The `anyscale_clouds` (plural) data source's `is_default` can mark a different cloud when the caller cannot see the actual default, so don't use it to answer this question.",
 		},
 		"is_private_cloud": schema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "Whether this cloud is registered as private (see the `anyscale_cloud` resource's `is_private_cloud` for the full explanation). A self-asserted value with no backend verification of actual VPN/PrivateLink connectivity - not a guarantee that private connectivity is actually configured or reachable.",
+			MarkdownDescription: "Whether this cloud is registered as private (see the `anyscale_cloud` resource's `is_private_cloud` for the full explanation). A self-declared value: Anyscale does not verify VPN or PrivateLink connectivity, so it does not guarantee that private connectivity is configured or reachable.",
 		},
 		"auto_add_user": schema.BoolAttribute{
 			Computed:            true,
