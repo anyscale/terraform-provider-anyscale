@@ -65,10 +65,6 @@ A cloud can have several `anyscale_cloud_resource`s, for example a second AWS re
 - **A duplicate `name` on the same cloud fails with the API's `409`:** `A cloud deployment with the name <name> already exists in this cloud.` The provider never adopts an existing resource. If you reached this page from that error, look for a duplicate `name` among the `anyscale_cloud_resource` blocks for the same `cloud_id`, including other `.tf` files and workspaces.
 - **After state loss, use `terraform import`, not a re-apply.** If the state entry is lost while the resource still exists, `apply` sends the same `name` and hits the same `409`. See [Import](../resources/cloud_resource.md#import) for the `cloud_id:name` syntax.
 
-## Upgrading to a required `name`
-
-Since v0.2.0, `name` on `anyscale_cloud_resource` is required, and a configuration that omits it fails at `terraform plan`. Add an explicit, non-empty `name` to every `anyscale_cloud_resource` block; that is the whole change. An omitted `name` used to be computed by the provider, and because the API never echoed that value back it caused a permanent plan diff. See [Multiple resource deployments on one cloud](#multiple-resource-deployments-on-one-cloud) for choosing names.
-
 ## Naming differences between resources and data sources
 
 - **Private networking:** `is_private_cloud` on `anyscale_cloud` describes the cloud as a whole; `is_private` on `anyscale_cloud_resource` describes that one resource. They are distinct attributes, not a typo. Both are self-asserted flags: setting either to `true` does not configure or verify any VPN or PrivateLink connectivity, which remains your responsibility.
