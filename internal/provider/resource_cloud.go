@@ -513,7 +513,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"persistent_volume_claim": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with `mount_targets` or `file_storage_id` fails before anything is created or changed.",
+						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
@@ -523,7 +523,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"csi_ephemeral_volume_driver": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with `mount_targets` or `file_storage_id` fails before anything is created or changed.",
+						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
