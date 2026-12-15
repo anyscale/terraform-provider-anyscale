@@ -78,7 +78,7 @@ Only `anyscale_operator_iam_identity`, `zones` and `redis_endpoint` in `kubernet
 
 ### `is_k8s` on the `anyscale_cloud` and `anyscale_clouds` data sources
 
-`is_k8s` exists on both data sources but not on the resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes. To correct a mismatch, see [A cloud registered as non-Kubernetes](#a-cloud-registered-as-non-kubernetes). On a cloud that declares its own `kubernetes_config`, `compute_stack` is already `K8S`, so `terraform apply -replace=anyscale_cloud.<name>` alone is enough; the same warning applies, since it recreates the cloud with new IDs.
+`is_k8s` exists on both data sources but not on the resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes. To correct a mismatch, see [A cloud registered as non-Kubernetes](#a-cloud-registered-as-non-kubernetes). On a cloud that declares its own `kubernetes_config`, `compute_stack` is already `K8S`, so `terraform apply -replace=anyscale_cloud.<name>` alone is enough.
 
 ## Credentials handling
 
