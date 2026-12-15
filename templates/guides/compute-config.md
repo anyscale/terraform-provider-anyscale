@@ -13,11 +13,11 @@ For a compute config created as part of a full setup, see the [Create a VM Cloud
 
 ## Versioning model
 
-Anyscale compute configs are versioned, not changed in place. Editing almost any attribute (`flags`, `head_node`, `worker_nodes`, `min_resources`, and so on) publishes a **new version** under the same name. Terraform shows an in-place update, never a replacement, and the previous version stays in your organization's history, superseded but not archived. Only destroying or replacing the resource archives.
+Anyscale compute configs are versioned rather than mutated. Editing almost any attribute (`flags`, `head_node`, `worker_nodes`, `min_resources`, and so on) publishes a **new version** under the same name, which Terraform treats as an in-place update, never a replacement, and the previous version stays in your organization's history, superseded but not archived. Only destroying or replacing the resource archives.
 
 Identity and version are separate attributes:
 
-- `id` and `name` are the same value and stay stable for the life of the resource. Terraform tracks the resource by them; reference them from other resources.
+- `id` and `name` are the same value and stay stable for the life of the resource. Terraform tracks the resource by them; reference them from other resources or data sources.
 - `config_id` identifies one version and changes with every new version.
 - `version` is the version number, and `name_version` is `name:version`, the format Anyscale APIs expect for an exact version rather than the latest.
 
