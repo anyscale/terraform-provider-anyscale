@@ -9,19 +9,16 @@ description: |-
 
 The Anyscale provider is used to interact with Anyscale resources.
 
-!> **Warning:** This provider is in beta and intended for evaluation, experimentation, and early
-feedback. Do not rely on it for production infrastructure.
+-> **Beta:** this provider has not reached its first stable (1.0) release. A minor release can
+include breaking changes - a removed or renamed attribute, a plan diff on an existing configuration,
+or a replaced resource - so pin a version and read the
+[changelog](https://github.com/anyscale/terraform-provider-anyscale/blob/main/CHANGELOG.md) before
+you upgrade.
 
-Expect:
-
-- Breaking changes between releases
-- Incomplete API coverage
-- Missing features and documentation
-- Bugs that may result in failed or partial infrastructure changes
-- State compatibility changes without notice
-
-Bug reports, feature requests, and feedback are welcome as the provider evolves toward a stable
-v1.0 release.
+Some Anyscale API areas are not covered yet; the resource and data source list in the sidebar shows
+what is. To report a problem,
+[open an issue](https://github.com/anyscale/terraform-provider-anyscale/issues) with your Terraform
+and provider versions and the relevant logs.
 
 ## Example Usage
 
