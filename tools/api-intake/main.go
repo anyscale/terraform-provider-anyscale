@@ -18,9 +18,9 @@
 //	commit   <sha>  <files>  <provider prefixes>  <subject>
 //	unmapped <sha>  <files>  -                    <subject>
 //
-// A commit gets at most one row, in git log order: a commit row if it touches
-// any mapped file, otherwise an unmapped row listing the watched files that
-// survive the exclusions in watchedFile.
+// A commit gets at most one row, in git log order: a commit row if a mapped
+// file affects the provider, otherwise an unmapped row listing the watched
+// files that survive the exclusions in watchedFile.
 //
 // Exit code is 0 whether or not any commit rows follow.
 //
@@ -331,12 +331,9 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 			continue
 		}
 		fset, pset, wset := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		touchedMapped := false
 		for _, f := range lines[1:] {
 			f = strings.TrimSpace(f)
-			if f == registryPath || m.FileEndpoints[f] != nil {
-				touchedMapped = true
-			} else if watchedFile(f) {
+			if f != registryPath && m.FileEndpoints[f] == nil && watchedFile(f) {
 				wset[f] = true
 			}
 			switch {
@@ -359,7 +356,9 @@ func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]st
 			}
 		}
 		if len(fset) == 0 {
-			if !touchedMapped && len(wset) > 0 {
+			// A registry edit that serves no provider prefix leaves fset empty, so
+			// the commit still earns an unmapped row for its watched files.
+			if len(wset) > 0 {
 				rows = append(rows, strings.Join([]string{
 					"unmapped", sha[:12], strings.Join(sortedKeys(wset), ","), "-", subj,
 				}, "\t"))

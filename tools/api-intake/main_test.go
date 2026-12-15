@@ -381,6 +381,12 @@ func TestUnmappedRows(t *testing.T) {
 		"frontend/cli/anyscale/tests/t.py": "x = 1\n",
 	})
 
+	// A registry edit that serves no provider prefix, beside a CLI change.
+	step("registry comment and cli", map[string]string{
+		registryPath:                     fixtureRegistry + "# comment\n",
+		"frontend/cli/anyscale/util2.py": "x = 1\n",
+	})
+
 	var out, errb bytes.Buffer
 	if code := run(c, &out, &errb); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
@@ -395,6 +401,7 @@ func TestUnmappedRows(t *testing.T) {
 	}
 	// git log is newest first.
 	want := []string{
+		"unmapped|frontend/cli/anyscale/util2.py|-|registry comment and cli",
 		"unmapped|frontend/cli/anyscale/util.py|-|cli and excluded",
 		"commit|backend/server/api/product/routers/clouds_router.py|/api/v2/clouds|mapped plus service",
 		"unmapped|backend/server/database/daos/asyncio/cloud_dao.py|-|dao only",
