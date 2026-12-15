@@ -3,14 +3,14 @@
 page_title: "anyscale_system_cluster Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches RUNNING. Only creation does this: a later apply does not restart a cluster that has since terminated (use terraform apply -replace).
+  Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches Running. Only creation does this: a later apply does not restart a cluster that has since terminated (use terraform apply -replace).
   This resource manages the System Cluster of the cloud's primary anyscale_cloud_resource. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
   ~> Note: terraform destroy only removes this resource from state; the System Cluster keeps running. To stop it, use the console (Clouds > Settings > Observability), the anyscale cloud terminate-system-cluster CLI command, or the anyscale.cloud.terminate_system_cluster SDK call.
 ---
 
 # anyscale_system_cluster (Resource)
 
-Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches `RUNNING`. Only creation does this: a later apply does not restart a cluster that has since terminated (use `terraform apply -replace`).
+Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches `Running`. Only creation does this: a later apply does not restart a cluster that has since terminated (use `terraform apply -replace`).
 
 This resource manages the System Cluster of the cloud's primary `anyscale_cloud_resource`. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
 
@@ -20,7 +20,7 @@ This resource manages the System Cluster of the cloud's primary `anyscale_cloud_
 
 ```terraform
 # Enable and start this cloud's System Cluster (task/actor observability
-# dashboards). Creating this resource waits until it reaches RUNNING.
+# dashboards). Creating this resource waits until it reaches Running.
 # Later applies do not restart a terminated cluster; use `terraform
 # apply -replace` for that.
 resource "anyscale_system_cluster" "primary" {

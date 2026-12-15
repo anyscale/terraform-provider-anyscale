@@ -62,7 +62,7 @@ func (r *SystemClusterResource) Metadata(ctx context.Context, req resource.Metad
 func (r *SystemClusterResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Version: 1,
-		MarkdownDescription: `Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches ` + "`RUNNING`" + `. Only creation does this: a later apply does not restart a cluster that has since terminated (use ` + "`terraform apply -replace`" + `).
+		MarkdownDescription: `Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches ` + "`Running`" + `. Only creation does this: a later apply does not restart a cluster that has since terminated (use ` + "`terraform apply -replace`" + `).
 
 This resource manages the System Cluster of the cloud's primary ` + "`anyscale_cloud_resource`" + `. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
 

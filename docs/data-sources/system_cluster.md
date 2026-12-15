@@ -38,6 +38,6 @@ output "system_cluster_state" {
 ### Read-Only
 
 - `cluster_id` (String) The System Cluster's own identifier, or `null` if the cloud has no System Cluster yet.
-- `is_enabled` (Boolean) Whether the System Cluster is enabled for this cloud, or `null` if the cloud has no System Cluster yet (never `false` in that case: checking would risk starting one).
+- `is_enabled` (Boolean) Whether the System Cluster is enabled for this cloud, or `null` if the cloud has no System Cluster yet - the only call that answers it would create one.
 - `state` (String) The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), or `null` if the cloud has no System Cluster yet.
-- `workload_service_url` (String) The URL the task and actor observability dashboards use to reach this System Cluster's workload service, or `null` if the cloud has no System Cluster yet.
+- `workload_service_url` (String) The URL the observability dashboards use to reach this System Cluster, or `null` if the cloud has no System Cluster yet.
