@@ -171,7 +171,7 @@ infrastructure and what was only compile-checked.
 ## G7 real-API evidence: `terminate_on_destroy`
 
 `TestAccSystemClusterResource_RealInfraAWSVMCloud` ran against a throwaway AWS VM cloud it built itself
-(Anyscale cloud `cld_rqiqmfckrw9qpi7umgli6pp8y8`, AWS account `367974485317`, `us-west-2`, 1637 s, 2026-12-15):
+(`us-west-2`, 1637 s, 2026-12-15):
 
 1. Create: cloud and system cluster created, cluster `Running`, `terminate_on_destroy = true`.
 2. Default destroy (cluster removed from the configuration): the cluster was disabled and `Terminated` straight
