@@ -490,19 +490,20 @@ func projectDisappearsState(projectID string) *terraform.State {
 	}
 }
 
-// TestAccProjectResourceDisappearsRetryExtension is the real-time engagement proof for
-// testAccDeleteProjectViaAPI/extendProjectDeleteRetry: it drives the real, un-shrinkable
-// provider.DeleteProjectWithRetry schedule (~90s ceiling, ~15 requests) to genuine exhaustion
-// against a mock server, then confirms the extension picks up and succeeds - the one thing
-// TestExtendProjectDeleteRetry's ms-scale unit test can't prove, since it manipulates its own
-// inputs rather than exercising the real call site (the same engagement-vs-logic gap the
-// collaborator-retry bug slipped through).
+// TestAccProjectResourceDisappearsRetryExtension is the engagement proof for
+// testAccDeleteProjectViaAPI/extendProjectDeleteRetry: it drives provider.DeleteProjectWithRetry
+// through its real call site to genuine exhaustion against a mock server, then confirms the
+// extension picks up and succeeds - the one thing TestExtendProjectDeleteRetry's unit test can't
+// prove, since it manipulates its own inputs rather than exercising the real call site (the same
+// engagement-vs-logic gap the collaborator-retry bug slipped through).
 //
 // Runs in milliseconds: the production schedule is shortened to 1ms/4ms-cap/15ms ceiling, which
 // is exactly 6 requests (sleeps of 1, 2, 4, 4, 4ms), and the mock fails all 6, so production
 // provably exhausts (not just comes close), then succeeds on the 7th - the extension's first
 // attempt. The mock must keep failing at least as many times as the shortened schedule allows,
-// or the extension path is never reached.
+// or the extension path is never reached. The extension is limited to a single attempt, so the
+// 7th request must be it and production must have made all 6.
+//
 // Gated on TF_ACC only (never the real-infra flag, which is unset in CI and would silently skip
 // this), named to match the acctest-resource shard's ^TestAcc[A-Za-z]+Resource selector.
 func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
@@ -530,6 +531,9 @@ func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
 	// Serial: the setter mutates package-level vars.
 	t.Cleanup(provider.SetProjectDeleteRetryScheduleForTest(time.Millisecond, 4*time.Millisecond, 15*time.Millisecond))
 	withFastProjectDisappearsExtendedRetryTiming(t)
+	// One extension attempt only (restored by the helper's cleanup): request 7 must be that
+	// attempt, so production must itself have made all 6 requests.
+	projectDisappearsExtendedRetryMaxWait = 0
 
 	checkFn := testAccDeleteProjectViaAPI(t, "anyscale_project.test")
 	if err := checkFn(projectDisappearsState(projectID)); err != nil {
