@@ -1,8 +1,11 @@
 # Pre-commit hooks for Terraform Provider
 #
-# Install: pre-commit install
+# Install: pre-commit install --hook-type pre-commit --hook-type commit-msg
+# (the commit-msg type is needed for the agent-names check on messages)
 # Run manually: pre-commit run --all-files
 # Update hooks: pre-commit autoupdate
+# Without this, every hook also runs at the commit-msg stage.
+default_stages: [pre-commit]
 repos:
   # General file checks
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -27,19 +30,51 @@ repos:
         entry: go fmt ./...
         language: system
         pass_filenames: false
-        files: "^(.*).go$"
+        files: '\.go$'
       - id: go-mod-tidy
         name: go mod tidy
         entry: go mod tidy
         language: system
         pass_filenames: false
-        files: "^(.*).go$"
+        files: '\.go$'
       - id: provider-docs
-        name: provider-doc
+        name: provider docs are regenerated
         entry: make docs
         language: system
         pass_filenames: false
-        files: "^(.*).go$"
+        # Anything that feeds, or is, a generated page. docs/decisions and
+        # docs/deferred are hand-written, so they do not trigger it.
+        files: '(\.go$|^templates/|^examples/(resources|data-sources|provider|ephemeral-resources)/|^docs/(?!decisions/|deferred/))'
+      - id: agent-names
+        name: no agent or shard names in files
+        entry: .github/scripts/check-agent-names.sh
+        language: system
+      - id: agent-names-commit-msg
+        name: no agent or shard names in the commit message
+        entry: .github/scripts/check-agent-names.sh --msg
+        language: system
+        stages: [commit-msg]
+        always_run: true
+      - id: product-citations
+        name: no product commit or PR citations
+        entry: .github/scripts/check-product-citations.sh
+        language: system
+      - id: acctest-names
+        name: acceptance test names match a CI shard
+        entry: .github/scripts/check-acctest-names.sh
+        language: system
+        files: '_test\.go$'
+      - id: example-width
+        name: registry example width
+        entry: .github/scripts/check-example-width.sh
+        language: system
+        pass_filenames: false
+        files: '^examples/(resources|data-sources|provider|ephemeral-resources)/'
+      - id: doc-paths
+        name: doc file paths and links resolve
+        entry: .github/scripts/check-doc-paths.sh
+        language: system
+        files: '^(CLAUDE\.md|AGENTS\.md|CONTRIBUTING\.md|RELEASING\.md|templates/|docs/decisions/|docs/deferred/|\.github/|\.claude/)'
       - id: changelog-fragments
         name: changelog fragments parse
         entry: go run ./tools/changelog-build -check -fragments .changelog
@@ -55,12 +90,9 @@ repos:
         args: [--timeout=5m]
 
   - repo: https://github.com/antonbabenko/pre-commit-terraform
-    rev: v1.109.4
+    rev: v1.110.0
     hooks:
       - id: terraform_fmt
       - id: terraform_tflint
         args:
           - --args=--config=__GIT_WORKING_DIR__/.tflint.hcl
-      - id: terraform_docs
-        args:
-          - --args=--config=.terraform-docs.yml
