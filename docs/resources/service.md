@@ -144,7 +144,7 @@ output "service_base_url" {
 Optional:
 
 - `address` (String) Redis address. Omit to use the cloud's registered Redis.
-- `enable` (Boolean) `false` turns fault tolerance off. Defaults to `true`.
+- `enable` (Boolean) `false` turns fault tolerance off. Defaults to `true`, which still needs Redis: the cloud's, or your own `address`.
 - `redis_certificate_path` (String) Path to the TLS certificate on the head node. Omit for Anyscale's default.
 
 

@@ -50,7 +50,7 @@ func serviceRayGCSSchemaAttribute() schema.Attribute {
 		Attributes: map[string]schema.Attribute{
 			"enable": schema.BoolAttribute{
 				Optional:            true,
-				MarkdownDescription: "`false` turns fault tolerance off. Defaults to `true`.",
+				MarkdownDescription: "`false` turns fault tolerance off. Defaults to `true`, which still needs Redis: the cloud's, or your own `address`.",
 			},
 			"address": schema.StringAttribute{
 				Optional:            true,
