@@ -463,10 +463,20 @@ Unit tests for schema validation and model conversions; acceptance tests via `re
 
 ### Real infrastructure is pre-authorized
 
-Real EKS and GKE clouds (and what they provision) may be created for acceptance and example testing
-without asking, provided **everything is torn down within 24 hours**. Covers `make testacc` and the
-scenario targets below when run locally, by hand or by an agent. Real **AKS** infrastructure is
-**not** covered — hold Azure creation until told otherwise.
+Real EKS and GKE clouds and throwaway AWS and GCP VM clouds (and what they provision) may be created
+for acceptance and example testing whenever a test needs one, without asking, on these conditions:
+
+- Names come from `acctest.UniqueName`.
+- Everything is torn down within **24 hours**.
+- Log the AWS account or GCP project and the Anyscale cloud IDs on the workbench line, each with its
+  teardown state. IDs only, never keys or tokens.
+- Run `make sweep-dry-run` afterward.
+- Never change the STATIC cloud's own configuration, IAM role or trust policy, and never touch
+  anything you did not create.
+
+Create real infrastructure only through `go test`, `make testacc` or the API. A hand-typed
+`terraform apply` or `terraform destroy` stays denied. Real **AKS** infrastructure is **not**
+covered — hold Azure creation until told otherwise.
 
 The 24-hour rule is for local testing, not Buildkite. The static fixture clouds the Buildkite e2e
 lane runs against (`tfp-test-<platform>-STATIC`, see `docs/decisions/e2e-coverage`) are long-lived
@@ -559,7 +569,7 @@ make test-aws-vm-basic     # test-aws-vm-full, test-aws-eks-basic
 make test-gcp-vm-basic     # test-gcp-vm-full, test-gcp-gke-basic
 ```
 
-These run real `terraform apply` **and** `destroy` — check credentials and cloud quotas first.
+These run real `terraform apply` **and** `destroy`, so an agent runs them only when the maintainer says so. Check credentials and cloud quotas first.
 
 ---
 
