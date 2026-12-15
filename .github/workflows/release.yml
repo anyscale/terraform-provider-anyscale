@@ -150,8 +150,16 @@ jobs:
       # lives next to the rest of the release docs.
       - name: Append release verification instructions
         run: |
+          footer=.github/release-notes-verify-footer.md
+          # A missing footer would fail `cat` below, but an empty one would not:
+          # it would append nothing and publish a body with no verification
+          # steps, which is the state this step exists to end.
+          if ! grep -q '[^[:space:]]' "$footer" 2>/dev/null; then
+            echo "::error::${footer} is missing or empty -- every release body must carry the signature-verification steps. Restore it from main."
+            exit 1
+          fi
           printf '\n' >> release-notes.md
-          cat .github/release-notes-verify-footer.md >> release-notes.md
+          cat "$footer" >> release-notes.md
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -175,12 +183,20 @@ jobs:
       # fact. It can't undo a bad publish -- the release already exists by
       # this point -- but it fails the workflow loudly instead of leaving an
       # empty release body to be found by manual inspection later.
-      - name: Verify published release notes are non-empty
+      - name: Verify published release notes are complete
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           body="$(gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body)"
+          # Repair with the composed file itself: re-extracting the CHANGELOG
+          # section alone would publish a body without the verification steps.
           if ! printf '%s' "$body" | grep -q '[^[:space:]]'; then
-            echo "::error::Published GitHub Release ${GITHUB_REF_NAME} has an empty body even though release-notes.md was verified non-empty before GoReleaser ran. Fix (description-only, does not touch assets/signatures): go run ./tools/changelog-build -extract ${GITHUB_REF_NAME#v} -notes-out /tmp/notes.md && gh release edit ${GITHUB_REF_NAME} --notes-file /tmp/notes.md"
+            echo "::error::Published GitHub Release ${GITHUB_REF_NAME} has an empty body even though release-notes.md was verified non-empty before GoReleaser ran. Fix (description-only, does not touch assets/signatures): gh release edit ${GITHUB_REF_NAME} --notes-file release-notes.md"
+            exit 1
+          fi
+          # Non-empty alone does not prove the footer survived GoReleaser; this
+          # is the only check that sees the real published body.
+          if ! printf '%s' "$body" | grep -qF 'Verifying this release'; then
+            echo "::error::Published body for ${GITHUB_REF_NAME} is missing the signature-verification section appended from .github/release-notes-verify-footer.md. Fix (description-only, does not touch assets/signatures): gh release edit ${GITHUB_REF_NAME} --notes-file release-notes.md"
             exit 1
           fi

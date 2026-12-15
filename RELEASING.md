@@ -179,19 +179,28 @@ To check a download, replace the version and platform with yours:
 ```bash
 VERSION=0.46.0
 PLATFORM=darwin_arm64
-base="https://github.com/anyscale/terraform-provider-anyscale/releases/download/v${VERSION}"
-for f in SHA256SUMS SHA256SUMS.sig "${PLATFORM}.zip"; do
-  curl -LO "${base}/terraform-provider-anyscale_${VERSION}_${f}"
+BASE="https://github.com/anyscale/terraform-provider-anyscale/releases/download/v${VERSION}"
+CHECKSUMS="terraform-provider-anyscale_${VERSION}_SHA256SUMS"
+ZIP="terraform-provider-anyscale_${VERSION}_${PLATFORM}.zip"
+
+for f in "$CHECKSUMS" "${CHECKSUMS}.sig" "$ZIP"; do
+  curl -fLO "${BASE}/${f}" || exit 1
 done
 
-gpg --import anyscale-release-signing-key.asc
-gpg --verify "terraform-provider-anyscale_${VERSION}_SHA256SUMS.sig" \
-  "terraform-provider-anyscale_${VERSION}_SHA256SUMS"
-shasum -a 256 --ignore-missing -c "terraform-provider-anyscale_${VERSION}_SHA256SUMS"
+gpg --import anyscale-release-signing-key.asc || exit 1
+gpg --verify "${CHECKSUMS}.sig" "$CHECKSUMS" || exit 1
+
+# Check the line for this zip only. `shasum -c` over the whole file reports OK
+# for whatever assets you happen to have, and exits 0 when the one you asked
+# for is missing.
+grep -F "  ${ZIP}" "$CHECKSUMS" > "${ZIP}.sha256" || {
+  echo "no checksum line for ${ZIP}" >&2; exit 1; }
+shasum -a 256 -c "${ZIP}.sha256" || exit 1
 ```
-`gpg --verify` must report a good signature from the fingerprint above; `shasum` then confirms the
-files you downloaded. The Terraform Registry checks the same signature when it ingests a version, so
-anything it serves has already passed this check.
+Every command must succeed. `gpg --verify` must report a good signature from the fingerprint above;
+`shasum` then confirms the zip you downloaded, and says `OK` for it by name. The Terraform Registry
+checks the same signature when it ingests a version, so anything it serves has already passed this
+check.
 
 If the Registry reports a different key ID for a version, the key was rotated: use the key the
 Registry serves for that version rather than the copy here, and update this page.
