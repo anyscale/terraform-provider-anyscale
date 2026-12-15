@@ -20,6 +20,7 @@ release:  1. make changelog-release VERSION=x.y.z   →  opens a PR that folds f
           3. make tag VERSION=x.y.z               →  tags + pushes vX.Y.Z
                                                        │ tag push
 automated:   release.yml → GoReleaser (build, GPG-sign, GitHub Release) → Registry webhook ingests
+follow-up: 4. bump latestReleasedProviderVersion once the Registry's versions list serves it
 ```
 
 The changelog is a **byproduct of the fragments that already merged** — there is no separate
@@ -88,8 +89,28 @@ it. Pushing the tag is what triggers the automated release.
   exists, its **body matches the `CHANGELOG.md` section** for this version plus the appended
   [verification steps](#verifying-a-release), and it has the signed assets (`..._SHA256SUMS`,
   `..._SHA256SUMS.sig`, the per-OS/arch zips, and `..._manifest.json`).
-- Within a few minutes the version should appear on the
-  [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest).
+- The version's page on the
+  [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest) updates
+  within minutes, but the versions list that `terraform init` reads can lag by about 20 minutes.
+  Step 4 waits for that list.
+
+### 4. Bump the upgrade tests' starting version
+The acceptance tests in `internal/acctest/resource_upgrade_latest_release_acc_test.go` apply a
+configuration with the last released provider, then plan it with the build under test. They start
+from `latestReleasedProviderVersion`, which is maintained by hand. After each release, bump it to
+the new version (no `v` prefix) in a small `skip-changelog` PR, or the tests keep covering an
+ever-older upgrade than the one users perform.
+
+Bump it only once the Registry's versions list serves the new version:
+```bash
+VERSION=0.46.0  # the version just released
+curl -s https://registry.terraform.io/v1/providers/anyscale/anyscale/versions \
+  | jq -r '.versions[].version' | grep -qx "$VERSION" && echo ready
+```
+`terraform init` reads that list. The per-version endpoint and the download endpoint answer
+earlier: on 0.46.0 the per-version endpoint returned 200 about a minute after the release was
+published, the versions list about 20 minutes after. A test started in that window fails with
+"no available releases match the given constraints 0.46.0".
 
 ---
 

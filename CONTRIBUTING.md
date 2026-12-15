@@ -29,7 +29,22 @@ workflow; for building, testing, and project layout see the [README](README.md#d
      tests fail unless the token authenticates against that organization.
 4. Run `make docs` if you changed a schema (description, attribute, resource/data source) — docs are generated, don't hand-edit files under `docs/`.
 5. Run `make fmt lint test` before pushing.
-6. Run `pre-commit install` once, so formatting hooks run automatically on commit.
+6. Install the git hooks once per clone (they cover every worktree): `pre-commit install --hook-type pre-commit --hook-type commit-msg`.
+   Install `pre-commit` with `uv tool install pre-commit` or `brew install pre-commit`. The hooks run on
+   commit; `pre-commit run --all-files` runs them on demand. CI's `lint-and-unit` job runs the same
+   checks, so skipping the hooks only delays the failure.
+
+   | Hook | Runs on | Fails when |
+   | --- | --- | --- |
+   | `gofmt`, `go-mod-tidy`, `golangci-lint` | `.go` files | formatting, `go.mod`, or lint findings change |
+   | `provider-docs` | `.go`, `templates/`, registry `examples/`, generated `docs/` | `make docs` changes a file (commit the result) |
+   | `changelog-fragments` | `.changelog/` | a fragment does not parse |
+   | `agent-names`, `agent-names-commit-msg` | all files, and the commit message | an agent or shard name appears (this repo squashes every commit message into `main`) |
+   | `product-citations` | all files | a product-repo commit or PR is cited |
+   | `acctest-names` | `*_test.go` | a `TestAcc*` name matches no CI shard, so the test would never run |
+   | `example-width` | registry `examples/` | a line is wider than 72 columns |
+   | `doc-paths` | contributor docs, `templates/`, `docs/decisions/`, `.github/` | a repo path or relative link does not exist |
+   | `terraform_fmt`, `terraform_tflint` | `*.tf` | formatting or lint findings |
 7. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, or a `*.md` file, CI's
    `ci (acctest-*)` checks skip the real-infra test run and report success
    immediately instead (see `.github/workflows/ci.yml`'s "Detect docs-only diff" step) — this is

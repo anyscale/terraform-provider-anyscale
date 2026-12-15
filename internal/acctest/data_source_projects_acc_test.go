@@ -32,7 +32,7 @@ func testAccCheckAllProjectsHaveCloudID(resourceName, cloudID string) resource.T
 		for i := 0; i < count; i++ {
 			got := rs.Primary.Attributes[fmt.Sprintf("projects.%d.cloud_id", i)]
 			if got != cloudID {
-				return fmt.Errorf("projects.%d.cloud_id = %q, want %q (filter did not narrow to the requested cloud)", i, got, cloudID)
+				return fmt.Errorf("projects.%d.cloud_id does not match the requested cloud (filter did not narrow)", i)
 			}
 		}
 		return nil
@@ -141,7 +141,7 @@ func testAccCheckCreatedProjectFieldsPopulated(dsName, resName, cloudID, descrip
 				return fmt.Errorf("projects.%d.id = %q, want %q (the created project's id)", i, got, res.Primary.ID)
 			}
 			if got := attr("cloud_id"); got != cloudID {
-				return fmt.Errorf("projects.%d.cloud_id = %q, want %q", i, got, cloudID)
+				return fmt.Errorf("projects.%d.cloud_id does not match the requested cloud", i)
 			}
 			if got := attr("description"); got != description {
 				return fmt.Errorf("projects.%d.description = %q, want %q", i, got, description)

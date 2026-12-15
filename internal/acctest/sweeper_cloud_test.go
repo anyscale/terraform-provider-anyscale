@@ -45,7 +45,7 @@ type sweepableCloudsListResponse struct {
 // sweepable prefix beyond it was invisible to `make sweep` even though it was
 // never protected from anything else finding and deleting it.
 func listAllCloudsForSweep(ctx context.Context, client *provider.Client) ([]sweepableCloudResult, error) {
-	return provider.PaginatedRequest(ctx, client, "/api/v2/clouds", nil,
+	return listCloudsMasked(ctx, client, func(c sweepableCloudResult) string { return c.ID },
 		func(body []byte) ([]sweepableCloudResult, *string, error) {
 			var page sweepableCloudsListResponse
 			if err := json.Unmarshal(body, &page); err != nil {

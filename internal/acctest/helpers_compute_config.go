@@ -86,7 +86,7 @@ func GetComputeConfigCloudID(t *testing.T) string {
 	}
 	// Known-good static fixture (resolved by name) before auto-discovery.
 	if id := resolveDefaultKnownGoodCloudID(t); id != "" {
-		t.Logf("Using default known-good cloud for compute config: %s (%s)", defaultKnownGoodCloudName, id)
+		t.Logf("Using default known-good cloud for compute config: %s", defaultKnownGoodCloudName)
 		return id
 	}
 	for _, c := range GetAllConfiguredClouds(t) {
@@ -133,7 +133,7 @@ func CreateEphemeralComputeConfig(t *testing.T, cloudID string, instanceType str
 	}
 
 	name := UniqueName(t, "computeconfig")
-	t.Logf("Creating ephemeral out-of-band compute config: %s (cloud: %s)", name, cloudID)
+	t.Logf("Creating ephemeral out-of-band compute config: %s", name)
 
 	fixture, err := postComputeConfigVersion(client, cloudID, name, instanceType, "create", "create compute config")
 	if err != nil {
@@ -334,7 +334,7 @@ func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 
 	defaultResourceID := defaultCloudResourceID(t, client, cloudID)
 	if defaultResourceID == "" {
-		t.Logf("ResolveK8sInstanceType: cloud %s has no default cloud resource", cloudID)
+		t.Logf("ResolveK8sInstanceType: cloud has no default cloud resource")
 		return ""
 	}
 
@@ -356,9 +356,9 @@ func ResolveK8sInstanceType(t *testing.T, cloudID string) string {
 	}
 
 	if smallestName == "" {
-		t.Logf("ResolveK8sInstanceType: cloud %s has no registered CPU-only instance types", cloudID)
+		t.Logf("ResolveK8sInstanceType: cloud has no registered CPU-only instance types")
 	} else {
-		t.Logf("ResolveK8sInstanceType: selected %s (cpu_count=%d) for cloud %s", smallestName, smallestCPU, cloudID)
+		t.Logf("ResolveK8sInstanceType: selected %s (cpu_count=%d)", smallestName, smallestCPU)
 	}
 	return smallestName
 }
