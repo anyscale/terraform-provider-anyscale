@@ -3,9 +3,10 @@
 
 Run it as a background task; its exit (with the deltas on stdout) wakes the
 crown, which reports and re-arms it. It only reads: `gh`, `git ls-remote`,
-`crystl` and the CASES.md file. It never writes to the repo, GitHub or any
-shard. Saved state lives under <repo>/.court/ (gitignored), so changes
-between runs are reported on the next start instead of being lost.
+`crystl` and the CASES.md file. It never modifies tracked files, GitHub or any
+shard; its only write is the gitignored state cache under .court/ (or
+$CROWN_MONITOR_STATE), so changes between runs are reported on the next
+start instead of being lost.
 
 It wakes on: a PR opening, closing, flipping draft/ready, or (when ready)
 changing head, turning CI-red or conflicting; ci.yml on main, sweep.yml,
@@ -27,7 +28,7 @@ POLL_SECONDS = 90
 MAX_POLLS = 480                      # about 12 hours, then exit quietly
 CASES_START, CASES_END = "## Needs you", "## In flight"
 GEM = "terraform-provider-anyscale"
-PR_LIMIT = 50
+PR_LIMIT = 500                       # high enough that the open-PR table covers every open PR
 
 
 def _root():
