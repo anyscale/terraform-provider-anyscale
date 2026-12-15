@@ -39,7 +39,7 @@ So a read-back diffs against any realistic configuration and cannot tell "turned
 
 ## Gate 1: wire shapes (real API)
 
-Logged by `TestAccServiceResource_GCSFTShapeProbeRealAPIResource` (acctest-resource shard,
+Logged by a one-off probe test (not kept) (acctest-resource shard,
 cloud with no Redis registered). Each row is the API's `primary_version` for a PUT `/apply`:
 
 | Sent | Stored `ray_gcs_external_storage_config` | Stored `tracing_config` |
@@ -70,8 +70,8 @@ It needs no Redis and no custom address, and the service is RUNNING at every ste
 2. Same config: empty plan (nothing is read back).
 3. IN_PLACE, both attributes removed, `ray_serve_config` changed: applies; GET still shows tracing 0.5.
 4. ROLLOUT, both still unset: GET shows tracing `null`.
-5. IN_PLACE adding tracing: rejected at plan time (the message names the backend's "non-ray-serve
-   config has been altered"). The backend's own 400 is the Gate 1 row above.
+5. IN_PLACE adding tracing: rejected at plan time (matched by the provider's error title, so the
+   step fails if the guard is removed). The backend's own 400 is the Gate 1 row above.
 
 The custom-address round trip (send as written, backend-derived `redis_certificate_path` not read
 back) and "ROLLOUT with null omits the key, never `{"enable": false}`" are covered by mock tests

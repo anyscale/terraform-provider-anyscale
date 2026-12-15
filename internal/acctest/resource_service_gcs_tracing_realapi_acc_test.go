@@ -29,7 +29,8 @@ import (
 //  4. ROLLOUT with both still unset: a GET shows tracing null.
 //  5. IN_PLACE adding tracing is rejected.
 //
-// Step 5 is the plan-time rejection of a change IN_PLACE cannot apply; the apply is never sent.
+// Step 5 matches the provider's own plan-time error title, which the backend's 400 never carries,
+// so it fails if the plan-time guard is removed. The apply is never sent.
 // The backend's own refusal is the Gate 1 probe row. A custom Redis address is covered by the mock
 // tests only: no live deploy with one has been verified here.
 //
@@ -159,7 +160,7 @@ resource "anyscale_service" "test" {
 			},
 			{
 				Config:      cfg("IN_PLACE", "4", addTracing),
-				ExpectError: regexp.MustCompile(`non-ray-serve config has been altered`),
+				ExpectError: regexp.MustCompile(`Invalid Change Under IN_PLACE Rollout Strategy`),
 			},
 		},
 	})

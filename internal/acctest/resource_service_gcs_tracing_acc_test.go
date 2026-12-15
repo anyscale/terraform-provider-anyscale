@@ -11,6 +11,7 @@ package acctest
 
 import (
 	"encoding/json"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -164,4 +165,23 @@ func TestAccServiceResource_GcsTracingCreateWithoutAttributesOmitsKeys(t *testin
 			}
 			return wantNoField(body, "tracing_config")
 		}})
+}
+
+// TestAccServiceResource_GcsTracingInPlaceAddRejectedAtPlan: adding either setting under IN_PLACE
+// is rejected by the provider before any apply is sent. The mock would accept the apply, so only
+// the plan-time guard can produce this error.
+func TestAccServiceResource_GcsTracingInPlaceAddRejectedAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	const id = "svc_gcs_tracing_inplace_add"
+	_, server := newInPlaceCarryServer(t, id, id, "prj_gcs_tracing", "", "")
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: gcsTracingService(id, "main:app", "")(server.URL)},
+			{
+				Config:      gcsTracingService(id, "main:app_v2", `  rollout_strategy = "IN_PLACE"`+gcsTracingAttrs)(server.URL),
+				ExpectError: regexp.MustCompile(`Invalid Change Under IN_PLACE Rollout Strategy`),
+			},
+		},
+	})
 }
