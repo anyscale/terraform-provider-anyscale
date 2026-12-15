@@ -27,7 +27,10 @@
 // Usage:
 //
 //	api-intake [-product DIR] [-provider DIR] [-ref REF] [-since SHA]
-//	           [-state DIR] [-dry-run] [-map]
+//	           [-state DIR] [-dry-run] [-map] [-spec FILE]
+//
+// With -spec, no commit scan runs: the saved OpenAPI document is projected onto the provider's
+// endpoints and diffed against the previous projection (see spec.go).
 package main
 
 import (
@@ -44,6 +47,7 @@ import (
 
 type config struct {
 	Product, Provider, Ref, Since, State string
+	Spec                                 string
 	DryRun, MapOnly                      bool
 }
 
@@ -56,6 +60,7 @@ func main() {
 	fs.StringVar(&c.Since, "since", "", "override the stored last-seen SHA")
 	fs.StringVar(&c.State, "state", "", "state directory (default .court/intake in the main checkout)")
 	fs.BoolVar(&c.DryRun, "dry-run", false, "do not write state")
+	fs.StringVar(&c.Spec, "spec", "", "saved live OpenAPI document (curl https://console.anyscale.com/api/v2/openapi.json); reports field-level changes since the previous run")
 	fs.BoolVar(&c.MapOnly, "map", false, "print the endpoint to router map and exit")
 	_ = fs.Parse(os.Args[1:])
 	os.Exit(run(c, os.Stdout, os.Stderr))
@@ -217,6 +222,9 @@ func runScan(c config, stdout *errWriter, stderr io.Writer) int {
 	if c.MapOnly {
 		printMap(stdout, m)
 		return 0 // run() reports any write or flush error
+	}
+	if c.Spec != "" {
+		return runSpec(c, m, stdout, stderr)
 	}
 	last := lastSeen(c)
 	// The mapping at the start of the range too: routers or models removed or
