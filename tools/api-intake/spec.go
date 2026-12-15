@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -23,8 +25,13 @@ import (
 //	spec  <path>  <METHOD>  <kind>  <in|out>:<field>  <detail>
 //
 // A path-removed row has "-" for field and detail. Kinds, most severe first: removed-field,
-// type-changed, became-required, enum-value-removed, nullable-changed, path-removed, new-field,
-// enum-value-added.
+// type-changed, became-required (an optional request field that became required, or a new
+// required one), enum-value-removed, nullable-changed, path-removed, new-field, enum-value-added.
+//
+// Before the rows, one header line says which spec was read and which baseline it was compared
+// with, so a reader can tell how fresh the comparison is:
+//
+//	specfile  <file name>  <sha256, 12 hex>  <baseline sha256, 12 hex, or - when none>
 
 // specKinds is the rank order of the row kinds; a lower index is more severe.
 var specKinds = []string{
@@ -44,6 +51,9 @@ type specField struct {
 
 // specProjection is what is stored between runs.
 type specProjection struct {
+	// SHA is the sha256 of the spec file this projection came from, so a later run can say which
+	// baseline it compared against.
+	SHA string `json:"sha256,omitempty"`
 	// Ops is every in-scope "<path> <METHOD>".
 	Ops []string `json:"ops"`
 	// Fields is keyed "<path> <METHOD> <in|out> <field>".
@@ -157,19 +167,22 @@ func (f *flattener) walk(s map[string]any, name string, required bool, stack []s
 		for _, open := range stack {
 			if open == ref {
 				if name != "" {
-					f.record(name, specField{Type: "ref:" + ref[strings.LastIndex(ref, "/")+1:], Required: required})
+					refNullable, _ := s["nullable"].(bool)
+					f.record(name, specField{Type: "ref:" + ref[strings.LastIndex(ref, "/")+1:], Required: required, Nullable: refNullable})
 				}
 				return
 			}
 		}
+		refNullable, _ := s["nullable"].(bool)
 		target, _ := f.resolve(ref)
 		if target == nil {
 			if name != "" {
-				f.record(name, specField{Type: "unresolved:" + ref, Required: required})
+				f.record(name, specField{Type: "unresolved:" + ref, Required: required, Nullable: refNullable})
 			}
 			return
 		}
-		f.walk(target, name, required, append(append([]string(nil), stack...), ref))
+		// A wrapper such as anyOf[{$ref}, null] is nullable; the target must keep that.
+		f.walk(withNullable(target, refNullable), name, required, append(append([]string(nil), stack...), ref))
 		return
 	}
 
@@ -401,11 +414,13 @@ func diffProjections(old, cur specProjection) []string {
 		if _, ok := old.Fields[k]; ok || !oldOps[path+" "+method] {
 			continue // existing field, or a whole new operation (not a change to a known one)
 		}
-		detail := nf.Type
 		if dir == "in" && nf.Required {
-			detail += " required"
+			// A new required request field breaks every existing caller (422), so it ranks as a
+			// field that became required, not as an addition.
+			rows = append(rows, specRow{"became-required", path, method, dir + ":" + field, "absent -> required"})
+			continue
 		}
-		rows = append(rows, specRow{"new-field", path, method, dir + ":" + field, detail})
+		rows = append(rows, specRow{"new-field", path, method, dir + ":" + field, nf.Type})
 	}
 	rank := map[string]int{}
 	for i, k := range specKinds {
@@ -460,7 +475,18 @@ func runSpec(c config, m *Mapping, stdout io.Writer, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "error: parsing spec:", err)
 		return 1
 	}
+	// Fail closed before the diff and the write: a document without paths, or one that projects to
+	// nothing, would report every field as removed and overwrite the baseline.
+	if paths, ok := doc["paths"].(map[string]any); !ok || len(paths) == 0 {
+		fmt.Fprintln(stderr, "error: spec has no paths object (is this an OpenAPI document?); baseline left untouched")
+		return 1
+	}
 	cur := projectSpec(doc, m)
+	cur.SHA = shortSHA(raw)
+	if len(cur.Ops) == 0 {
+		fmt.Fprintln(stderr, "error: spec has no operations inside the provider's surface; baseline left untouched")
+		return 1
+	}
 	statePath := filepath.Join(c.State, "spec-projection.json")
 	prevRaw, rerr := os.ReadFile(statePath) //nolint:gosec // state path from flag
 	switch {
@@ -470,10 +496,16 @@ func runSpec(c config, m *Mapping, stdout io.Writer, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "error: parsing", statePath+":", err)
 			return 1
 		}
+		baseline := prev.SHA
+		if baseline == "" {
+			baseline = "-"
+		}
+		fmt.Fprintf(stdout, "specfile\t%s\t%s\t%s\n", filepath.Base(c.Spec), cur.SHA, baseline)
 		for _, r := range diffProjections(prev, cur) {
 			fmt.Fprintln(stdout, r)
 		}
 	case os.IsNotExist(rerr):
+		fmt.Fprintf(stdout, "specfile\t%s\t%s\t-\n", filepath.Base(c.Spec), cur.SHA)
 		fmt.Fprintln(stderr, "no baseline spec projection: recording", len(cur.Ops), "operations")
 	default:
 		fmt.Fprintln(stderr, "error: reading", statePath+":", rerr)
@@ -491,4 +523,10 @@ func runSpec(c config, m *Mapping, stdout io.Writer, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// shortSHA is the first 12 hex digits of the sha256 of b.
+func shortSHA(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])[:12]
 }

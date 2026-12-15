@@ -121,10 +121,10 @@ func TestSpecKinds(t *testing.T) {
 			want: []string{row("new-field", "out:b", "string")},
 		},
 		{
-			name: "new-field-required-in-request",
+			name: "new-required-request-field-is-became-required",
 			old:  specDoc(t, obj(`"a":`+str), `{}`, ""),
 			cur:  specDoc(t, obj(`"a":`+str+`,"b":`+str, "b"), `{}`, ""),
-			want: []string{row("new-field", "in:b", "string required")},
+			want: []string{row("became-required", "in:b", "absent -> required")},
 		},
 		{
 			name: "enum-value-added",
@@ -256,9 +256,11 @@ func TestRunSpecBaselineThenDiff(t *testing.T) {
 	if code := runSpec(c, specMapping, &out, &errb); code != 0 {
 		t.Fatalf("first run exit %d: %s", code, errb.String())
 	}
-	if out.Len() != 0 {
-		t.Errorf("first run must print no rows, got %q", out.String())
+	header, rows := splitSpecOutput(out.String())
+	if len(rows) != 0 || !strings.HasPrefix(header, "specfile\topenapi.json\t") || !strings.HasSuffix(header, "\t-") {
+		t.Errorf("first run must print only a header with no baseline, got header %q rows %q", header, rows)
 	}
+	firstSHA := strings.Split(header, "\t")[2]
 	if _, err := os.Stat(filepath.Join(state, "spec-projection.json")); err != nil {
 		t.Fatalf("baseline not written: %v", err)
 	}
@@ -273,7 +275,11 @@ func TestRunSpecBaselineThenDiff(t *testing.T) {
 	if code := runSpec(c, specMapping, &out, &errb); code != 0 {
 		t.Fatalf("dry run exit %d: %s", code, errb.String())
 	}
-	wantRows(t, strings.Split(strings.TrimSpace(out.String()), "\n"), row("removed-field", "out:b", "string"))
+	header, rows = splitSpecOutput(out.String())
+	wantRows(t, rows, row("removed-field", "out:b", "string"))
+	if got := strings.Split(header, "\t"); len(got) != 4 || got[2] == firstSHA || got[3] != firstSHA {
+		t.Errorf("header must name the new spec and the baseline it was compared with, got %q (baseline run sha %s)", header, firstSHA)
+	}
 
 	// The dry run stored nothing, so the same change is reported again.
 	c.DryRun = false
@@ -281,15 +287,16 @@ func TestRunSpecBaselineThenDiff(t *testing.T) {
 	if code := runSpec(c, specMapping, &out, &errb); code != 0 {
 		t.Fatalf("second run exit %d", code)
 	}
-	wantRows(t, strings.Split(strings.TrimSpace(out.String()), "\n"), row("removed-field", "out:b", "string"))
+	_, rows = splitSpecOutput(out.String())
+	wantRows(t, rows, row("removed-field", "out:b", "string"))
 
 	// Now the baseline is current: nothing to report.
 	out.Reset()
 	if code := runSpec(c, specMapping, &out, &errb); code != 0 {
 		t.Fatalf("third run exit %d", code)
 	}
-	if out.Len() != 0 {
-		t.Errorf("unchanged spec must print nothing, got %q", out.String())
+	if _, rows = splitSpecOutput(out.String()); len(rows) != 0 {
+		t.Errorf("unchanged spec must print no rows, got %q", rows)
 	}
 }
 
@@ -339,15 +346,91 @@ func TestRunWithSpecFlag(t *testing.T) {
 		return out.String(), errb.String()
 	}
 	out, _ := run1(mk(`"a":` + str + `,"b":` + str))
-	if !strings.HasPrefix(out, "product\t") || strings.Count(out, "\n") != 1 {
-		t.Errorf("baseline run should print only the product line, got %q", out)
+	if !strings.HasPrefix(out, "product\t") || !strings.Contains(out, "\nspecfile\t") || strings.Count(out, "\n") != 2 {
+		t.Errorf("baseline run should print only the product and specfile lines, got %q", out)
 	}
 	out, _ = run1(mk(`"a":` + str))
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[1], "\tremoved-field\tout:b\t") {
-		t.Errorf("want product line then one removed-field row, got %q", lines)
+	if len(lines) != 3 || !strings.HasPrefix(lines[1], "specfile\t") || !strings.Contains(lines[2], "\tremoved-field\tout:b\t") {
+		t.Errorf("want product line, specfile line, then one removed-field row, got %q", lines)
 	}
 	if _, err := os.Stat(filepath.Join(c.State, "last-seen")); err == nil {
 		t.Error("spec mode must not advance last-seen")
+	}
+}
+
+// A spec that is valid JSON but cannot be the API document must fail without touching the stored
+// baseline, otherwise every field would be reported as removed and the baseline lost.
+func TestRunSpecFailsClosedAndKeepsBaseline(t *testing.T) {
+	str := `{"type":"string"}`
+	state := t.TempDir()
+	var out, errb bytes.Buffer
+	good := specDoc(t, `{}`, obj(`"a":`+str), "")
+	if code := runSpec(config{State: state, Spec: writeSpec(t, t.TempDir(), good)}, specMapping, &out, &errb); code != 0 {
+		t.Fatalf("baseline run exit %d: %s", code, errb.String())
+	}
+	statePath := filepath.Join(state, "spec-projection.json")
+	before, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bad := map[string]map[string]any{
+		"no paths key":           parseDoc(t, `{"openapi":"3.1.0"}`),
+		"paths not an object":    parseDoc(t, `{"paths":[]}`),
+		"empty paths":            parseDoc(t, `{"paths":{}}`),
+		"all paths out of scope": parseDoc(t, `{"paths":{"/api/v2/unrelated/{id}":{"get":{"responses":{"200":{"content":{"application/json":{"schema":{"type":"object","properties":{"x":{"type":"string"}}}}}}}}}}}`),
+	}
+	for name, doc := range bad {
+		t.Run(name, func(t *testing.T) {
+			var o, e bytes.Buffer
+			if code := runSpec(config{State: state, Spec: writeSpec(t, t.TempDir(), doc)}, specMapping, &o, &e); code == 0 {
+				t.Errorf("must fail, got exit 0 with output %q", o.String())
+			}
+			if o.Len() != 0 {
+				t.Errorf("must print no rows, got %q", o.String())
+			}
+			after, err := os.ReadFile(statePath)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Errorf("baseline was changed or removed (read err: %v)", err)
+			}
+		})
+	}
+}
+
+// splitSpecOutput separates the specfile header line from the spec rows.
+func splitSpecOutput(out string) (header string, rows []string) {
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		switch {
+		case l == "":
+		case strings.HasPrefix(l, "specfile\t"):
+			header = l
+		default:
+			rows = append(rows, l)
+		}
+	}
+	return header, rows
+}
+
+// A nullable wrapper around a $ref (Pydantic v2 Optional[Model] or Optional[Enum]) keeps its
+// nullability: a response going from {$ref} to anyOf[{$ref}, null] is a nullable-changed row.
+func TestSpecNullableThroughRef(t *testing.T) {
+	components := `{
+	  "Model":{"type":"object","properties":{"x":{"type":"string"}}},
+	  "Kind":{"type":"string","enum":["a","b"]}
+	}`
+	for _, tc := range []struct{ name, ref string }{
+		{"object", "Model"},
+		{"enum", "Kind"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plain := `{"$ref":"#/components/schemas/` + tc.ref + `"}`
+			wrapped := `{"anyOf":[` + plain + `,{"type":"null"}]}`
+			old := specDoc(t, `{}`, obj(`"f":`+plain), components)
+			cur := specDoc(t, `{}`, obj(`"f":`+wrapped), components)
+			wantRows(t, diffDocs(t, old, cur), row("nullable-changed", "out:f", "nullable false -> true"))
+			// And back: dropping the null branch is the reverse change.
+			wantRows(t, diffDocs(t, cur, old), row("nullable-changed", "out:f", "nullable true -> false"))
+		})
 	}
 }
