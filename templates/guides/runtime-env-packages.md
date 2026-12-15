@@ -75,7 +75,7 @@ Set `cloud_id` to the cloud of the compute config that runs the code. Anyscale d
 service from naming another cloud's object; whether the cluster can read it depends on that
 bucket's permissions, and a failure shows up only when the service starts.
 
-Uploading needs permission to update the cloud's storage. Each plan reads the object to check it still exists, so the identity running Terraform needs read permission on the cloud's storage.
+Uploading needs permission to update the cloud's storage, and each plan needs permission to read it, to check the package is still there. These are permissions of the Anyscale token running Terraform: Terraform asks Anyscale for a link to the object and does not use your AWS or GCP credentials on the bucket.
 
 ## Migrating from the CLI
 

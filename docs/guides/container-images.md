@@ -93,7 +93,7 @@ inconsistency:
   reflects whichever build is currently latest for the underlying cluster environment, and also moves if
   that build is superseded from outside this resource's own `apply`. Plans that don't change `image_uri`
   show `digest` unchanged; the next plan still picks up a newer build.
-- **The data source** reads `digest` fresh on every plan, so it is a plain read-only value that
+- **The data source** reads `digest` fresh each time Terraform reads it, so it is a plain read-only value that
   reflects whatever the latest successful build's digest is right now.
 
 `digest` can be null on the data source: specifically when the underlying build lookup fails, or when
