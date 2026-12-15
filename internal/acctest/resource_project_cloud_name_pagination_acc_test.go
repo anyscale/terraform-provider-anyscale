@@ -20,8 +20,7 @@ import (
 // projects, service, services) - the only remaining surface, now that
 // cloud_name has been removed from the resources. A page-1-only resolver
 // issues a single unpaginated GET and matches within page one only: a
-// valid name past page 1 resolves to "not found", and a name duplicated
-// across pages silently resolves to the older cloud. A mock that returns
+// valid name past page 1 resolves to "not found". A mock that returns
 // every cloud in one response cannot fail against a page-1-only resolver
 // - it would find the name fine and this test would go green. The target
 // cloud is placed on page 2 deliberately so a page-1-only resolver fails
@@ -69,8 +68,7 @@ func newDataSourceCloudNamePaginationMockServer(t *testing.T, page1Clouds, page2
 		// full seeded list can't tell "resolved the right cloud" apart from
 		// "resolved any cloud at all", since the returned project's own
 		// parent_cloud_id would look right regardless of which cloud_id was
-		// actually searched for. Load-bearing for
-		// TestAccProjectDataSource_CloudNameDuplicateAcrossPagesPicksNewest.
+		// actually searched for.
 		filterCloudID := r.URL.Query().Get("parent_cloud_id")
 		matched := projects
 		if filterCloudID != "" {
@@ -161,61 +159,6 @@ data "anyscale_project" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("data.anyscale_project.test", "id", projectID),
 					resource.TestCheckResourceAttr("data.anyscale_project.test", "cloud_id", targetCloudID),
-				),
-			},
-		},
-	})
-}
-
-// TestAccProjectDataSource_CloudNameDuplicateAcrossPagesPicksNewest pins
-// user-visible behavior: a duplicate cloud name can resolve to a different
-// cloud than it would if the resolver stopped at page 1, because the
-// most-recent tiebreak also sees page-2 candidates. Two clouds share the
-// same name, one on page 1 (older), one on page 2 (newer) - asserts the
-// resolver picks the newer, page-2 one.
-//
-// This property matters most: a not-found error is loud, but picking the
-// wrong cloud silently is not. ResolveCloudNameToID is the same shared
-// helper reached from every data source regardless of which call site
-// exercises it, so dropping this test would remove the only guard on
-// that behavior.
-//
-// It fails against a page-1-only cloud-name resolver: it would resolve the
-// older page-1 cloud instead of the newer page-2 one, because the helper
-// finds a page-1 match and returns immediately, never learning that page
-// 2 holds a newer duplicate.
-func TestAccProjectDataSource_CloudNameDuplicateAcrossPagesPicksNewest(t *testing.T) {
-	const sharedName = "ds-dup-name-both-pages"
-	const olderCloudID = "cld_ds_dup_page_one_older"
-	const newerCloudID = "cld_ds_dup_page_two_newer"
-	const projectID = "prj_ds_dup_mock"
-
-	page1 := []map[string]any{
-		{"id": olderCloudID, "name": sharedName, "provider": "aws", "created_at": "2026-01-01T00:00:00Z"},
-	}
-	page2 := []map[string]any{
-		{"id": newerCloudID, "name": sharedName, "provider": "aws", "created_at": "2026-01-02T00:00:00Z"},
-	}
-	projects := []map[string]any{
-		projectResult(projectID, "ds-dup-name-config", "2026-01-01T00:00:00Z", newerCloudID),
-	}
-
-	server := newDataSourceCloudNamePaginationMockServer(t, page1, page2, projects)
-	config := testAccProviderBlock(server.URL) + `
-data "anyscale_project" "test" {
-  name       = "ds-dup-name-config"
-  cloud_name = "ds-dup-name-both-pages"
-}
-`
-
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: config,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("data.anyscale_project.test", "id", projectID),
-					resource.TestCheckResourceAttr("data.anyscale_project.test", "cloud_id", newerCloudID),
 				),
 			},
 		},

@@ -106,7 +106,7 @@ func (d *CloudDataSource) Schema(ctx context.Context, req datasource.SchemaReque
 	attributes["name"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
-		MarkdownDescription: "The name of the cloud. Either `id` or `name` must be specified. If multiple clouds have the same name, the most recently created one will be returned.",
+		MarkdownDescription: "The name of the cloud. Either `id` or `name` must be specified. See [Looking a cloud up by name](../guides/cloud-resources.md#looking-a-cloud-up-by-name).",
 	}
 	attributes["is_empty_cloud"] = schema.BoolAttribute{
 		Computed:            true,
@@ -269,18 +269,12 @@ func (d *CloudDataSource) readCloudIntoModel(ctx context.Context, cloudID string
 }
 
 // findCloudByName looks for a cloud with the given name across every page of
-// GET /api/v2/clouds. On duplicate names, picks the most recently created match.
+// GET /api/v2/clouds. Cloud names are unique among non-deleted clouds, so at most one matches;
+// "" means none does.
 func (d *CloudDataSource) findCloudByName(ctx context.Context, name string) (string, error) {
 	results, err := listAllClouds(ctx, d.client, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to list clouds: %w", err)
 	}
-
-	matchedCloudID := PickMostRecentMatch(ctx, "cloud", name, results,
-		func(c CloudResult) bool { return c.Name == name },
-		func(c CloudResult) string { return c.ID },
-		func(c CloudResult) string { return c.CreatedAt },
-	)
-
-	return matchedCloudID, nil
+	return cloudIDByName(results, name), nil
 }

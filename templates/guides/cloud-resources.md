@@ -64,7 +64,9 @@ subscription in this provider's test environment, so unlike EKS/GKE, AKS has no 
 acceptance coverage at all yet. Validate the [`azure-aks-basic`](../../examples/azure-aks-basic)
 example against your own Azure subscription before relying on it.
 
-In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes once, at creation, and never changes it. A K8S `anyscale_cloud_resource` under an empty parent therefore needs `compute_stack = "K8S"` on the parent; a cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. Adding `compute_stack = "K8S"` afterwards does not fix such a cloud, because once a resource is attached the parent already reports K8S and Terraform plans no change. If the `anyscale_cloud` data source reports `is_k8s = false` for it, set `compute_stack = "K8S"` on the parent and run `terraform apply -replace=anyscale_cloud.<name>`. That deletes and recreates the cloud and its cloud resources, giving them new IDs. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`.
+In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes when it is created and never changes it, so a parent whose primary resource will be `K8S` needs `compute_stack = "K8S"` from the start. A cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. The provider refuses that add at apply time, so the `K8S` resource is never created; the plan shows no error. The check runs only while the parent has no resources other than machine pools. If one apply creates both a `VM` and a `K8S` resource, the `K8S` one can be refused because the `VM` one does not exist yet; apply again.
+
+If the `anyscale_cloud` data source reports `compute_stack = "K8S"` with `is_k8s = false` for the parent, adding `compute_stack = "K8S"` to it changes nothing, because that value is already reported. Set it in the configuration and replace the cloud with `terraform apply -replace=anyscale_cloud.<name>`; that deletes and recreates the cloud and its cloud resources, giving them new IDs. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`; such a parent reports `compute_stack = "VM"` with `is_k8s = false`, which is expected and needs no replacement.
 
 **Known limitation (AWS multi-resource cloud pattern only):** replacing an AWS K8S `anyscale_cloud_resource` — a
 destroy-then-recreate triggered by changing any `RequiresReplace` attribute — can hit a backend `500`
@@ -77,7 +79,7 @@ An all-in-one `anyscale_cloud` (one with `aws_config`, `gcp_config`, `azure_conf
 provider and compute stack require. A gap fails at plan time when the values are known, otherwise at the
 start of apply, and in neither case leaves a cloud behind. The checks do not apply when a cloud with the same
 `name` already exists, since apply adopts it instead of creating one; a plan that would otherwise fail looks the
-name up to find out, and fails with the lookup error if that listing fails or finds several clouds of that name.
+name up to find out, and fails with the lookup error if that listing fails.
 
 ## Renaming a cloud
 
@@ -92,6 +94,14 @@ The other mutable fields on `anyscale_cloud` — `auto_add_user`, `lineage_track
 `aggregated_logs_enabled` — update in place normally; each is backed by its own dedicated API
 endpoint, called only when its value actually changes. System Cluster is managed by
 `anyscale_system_cluster`.
+
+## Looking a cloud up by name
+
+A cloud's `name` is unique among clouds that are not deleted, so a lookup by name can match at most one cloud. A cloud that is `DELETING` has not finished deleting, so it still holds its name.
+
+Creating an `anyscale_cloud` whose `name` already exists adopts that cloud into Terraform state instead of making a duplicate, which is how an interrupted create recovers. A `DELETING` cloud is not adopted: create fails with a 409 saying the name is taken, until its deletion finishes.
+
+The same name is looked up by the `anyscale_cloud` data source and by the `cloud_name` filter on the compute config, project and service data sources. All of them skip a cloud that is `DELETING` or `DELETED`, so a name held only by a cloud that is shutting down reports no cloud found. A cloud in `CREATING` still matches.
 
 ## Kubernetes operator status
 

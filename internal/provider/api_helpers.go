@@ -290,8 +290,9 @@ func PaginatedRequestWithBody[T any](
 // created_at is an ISO-8601 timestamp: lexicographic order is chronological order). Warns via
 // WarnIfMultipleMatches when more than one candidate satisfies matches. Returns "" if none do.
 //
-// This is the shared tiebreak for every by-name lookup in the provider (cloud, project, compute
-// config, container image, and the cloud_name-filter resolver): each previously hand-rolled an
+// This is the shared tiebreak for the by-name lookups whose names can repeat (project, compute
+// config, container image). Cloud names are unique among non-deleted clouds and do not use it
+// (see cloudIDByName). Each previously hand-rolled an
 // identical "exact match, pick newest on duplicates, warn" loop, sometimes with the count subtly
 // wrong (warning based on total candidates scanned rather than actual match count). Each call site
 // still owns its own fetch (paginated GET via PaginatedRequest, or a paginated POST search) and its
@@ -299,10 +300,10 @@ func PaginatedRequestWithBody[T any](
 //
 // Example usage:
 //
-//	id := PickMostRecentMatch(ctx, "cloud", name, results,
-//	    func(c CloudResult) bool { return c.Name == name },
-//	    func(c CloudResult) string { return c.ID },
-//	    func(c CloudResult) string { return c.CreatedAt },
+//	id := PickMostRecentMatch(ctx, "project", name, results,
+//	    func(p ProjectResult) bool { return p.Name == name },
+//	    func(p ProjectResult) string { return p.ID },
+//	    func(p ProjectResult) string { return p.CreatedAt },
 //	)
 func PickMostRecentMatch[T any](
 	ctx context.Context,

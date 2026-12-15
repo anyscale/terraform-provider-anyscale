@@ -124,20 +124,21 @@ underlying build can be superseded by a newer one without the Terraform resource
 exactly why `id` had to mean the cluster environment rather than "whichever build happened to be latest
 when the resource was created."
 
-**On `anyscale_container_image_registry` specifically, `build_id`, `revision`, `name_version`, and
-`digest` can all change during the refresh that precedes a plain `terraform plan`, with no config
-edits.** `Read` always resolves whichever build is currently latest for the underlying cluster
-environment, and `revision`/`name_version`/`digest` are all read from that same latest build — so if
-something outside this resource's own `apply` registers a new build against the same cluster
-environment, your state picks up all four the next time Terraform refreshes. This is expected, not a
-bug: none of the four carry `RequiresReplace` or show up as an in-place update. Terraform folds the
-refreshed values into state before comparing plan with config, so you see `No changes`. The exception is
-`image_uri`, which `Read` also takes from that latest build: if the outside build registered a different
-image, `plan` shows an in-place update that registers your configured `image_uri` again as a new build.
+On `anyscale_container_image_registry`, the build attributes (`build_id`, `revision`, `name_version`,
+`digest`, `build_status`, `created_at` and `is_byod`) can change with no edit on your side. A plan can
+show them different from what you last applied and still report `No changes`.
+
+They report the latest build of the image's cluster environment, and someone can register a newer one
+outside your apply: `anyscale image register` on the same name, the console, or another configuration.
+None of these attributes replaces the image or shows an in-place update, so there is nothing to act on.
+
+`image_uri` is the exception: it reports that same latest build. If the outside build used a different
+image, the plan shows an in-place update that registers your configured URI again as a new build.
 Review that plan before applying.
-`anyscale_container_image_build` doesn't share this exposure: its `Read` prefers the build ID already in
-its own state over the cluster environment's latest, so only its own `Update` — triggered by your own
-`containerfile` / `containerfile_path` change — advances these attributes.
+
+`anyscale_container_image_build` is not exposed this way. It reports the build it last created, not the
+latest; these attributes change only when a `containerfile` or `containerfile_path` change builds a new
+revision, or a `name` or `project_id` change replaces the image.
 
 ### If you're upgrading from a version with `cluster_environment_id`, or where `registry.id` was a build ID
 
