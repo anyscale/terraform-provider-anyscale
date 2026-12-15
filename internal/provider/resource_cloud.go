@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -488,12 +489,18 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				Attributes: map[string]schema.Attribute{
 					"file_storage_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The file storage ID (EFS ID, Filestore name, etc.).",
+						MarkdownDescription: "The file storage ID (EFS ID, Filestore name, etc.). Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed.",
+						Validators: []validator.String{
+							stringvalidator.ConflictsWith(
+								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
+								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
+							),
+						},
 					},
 					"mount_path": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it at plan time, and setting it with `persistent_volume_claim` or `csi_ephemeral_volume_driver` is rejected at plan time. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it. Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
 						PlanModifiers: []planmodifier.String{
 							fileStorageDerivedStringModifier{},
 						},
@@ -506,7 +513,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"persistent_volume_claim": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Setting it with `csi_ephemeral_volume_driver` or `mount_path` is rejected at plan time.",
+						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
@@ -516,7 +523,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"csi_ephemeral_volume_driver": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Setting it with `persistent_volume_claim` or `mount_path` is rejected at plan time.",
+						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
@@ -527,9 +534,15 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_targets": schema.ListNestedAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "NFS mount addresses, each with an optional zone; mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`. Derived from `file_storage_id` when unset and re-derived when that ID changes, so set it only to pin a known address, such as a sibling EFS or Filestore module output. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: "NFS mount addresses, each with an optional zone. Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed. Derived from `file_storage_id` when unset and re-derived when that ID changes, so set it only to pin a known address, such as a sibling EFS or Filestore module output. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
 						PlanModifiers: []planmodifier.List{
 							fileStorageDerivedListModifier{},
+						},
+						Validators: []validator.List{
+							listvalidator.ConflictsWith(
+								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
+								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
+							),
 						},
 						NestedObject: schema.NestedAttributeObject{
 							Attributes: map[string]schema.Attribute{

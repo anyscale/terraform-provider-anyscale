@@ -2,10 +2,15 @@ package acctest
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
 // TestAccCloudResource_AzureVM_NotSupported pins that
@@ -565,4 +570,290 @@ resource "anyscale_cloud" "test" {
   compute_stack = "INVALID"
 }
 `, name)
+}
+
+// fileStorageConflictKinds drives the file_storage_id / mount_targets versus
+// persistent_volume_claim / csi_ephemeral_volume_driver plan-time rejections
+// on both resources. Anyscale refuses these combinations on every create and
+// update, so the schema must fail them at plan time: on anyscale_cloud a
+// failed apply leaves a cloud that the next apply replaces.
+type fileStorageConflictKind struct {
+	// config renders a minimal config around the given file_storage body.
+	config func(name, fileStorageBody string) string
+}
+
+var fileStorageConflictCloud = fileStorageConflictKind{
+	config: func(name, body string) string {
+		return fmt.Sprintf(`
+resource "anyscale_cloud" "test" {
+  name = "%s"
+
+  file_storage {
+%s
+  }
+}
+`, name, body)
+	},
+}
+
+var fileStorageConflictCloudResource = fileStorageConflictKind{
+	config: func(name, body string) string {
+		return fmt.Sprintf(`
+resource "anyscale_cloud_resource" "test" {
+  cloud_id       = "cld_fs_conflict_placeholder"
+  name           = "%s"
+  cloud_provider = "GCP"
+  region         = "us-central1"
+  compute_stack  = "K8S"
+
+  kubernetes_config {
+    anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
+    zones                          = ["us-central1-a"]
+  }
+
+  object_storage {
+    bucket_name = "tfacc-fs-conflict-bucket"
+  }
+
+  file_storage {
+%s
+  }
+}
+`, name, body)
+	},
+}
+
+const (
+	fsConflictIDAndPVC = `    file_storage_id         = "fs-123"
+    persistent_volume_claim = "test-pvc"`
+	fsConflictIDAndCSI = `    file_storage_id             = "fs-123"
+    csi_ephemeral_volume_driver = "test.csi.driver"`
+	fsConflictTargetsAndPVC = `    mount_targets           = [{ address = "10.0.0.1" }]
+    persistent_volume_claim = "test-pvc"`
+	fsConflictTargetsAndCSI = `    mount_targets               = [{ address = "10.0.0.1" }]
+    csi_ephemeral_volume_driver = "test.csi.driver"`
+)
+
+func runFileStorageConflict(t *testing.T, kind fileStorageConflictKind, slug, body, errRegex string) {
+	SkipIfNotAcceptanceTest(t)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { PreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckCloudDestroy,
+		Steps: []resource.TestStep{
+			{
+				Config:      kind.config(UniqueName(t, slug), body),
+				ExpectError: regexp.MustCompile(errRegex),
+			},
+		},
+	})
+}
+
+const (
+	fsConflictErrIDPVC      = `(?s)"file_storage\.persistent_volume_claim"\s+cannot\s+be\s+specified\s+when\s+"file_storage\.file_storage_id"`
+	fsConflictErrIDCSI      = `(?s)"file_storage\.csi_ephemeral_volume_driver"\s+cannot\s+be\s+specified\s+when\s+"file_storage\.file_storage_id"`
+	fsConflictErrTargetsPVC = `(?s)"file_storage\.persistent_volume_claim"\s+cannot\s+be\s+specified\s+when\s+"file_storage\.mount_targets"`
+	fsConflictErrTargetsCSI = `(?s)"file_storage\.csi_ephemeral_volume_driver"\s+cannot\s+be\s+specified\s+when\s+"file_storage\.mount_targets"`
+)
+
+func TestAccCloudResource_FileStorageIDPVCConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloud, "cloud-fsid-pvc", fsConflictIDAndPVC, fsConflictErrIDPVC)
+}
+
+func TestAccCloudResource_FileStorageIDCSIConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloud, "cloud-fsid-csi", fsConflictIDAndCSI, fsConflictErrIDCSI)
+}
+
+func TestAccCloudResource_MountTargetsPVCConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloud, "cloud-mt-pvc", fsConflictTargetsAndPVC, fsConflictErrTargetsPVC)
+}
+
+func TestAccCloudResource_MountTargetsCSIConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloud, "cloud-mt-csi", fsConflictTargetsAndCSI, fsConflictErrTargetsCSI)
+}
+
+func TestAccCloudResourceResource_FileStorageIDPVCConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloudResource, "res-fsid-pvc", fsConflictIDAndPVC, fsConflictErrIDPVC)
+}
+
+func TestAccCloudResourceResource_FileStorageIDCSIConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloudResource, "res-fsid-csi", fsConflictIDAndCSI, fsConflictErrIDCSI)
+}
+
+func TestAccCloudResourceResource_MountTargetsPVCConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloudResource, "res-mt-pvc", fsConflictTargetsAndPVC, fsConflictErrTargetsPVC)
+}
+
+func TestAccCloudResourceResource_MountTargetsCSIConflict(t *testing.T) {
+	runFileStorageConflict(t, fileStorageConflictCloudResource, "res-mt-csi", fsConflictTargetsAndCSI, fsConflictErrTargetsCSI)
+}
+
+// runFileStorageIDDerivedMountTargetsNoMisfire is the negative control for the
+// validators above: file_storage_id set, mount_targets omitted and no PVC/CSI.
+// Anyscale derives mount_targets from the ID, so the validators must see only
+// the configuration (null) and not the derived value, and the plan after
+// apply must be empty.
+func runFileStorageIDDerivedMountTargetsNoMisfire(t *testing.T, kind derivedFSKind, cloudID, resName string) {
+	server, _ := newDerivingBackend(t, cloudID, resName)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: kind.config(server.URL, cloudID, resName, derivedFSBlock("fs-nomisfire"), ""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(kind.address, "file_storage.file_storage_id", "fs-nomisfire"),
+					resource.TestCheckResourceAttr(kind.address, "file_storage.mount_targets.#", "1"),
+					resource.TestCheckResourceAttr(kind.address, "file_storage.mount_targets.0.address", "ip-of-fs-nomisfire"),
+				),
+			},
+		},
+	})
+}
+
+func TestAccCloudResource_FileStorageIDDerivedMountTargetsNoMisfire(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	runFileStorageIDDerivedMountTargetsNoMisfire(t, derivedFSCloud, "cld_fsid_nomisfire_mock", "fsid-nomisfire")
+}
+
+func TestAccCloudResourceResource_FileStorageIDDerivedMountTargetsNoMisfire(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	runFileStorageIDDerivedMountTargetsNoMisfire(t, derivedFSCloudResource, "cld_fsid_nomisfire_res_mock", "fsid-nomisfire-res")
+}
+
+// newFileStorageConflictMock serves a backend that fails every request with
+// a 500 and counts the ones a refused config must never send: the cloud name
+// lookup, POST /api/v2/clouds and add_resource. The test fails at cleanup if
+// any arrived.
+func newFileStorageConflictMock(t *testing.T) *httptest.Server {
+	t.Helper()
+	var lookups, posts, addResources atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+			posts.Add(1)
+		case strings.HasSuffix(r.URL.Path, "/add_resource"):
+			addResources.Add(1)
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+			lookups.Add(1)
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = fmt.Fprint(w, `{"error": {"detail": "unexpected request"}}`)
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	t.Cleanup(func() {
+		if l, p, a := lookups.Load(), posts.Load(), addResources.Load(); l != 0 || p != 0 || a != 0 {
+			t.Errorf("refused config sent %d name lookups, %d POST /api/v2/clouds and %d add_resource requests, want 0 of each", l, p, a)
+		}
+	})
+	return server
+}
+
+// fileStorageConflictUnknownAtPlanSteps runs config twice: first a plan-only
+// step that must succeed with a non-empty plan, which proves file_storage_id
+// is unknown at plan time (a plan-time refusal would fail it), then the apply
+// that must be refused.
+func fileStorageConflictUnknownAtPlanSteps(config string) []resource.TestStep {
+	return []resource.TestStep{
+		{
+			Config:             config,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+		},
+		{
+			Config:      config,
+			ExpectError: regexp.MustCompile(fsConflictErrIDPVC),
+		},
+	}
+}
+
+// TestAccCloudResource_FileStorageConflictUnknownAtPlan:
+// file_storage_id comes from a sibling resource's output, so it is unknown when
+// the plan is first made. Terraform validates the configuration again at apply
+// once the value is known, so the conflict is refused before Create runs and
+// nothing is created. The mock counts the name lookup, POST /api/v2/clouds and
+// add_resource requests and fails the test if any arrives.
+func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server := newFileStorageConflictMock(t)
+
+	config := testAccProviderBlock(server.URL) + `
+resource "terraform_data" "fs" {
+  input = "fs-from-sibling"
+}
+
+resource "anyscale_cloud" "test" {
+  name           = "fs-conflict-unknown-at-plan"
+  cloud_provider = "GCP"
+  compute_stack  = "K8S"
+  region         = "us-central1"
+
+  kubernetes_config {
+    anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
+    zones                          = ["us-central1-a"]
+  }
+
+  object_storage {
+    bucket_name = "tfacc-fs-conflict-bucket"
+  }
+
+  file_storage {
+    file_storage_id         = terraform_data.fs.output
+    persistent_volume_claim = "test-pvc"
+  }
+}
+`
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps:                    fileStorageConflictUnknownAtPlanSteps(config),
+	})
+}
+
+// TestAccCloudResourceResource_FileStorageConflictUnknownAtPlan is the
+// anyscale_cloud_resource twin of
+// TestAccCloudResource_FileStorageConflictUnknownAtPlan: same unknown-at-plan
+// file_storage_id, same refusal at apply, nothing sent to the API.
+func TestAccCloudResourceResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server := newFileStorageConflictMock(t)
+
+	config := testAccProviderBlock(server.URL) + `
+resource "terraform_data" "fs" {
+  input = "fs-from-sibling"
+}
+
+resource "anyscale_cloud_resource" "test" {
+  cloud_id       = "cld_fs_conflict_unknown_placeholder"
+  name           = "fs-conflict-unknown-at-plan"
+  cloud_provider = "GCP"
+  region         = "us-central1"
+  compute_stack  = "K8S"
+
+  kubernetes_config {
+    anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
+    zones                          = ["us-central1-a"]
+  }
+
+  object_storage {
+    bucket_name = "tfacc-fs-conflict-bucket"
+  }
+
+  file_storage {
+    file_storage_id         = terraform_data.fs.output
+    persistent_volume_claim = "test-pvc"
+  }
+}
+`
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps:                    fileStorageConflictUnknownAtPlanSteps(config),
+	})
 }
