@@ -94,6 +94,12 @@ jobs:
           echo "==> previous release: $prev"
           .github/scripts/release-acctest-gate.sh "$GITHUB_SHA" "$prev"
 
+      # The notes footer is appended to the published release body, so a
+      # fingerprint placeholder left in it would be published verbatim. Fail
+      # before any build work rather than discover it in a live body.
+      - name: Check release footer is publishable
+        run: .github/scripts/check-release-footer.sh
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

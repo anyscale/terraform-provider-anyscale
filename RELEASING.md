@@ -48,6 +48,9 @@ already in `.changelog/`; the release just consolidates them.
 - You are on `main`, up to date, with a clean working tree.
 - Everything you intend to ship has merged, and each user-facing PR left a `.changelog/<PR#>.txt`
   fragment (enforced by `changelog-gate` — see below).
+- `.github/release-notes-verify-footer.md` carries the release key's real 40-hex fingerprint, not
+  the `TODO(maintainer)` placeholder. That footer is appended to the published release body, so
+  `release.yml` refuses to build a release while the placeholder is still in it.
 - Optional local confidence check of the release machinery (CI also does this on every PR, see
   [Release preflight](#ci-safety-gates)):
   ```bash
