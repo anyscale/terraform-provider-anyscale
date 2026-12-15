@@ -133,3 +133,34 @@ func TestSweepProject_PrefixAndAgeGuardsStillApply(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestSweepClouds_AgeMeasuredFromSharedInstant: a cloud that crossed the age
+// threshold only after the shared sweep instant (its children's sweeps ran
+// against the earlier cutoff and skipped its young children) is kept.
+func TestSweepClouds_AgeMeasuredFromSharedInstant(t *testing.T) {
+	minAge := 2 * time.Hour
+	instant := time.Now().Add(-30 * time.Minute) // shared sweep start
+	cutoff := instant.Add(-minAge)
+	// 10 min younger than minAge at the instant, so ~20 min older than it now.
+	between := instant.Add(-minAge + 10*time.Minute).UTC().Format(time.RFC3339)
+	old := instant.Add(-minAge - time.Hour).UTC().Format(time.RFC3339)
+
+	var deleted []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deleted = append(deleted, r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"results":[{"id":"cld_between","name":"tfacc-between","created_at":%q},{"id":"cld_old","name":"tfacc-old","created_at":%q}],"metadata":{"next_paging_token":null}}`, between, old)
+	}))
+	defer server.Close()
+
+	client := provider.NewClientWithToken(server.URL, "test-token")
+	if err := sweepCloudsWithClient(context.Background(), client, cutoff, minAge); err != nil {
+		t.Fatal(err)
+	}
+	if len(deleted) != 1 || deleted[0] != "/api/v2/clouds/cld_old" {
+		t.Fatalf("deleted = %v, want only cld_old (cld_between must be kept)", deleted)
+	}
+}
