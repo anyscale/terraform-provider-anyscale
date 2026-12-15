@@ -403,11 +403,12 @@ func waitForSystemClusterStateWithTiming(ctx context.Context, client *Client, cl
 
 		if done, evalErr := evaluateSystemClusterState(result, target, cloudID); done {
 			return result, evalErr
-		} else if !systemClusterContinueStates[status] {
+		} else if !systemClusterContinueStates[status] && (target != systemClusterStateTerminated || (status != systemClusterStateRunning && status != "Terminating")) {
 			// An unrecognized state (including the deliberately-excluded Terminating and
 			// Unknown, see systemClusterContinueStates) continues polling rather than hard-
 			// erroring immediately - the timeout below still backstops a state that never
-			// resolves, this only keeps the gap visible.
+			// resolves, this only keeps the gap visible. Running and Terminating are expected
+			// while waiting for Terminated, so they stay quiet.
 			tflog.Warn(ctx, "Unrecognized or edge system cluster state, continuing to poll", map[string]any{
 				"cloud_id": cloudID,
 				"status":   status,

@@ -77,7 +77,7 @@ func (r *SystemClusterResource) Schema(ctx context.Context, req resource.SchemaR
 
 This resource manages the System Cluster of the cloud's primary ` + "`anyscale_cloud_resource`" + `. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
 
-` + "`terraform destroy`" + ` turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to ` + "`timeouts.delete`" + `, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set ` + "`terminate_on_destroy = false`" + `. To stop managing it in Terraform without stopping it, use a ` + "`removed`" + ` block with ` + "`destroy = false`" + `.`,
+~> **` + "`terraform destroy`" + ` stops the System Cluster.** It turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to ` + "`timeouts.delete`" + `, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set ` + "`terminate_on_destroy = false`" + `. To stop managing it in Terraform without stopping it, use a ` + "`removed`" + ` block with ` + "`destroy = false`" + `.`,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -329,6 +329,10 @@ func (r *SystemClusterResource) Delete(ctx context.Context, req resource.DeleteR
 // unlike anyscale_cloud_resource's cloud_id:name form.
 func (r *SystemClusterResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("cloud_id"), req, resp)
+	// An import has no earlier behavior to preserve, so it starts at the attribute's default
+	// (destroy terminates). Only state written before terminate_on_destroy existed holds null,
+	// which Delete treats as false.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("terminate_on_destroy"), true)...)
 }
 
 // populateSystemClusterResourceModel writes a describeSystemWorkload result

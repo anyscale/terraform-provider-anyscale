@@ -596,16 +596,14 @@ func TestAccSystemClusterResource_ImportByCloudID(t *testing.T) {
 				ResourceName:      resourceAddr,
 				ImportState:       true,
 				ImportStateVerify: true,
-				// Import recovers only what the API knows; terminate_on_destroy is a Terraform
-				// setting, so it imports as null (which destroy treats as false) until the next
-				// apply sets it. The check below pins that instead of excluding it silently.
+				// Import has no earlier behavior to keep, so it starts at the default.
 				ImportStateVerifyIgnore: []string{"terminate_on_destroy"},
 				ImportStateCheck: func(states []*terraform.InstanceState) error {
 					if len(states) != 1 {
 						return fmt.Errorf("imported %d instances, want 1", len(states))
 					}
-					if v, ok := states[0].Attributes["terminate_on_destroy"]; ok && v != "" {
-						return fmt.Errorf("imported terminate_on_destroy = %q, want null", v)
+					if v := states[0].Attributes["terminate_on_destroy"]; v != "true" {
+						return fmt.Errorf("imported terminate_on_destroy = %q, want \"true\" (the default)", v)
 					}
 					return nil
 				},

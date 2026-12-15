@@ -96,7 +96,7 @@ data "anyscale_system_cluster" "test" {
 				ImportState:             true,
 				ImportStateId:           cloud.ID,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"timeouts", "terminate_on_destroy"},
+				ImportStateVerifyIgnore: []string{"timeouts"},
 			},
 			{
 				Config: withDataSource,
