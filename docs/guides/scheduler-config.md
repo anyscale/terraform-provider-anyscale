@@ -189,6 +189,28 @@ instances have no sequence. The same data behaves differently depending on which
 See [`examples/resources/scheduler_config_composition`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/scheduler_config_composition)
 for a complete, runnable version of this pattern.
 
+## Warm pools
+
+A node group that names a [warm pool](./compute-config.md#warm-pools) carries a `warm-pool` label
+set to the pool's name, and other node groups carry no such label. Select on it in a resource
+flavor to route pool launches to their own flavor, and give that flavor quota in a queue. Only the node group's pool sets this label: a
+workload label named `warm-pool` is ignored. The scheduler config only selects pools; they are
+created and changed through [`anyscale_warm_pool`](../resources/warm_pool.md).
+
+```hcl
+resource "anyscale_scheduler_config" "this" {
+  resource_flavors = [{
+    name = "gpu-pool"
+    selector = [{
+      key      = "warm-pool"
+      operator = "in"
+      values   = [anyscale_warm_pool.gpu.name]
+    }]
+  }]
+  # resource_queues and scheduling_rules as above.
+}
+```
+
 ## Out-of-band changes show up as a plan diff, not a silent drop
 
 `anyscale_scheduler_config` writes the whole document on every apply - there is no per-section
