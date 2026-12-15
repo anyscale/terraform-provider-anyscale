@@ -1,3 +1,3 @@
 ```release-note:fixed
-resource/anyscale_service: After importing a service, the first plan no longer shows `rollout_strategy` changing to `ROLLOUT`; state imported before this fix keeps the null value, and the next apply records the value without an API call.
+resource/anyscale_service: After importing a service, the first plan no longer shows `rollout_strategy` changing to `ROLLOUT`; state imported before this fix keeps the null value, and the next apply records the value without redeploying the service.
 ```

@@ -211,9 +211,9 @@ resource "anyscale_service" "test" {
 				// rollout_strategy is a rollout directive the API never returns (see its schema
 				// description), so ImportState seeds the schema Default "ROLLOUT", which is also
 				// what Create's state holds. Left null, the first plan after import would show
-				// rollout_strategy null -> "ROLLOUT" as an update; Update makes no API call for
-				// that change because rollout_strategy is not a deploy field, so the effect is a
-				// cosmetic diff, not a redeploy. ImportStateVerify covers it with no exclusion.
+				// rollout_strategy null -> "ROLLOUT" as an update; Update does not redeploy (no
+				// PUT /apply) for that change because rollout_strategy is not a deploy field, so
+				// the effect is a cosmetic diff. ImportStateVerify covers it with no exclusion.
 				ImportStateCheck: func(states []*terraform.InstanceState) error {
 					if len(states) != 1 {
 						return fmt.Errorf("expected 1 imported resource, got %d", len(states))
