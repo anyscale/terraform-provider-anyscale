@@ -43,8 +43,19 @@ v0.46.0 (block syntax), then switched to a build with the attribute schema:
 - Import round trip held: a cold import recovered the values, and a two-step config sequence planned
   an in-place update rather than a replacement.
 
-The same spike covered a present group, an absent group, `dynamic` to a conditional, and removal parity
-(planning the removal of a group gave an in-place update under both the block and the attribute).
+That spike covered one group (`anyscale_cloud_resource.object_storage`) in three tests; the other 11 were
+not run there.
+
+**The remaining cases, on the build commit `5d891a4c` (mock API, run at that commit; only these
+tests were run, not the full suite):** all 11 pass.
+
+- `TestAccCloudResource_BlockToAttribute{Present,Absent,DynamicToConditional,RemovalReleased,RemovalBuild,AWSVM,GCPVM,AzureK8S}`
+  (`anyscale_cloud`) and `TestAccCloudResourceResource_BlockToAttribute{AWSVM,GCPVM,AzureK8S}`
+  (`anyscale_cloud_resource`): a state created by v0.46.0 in block syntax plans empty under the attribute
+  schema with no upgrader, for a present group, an absent group, `dynamic "file_storage"` rewritten as
+  `file_storage = cond ? {...} : null`, and for each provider's full set of groups.
+- Removal parity: planning the removal of a group gives `[update]` under v0.46.0 (block) and `[update]` under
+  the build (attribute), logged by `RemovalReleased` and `RemovalBuild`.
 
 **Import and removal plans at the build commit (mock API, Terraform 1.17.3, released v0.46.0 against a
 scratch variant with `file_storage` `Optional`+`Computed`):**
@@ -64,8 +75,9 @@ scratch variant with `file_storage` `Optional`+`Computed`):**
   `file_storage.mount_path`, `aws_config.memorydb_cluster_arn`, `aws_config.memorydb_cluster_endpoint`,
   `gcp_config.memorystore_endpoint`) are already `Optional`+`Computed`, so leaving them out already plans
   clean. See "Import round-trip safety" in `CLAUDE.md`.
-- **Field-level drift already refreshes.** Read refreshes the in-place-updatable inner fields of a
-  written group today; no attribute conversion is needed for that.
+- **Field-level drift already refreshes.** Read refreshes 13 in-place inner fields of a written group
+  (`refreshInPlaceAttributes` in `internal/provider/cloud_inplace_update.go`); no attribute conversion is
+  needed for that.
 - **The one gain is narrow.** Adopting a cloud into a configuration that omits a group the cloud has gives
   a plan that says so (R1). That is a true statement, not a false positive, and writing the group
   (`file_storage { file_storage_id = "..." }`) plans clean today.
@@ -85,15 +97,18 @@ Reopen if either becomes true:
 
 - Anyscale starts creating a whole config group the user did not send, or a new group appears that is
   entirely Anyscale's output, so an import or refresh can no longer match a configuration that omits it.
-- A real user reports a group that cannot be imported or removed cleanly, or a Terraform plugin
-  framework release lets a block be `Computed`.
+- A real user reports a group that cannot be imported or removed cleanly.
+
+If a Terraform plugin framework release lets a block be `Computed`, do not reopen this design: an omitted
+group could then be filled with no HCL change, so reach the goal that way instead of converting.
 
 ## Where the code lives
 
 - Build commit: `5d891a4c08a482ba3c053e48c72c6201fe41af4a`, kept reachable on the branch
   `archive/config-attributes-5d891a4c`.
 - It converts all 12 groups, adds the unknown-object tests and the block-to-attribute upgrade tests, and
-  rewrites the HCL in examples, guides and tests. It is **not finished**: six mock acceptance tests
+  rewrites the HCL in examples, guides and tests. The upgrade tests above pass at it. The branch is **not
+  finished**: six mock acceptance tests
   still fail (five test configurations still in block syntax, plus
   `InPlaceUnknownObjectStorageEndpoint`, which expected an update and got a no-op), and the changelog
   fragment and a green full test run are missing.
