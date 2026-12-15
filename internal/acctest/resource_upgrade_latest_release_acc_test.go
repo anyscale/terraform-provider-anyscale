@@ -39,7 +39,7 @@ import (
 // bumped by hand after each release, once the Registry's versions list serves the new version
 // (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always cover the
 // upgrade users actually perform.
-const latestReleasedProviderVersion = "0.43.6"
+const latestReleasedProviderVersion = "0.46.0"
 
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
