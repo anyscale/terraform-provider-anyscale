@@ -284,7 +284,7 @@ Anyscale's defaults:
 - Fault tolerance is on where the cloud resource has Redis configured (`aws_config.memorydb_*`,
   `gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`), and off elsewhere.
 
-An `IN_PLACE` update keeps all three - including the traffic split `traffic_policy` set - but Anyscale ignores `traffic_policy` there, so any change to it, removal included, is rejected at plan time: use `ROLLOUT`.
+An `IN_PLACE` update keeps all three - including the current traffic split - but Anyscale ignores `traffic_policy` there, so any change to it, removal included, is rejected at plan time: use `ROLLOUT`.
 
 `traffic_policy` splits one version's traffic across the cloud resources it runs on, by name. With
 `type = "STATIC"`, `static.weights` must name every cloud resource the service runs on, or Anyscale
