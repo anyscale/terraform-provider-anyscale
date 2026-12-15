@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -58,6 +59,11 @@ type sweepServiceListResponse struct {
 func sweepServices(_ string) error {
 	client, err := GetTestClient()
 	if err != nil {
+		if os.Getenv(sweepNameContainsEnv) != "" {
+			// A scoped cleanup exists to terminate live services; skipping it
+			// quietly would leave them running.
+			return fmt.Errorf("scoped service sweep cannot run: %w", err)
+		}
 		log.Printf("[sweep:anyscale_service] skipping: %v", err)
 		return nil
 	}
@@ -66,19 +72,21 @@ func sweepServices(_ string) error {
 	if err != nil {
 		return err
 	}
+	return sweepServicesWithClient(context.Background(), client, cutoff, minAge, os.Getenv(sweepNameContainsEnv))
+}
 
-	ctx := context.Background()
+func sweepServicesWithClient(ctx context.Context, client *provider.Client, cutoff time.Time, minAge time.Duration, nameContains string) error {
 	services, err := listAllServicesForSweep(ctx, client)
 	if err != nil {
 		return err
 	}
 
-	log.Printf("[sweep:anyscale_service] listed %d service(s); min-age=%s", len(services), minAge)
+	log.Printf("[sweep:anyscale_service] listed %d service(s); min-age=%s name-contains=%q", len(services), minAge, nameContains)
 
 	var failures []string
 	swept := 0
 	for _, s := range services {
-		if !hasAnyPrefix(s.Name, sweepableResourcePrefixes) {
+		if !serviceSweepSelects(s.Name, nameContains) {
 			continue
 		}
 
@@ -104,6 +112,15 @@ func sweepServices(_ string) error {
 		return fmt.Errorf("service sweep had %d failure(s): %s", len(failures), strings.Join(failures, "; "))
 	}
 	return nil
+}
+
+// serviceSweepSelects reports whether the sweeper may delete a service by name:
+// it needs a sweepable prefix and, when a filter is set, to contain it.
+func serviceSweepSelects(name, nameContains string) bool {
+	if !hasAnyPrefix(name, sweepableResourcePrefixes) {
+		return false
+	}
+	return nameContains == "" || strings.Contains(name, nameContains)
 }
 
 func listAllServicesForSweep(ctx context.Context, client *provider.Client) ([]sweepServiceResult, error) {
