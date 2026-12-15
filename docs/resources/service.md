@@ -117,6 +117,7 @@ output "service_base_url" {
 - `tags` (Map of String) Tags to associate with the service. Refreshed from Anyscale; a key removed from this map is deleted from the service.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `tracing_config` (Attributes) Tracing for the Serve application. Unset, tracing is off. Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing). (see [below for nested schema](#nestedatt--tracing_config))
+- `traffic_policy` (Attributes) How the service version splits its traffic across the cloud resources it runs on, unlike `canary_percent`, which splits traffic between versions. Unset, traffic is split evenly. Terraform shows what you set, and a `ROLLOUT` sends it. See [Owning config for imported services](../guides/services.md#owning-config-for-imported-services). (see [below for nested schema](#nestedatt--traffic_policy))
 - `version_name` (String) Name of the version a rollout creates. If unset, Anyscale generates one and it is recorded here. Changing it rolls out a new version. A name can be used once per service, including by failed or rolled-back versions, so a value set here must change with every rollout. See [Version names](../guides/services.md#version-names).
 
 ### Read-Only
@@ -166,6 +167,26 @@ Optional:
 - `enabled` (Boolean) `false` turns tracing off.
 - `exporter_import_path` (String) Exporter function as `module.submodule:function`. Omit to export to the Serve logs.
 - `sampling_ratio` (Number) Share of traces recorded and exported, 0 to 1.
+
+
+<a id="nestedatt--traffic_policy"></a>
+### Nested Schema for `traffic_policy`
+
+Required:
+
+- `type` (String) `EQUAL` splits traffic evenly. `STATIC` splits it by `static.weights`.
+
+Optional:
+
+- `static` (Attributes) Required when `type` is `STATIC`, and not allowed otherwise. (see [below for nested schema](#nestedatt--traffic_policy--static))
+
+<a id="nestedatt--traffic_policy--static"></a>
+### Nested Schema for `traffic_policy.static`
+
+Required:
+
+- `weights` (Map of Number) Relative weight, 1 to 100, of each cloud resource, keyed by its name. Must include every cloud resource the service runs on, or Anyscale rejects the deploy.
+
 
 
 <a id="nestedatt--canary_version"></a>

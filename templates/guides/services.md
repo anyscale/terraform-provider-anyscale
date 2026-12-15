@@ -272,11 +272,11 @@ them is not detected.
 Every rollout sends the service's whole `config`, and Anyscale resets any setting you leave out to
 its default. A service deployed with the CLI and then imported loses what this resource
 does not set, such as `max_uptime_timeout_sec`, gRPC routing, or environment variables, on its
-first rollout from Terraform. Set `grpc_service_names`, `env_vars`, `ray_gcs_external_storage_config`
-and `tracing_config` to match before the first apply.
+first rollout from Terraform. Set `grpc_service_names`, `env_vars`, `ray_gcs_external_storage_config`,
+`tracing_config` and `traffic_policy` to match before the first apply.
 
 A `ROLLOUT` builds the new version only from what Terraform manages, which includes
-`ray_gcs_external_storage_config` and `tracing_config` when you set them. Anything else goes back to
+`ray_gcs_external_storage_config`, `tracing_config` and `traffic_policy` when you set them. Anything else goes back to
 Anyscale's defaults:
 
 - Traffic is split evenly across the version's clusters.
@@ -285,6 +285,13 @@ Anyscale's defaults:
   `gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`), and off elsewhere.
 
 An `IN_PLACE` update keeps all three: it updates the running version instead of building a new one.
+Anyscale ignores `traffic_policy` there, so any change to it, removal included, is rejected at plan
+time: use `ROLLOUT`.
+
+`traffic_policy` splits one version's traffic across the cloud resources it runs on, by name. With
+`type = "STATIC"`, `static.weights` must name every cloud resource the service runs on, or Anyscale
+rejects the deploy. Terraform shows what you set and does not refresh it, so a policy changed
+outside Terraform is not detected.
 
 ## Fault tolerance and tracing
 
@@ -342,6 +349,8 @@ The ID is the service ID. After import, `ray_serve_config` holds the live versio
 connection configs, so declaring the list detaches them on the next rollout. `image_uri` and
 `registry_login_secret` are null, so a configuration that sets them plans one in-place update that
 changes nothing on Anyscale. `grpc_service_names` and `env_vars` are also null, but declaring
-either rolls out a new version, which is what writes them. See
+either rolls out a new version, which is what writes them. `traffic_policy` is the exception: import
+reads it from the live version, so a matching configuration plans no change, and one that omits it
+plans a `ROLLOUT` that resets it to an even split. See
 [Owning config for imported services](#owning-config-for-imported-services) before the first
 apply.

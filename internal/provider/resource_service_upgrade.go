@@ -346,6 +346,7 @@ func upgradeServiceResourceStateV0toV1(ctx context.Context, req resource.Upgrade
 		CanaryPercent:               types.Int64Null(),
 		RayGCSExternalStorageConfig: types.ObjectNull(serviceRayGCSAttrTypes),
 		TracingConfig:               types.ObjectNull(serviceTracingAttrTypes),
+		TrafficPolicy:               types.ObjectNull(serviceTrafficPolicyAttrTypes),
 		Stopped:                     types.BoolNull(),
 	}
 
