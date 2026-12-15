@@ -1,7 +1,7 @@
 ```release-note:fixed
-resource/anyscale_cloud: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` is now rejected at plan time instead of failing at apply.
+resource/anyscale_cloud: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` now fails before anything is created, instead of leaving a tainted cloud after a failed apply.
 ```
 
 ```release-note:fixed
-resource/anyscale_cloud_resource: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` is now rejected at plan time instead of failing at apply.
+resource/anyscale_cloud_resource: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` now fails before any request is sent to Anyscale, instead of being rejected by Anyscale at apply.
 ```

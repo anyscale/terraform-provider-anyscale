@@ -40,6 +40,12 @@ repos:
         language: system
         pass_filenames: false
         files: "^(.*).go$"
+      - id: changelog-fragments
+        name: changelog fragments parse
+        entry: go run ./tools/changelog-build -check -fragments .changelog
+        language: system
+        pass_filenames: false
+        files: "^\\.changelog/"
 
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.15.0  # match ci.yml's v2.15.0 pin; older revs panic under go 1.27

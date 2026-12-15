@@ -31,7 +31,7 @@ is not yet supported by this provider at all, for any compute stack, and fails t
 Unlike `aws_config`/`gcp_config`, `azure_config` takes a single field, `tenant_id`: AKS setup
 creates no VNet/subnet resources of its own, and real authentication is operator
 workload-identity federation (`kubernetes_config.anyscale_operator_iam_identity`, using the
-managed identity's **principal ID**, not its client ID), not network or IAM-role wiring. Azure
+managed identity's **principal ID** — the client ID belongs only in the Operator's own `values.yaml`), not network or IAM-role wiring. Azure
 object storage uses its own URI scheme, `abfss://<container>@<account>.dfs.core.windows.net` —
 pass the complete URI in `object_storage.bucket_name` yourself; unlike AWS's `s3://` and GCP's
 `gs://`, this provider does not prepend or strip any scheme for Azure, and a bucket name that
@@ -311,6 +311,12 @@ If the teardown times out because the control-plane role or its policies were al
 will not help. Delete the cloud's load balancer, target groups and ACM certificate in AWS, run `terraform state rm`
 on the cloud, then `anyscale cloud delete --cloud-id <cloud ID>`.
 
+## Subnets and file storage
+
+Subnets are compared as a set, so reordering them is never a change. Changing the set in `subnet_ids` is rejected at plan time rather than applied, because Anyscale derives the zones itself and can pair them with the wrong subnets. Rewrite the new subnets as `subnet_ids_to_az`, which sets each subnet's zone and applies the change in place; it wins when both forms are set. A change made outside Terraform shows up as that plan-time error on `subnet_ids`, or as a diff on `subnet_ids_to_az` that apply reverts. Subnets are VM compute only — a Kubernetes cloud takes its networking from `kubernetes_config.zones` — and the provider does not check that they belong to the VPC or that the VPC has capacity.
+
+File storage's `mount_path` and `mount_targets` are not read back from Anyscale after create or import, so Terraform keeps the value it had then. A later change to the live cloud's file storage shows up as a `terraform plan` warning rather than a diff. Applying a new value corrects it in place. If your configuration already equals the value Terraform holds there is nothing to apply, so re-import the cloud instead.
+
 ## Importing an existing cloud
 
 If you already manage a cloud's configuration through this provider, upgrading changes nothing:
@@ -375,15 +381,7 @@ A few more things worth knowing:
   equivalent, so there's no scheme-tolerance to speak of there — write the exact URI, since it's
   the only valid form to begin with (see [Supported cloud providers](#supported-cloud-providers)
   above).
-- **`aws_config.subnet_ids` (the plain list form) and `subnet_ids_to_az` (the map form) describe the
-  same subnets interchangeably.** The backend always returns subnets sorted by availability zone,
-  which previously looked like an order change and forced a replace on import for any cloud
-  registered with the plain list form. A plan modifier now treats the two forms as equivalent
-  whenever they describe the same set of subnets, regardless of order. Import records the map form,
-  so a config that writes the list form for the same subnets against an imported cloud shows a
-  one-time in-place update that records the list form. Adding, removing, or swapping a subnet no longer
-  replaces the cloud: on the map form it updates in place, and on the list form it is a
-  plan-time error - rewrite it as `subnet_ids_to_az`.
+- **`aws_config.subnet_ids` (the plain list form) and `subnet_ids_to_az` (the map form) describe the same subnets interchangeably, and import records the map form.** A config that writes the list form for the same subnets against an imported cloud therefore shows a one-time in-place update that records the list form. Changing which subnets exist is a separate question, answered in [Subnets and file storage](#subnets-and-file-storage).
 - **`aws_config.memorydb_cluster_arn`/`memorydb_cluster_endpoint` and `gcp_config.memorystore_endpoint`
   are Computed and now round-trip cleanly whether or not your configuration sets them.** All three
   are backend-derived from `memorydb_cluster_name` (AWS) or `memorystore_instance_name` (GCP)
@@ -397,32 +395,8 @@ A few more things worth knowing:
   state null under the old behavior; upgrading alone doesn't retroactively populate that null (no
   diff, no regression, just no backfill) — a fresh create or a re-import is what picks up the value
   from here forward.
-- **`file_storage.mount_path` only recovers a real value on GCP, Azure, and Generic.** AWS has no
-  backend field for it at all, so `mount_path` is null there and never fabricated — import leaves it
-  null, and a configuration that omits it keeps it null. GCP,
-  Azure, and Generic do store a real value, so import recovers whatever the backend actually holds —
-  import reflects that reality rather than resetting to a default it would otherwise conflict with.
-  On GCP specifically, if `mount_targets` isn't also set, Anyscale auto-discovers the Filestore share
-  name and silently overwrites whatever `mount_path` you configured (see the `mount_path` attribute
-  reference for the full mechanics); import now recovers whatever value that auto-discovery already
-  produced. A `.tf` that leaves `mount_path` unset plans cleanly against that recovered value with no
-  diff: the attribute is `Optional+Computed`, so a configuration that omits it adopts whatever is
-  already in state. Before this fix a config-omitted `mount_path` resolved to a `/mnt/shared` schema
-  default instead, which conflicted with the real value and produced a spurious diff; removing that
-  default is what closed it.
-- **`file_storage.mount_targets` is Computed and recovers cleanly at import, whether or not your
-  configuration sets it.** As of v0.17.0, `mount_targets` changed from a block to a list-of-objects
-  attribute specifically so it could be genuinely Computed — the backend-discovered address (and
-  zone, where applicable) is recovered into state at import and populated automatically at create
-  time, the same self-heal story as the `memorydb`/`memorystore` fields above. A configuration that
-  only declares `file_storage_id` and omits `mount_targets` now plans cleanly with the real value in
-  state, rather than the field staying permanently null. `mount_targets` remains a valid input when
-  creating a new cloud through Terraform, sourcing the address from your EFS/Filestore module output
-  (see the aws-vm or gcp-vm example) — setting it explicitly is compared against the real value as
-  normal, and a genuine change is now applied in place — no `file_storage` change forces a
-  replacement any more. As with the rest of `file_storage`, this value isn't refreshed from the API
-  on any later read, so it's a frozen create/import-time snapshot even though it's Computed;
-  `terraform plan` does warn when it has drifted from the live cloud.
+- **`file_storage.mount_path` only recovers a real value on GCP, Azure, and Generic.** AWS has no such field, so `mount_path` is null there and import leaves it null. On GCP, if `mount_targets` isn't also set, Anyscale looks the Filestore instance up and replaces whatever you configured with its file share name; import recovers that value. A `.tf` that leaves `mount_path` unset plans cleanly against the recovered value with no diff, because a configuration that omits it adopts what Terraform already holds.
+- **`file_storage.mount_targets` recovers cleanly at import, whether or not your configuration sets it.** A configuration that declares only `file_storage_id` and omits `mount_targets` plans cleanly with the recovered address, rather than the field staying permanently null. It stays a valid input when you create a cloud through Terraform — source it from your EFS or Filestore module output, as the aws-vm and gcp-vm examples do — and setting it explicitly is compared against the real value as normal, in place. It remains a create-or-import snapshot; see [Subnets and file storage](#subnets-and-file-storage).
 - **`compute_stack` is read from the cloud's own attached resource, not just the cloud-level
   summary field.** `GET /clouds/{id}` includes its own `compute_stack`, but that value is
   backend-derived from whichever resource the API considers primary, and defaults to `VM` if it
