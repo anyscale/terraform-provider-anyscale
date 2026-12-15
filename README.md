@@ -1,5 +1,9 @@
 # Terraform provider for Anyscale (Beta)
 
+[AWS tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud) | [GCP tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud-gcp) | [Kubernetes tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-kubernetes-cloud) | [End-to-end tutorial](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/kitchen-sink-tour) | [Authentication](#authentication) | [Access control](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md)
+
+[![Build](https://img.shields.io/github/actions/workflow/status/anyscale/terraform-provider-anyscale/ci.yml?branch=main&style=for-the-badge&logo=github)](https://github.com/anyscale/terraform-provider-anyscale/actions/workflows/ci.yml) [![Terraform](https://img.shields.io/badge/terraform-%E2%89%A5%201.10-844FBA?style=for-the-badge&logo=terraform&logoColor=white)](https://developer.hashicorp.com/terraform/install) [![Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fanyscale%2Fanyscale&query=%24.version&label=registry&prefix=v&style=for-the-badge&logo=terraform&logoColor=white&color=844FBA)](https://registry.terraform.io/providers/anyscale/anyscale/latest) [![Downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fanyscale%2Fanyscale&query=%24.downloads&label=downloads&style=for-the-badge&logo=terraform&logoColor=white&color=844FBA)](https://registry.terraform.io/providers/anyscale/anyscale/latest)
+
 > [!WARNING]
 > ## Beta / Use at Your Own Risk
 >
