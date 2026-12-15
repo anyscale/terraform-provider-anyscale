@@ -1,7 +1,9 @@
 package acctest
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -108,6 +110,92 @@ resource "aws_vpc" "a" {
 		t.Run(name, func(t *testing.T) {
 			if len(awsVMConfigProblems(src)) == 0 {
 				t.Errorf("the guard accepted an unsafe configuration")
+			}
+		})
+	}
+}
+
+// fakeAWS answers the leftover scan's AWS CLI calls from a table keyed by the service and
+// operation; a missing key is an empty, successful answer.
+type fakeAWS map[string]struct {
+	out string
+	err error
+}
+
+func (f fakeAWS) run(args ...string) (string, error) {
+	r := f[args[0]+" "+args[1]]
+	return r.out, r.err
+}
+
+// notFound is the failure the AWS CLI reports for an endpoint that does not exist.
+func notFound(code string) error {
+	return &exec.ExitError{Stderr: []byte("An error occurred (" + code + ") when calling the operation")}
+}
+
+func noClouds() ([]string, error) { return nil, nil }
+
+func TestFindLeftovers(t *testing.T) {
+	const arn = "arn:aws:ec2:us-west-2:123456789012:vpc-endpoint/vpce-0abc"
+	tagged := struct {
+		out string
+		err error
+	}{out: arn}
+	describe := func(out string, err error) fakeAWS {
+		return fakeAWS{
+			"resourcegroupstaggingapi get-resources": tagged,
+			"ec2 describe-vpc-endpoints":             {out: out, err: err},
+		}
+	}
+	cases := map[string]struct {
+		aws       fakeAWS
+		clouds    func() ([]string, error)
+		wantEmpty bool
+		wantText  string
+	}{
+		"nothing tagged": {aws: fakeAWS{}, clouds: noClouds, wantEmpty: true},
+		"stale tag: describe says NotFound": {
+			aws: describe("", notFound("InvalidVpcEndpointId.NotFound")), clouds: noClouds, wantEmpty: true,
+		},
+		"stale tag: describe finds nothing not deleted": {
+			aws: describe("", nil), clouds: noClouds, wantEmpty: true,
+		},
+		"endpoint still there": {
+			aws: describe("vpce-0abc", nil), clouds: noClouds, wantText: "tagged " + arn,
+		},
+		"describe fails with another error": {
+			aws: describe("", notFound("UnauthorizedOperation")), clouds: noClouds, wantText: "lookup failed",
+		},
+		"vpc lookup fails": {
+			aws:    fakeAWS{"ec2 describe-vpcs": {err: notFound("UnauthorizedOperation")}},
+			clouds: noClouds, wantText: "vpcs (needed to look for cluster instances): lookup failed",
+		},
+		"instance still running in the run's vpc": {
+			aws: fakeAWS{
+				"ec2 describe-vpcs":      {out: "vpc-1"},
+				"ec2 describe-instances": {out: "i-123"},
+			},
+			clouds: noClouds, wantText: "ec2-instance (not terminated) in vpc-1 i-123",
+		},
+		"anyscale lookup fails": {
+			aws:    fakeAWS{},
+			clouds: func() ([]string, error) { return nil, errors.New("no token") }, wantText: "anyscale cloud: lookup failed",
+		},
+		"anyscale cloud remains": {
+			aws:    fakeAWS{},
+			clouds: func() ([]string, error) { return []string{"cld_x"}, nil }, wantText: "anyscale-cloud cld_x",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := findLeftovers(c.aws.run, c.clouds, "us-west-2", "run", "tfsc-x-", "cloud")
+			if c.wantEmpty {
+				if len(got) != 0 {
+					t.Fatalf("want no leftovers, got %v", got)
+				}
+				return
+			}
+			if !strings.Contains(strings.Join(got, "\n"), c.wantText) {
+				t.Fatalf("want a finding containing %q, got %v", c.wantText, got)
 			}
 		})
 	}

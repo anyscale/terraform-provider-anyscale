@@ -74,9 +74,11 @@ locals {
   azs         = slice(data.aws_availability_zones.available.names, 0, 3)
 
   # No cloud ID exists before the cloud is created, so the policies use their unscoped branches.
-  anyscale_cloud_id                     = null
-  cloud_id_provided                     = false
-  create_elb_service_linked_role        = true
+  anyscale_cloud_id              = null
+  cloud_id_provided              = false
+  create_elb_service_linked_role = true
+  # Anyscale's public control-plane AWS account: the principal every customer's cross-account role
+  # trusts, and the default of the registry module's anyscale_default_trusted_role_arns (v0.40.1).
   anyscale_trusted_role_arns            = ["arn:aws:iam::525325868955:root"]
   role_sts_externalid                   = [local.external_id]
   anyscale_cluster_role_arn             = aws_iam_role.node.arn
