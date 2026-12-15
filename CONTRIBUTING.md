@@ -71,6 +71,9 @@ of valid types (`breaking-change`, `new-resource`, `new-data-source`, `new-ephem
 `new-action`, `added`, `changed`, `deprecated`, `removed`, `fixed`, `security`), and one worked
 example per type.
 
+`go run ./tools/changelog-build -check -fragments .changelog` validates fragments locally; it also runs as a
+pre-commit hook when a `.changelog/` file changes.
+
 **Shipping a breaking change?** Its fragment must use `release-note:breaking-change` and state
 both what breaks and how to migrate, in one sentence — see the breaking-change section of
 `.changelog/README.md` for the exact shape. A deliberate schema break also needs the
