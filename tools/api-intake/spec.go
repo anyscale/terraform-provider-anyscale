@@ -291,6 +291,21 @@ func (f *flattener) walkAllOf(s map[string]any, allOf []map[string]any, name str
 			}
 		}
 	}
+	// A "required" list beside allOf names properties that the branches define: they are
+	// required whichever branch declared them.
+	if reqs, ok := s["required"].([]any); ok {
+		for _, r := range reqs {
+			rn, ok := r.(string)
+			if !ok {
+				continue
+			}
+			k := f.key(joinField(name, rn))
+			if fld, ok := combined[k]; ok {
+				fld.Required = true
+				combined[k] = fld
+			}
+		}
+	}
 	for k, fld := range combined {
 		f.recordKey(k, fld)
 	}

@@ -457,3 +457,25 @@ func TestSpecAllOfIsConjunctive(t *testing.T) {
 		wantRows(t, diffDocs(t, old, cur), row("enum-value-added", "in:f", "b"))
 	})
 }
+
+// A "required" list beside allOf names properties the branches define; it must not be lost.
+func TestSpecRequiredBesideAllOf(t *testing.T) {
+	str := `{"type":"string"}`
+	branch := obj(`"a":` + str)
+	components := `{
+	  "Base":` + branch + `,
+	  "Wrapped":{"allOf":[` + branch + `],"required":["a"]},
+	  "WrappedRef":{"allOf":[{"$ref":"#/components/schemas/Base"}],"required":["a"]}
+	}`
+	old := specDoc(t, branch, `{}`, components)
+	wantRequired := row("became-required", "in:a", "optional -> required")
+	for name, schema := range map[string]string{
+		"inline":               `{"allOf":[` + branch + `],"required":["a"]}`,
+		"through a $ref":       `{"$ref":"#/components/schemas/Wrapped"}`,
+		"allOf branch is $ref": `{"$ref":"#/components/schemas/WrappedRef"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantRows(t, diffDocs(t, old, specDoc(t, schema, `{}`, components)), wantRequired)
+		})
+	}
+}
