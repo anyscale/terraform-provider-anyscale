@@ -1,0 +1,3 @@
+```release-note:changed
+provider: The Registry landing page no longer says the provider is not for production use. It keeps the beta label and now says to pin a version and read the changelog before upgrading, that some API areas are not covered yet, and how to report a problem.
+```
