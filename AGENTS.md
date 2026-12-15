@@ -99,8 +99,9 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 ### Court state
 
-- `.court/` at the main checkout's root holds `CASES.md` and `DECISIONS.md`. It's gitignored, so it doesn't exist inside worktrees.
+- `.court/` at the main checkout's root holds `CASES.md`, `DECISIONS.md` and `ENVIRONMENT.md`. It's gitignored, so it doesn't exist inside worktrees.
 - Only the hand writes `CASES.md`. Only the hand and tfp-architect write `DECISIONS.md`. Everyone else sends what belongs there to the hand.
+- `ENVIRONMENT.md` records the sandbox facts: cloud accounts and projects by ID, the sandbox org and STATIC cloud, where each credential lives (never its value), the test variables that worked, and how long-running workers were launched. Look there before asking the maintainer. Only the hand writes it: a worker that creates cloud resources puts their IDs in its notify, and the hand appends them. Read it by absolute path (`<main checkout>/.court/ENVIRONMENT.md`), since worktrees lack `.court/`.
 - Court state lives in `.court/` and the workbench, never in Claude's auto-memory folder (`~/.claude/projects/<project>/memory/`). That folder belongs to the maintainer's own sessions.
 
 ### Branches
