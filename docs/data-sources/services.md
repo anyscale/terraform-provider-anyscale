@@ -3,12 +3,12 @@
 page_title: "anyscale_services Data Source - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Lists and filters Anyscale Services. Unlike anyscale_projects (which omits collaborator details for performance), each item here carries the same full detail as anyscale_service, since the backend's list response already includes it at no extra API-call cost.
+  Lists and filters Anyscale Services. Unlike anyscale_projects (which omits collaborator details for performance), each item here carries the same full detail as anyscale_service, since Anyscale's list response already includes it at no extra API call.
 ---
 
 # anyscale_services (Data Source)
 
-Lists and filters Anyscale Services. Unlike `anyscale_projects` (which omits collaborator details for performance), each item here carries the same full detail as `anyscale_service`, since the backend's list response already includes it at no extra API-call cost.
+Lists and filters Anyscale Services. Unlike `anyscale_projects` (which omits collaborator details for performance), each item here carries the same full detail as `anyscale_service`, since Anyscale's list response already includes it at no extra API call.
 
 ## Example Usage
 
@@ -92,9 +92,9 @@ Read-Only:
 - `id` (String) The unique identifier of the service.
 - `is_multi_version` (Boolean) Whether this service is a multi-version service (multiple active versions with no single canary).
 - `name` (String) The name of the service.
-- `primary_version` (Attributes) The primary version of this service. If the service is terminated, this refers to the most recently active version. Can be null if the backend has not returned one yet. (see [below for nested schema](#nestedatt--services--primary_version))
+- `primary_version` (Attributes) The primary version of this service. If the service is terminated, this refers to the most recently active version. Can be null if Anyscale has not returned one yet. (see [below for nested schema](#nestedatt--services--primary_version))
 - `project_id` (String) The project ID this service belongs to.
-- `service_observability_urls` (Attributes) Dashboard URLs for this service. The whole block is null while a service is still being processed (a confirmed real transitional state, e.g. a not-yet-healthy service that has not finished its first reconcile). Once present, each individual URL is separately null if the backend has none to report for it (e.g. before the service's first successful deploy). (see [below for nested schema](#nestedatt--services--service_observability_urls))
+- `service_observability_urls` (Attributes) Dashboard URLs for this service. The whole block is null while a service is still being processed (a confirmed real transitional state, e.g. a not-yet-healthy service that has not finished its first reconcile). Once present, each individual URL is separately null if Anyscale has none to report for it (e.g. before the service's first successful deploy). (see [below for nested schema](#nestedatt--services--service_observability_urls))
 - `service_status_checklist` (Attributes) Per-component status breakdown derived from the most recent reconciler snapshot. Null for terminated services and during the brief window before the reconciler's first tick on a brand-new service. (see [below for nested schema](#nestedatt--services--service_status_checklist))
 
 <a id="nestedatt--services--canary_version"></a>
@@ -169,7 +169,7 @@ Read-Only:
 
 - `kind` (String) The kind of resource this checklist row represents (e.g. `SERVICE`, `SERVICE_VERSION`, `LOAD_BALANCER`).
 - `label` (String) User-facing label for this resource (e.g. `Cluster`, `Load Balancer`).
-- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when the backend has no message to report.
+- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when Anyscale has no message to report.
 - `observed_at` (String) When this row's state was last observed by the cluster manager. Null when the snapshot is missing a timestamp (older event).
 - `state` (String) The state of this resource (e.g. `RUNNING`, `UNHEALTHY`, `STARTING`).
 - `version_id` (String) The service version this item belongs to. Null for items shared across versions (e.g. cloud networking).
@@ -183,7 +183,7 @@ Read-Only:
 
 - `kind` (String) The kind of resource this checklist row represents (e.g. `SERVICE`, `SERVICE_VERSION`, `LOAD_BALANCER`).
 - `label` (String) User-facing label for this resource (e.g. `Cluster`, `Load Balancer`).
-- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when the backend has no message to report.
+- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when Anyscale has no message to report.
 - `observed_at` (String) When this row's state was last observed by the cluster manager. Null when the snapshot is missing a timestamp (older event).
 - `state` (String) The state of this resource (e.g. `RUNNING`, `UNHEALTHY`, `STARTING`).
 - `version_id` (String) The service version this item belongs to. Null for items shared across versions (e.g. cloud networking).

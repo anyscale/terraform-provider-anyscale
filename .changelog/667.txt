@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Reword attribute descriptions on the anyscale_service resource, the anyscale_service and anyscale_services data sources and the anyscale_service_credentials ephemeral resource to say what Anyscale does, with no change in behavior.
+```

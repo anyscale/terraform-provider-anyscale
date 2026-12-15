@@ -103,7 +103,7 @@ func (d *ServicesDataSource) Schema(ctx context.Context, req datasource.SchemaRe
 	}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Lists and filters Anyscale Services. Unlike `anyscale_projects` (which omits collaborator details for performance), each item here carries the same full detail as `anyscale_service`, since the backend's list response already includes it at no extra API-call cost.",
+		MarkdownDescription: "Lists and filters Anyscale Services. Unlike `anyscale_projects` (which omits collaborator details for performance), each item here carries the same full detail as `anyscale_service`, since Anyscale's list response already includes it at no extra API call.",
 
 		Attributes: map[string]schema.Attribute{
 			"name_contains": schema.StringAttribute{
