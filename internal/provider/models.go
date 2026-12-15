@@ -11,6 +11,16 @@ type CreateCloudRequest struct {
 	Region      string `json:"region,omitempty"`
 	Credentials string `json:"credentials,omitempty"`
 
+	// ComputeStack is sent when known, as the CLI does. The API derives the
+	// stack from the primary cloud resource on read, so this is only a hint.
+	ComputeStack string `json:"compute_stack,omitempty"`
+
+	// IsK8s must be set here: it is stored once at creation, no API changes it
+	// afterwards, and the control plane branches on the stored value (per-cloud
+	// DNS, session and dashboard queries). Always sent, never omitted, matching
+	// the CLI's register path.
+	IsK8s bool `json:"is_k8s"`
+
 	// IsPrivateCloud must be set here: the backend has no route to change it
 	// after creation (update_cloud_sql_alchemy takes no such parameter), so
 	// this POST is the only place it can ever be set - never omitempty,
@@ -691,8 +701,9 @@ type ServiceObservabilityURLsResult struct {
 // this is a Computed (read-only) field with no HCL-authoring side, so a plain JSON-text passthrough
 // avoids both an unnecessary typed model and a re-marshal step.
 //
-// Deliberately absent: ray_gcs_external_storage_config, tracing_config - niche/advanced per-version
-// configs, scoped out as a documented gap, follow up on demand.
+// ray_gcs_external_storage_config and tracing_config are carried as raw JSON, not modelled as
+// typed fields or exposed in any schema: they are not Terraform arguments, but the live primary
+// version's values are sent back unchanged on an IN_PLACE update so the update does not drop them.
 type ServiceVersionResult struct {
 	ID               string   `json:"id"`
 	CreatedAt        string   `json:"created_at"`
@@ -708,6 +719,10 @@ type ServiceVersionResult struct {
 	// ConnectionConfigIDs are the version's federated connection configs; ConnectionIDs excludes them.
 	ConnectionConfigIDs []string        `json:"connection_config_ids"`
 	RayServeConfig      json.RawMessage `json:"ray_serve_config"`
+	// RayGCSExternalStorageConfig and TracingConfig are not modelled in the resource schema. They
+	// are kept as the raw JSON the API returned so an IN_PLACE update can send them back unchanged.
+	RayGCSExternalStorageConfig json.RawMessage `json:"ray_gcs_external_storage_config"`
+	TracingConfig               json.RawMessage `json:"tracing_config"`
 }
 
 // ServiceStatusChecklistResult mirrors the backend's ServiceStatusChecklist. Modeled as lists

@@ -3,27 +3,27 @@
 page_title: "anyscale_scheduler_config Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages the Anyscale Scheduler https://docs.anyscale.com/scheduler configuration for your organization: the resource flavors, resource queues, scheduling rules, and recycle policy that govern how workloads are admitted and where they run.
-  ~> Beta. The Anyscale Scheduler is a beta product and its configuration fields may change. Applying a scheduler config changes how every workload in the organization is admitted - a scheduling rule that matches no queue, or a nominal_quota of 0, can prevent workloads from starting. Review the product documentation https://docs.anyscale.com/scheduler before your first apply.
-  ~> Singleton, authoritative-write. An organization has at most one active scheduler config, and this resource owns the whole document - there is no per-cloud variant and no user-chosen key. Two Terraform configurations that both declare anyscale_scheduler_config for the same organization will silently fight, each apply reverting the other. Declare it in exactly one place. Changes made outside Terraform (CLI or console) appear as drift and are reverted by the next apply.
-  ~> terraform destroy does not clear the configuration. The Anyscale API has no delete operation for scheduler configs, so destroying this resource removes it from Terraform state while the organization's config stays active. See the warning emitted at destroy time.
-  Requires the Anyscale Scheduler to be enabled for your organization; if it is disabled, the provider translates the raw permission error into an actionable message rather than passing it through. terraform plan completes with a warning rather than failing outright - naming validation as skipped for a config not yet in state, or leaving prior state untouched and unrefreshed for one already applied. terraform apply still fails, either on the disabled scheduler itself or on a genuinely invalid document, so nothing applies silently.
-  -> A note on naming. You may also see this called the Global Resource Scheduler (GRS) - the Anyscale CLI help text and some API error messages still use that name. They are the same product.
+  Manages the Anyscale Scheduler https://docs.anyscale.com/scheduler configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy that decide how workloads are admitted and where they run.
+  ~> Beta. The Anyscale Scheduler is a beta product and its fields may change. This config governs every workload in the organization: a rule that matches no queue, or a nominal_quota of 0, can stop workloads from starting. Read the product documentation https://docs.anyscale.com/scheduler before your first apply.
+  ~> One config per organization. An organization has at most one active config and this resource owns the whole document. Declaring anyscale_scheduler_config in two places makes them revert each other on every apply, so declare it once. Changes made outside Terraform, in the CLI or console, show as drift and are reverted by the next apply.
+  ~> terraform destroy does not clear it. The API has no delete operation, so destroying this resource removes it from state while the organization's config stays active. Destroy warns.
+  Requires the Scheduler to be enabled for your organization. If it is disabled, terraform plan warns and terraform apply fails, so nothing applies silently.
+  -> A note on naming. You may also see this called the Global Resource Scheduler (GRS) - the CLI help and some API errors still use that name. They are the same product.
 ---
 
 # anyscale_scheduler_config (Resource)
 
-Manages the [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules, and recycle policy that govern how workloads are admitted and where they run.
+Manages the [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy that decide how workloads are admitted and where they run.
 
-~> **Beta.** The Anyscale Scheduler is a beta product and its configuration fields may change. Applying a scheduler config changes how *every* workload in the organization is admitted - a scheduling rule that matches no queue, or a `nominal_quota` of `0`, can prevent workloads from starting. Review [the product documentation](https://docs.anyscale.com/scheduler) before your first apply.
+~> **Beta.** The Anyscale Scheduler is a beta product and its fields may change. This config governs *every* workload in the organization: a rule that matches no queue, or a `nominal_quota` of `0`, can stop workloads from starting. Read [the product documentation](https://docs.anyscale.com/scheduler) before your first apply.
 
-~> **Singleton, authoritative-write.** An organization has at most one active scheduler config, and this resource owns the whole document - there is no per-cloud variant and no user-chosen key. Two Terraform configurations that both declare `anyscale_scheduler_config` for the same organization will silently fight, each apply reverting the other. Declare it in exactly one place. Changes made outside Terraform (CLI or console) appear as drift and are reverted by the next apply.
+~> **One config per organization.** An organization has at most one active config and this resource owns the whole document. Declaring `anyscale_scheduler_config` in two places makes them revert each other on every apply, so declare it once. Changes made outside Terraform, in the CLI or console, show as drift and are reverted by the next apply.
 
-~> **`terraform destroy` does not clear the configuration.** The Anyscale API has no delete operation for scheduler configs, so destroying this resource removes it from Terraform state while the organization's config stays active. See the warning emitted at destroy time.
+~> **`terraform destroy` does not clear it.** The API has no delete operation, so destroying this resource removes it from state while the organization's config stays active. Destroy warns.
 
-Requires the Anyscale Scheduler to be enabled for your organization; if it is disabled, the provider translates the raw permission error into an actionable message rather than passing it through. `terraform plan` completes with a warning rather than failing outright - naming validation as skipped for a config not yet in state, or leaving prior state untouched and unrefreshed for one already applied. `terraform apply` still fails, either on the disabled scheduler itself or on a genuinely invalid document, so nothing applies silently.
+Requires the Scheduler to be enabled for your organization. If it is disabled, `terraform plan` warns and `terraform apply` fails, so nothing applies silently.
 
--> **A note on naming.** You may also see this called the **Global Resource Scheduler (GRS)** - the Anyscale CLI help text and some API error messages still use that name. They are the same product.
+-> **A note on naming.** You may also see this called the **Global Resource Scheduler (GRS)** - the CLI help and some API errors still use that name. They are the same product.
 
 ## Example Usage
 
@@ -195,7 +195,7 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Cloud-provider-specific instance configuration applied to machines in this flavor, as a JSON string. Use `jsonencode()` for HCL objects. This can't be a native/dynamic value: it lives inside a list, and Terraform doesn't support a dynamic type nested inside a list - the same constraint that shapes `advanced_instance_config` on `anyscale_compute_config`. Compared semantically rather than by text, so key order and whitespace never produce a diff - `{"a":1,"b":2}` and `{ "b":2, "a":1 }` are the same value. Numbers are compared as written, so `1` and `1.0` are *not* the same value; `jsonencode()` avoids the question entirely. A mismatch here never resolves itself - the same plan reappears on every apply, and because there is no delete route and no content dedupe, each apply mints another permanent config version.
+- `advanced_instance_config` (String) Cloud-provider-specific instance configuration applied to machines in this flavor, as a JSON string - use `jsonencode()` and pass the result, since the shape varies by provider. Compared semantically rather than by text, so key order and whitespace never produce a diff: `{"a":1,"b":2}` and `{ "b":2, "a":1 }` are the same value. Numbers are compared as written, so `1` and `1.0` are *not* the same value; `jsonencode()` avoids the question. A mismatch never resolves itself - the same plan reappears on every apply, and because there is no delete route and no content dedupe, each apply mints another permanent config version.
 - `selector` (Attributes List) Node label expressions selecting the machines this flavor covers. All expressions must match (AND). (see [below for nested schema](#nestedatt--resource_flavors--selector))
 
 <a id="nestedatt--resource_flavors--selector"></a>

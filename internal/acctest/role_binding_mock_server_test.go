@@ -92,6 +92,8 @@ type roleBindingMockServer struct {
 	// listingStatus, when non-zero, is the status every principal listing
 	// answers with while the flag is on.
 	listingStatus int
+	// listings counts principal listing requests.
+	listings int
 	// writes records every mutating request in order.
 	writes []string
 }
@@ -548,6 +550,7 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *roleBindingMockServer) listingOverride(w http.ResponseWriter, principalType, principalID string) bool {
+	m.listings++
 	if m.listingStatus != 0 {
 		m.fail(w, m.listingStatus, "mock listing failure")
 		return true
@@ -687,4 +690,11 @@ func (m *roleBindingMockServer) serveRoles(w http.ResponseWriter, r *http.Reques
 		items = append(items, m.roles[id].json(len(want) > 0))
 	}
 	m.page(w, r, items)
+}
+
+// listingCount is how many principal listings the provider has requested.
+func (m *roleBindingMockServer) listingCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.listings
 }

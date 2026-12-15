@@ -1,0 +1,7 @@
+```release-note:fixed
+resource/anyscale_compute_config: A config whose deployment entries name cloud resources only by ID now applies, refreshes and imports instead of failing with an ambiguity error. If you import one whose primary is named only by ID and is not the cloud's default, set `cloud_resource` to that name to keep it.
+```
+
+```release-note:fixed
+data-source/anyscale_compute_config: `cloud_resource` now reports the name for deployment entries that gave only a cloud resource ID, instead of null - or, with `additional_resources`, instead of an ambiguity error. A config without `additional_resources` keeps null for the cloud's default resource, and is null with a warning if that resource is gone or unreadable; with `additional_resources` those cases fail.
+```

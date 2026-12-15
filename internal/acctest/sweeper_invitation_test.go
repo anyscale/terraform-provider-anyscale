@@ -163,14 +163,12 @@ func sweepInvalidateInvitation(ctx context.Context, client *provider.Client, inv
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 
-	switch resp.StatusCode {
-	case 200, 202, 204, 404:
+	if sweepDeleteStatusOK(resp.StatusCode) {
 		log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE OK %s (%s): status=%d", inv.ID, sweepRedactEmail(inv.Email), resp.StatusCode)
 		return nil
-	default:
-		log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE FAILED %s (%s): status=%d body=%s", inv.ID, sweepRedactEmail(inv.Email), resp.StatusCode, truncateBody(string(body), 256))
-		return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 	}
+	log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE FAILED %s (%s): status=%d body=%s", inv.ID, sweepRedactEmail(inv.Email), resp.StatusCode, truncateBody(string(body), 256))
+	return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 }
 
 // sweepRedactEmail keeps the prefix segment for triage but drops the full

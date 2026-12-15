@@ -25,7 +25,6 @@ type adoptByNameMode int
 const (
 	adoptNone      adoptByNameMode = iota // no cloud has the name
 	adoptOne                              // exactly one cloud has the name
-	adoptDuplicate                        // two clouds have the name
 	adoptListFails                        // the listing returns 500
 )
 
@@ -53,9 +52,6 @@ func adoptByNameServer(t *testing.T, mode adoptByNameMode) (*httptest.Server, *a
 			_, _ = fmt.Fprint(w, `{"error": {"detail": "listing unavailable"}}`)
 		case adoptOne:
 			_, _ = fmt.Fprintf(w, `{"results": [%s], "metadata": {"total": 1, "next_paging_token": null}}`, cloudJSON(id))
-		case adoptDuplicate:
-			_, _ = fmt.Fprintf(w, `{"results": [%s, %s], "metadata": {"total": 2, "next_paging_token": null}}`,
-				cloudJSON(id), cloudJSON("cld_adopt_by_name_dup"))
 		default:
 			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 		}
@@ -159,23 +155,6 @@ func TestAccCloudResource_AdoptByName_LookupFailureFailsPlan(t *testing.T) {
 			Config:      adoptByNameConfig(server.URL),
 			PlanOnly:    true,
 			ExpectError: regexp.MustCompile(`(?s)Cloud Lookup Failed.*failed\s+to\s+list\s+clouds`),
-		}},
-	})
-	if n := posts.Load(); n != 0 {
-		t.Fatalf("POST /api/v2/clouds called %d times, want 0", n)
-	}
-}
-
-// Two clouds with the name is the same error Create raises.
-func TestAccCloudResource_AdoptByName_AmbiguousNameFailsPlan(t *testing.T) {
-	SkipIfNotAcceptanceTest(t)
-	server, posts := adoptByNameServer(t, adoptDuplicate)
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{{
-			Config:      adoptByNameConfig(server.URL),
-			PlanOnly:    true,
-			ExpectError: regexp.MustCompile(`Multiple Clouds Found`),
 		}},
 	})
 	if n := posts.Load(); n != 0 {

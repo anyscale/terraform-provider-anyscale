@@ -13,7 +13,9 @@ resource "anyscale_cloud" "primary" {
   # Common Fields
   name = var.cloud_name
 
-
+  # Multi-resource K8S pattern: the cloud's Kubernetes flag is set only
+  # when the parent is created, so the parent needs it too.
+  compute_stack = "K8S"
 }
 
 resource "anyscale_cloud_resource" "primary" {

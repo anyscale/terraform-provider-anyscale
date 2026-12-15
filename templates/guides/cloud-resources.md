@@ -39,8 +39,7 @@ doesn't already start with `abfss://` fails at plan time.
 
 Kubernetes (`compute_stack = "K8S"`) is supported for AWS, GCP, and Azure, via either the
 **all-in-one pattern** (`anyscale_cloud` with an embedded `kubernetes_config` block) or the
-**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource` with
-`compute_stack = "K8S"`). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
+**multi-resource cloud pattern** (an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource`, both with `compute_stack = "K8S"`; see below for why the parent needs it). See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes)
 for cluster requirements and how `kubernetes_config`'s fields map to the Anyscale Operator installation.
 Previously, a K8S-only configuration was misclassified as an empty cloud
 and silently never created any deployment at all; that's fixed, and the provider now correctly
@@ -65,10 +64,9 @@ subscription in this provider's test environment, so unlike EKS/GKE, AKS has no 
 acceptance coverage at all yet. Validate the [`azure-aks-basic`](../../examples/azure-aks-basic)
 example against your own Azure subscription before relying on it.
 
-One thing to get right in a multi-resource cloud deployment regardless: on the parent `anyscale_cloud`, **omit
-`compute_stack` entirely** — an empty cloud derives its compute stack from whichever resource ends up
-attached to it, and setting `compute_stack` explicitly on the parent produces an inconsistency. Set
-`compute_stack` on the `anyscale_cloud_resource` only.
+In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes when it is created and never changes it, so a parent whose primary resource will be `K8S` needs `compute_stack = "K8S"` from the start. A cloud created without it stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. The provider refuses that add at apply time, so the `K8S` resource is never created; the plan shows no error. The check runs only while the parent has no resources other than machine pools. If one apply creates both a `VM` and a `K8S` resource, the `K8S` one can be refused because the `VM` one does not exist yet; apply again.
+
+If the `anyscale_cloud` data source reports `compute_stack = "K8S"` with `is_k8s = false` for the parent, adding `compute_stack = "K8S"` to it changes nothing, because that value is already reported. Set it in the configuration and replace the cloud with `terraform apply -replace=anyscale_cloud.<name>`; that deletes and recreates the cloud and its cloud resources, giving them new IDs. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`; such a parent reports `compute_stack = "VM"` with `is_k8s = false`, which is expected and needs no replacement.
 
 **Known limitation (AWS multi-resource cloud pattern only):** replacing an AWS K8S `anyscale_cloud_resource` — a
 destroy-then-recreate triggered by changing any `RequiresReplace` attribute — can hit a backend `500`
@@ -81,7 +79,7 @@ An all-in-one `anyscale_cloud` (one with `aws_config`, `gcp_config`, `azure_conf
 provider and compute stack require. A gap fails at plan time when the values are known, otherwise at the
 start of apply, and in neither case leaves a cloud behind. The checks do not apply when a cloud with the same
 `name` already exists, since apply adopts it instead of creating one; a plan that would otherwise fail looks the
-name up to find out, and fails with the lookup error if that listing fails or finds several clouds of that name.
+name up to find out, and fails with the lookup error if that listing fails.
 
 ## Renaming a cloud
 
@@ -96,6 +94,14 @@ The other mutable fields on `anyscale_cloud` — `auto_add_user`, `lineage_track
 `aggregated_logs_enabled` — update in place normally; each is backed by its own dedicated API
 endpoint, called only when its value actually changes. System Cluster is managed by
 `anyscale_system_cluster`.
+
+## Looking a cloud up by name
+
+A cloud's `name` is unique among clouds that are not deleted, so a lookup by name can match at most one cloud. A cloud that is `DELETING` has not finished deleting, so it still holds its name.
+
+Creating an `anyscale_cloud` whose `name` already exists adopts that cloud into Terraform state instead of making a duplicate, which is how an interrupted create recovers. A `DELETING` cloud is not adopted: create fails with a 409 saying the name is taken, until its deletion finishes.
+
+The same name is looked up by the `anyscale_cloud` data source and by the `cloud_name` filter on the compute config, project and service data sources. All of them skip a cloud that is `DELETING` or `DELETED`, so a name held only by a cloud that is shutting down reports no cloud found. A cloud in `CREATING` still matches.
 
 ## Kubernetes operator status
 
@@ -217,11 +223,7 @@ reached the API and continue to.
 
 ### `is_k8s` on the `anyscale_cloud` and `anyscale_clouds` data sources
 
-`is_k8s` is present on both the singular `anyscale_cloud` data source and the plural `anyscale_clouds`
-data source — but not on either Cloud resource (`anyscale_cloud` or `anyscale_cloud_resource`). Wherever
-it's exposed, `is_k8s` is superseded by `compute_stack` (`"VM"` or `"K8S"`), which is exposed everywhere
-`is_k8s` is and carries the same information plus room to grow (e.g. a future compute stack type
-wouldn't fit a boolean). Prefer `compute_stack == "K8S"` in new configurations.
+`is_k8s` is on both data sources, but not on the `anyscale_cloud` or `anyscale_cloud_resource` resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes.
 
 ## Credentials handling
 
@@ -281,7 +283,10 @@ resource "anyscale_cloud" "this" {
 ```
 
 Deleting an `anyscale_cloud` resource first attempts to detach any machine pools attached to it, then
-deletes the cloud itself. If a detach fails, the delete still goes ahead and the apply reports a warning
+deletes the cloud itself. Detaching now always requires update permission on the cloud, so a destroy
+run by a principal that can manage machine pools but not update the cloud leaves any attached pools
+in place. If a
+detach fails, the delete still goes ahead and the apply reports a warning
 (naming the pool if one failed to detach, or saying the machine pools could not be listed); if the
 delete then fails because a pool is still attached, detach it with the Anyscale CLI or console and
 apply again.
@@ -292,6 +297,10 @@ primary `anyscale_cloud_resource` is. `timeouts { delete }` (default `30m`) boun
 out, fix what the error names (or raise `timeouts.delete`) and run `terraform destroy` again. The cloud is already
 marked `DELETING`, which cannot be undone. If the error says clusters are still running, terminate them first.
 Kubernetes primaries and clouds with no resource skip the teardown.
+
+Anyscale can turn deletion protection on for a cloud it runs for you (its name starts with `anymgd-`).
+While it is on, removing a secondary resource, the primary's load-balancer teardown when it is issued,
+and deleting the cloud are refused with a 409; Anyscale support turns protection off.
 
 So destroying a primary `anyscale_cloud_resource` deletes its cloud. A change that would replace one fails at plan
 time; replace the cloud instead (`terraform apply -replace=anyscale_cloud.<name>`). Terraform cannot catch removing

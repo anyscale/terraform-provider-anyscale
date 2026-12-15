@@ -268,52 +268,6 @@ func TestCloudDataSourceLookupValidation(t *testing.T) {
 	}
 }
 
-// TestCloudDataSourceNameResolutionLogic tests name resolution with multiple matching clouds
-func TestCloudDataSourceNameResolutionLogic(t *testing.T) {
-	// Simulate API response with multiple clouds having the same name
-	clouds := []struct {
-		ID        string
-		Name      string
-		CreatedAt string
-	}{
-		{
-			ID:        "cld_123",
-			Name:      "test-cloud",
-			CreatedAt: "2024-01-01T00:00:00Z",
-		},
-		{
-			ID:        "cld_456",
-			Name:      "test-cloud",
-			CreatedAt: "2024-01-02T00:00:00Z", // More recent
-		},
-		{
-			ID:        "cld_789",
-			Name:      "other-cloud",
-			CreatedAt: "2024-01-03T00:00:00Z",
-		},
-	}
-
-	targetName := "test-cloud"
-
-	// Simulate resolution logic
-	var matchedCloudID string
-	var latestCreatedAt string
-
-	for _, cloud := range clouds {
-		if cloud.Name == targetName {
-			if matchedCloudID == "" || cloud.CreatedAt > latestCreatedAt {
-				matchedCloudID = cloud.ID
-				latestCreatedAt = cloud.CreatedAt
-			}
-		}
-	}
-
-	// Should pick the most recent one
-	if matchedCloudID != "cld_456" {
-		t.Errorf("resolved cloud_id = %v, want 'cld_456' (most recent)", matchedCloudID)
-	}
-}
-
 // TestCloudDataSourceModelMapping tests mapping of API response to model
 func TestCloudDataSourceModelMapping(t *testing.T) {
 	// Simulate API response

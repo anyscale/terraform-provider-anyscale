@@ -63,9 +63,9 @@ variable "is_private_cloud" {
 }
 
 variable "auto_add_user" {
-  description = "Whether to automatically add users"
+  description = "Whether to automatically add org users to the cloud. Set true only in orgs not yet converted to role bindings; a converted org rejects it at apply."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "anyscale_s3_force_destroy" {

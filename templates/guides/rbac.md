@@ -390,6 +390,11 @@ group may access. Grant a group a role on a cloud, project, or the organization 
 Anyscale console or API, so adding or removing members can grant or revoke real access. A group's
 organization roles (`base_role`) are not managed by this provider.
 
+In a converted organization, the [`anyscale_iam_user_group`](../data-sources/iam_user_group.md) data
+source reads `organization_role` from the group's role bindings, so it is `null` once every
+`owner`, `collaborator` and image-reader role is revoked. If the token cannot read the bindings
+(reading them needs manage-IAM), the data source keeps the pre-conversion value and warns.
+
 ### Members must already be in the organization
 
 `anyscale_iam_user_group_members` takes **email addresses** and resolves each to a user in your
@@ -431,8 +436,10 @@ Anyscale manages these groups, and refuses changes to them whether or not the or
 Groups created by directory sync (SCIM) are owned by your identity provider. The resources refuse to
 manage them: importing one, or declaring members for it, fails with an error. Read them with the
 `anyscale_iam_user_group` data source (its `source` attribute is `scim`) and reference their IDs from
-other configuration. Groups created before April 2026 may report no `source`; those are treated as
-managed and can be imported.
+other configuration. A group holding either identity-provider ID reports `scim`, and the
+backend refuses to edit it. A built-in group such as All Users has a null `source`: Anyscale manages
+it, so read it with the data source rather than importing it. An ordinary group with no recorded
+creator (older backend) also reports null and is fully manageable.
 
 ### Destroying
 

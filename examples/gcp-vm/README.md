@@ -114,7 +114,7 @@ by default under `make test-gcp-vm-full`).
 | `customer_ingress_cidr_ranges` | CIDR block allowed through the firewall on 443 | *(required, no default)* |
 | `cloud_name` | Name shared by the created cloud and its attached cloud resource | `tf-gcp-vm-test` |
 | `is_private_cloud` | Whether this is a private cloud; feeds both `is_private_cloud` on the cloud and `is_private` on the resource | `false` |
-| `auto_add_user` | Whether to automatically add users | `true` |
+| `auto_add_user` | Whether to automatically add org users to the cloud. Set `true` only in orgs not yet converted to role bindings; a converted org rejects it at apply | `false` |
 | `compute_stack` | Compute stack for the attached resource (`VM` or `K8S`) - exposed as its own variable here, unlike `aws-vm`, which hardcodes `compute_stack = "VM"` as a literal | `VM` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for GCP resource names; must be unique per scenario/run | `as-gcp-vm-` |

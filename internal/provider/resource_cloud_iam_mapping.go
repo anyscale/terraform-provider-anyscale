@@ -85,19 +85,16 @@ func (r *CloudIAMMappingResource) Metadata(ctx context.Context, req resource.Met
 
 func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the **complete** dataplane IAM mapping of one Anyscale cloud deployment: " +
-			"the ordered rules that route a launching workload to a cloud IAM identity based on its user, project, " +
-			"or workload type, plus the fallback behavior when no rule matches. Public docs and the console call " +
-			"this \"Cloud IAM mapping\"; the CLI reaches the same value through `anyscale cloud config get/update`.\n\n" +
-			"This is an **authoritative singleton per cloud deployment** - the write path replaces the mapping " +
-			"wholesale. Two instances of this resource targeting the same `cloud_id`/`cloud_resource_id` pair will " +
-			"overwrite each other on every apply and produce a permanently non-empty plan; only ever declare one.\n\n" +
-			"This resource owns nothing else about the deployment - `anyscale_cloud` and `anyscale_cloud_resource` " +
-			"remain the owners of everything else, including the `cloud_provider` and `compute_stack` this " +
-			"resource's writes must resend to the API but never exposes as configuration (required by the wire " +
-			"format, validated, then discarded server-side).\n\n" +
-			"Destroying this resource is a real revert: it clears the cloud's mapping rather than merely removing " +
-			"it from state.",
+		MarkdownDescription: "Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a " +
+			"launching workload a cloud IAM identity by user, project, or workload type, plus the fallback when " +
+			"none match. The console's cloud settings call it \"IAM mapping\"; the CLI reads and writes it with " +
+			"`anyscale cloud config get` and `anyscale cloud config update --spec-file`.\n\n" +
+			"One value exists per cloud deployment, and this resource owns all of it: every apply writes the whole " +
+			"mapping. Declaring two of these with different rules for the same `cloud_id`/`cloud_resource_id` " +
+			"makes them overwrite each other and leaves a permanent plan diff.\n\n" +
+			"It owns nothing else. `anyscale_cloud` and `anyscale_cloud_resource` own `cloud_provider`, " +
+			"`compute_stack`, and the rest. Destroying this resource clears the cloud's mapping rather than only " +
+			"forgetting it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -127,13 +124,11 @@ func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.Schem
 			},
 			"rules": schema.ListNestedAttribute{
 				Optional: true,
-				MarkdownDescription: "The mapping's rules, evaluated in order - **the first matching rule wins, " +
-					"so order is semantic configuration, not incidental**. Reordering two rules in configuration " +
-					"produces a real plan diff, and that is intentional: it can change which IAM identity a " +
-					"workload receives. Omit this attribute entirely to declare that this cloud has no IAM mapping - " +
-					"`Read` will show drift if one is added out of band. An explicit empty list (`rules = []`) is " +
-					"**rejected at plan time**: `null` is the only representation of \"no mapping\" this provider " +
-					"models, so an empty list could never converge to a stable plan.",
+				MarkdownDescription: "The mapping's rules, evaluated in order: the first match wins, so order is " +
+					"configuration - any reorder shows as a plan diff, and with overlapping selectors it also changes which IAM identity a workload " +
+					"receives. Omit this attribute to declare that the cloud has no IAM mapping; a mapping added " +
+					"outside Terraform then shows as drift. `rules = []` is rejected at plan time: `null` is the only " +
+					"way to say \"no mapping\", so an empty list would never converge.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"selector": schema.StringAttribute{

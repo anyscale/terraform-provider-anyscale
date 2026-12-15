@@ -154,7 +154,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 		// resource_cloud_upgrade.go's v3->v4 UpgradeState and CHANGELOG.md
 		// for the full rationale and migration note.
 		Version:             4,
-		MarkdownDescription: "Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.",
+		MarkdownDescription: "Manages an Anyscale Cloud, using either the all-in-one pattern (embedded configs) or the empty-cloud pattern (resources attached with `anyscale_cloud_resource`). Creating it can adopt an existing cloud instead of duplicating it; see [Looking a cloud up by name](../guides/cloud-resources.md#looking-a-cloud-up-by-name).",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -187,7 +187,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			"compute_stack": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the compute stack of the cloud's primary resource as reported by the API (typically VM).",
+				MarkdownDescription: "Compute stack type: `VM` or `K8S`. Required with an embedded config (`aws_config`, `gcp_config`, or `kubernetes_config`). When omitted, this reflects the primary resource's stack (typically `VM`). Changing it replaces the cloud.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
@@ -669,58 +669,15 @@ func regionRequiredForCreateError(region string) (summary, detail string, hasErr
 	return "Region Could Not Be Determined", "region could not be determined; set region explicitly on the anyscale_cloud.", true
 }
 
-// multipleCloudsWithNameError signals findCloudByName's ambiguity case: 2+ clouds share the
-// given name, and the adopt path must hard-stop rather than guess which one to attach
-// Terraform management to. Distinguished from findCloudByName's other errors (network, parse,
-// non-2xx) via errors.As, not string-matching, so Create() can treat this case as a hard error
-// while still treating everything else as the existing lenient "warn and fall through to a
-// fresh create" case.
-//
-// Every other by-name site in this provider (data_source_cloud.go, cloud_helpers.go's
-// ResolveCloudNameToID, data_source_compute_config.go, api_helpers.go's PickMostRecentMatch
-// itself) warns and silently picks the most recent match. This is deliberately the one
-// exception: this lookup gates an ADOPT decision (Create attaches Terraform management to
-// whatever ID comes back), so picking the wrong one among duplicates means silently managing
-// the wrong live cloud - higher stakes than a read.
-type multipleCloudsWithNameError struct {
-	name string
-	ids  []string
-}
-
-func (e *multipleCloudsWithNameError) Error() string {
-	return fmt.Sprintf(
-		"found %d clouds named %q (ids: %s); refusing to guess which one to adopt - delete or "+
-			"rename the duplicates, or if this create is recovering an interrupted apply, "+
-			"import the specific cloud you intend to manage with "+
-			"`terraform import anyscale_cloud.<name> <id>`",
-		len(e.ids), e.name, strings.Join(e.ids, ", "),
-	)
-}
-
 // findCloudByName looks for an existing cloud with the given name across every page of
-// GET /api/v2/clouds. Returns ("", nil) if no cloud has this name, (id, nil) if exactly one
-// does, or a *multipleCloudsWithNameError if 2+ do.
+// GET /api/v2/clouds. Returns ("", nil) if no resolvable cloud has this name. Cloud names are
+// unique among non-deleted clouds, so at most one can match.
 func (r *CloudResource) findCloudByName(ctx context.Context, name string) (string, error) {
 	results, err := listAllClouds(ctx, r.client, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to list clouds: %w", err)
 	}
-
-	var matchIDs []string
-	for _, cloud := range results {
-		if cloud.Name == name {
-			matchIDs = append(matchIDs, cloud.ID)
-		}
-	}
-
-	switch len(matchIDs) {
-	case 0:
-		return "", nil
-	case 1:
-		return matchIDs[0], nil
-	default:
-		return "", &multipleCloudsWithNameError{name: name, ids: matchIDs}
-	}
+	return cloudIDByName(results, name), nil
 }
 
 // Create creates the resource and sets the initial Terraform state.
@@ -769,11 +726,7 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	// Check if a cloud with this name already exists (handles interrupted creates)
 	existingCloudID, err := r.findCloudByName(ctx, name)
-	var ambiguousCloudErr *multipleCloudsWithNameError
-	if errors.As(err, &ambiguousCloudErr) {
-		resp.Diagnostics.AddError("Multiple Clouds Found", ambiguousCloudErr.Error())
-		return
-	} else if err != nil {
+	if err != nil {
 		// Fail closed: creating without knowing whether a cloud with this name exists would
 		// turn a transient list failure into a duplicate cloud instead of an adoption.
 		AddAPIError(&resp.Diagnostics, fmt.Sprintf("check for an existing cloud named %q before creating one; no cloud was created, retry the apply", name), err)
@@ -858,6 +811,8 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 		Provider:       provider,
 		Region:         region,
 		Credentials:    credentials,
+		ComputeStack:   computeStack,
+		IsK8s:          isK8sComputeStack(computeStack),
 		IsPrivateCloud: plan.IsPrivateCloud.ValueBool(),
 	}
 
@@ -2187,10 +2142,13 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 	var defaultResource *CloudDeploymentResult
 	if err != nil {
 		tflog.Warn(ctx, "Failed to list cloud resources; skipping Computed-field backfill and compute_stack correction this read", map[string]any{"cloud_id": cloudID, "error": err.Error()})
-		// compute_stack (see below): no resources available to consult this
-		// read, fall back to the cloud-level derived value.
-		if cloudResp.Result.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(cloudResp.Result.ComputeStack)
+		// compute_stack: no resources to consult this read. Keep the prior
+		// value, since the API's own value is VM for an empty K8S cloud.
+		if stack, ok := computeStackOnListFailure(cloudResp.Result, state.ComputeStack); ok {
+			state.ComputeStack = types.StringValue(stack)
+		}
+		if driftDiags != nil {
+			driftDiags.AddWarning("Could not list cloud resources", fmt.Sprintf("compute_stack was not refreshed for cloud %s: %s", cloudID, err))
 		}
 	} else {
 		r.backfillComputedCloudFields(state, resources)
@@ -2221,10 +2179,8 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 		if defaultResource == nil && len(resources) == 1 {
 			defaultResource = &resources[0]
 		}
-		if defaultResource != nil && defaultResource.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(defaultResource.ComputeStack)
-		} else if cloudResp.Result.ComputeStack != "" {
-			state.ComputeStack = types.StringValue(cloudResp.Result.ComputeStack)
+		if stack, ok := readComputeStack(cloudResp.Result, resources, defaultResource); ok {
+			state.ComputeStack = types.StringValue(stack)
 		}
 
 		// Same defaultResource this block already resolved for
@@ -2239,30 +2195,67 @@ func (r *CloudResource) readCloudState(ctx context.Context, cloudID string, stat
 	return defaultResource, nil
 }
 
-// backfillComputedCloudFields fills in is_empty_cloud and cloud_resource_id
-// from the cloud's resources. Both are Computed,
-// so the provider may set them at any time without risking a
-// plan-consistency error - unlike the non-Computed config blocks, which this function
-// deliberately does not touch (see ImportState).
+// backfillComputedCloudFields sets is_empty_cloud and cloud_resource_id from the cloud's attached
+// resources. It leaves the non-Computed config blocks alone; ImportState and the adopt path fill
+// those.
 //
-// is_empty_cloud is sticky: it's derived from "zero resources attached" only
-// while still null/unknown (a fresh import never ran Create, so it starts
-// that way); once resolved - true OR false - it is never re-derived. Without
-// this, an intentionally-empty cloud that later gets a anyscale_cloud_resource
-// attached would flip empty->non-empty on its next refresh.
+// The two fields do not share a rule. is_empty_cloud is sticky: resolveIsEmptyCloud derives it
+// only while it is still null or unknown, and never re-derives it after that (see its comment for
+// why). cloud_resource_id is not - it is set from the primary resource whenever one exists, since
+// an empty parent's primary resource is attached later and the attribute is documented as
+// populated for both patterns.
 func (r *CloudResource) backfillComputedCloudFields(state *CloudResourceModel, resources []CloudDeploymentResult) {
 	state.IsEmptyCloud = resolveIsEmptyCloud(state.IsEmptyCloud, len(resources))
-	if state.IsEmptyCloud.ValueBool() {
-		return
-	}
 
 	defaultResource := findDefaultInCloudResources(resources)
 	if defaultResource == nil {
 		return
 	}
 
-	// cloud_resource_id is stable and confirmed non-empty on any real default
-	// resource (see the schema description) - set unconditionally, same as
-	// resource_cloud_resource.go's own Read path, no IsNull/empty guard needed.
+	// Set unconditionally: a default resource always has an ID, so no empty-string guard is
+	// needed, and resource_cloud_resource.go's Read path does the same.
 	state.CloudResourceID = types.StringValue(defaultResource.CloudResourceID)
+}
+
+// readComputeStack picks the compute_stack a read reports. A primary resource
+// wins. A cloud with no resources has nothing to derive a stack from, and the
+// API reports its compute_stack as VM whatever it was created with, so the
+// stored is_k8s flag decides: without it, a K8S parent created ahead of its
+// resources would read back VM and plan a replacement.
+func readComputeStack(cloud CloudResult, resources []CloudDeploymentResult, primary *CloudDeploymentResult) (string, bool) {
+	switch {
+	case primary != nil && primary.ComputeStack != "":
+		return primary.ComputeStack, true
+	case len(resources) == 0 && cloud.IsK8s:
+		return "K8S", true
+	case len(resources) == 0:
+		return "VM", true
+	case cloud.ComputeStack != "":
+		return cloud.ComputeStack, true
+	}
+	return "", false
+}
+
+// computeStackOnListFailure picks compute_stack when the resource list is
+// unavailable. A known prior value is kept: the API reports VM for an empty
+// K8S cloud, so adopting it would plan a replacement. With no prior value
+// (import, create), is_k8s decides, and VM from the API is never adopted for
+// an is_k8s cloud.
+func computeStackOnListFailure(cloud CloudResult, prior types.String) (string, bool) {
+	switch {
+	case !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() != "":
+		return prior.ValueString(), true
+	case cloud.IsK8s:
+		return "K8S", true
+	case cloud.ComputeStack != "":
+		return cloud.ComputeStack, true
+	}
+	return "", false
+}
+
+// isK8sComputeStack is the is_k8s value a cloud is created with. The flag is
+// stored once at creation and never changes, so an empty cloud (no compute
+// stack yet) is created false.
+func isK8sComputeStack(computeStack string) bool {
+	return strings.EqualFold(computeStack, "K8S")
 }

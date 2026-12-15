@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -34,6 +35,16 @@ func TestMain(m *testing.M) {
 // archived 96 real container images that way).
 func isSweepDryRun() bool {
 	return os.Getenv("ANYSCALE_SWEEP_DRY_RUN") != ""
+}
+
+// sweepDeleteStatusOK reports whether a sweeper's delete/archive/invalidate
+// response means the resource is gone: accepted, or already absent (404).
+func sweepDeleteStatusOK(status int) bool {
+	switch status {
+	case http.StatusOK, http.StatusAccepted, http.StatusNoContent, http.StatusNotFound:
+		return true
+	}
+	return false
 }
 
 // sweepableResourcePrefixes are the only name prefixes any sweeper will ever
@@ -74,4 +85,15 @@ func resolveSweepMinAge(defaultMinAge time.Duration) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid ANYSCALE_SWEEP_MIN_AGE %q: %w", raw, err)
 	}
 	return parsed, nil
+}
+
+func TestSweepDeleteStatusOK(t *testing.T) {
+	for status, want := range map[int]bool{
+		200: true, 202: true, 204: true, 404: true,
+		201: false, 400: false, 403: false, 409: false, 500: false, 503: false,
+	} {
+		if got := sweepDeleteStatusOK(status); got != want {
+			t.Errorf("sweepDeleteStatusOK(%d) = %v, want %v", status, got, want)
+		}
+	}
 }

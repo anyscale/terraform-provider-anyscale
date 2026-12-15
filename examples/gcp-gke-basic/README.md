@@ -28,13 +28,15 @@ bring-your-own-cluster example would help.
   components - CoreDNS, the Anyscale Operator), `ondemand-cpu` / `spot-cpu` (general-purpose CPU
   capacity for Ray workloads), and one `ondemand-gpu-<type>` / `spot-gpu-<type>` pair per entry in
   `gpu_instance_configs` (a single `T4` pair by default - more entries mean more pool pairs)
-- An `anyscale_cloud` (empty) plus an `anyscale_cloud_resource` with `compute_stack = "K8S"`,
+- An `anyscale_cloud` (empty, with `compute_stack = "K8S"`) plus an `anyscale_cloud_resource` with `compute_stack = "K8S"`,
   pointing its `kubernetes_config` at the GKE node service account email and available zones
 - With `install_operator = true`, the Anyscale Operator, installed by Helm into
   `anyscale_k8s_namespace` with the chart's bundled ingress-nginx controller, so the cloud can run
   workloads (see `operator.tf`). The chart version is pinned in `operator.tf`; to move to a newer
   one, run `helm search repo anyscale/anyscale-operator --versions`, set `version`, and check
   `helm show values` for changed keys
+
+> **Upgrading an existing state:** a cloud created from an earlier version of this example is registered as non-Kubernetes, and adding `compute_stack = "K8S"` does not change that: Terraform plans no change once the resource is attached. Recreate the cloud with `terraform apply -replace=anyscale_cloud.primary`, which also recreates `anyscale_cloud_resource.primary`; the Operator release picks up the new cloud resource ID in the same apply.
 
 ## Prerequisites
 

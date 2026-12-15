@@ -3,12 +3,12 @@
 page_title: "anyscale_cloud Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same name already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.
+  Manages an Anyscale Cloud, using either the all-in-one pattern (embedded configs) or the empty-cloud pattern (resources attached with anyscale_cloud_resource). Creating it can adopt an existing cloud instead of duplicating it; see Looking a cloud up by name ../guides/cloud-resources.md#looking-a-cloud-up-by-name.
 ---
 
 # anyscale_cloud (Resource)
 
-Manages an Anyscale Cloud. Supports both all-in-one pattern (embedded configs) and empty cloud pattern (resources added separately via anyscale_cloud_resource). If a cloud with the same `name` already exists at apply time (for example, recovering from an interrupted create), this resource adopts it into Terraform state instead of creating a duplicate. If more than one cloud shares that name, create fails and lists the candidates: rename or delete the duplicates, or import the one you want to manage.
+Manages an Anyscale Cloud, using either the all-in-one pattern (embedded configs) or the empty-cloud pattern (resources attached with `anyscale_cloud_resource`). Creating it can adopt an existing cloud instead of duplicating it; see [Looking a cloud up by name](../guides/cloud-resources.md#looking-a-cloud-up-by-name).
 
 ## Example Usage
 
@@ -68,6 +68,16 @@ resource "anyscale_cloud" "gcp_example" {
     # guide for why.
     bucket_name = "gs://my-gcs-bucket"
   }
+}
+
+# Empty K8S parent, resources attached separately with
+# anyscale_cloud_resource. compute_stack is required here: the
+# cloud's Kubernetes flag is fixed when the parent is created.
+resource "anyscale_cloud" "k8s_parent" {
+  name           = "my-k8s-cloud"
+  cloud_provider = "AWS"
+  region         = "us-west-2"
+  compute_stack  = "K8S"
 }
 
 # AWS EKS (Kubernetes)
@@ -220,7 +230,7 @@ output "is_empty_cloud" {
 - `aws_config` (Block, Optional) AWS-specific configuration. Required when cloud_provider is AWS and using all-in-one pattern. See the [Anyscale AWS cloud configuration documentation](https://docs.anyscale.com/clouds/aws/configure) for the full set of resources Anyscale expects (VPC, subnets, IAM roles, security groups) and how they map to the fields below. (see [below for nested schema](#nestedblock--aws_config))
 - `azure_config` (Block, Optional) Azure-specific configuration. Required when cloud_provider is AZURE. Azure clouds are Kubernetes-only (AKS), so compute_stack must be "K8S"; azure_config with any other compute_stack is a plan-time error. Unlike aws_config/gcp_config it has a single field: AKS creates no VNet/subnet of its own, and authentication is operator workload-identity federation (see kubernetes_config.anyscale_operator_iam_identity). (see [below for nested schema](#nestedblock--azure_config))
 - `cloud_provider` (String) Cloud provider: AWS, GCP, or AZURE. Inferred from whichever of aws_config/gcp_config/azure_config is set. An empty cloud, or one with only kubernetes_config, must set it to match the anyscale_cloud_resource you attach: it otherwise defaults to AWS, changing it later replaces the cloud, and on an empty VM cloud services then fail. AZURE supports K8S only (AKS); azure_config with any other compute_stack is a plan-time error. GENERIC is not yet supported.
-- `compute_stack` (String) Compute stack type: VM or K8S. Required when using embedded config (aws_config, gcp_config, or kubernetes_config). When omitted, this reflects the compute stack of the cloud's primary resource as reported by the API (typically VM).
+- `compute_stack` (String) Compute stack type: `VM` or `K8S`. Required with an embedded config (`aws_config`, `gcp_config`, or `kubernetes_config`). When omitted, this reflects the primary resource's stack (typically `VM`). Changing it replaces the cloud.
 - `credentials` (String, Sensitive) Cloud credentials: the AWS IAM role ARN, or for GCP a JSON object with provider_id, project_id and service_account_email. Optional: derived from the config blocks when omitted (see [Credentials handling](../guides/cloud-resources.md#credentials-handling)). Changing it replaces the cloud, except the first value set after `terraform import`, which is recorded in state without being sent (see [Importing an existing cloud](../guides/cloud-resources.md#importing-an-existing-cloud)).
 - `file_storage` (Block, Optional) File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster. (see [below for nested schema](#nestedblock--file_storage))
 - `gcp_config` (Block, Optional) GCP-specific configuration. Required when cloud_provider is GCP and using all-in-one pattern. See the [Anyscale GCP cloud configuration documentation](https://docs.anyscale.com/clouds/gcp/configure) for the full set of resources Anyscale expects (VPC, subnets, service accounts, firewall policies) and how they map to the fields below. (see [below for nested schema](#nestedblock--gcp_config))

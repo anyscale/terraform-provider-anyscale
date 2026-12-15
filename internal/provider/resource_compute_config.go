@@ -240,8 +240,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				Description:         "The name of the compute config. Changing this replaces the resource: Anyscale compute configs are looked up by name, so a rename cannot be applied to the existing config and must create a new one.",
-				MarkdownDescription: "The name of the compute config. Changing this replaces the resource: Anyscale compute configs are looked up by name, so a rename cannot be applied to the existing config and must create a new one.",
+				Description:         "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see the Adopting an existing compute config name guide). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
+				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see [Adopting an existing compute config name](../guides/compute-config-existing-name.md)). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -1427,6 +1427,41 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	// Refuse a name that already has a live lineage in this cloud. Sent with
+	// new_version=true, a create extends an existing (name, cloud) lineage: the
+	// backend answers with version N+1 instead of an error, so without this check
+	// an apply would silently take over a config created by the CLI, the console
+	// or another state, and destroy would then archive it. A failed lookup stops
+	// the apply rather than skipping the check. The request itself goes out with
+	// new_version=false (below), so a lineage created after this lookup is
+	// refused too.
+	existing, err := findLiveComputeConfigLineage(ctx, r.client, plan.Name.ValueString(), plan.CloudID.ValueString(), &resp.Diagnostics)
+	if err != nil {
+		AddAPIError(&resp.Diagnostics, "check whether the compute config name is already in use", err)
+		return
+	}
+	if existing != nil {
+		AddConfigError(&resp.Diagnostics, "Compute Config Already Exists",
+			fmt.Sprintf(
+				"A compute config named %q already exists in cloud %q (latest version %d, config_id %s), "+
+					"so creating one would add a version to it instead of creating a new config. "+
+					"To publish a new version of it, import its latest version "+
+					"(`terraform import anyscale_compute_config.<name> %s`), edit the configuration, and apply: "+
+					"the apply publishes the next version of the same config. "+
+					"Destroying this config archives every version, and its name cannot be reused. "+
+					"Otherwise choose a different name. "+
+					"See https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/compute-config-existing-name.",
+				plan.Name.ValueString(), plan.CloudID.ValueString(), int64(existing.Version), existing.ID, existing.ID,
+			))
+		return
+	}
+
+	// Create never extends a lineage: with new_version=false the backend answers an
+	// existing (name, cloud) with 409 instead of version N+1, so a config created by
+	// someone else between the lookup above and this POST is refused, not adopted.
+	// Update keeps new_version=true, since adding a version is what an update is.
+	createRequest.NewVersion = false
+
 	// Make API call to create compute config
 	reqBody, err := MarshalRequestBody(createRequest)
 	if err != nil {
@@ -1441,6 +1476,24 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 		http.StatusOK, http.StatusCreated,
 	)
 	if err != nil {
+		// The name is taken, and the live-lineage lookup above found nothing. Either an
+		// archived lineage holds it (it keeps its name, and cannot be imported), or
+		// another creator made it after the lookup.
+		var statusErr *UnexpectedStatusError
+		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusConflict {
+			backendDetail, ok := backendErrorDetail(statusErr.Body)
+			if !ok {
+				backendDetail = strings.TrimSpace(statusErr.Body)
+			}
+			AddConfigError(&resp.Diagnostics, "Compute Config Name Unavailable",
+				fmt.Sprintf(
+					"The Anyscale API refused the name %q in cloud %q as already in use. "+
+						"Either an archived compute config (for example one destroyed earlier) holds it, which keeps its name and cannot be reused or imported, "+
+						"or a config with that name was created just now. Choose a different name, or run apply again: if a live config has the name, the error will then say how to import it. API response: %s",
+					plan.Name.ValueString(), plan.CloudID.ValueString(), backendDetail,
+				))
+			return
+		}
 		AddAPIError(&resp.Diagnostics, "create compute config", err)
 		return
 	}
@@ -1461,7 +1514,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 	// same story at the top level. Populate all of them from the create
 	// response the same way Read does, or they are left Unknown and Terraform
 	// rejects the apply with "Provider returned invalid result object".
-	populateComputedFieldsFromResponse(ctx, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
+	populateComputedFieldsFromResponse(ctx, r.client, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
 
 	// Set state with all fields populated
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
@@ -1478,6 +1531,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 // result after apply".
 func populateComputedFieldsFromResponse(
 	ctx context.Context,
+	client *Client,
 	configData computeTemplateConfig,
 	priorHeadNode types.Object,
 	priorWorkerNodes types.List,
@@ -1506,6 +1560,12 @@ func populateComputedFieldsFromResponse(
 		plan.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
 		priorByName, priorOrder := additionalResourcesToPriorMap(ctx, plan.AdditionalResources, diags)
+		filledEntries, _, _, fillErr := fillCloudDeploymentNames(ctx, client, configData.CloudID, configData.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(diags, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		configData.DeploymentConfigs = filledEntries
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(configData.DeploymentConfigs, plan.CloudResource.ValueString(), priorByName, priorOrder)
 		if !ok {
 			// This provider only ever sends entries with a real
@@ -1652,11 +1712,20 @@ func (r *ComputeConfigResource) Read(ctx context.Context, req resource.ReadReque
 	// response order is not guaranteed) and flatten the rest into
 	// additional_resources.
 	var eff effectiveComputeConfig
+	// Names this read filled in from cloud_resource_id (see fillCloudDeploymentNames).
+	var primaryResourceNameFilled map[string]bool
 	if len(configData.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(configData)
 		state.AdditionalResources = types.ListNull(types.ObjectType{AttrTypes: additionalResourceAttrTypes()})
 	} else {
 		priorByName, priorOrder := additionalResourcesToPriorMap(ctx, priorAdditionalResources, &resp.Diagnostics)
+		filledEntries, filledNames, _, fillErr := fillCloudDeploymentNames(ctx, r.client, configData.CloudID, configData.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		configData.DeploymentConfigs = filledEntries
+		primaryResourceNameFilled = filledNames
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(configData.DeploymentConfigs, priorCloudResourceForSplit, priorByName, priorOrder)
 		if !ok {
 			// An entry with no cloud_deployment name can't be placed as
@@ -1670,7 +1739,9 @@ func (r *ComputeConfigResource) Read(ctx context.Context, req resource.ReadReque
 		state.AdditionalResources = buildAdditionalResourcesList(ctx, additionalEntries, priorByName, false, &resp.Diagnostics)
 	}
 
-	if eff.CloudDeployment != "" {
+	// A top-level cloud_resource that was left unset stays unset: the primary's
+	// name was resolved here only to place the entries, not because config named it.
+	if eff.CloudDeployment != "" && (priorCloudResourceForSplit != "" || !primaryResourceNameFilled[eff.CloudDeployment]) {
 		state.CloudResource = types.StringValue(eff.CloudDeployment)
 	}
 
@@ -1753,6 +1824,16 @@ func maskNodeFromPrior(ctx context.Context, apiNode types.Object, priorNode type
 			if apiVal, ok := masked[name]; ok {
 				masked[name] = nullValueOf(apiVal)
 			}
+		}
+	}
+
+	// `required_resources = {}` sets no hardware requirement, so commonNodeFieldsToAPI sends none
+	// and the API returns the attribute unset (a backend that does receive an all-null object
+	// also returns it unset). Keep the configured empty object, or Terraform reports the null
+	// as an inconsistent result after apply.
+	if priorRR, ok := priorAttrs["required_resources"].(types.Object); ok && isEmptyRequiredResources(priorRR) {
+		if apiRR, ok := masked["required_resources"].(types.Object); ok && apiRR.IsNull() {
+			masked["required_resources"] = priorRR
 		}
 	}
 
@@ -1854,6 +1935,20 @@ func maskWorkerNodesFromPrior(ctx context.Context, apiWorkers types.List, priorW
 	listVal, listDiags := types.ListValue(apiWorkers.ElementType(ctx), masked)
 	diags.Append(listDiags...)
 	return listVal
+}
+
+// isEmptyRequiredResources reports a configured required_resources object with every attribute
+// null, which is what `required_resources = {}` decodes to.
+func isEmptyRequiredResources(o types.Object) bool {
+	if o.IsNull() || o.IsUnknown() {
+		return false
+	}
+	for _, v := range o.Attributes() {
+		if !v.IsNull() {
+			return false
+		}
+	}
+	return true
 }
 
 // nullValueOf returns a typed null value matching the type of v.
@@ -1969,7 +2064,7 @@ func (r *ComputeConfigResource) Update(ctx context.Context, req resource.UpdateR
 	// or a value left Unknown (e.g. a brand-new nameless worker group added in
 	// this update, or max_uptime omitted entirely) makes Terraform reject the
 	// apply.
-	populateComputedFieldsFromResponse(ctx, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
+	populateComputedFieldsFromResponse(ctx, r.client, resultData.Config, priorHeadNode, priorWorkerNodes, &plan, &resp.Diagnostics)
 
 	// Set updated state
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -2090,10 +2185,35 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 	// cold multi-resource import. There is no signal in an import ID alone
 	// that could indicate which entry the user intends as top-level; this is
 	// a disclosed limitation, not an oversight.
+	// The primary's cloud_resource is recorded on import unless the primary is
+	// provably the cloud's default resource. Leaving a non-default primary
+	// unset would be worse than an in-place plan: the provider writes an
+	// unnamed primary as "the cloud's default resource", so the first update
+	// after such an import would silently move the primary to the default.
+	// A default primary is the exception because an unset cloud_resource
+	// already means exactly that, so it keeps importing null and plans clean.
 	var eff effectiveComputeConfig
 	if len(resultData.Config.DeploymentConfigs) <= 1 {
 		eff = resolveEffectiveComputeConfig(resultData.Config)
+		// A lone id-only entry is resolved through the shared helper (one GET,
+		// at import only). A failed or empty lookup fails the import rather
+		// than leaving cloud_resource null: null means "the cloud's default
+		// resource", which would silently move a non-default primary.
+		name, resolveErr := resolveSingleIDOnlyPrimaryName(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+		if resolveErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", resolveErr.Error())
+			return
+		}
+		if name != "" {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
+		}
 	} else {
+		filledEntries, filledNames, defaults, fillErr := fillCloudDeploymentNames(ctx, r.client, resultData.Config.CloudID, resultData.Config.DeploymentConfigs)
+		if fillErr != nil {
+			AddConfigError(&resp.Diagnostics, "Cannot Resolve Compute Config Cloud Resources", fillErr.Error())
+			return
+		}
+		resultData.Config.DeploymentConfigs = filledEntries
 		primaryEntry, additionalEntries, ok := splitDeploymentConfigsForRead(resultData.Config.DeploymentConfigs, "", nil, nil)
 		if !ok {
 			AddConfigError(&resp.Diagnostics, "Ambiguous Multi-Resource Compute Config",
@@ -2101,6 +2221,15 @@ func (r *ComputeConfigResource) ImportState(ctx context.Context, req resource.Im
 			return
 		}
 		eff = resolveEffectiveComputeConfigWithOverride(resultData.Config, primaryEntry)
+
+		// Record the primary's name unless it is provably the cloud's default:
+		// an unnamed primary is what the provider writes when config omits
+		// cloud_resource, so a default primary stays null and plans clean,
+		// while a non-default one has to be recorded or a later update would
+		// silently move it to the default.
+		if name := primaryEntry.CloudDeployment; name != "" && (!filledNames[name] || !defaults[name]) {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("cloud_resource"), name)...)
+		}
 
 		// The same import-only recovery applies per-entry: recover each additional entry's own
 		// flags/advanced_instance_config directly from the API here, exactly

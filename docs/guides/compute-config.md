@@ -45,7 +45,17 @@ to archive a single version in isolation — archiving a name always takes its e
 
 If a compute config is archived outside Terraform — through the Anyscale CLI or web console — the next
 `plan` or `apply` detects this and removes it from state, the same as any other resource that
-disappears out from under Terraform; it then plans to create it fresh rather than erroring.
+disappears out from under Terraform. The create that follows then fails, because an archived config keeps
+its name for good: archiving retires the name for that cloud, so it cannot be reused or re-imported.
+Declare the resource under a name that cloud has never used.
+
+Creating under a `(name, cloud_id)` that a live config already holds is refused too, rather than adding a
+version to that config: import its latest version, edit it, and apply to publish the next version, or
+choose another name. See [Compute Config: Adopting an Existing
+Name](./compute-config-existing-name.md).
+
+A new version is a full specification: Terraform sends only the fields this resource manages, and
+Anyscale sets the rest to its defaults, the same as a CLI-driven version.
 
 ## Renaming a compute config, or changing its cloud
 
@@ -198,6 +208,21 @@ which entry you intend as the top-level (primary) one versus which belong in `ad
 split after import is deterministic — the first entry in the API's response order becomes top-level, the
 rest become `additional_resources` sorted by `cloud_resource` name — but that's an arbitrary resolution, not
 one based on your intent. Check the import result against what you expect before relying on it.
+
+The API may return an entry with only a cloud resource ID and no deployment name: a config created
+outside Terraform can have entries like that, for example one that targets a resource by ID, and a
+config with `additional_resources` but no top-level `cloud_resource` has them too. Import and the data
+source resolve those IDs; apply and read do too for a config with `additional_resources`. In that shape,
+all four fail if an ID is not a resource of the cloud (for example a deleted one) or the cloud's
+resources cannot be listed. With one entry, only import and the data source look the ID up. Import fails
+in those same cases, since importing an unset primary would silently mean the default resource. The data
+source, which runs on every plan, reports `cloud_resource` as null with a warning when the resource is
+gone or you lack read access to the cloud.
+
+When the primary is named only by ID and is the cloud's default resource, import leaves `cloud_resource`
+unset, since an unset value already means the default. A named primary, or an ID-only one that is not the
+default, is recorded by name: set the same value in your configuration to keep that primary, because the provider writes an unset primary as
+the cloud's default resource on the next update.
 
 The `anyscale_compute_config` data source also exposes `additional_resources`, reported the same unmasked
 way it reports every other node attribute — with no prior configuration to match entries against, an
