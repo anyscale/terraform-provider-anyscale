@@ -30,6 +30,7 @@ func (s *schedulerConfigServer) ApplyOutOfBand(document string) {
 // An Update that detected the drift but sent the wrong document would pass the
 // plan check and fail the corrective-write assertions.
 func TestAccSchedulerConfigResourceOutOfBandDrift_MockServer(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{EchoAppliedConfig: true})
 	defer server.Close()
 

@@ -57,6 +57,7 @@ func convOrgConvertingCheck(t *testing.T) (func(error) error, func()) {
 // diagnostic: both PUTs (the roles path and the legacy permission_level path
 // after a 501), and the deny_roles-declared roles PUT.
 func TestAccOrganizationUserRoleResource_ConvertingOrgCreateErrors(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	cases := []struct {
 		name                  string
@@ -96,6 +97,7 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgCreateErrors(t *testing.T)
 // drops instead (its own test above). Driven through the terraform CLI, same
 // reason as the converted-org destroy.
 func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgUserRoleServer(t)
 	run := cliDevWorkspace(t, orgUserRoleConfig(server.URL, mock.email, "collaborator", `["image_reader"]`))
@@ -141,6 +143,7 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testi
 // The converting 409 on the auto_add_user PUT at UPDATE time: the retry
 // diagnostic, not the converted-org one, and no retry of the PUT.
 func TestAccCloudResource_ConvertingOrgAutoAddUserUpdateErrors(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	detail := convOrgConvertingDetail
 	server, mock := newConvOrgCloudServer(t)
@@ -183,6 +186,7 @@ func TestAccCloudResource_ConvertingOrgAutoAddUserCreateDeletesCloud(t *testing.
 // the failed rollback would skip the rest of the create and report success
 // for a cloud Terraform never finished.
 func TestAccCloudResource_ConvertingOrgAutoAddUserCreateDeleteFailsWarnsInstead(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newConvOrgCloudServer(t)
 	mock.set(http.StatusConflict, convOrgConvertingDetail)

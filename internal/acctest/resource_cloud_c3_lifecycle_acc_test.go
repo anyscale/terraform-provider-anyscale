@@ -117,6 +117,7 @@ func newC3MockCloudServer(t *testing.T, cloudID, cloudJSON, resourcesJSON, cloud
 // would plan against Create's state, not the imported one, because an
 // ImportState step without ImportStatePersist runs in a throwaway directory.
 func TestAccCloudResource_Lifecycle_AWS_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c3_aws_mock"
@@ -209,6 +210,7 @@ resource "anyscale_cloud" "test" {
 // TestAccCloudResource_Lifecycle_GCP_MockServer is the GCP analogue: proves the
 // bucket_name gs:// hazard and GCP config round-trip cleanly.
 func TestAccCloudResource_Lifecycle_GCP_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c3_gcp_mock"
@@ -283,6 +285,7 @@ resource "anyscale_cloud" "test" {
 // unit test on regionRequiredForCreateError) against a mock server, so it
 // also proves the error surfaces correctly as a plan/apply-time diagnostic.
 func TestAccCloudResource_K8S_NoRegion_ClearError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c13_noregion_mock"
@@ -329,6 +332,7 @@ resource "anyscale_cloud" "test" {
 // This is the AWS (EKS-shaped) case; TestAccCloudResource_Lifecycle_GCP_K8S_MockServer
 // below is the GCP (GKE-shaped) analogue.
 func TestAccCloudResource_Lifecycle_K8S_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c3_k8s_mock"
@@ -412,6 +416,7 @@ resource "anyscale_cloud" "test" {
 // a regression in flattenFileStorage's csi_ephemeral_volume_driver mapping, or
 // in kubernetes_config's redis_endpoint mapping, fails the import step.
 func TestAccCloudResource_Lifecycle_GCP_K8S_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c3_gcp_k8s_mock"
@@ -576,6 +581,7 @@ func testAccColdImportComputeStackCheck(cloudID string) func([]*terraform.Instan
 // findDefaultInCloudResources' only matching condition. This is expected to
 // PASS against the landed fix.
 func TestAccCloudResource_ColdImport_ComputeStack_IsDefaultTrue(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_cold_import_default_true"
@@ -621,6 +627,7 @@ resource "anyscale_cloud" "test" {
 // comment above for why this still isn't proof the user's real case is
 // resolved.
 func TestAccCloudResource_ColdImport_ComputeStack_IsDefaultFalse(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_cold_import_default_false"
@@ -677,6 +684,7 @@ resource "anyscale_cloud" "test" {
 // why a mismatch there would falsely fail this test via an inconsistent-result
 // error rather than reflect a real regression.
 func TestAccCloudResource_CloudResourceIDPopulated_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_c3_resourceid_mock"

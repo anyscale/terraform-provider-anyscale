@@ -22,6 +22,7 @@ import (
 )
 
 func TestAccComputeConfigResource_SingleResourceRequestSnapshot_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, state := newMockComputeConfigServerWithState(t)

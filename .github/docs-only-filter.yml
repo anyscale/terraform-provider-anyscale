@@ -18,4 +18,5 @@ requiresFullAcctest:
   - '!.changelog/**'
   - '!.claude/**'
   - '!.crystl/**'
+  - '!.pre-commit-config.yaml'
   - '!templates/**'

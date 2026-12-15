@@ -18,6 +18,7 @@ import (
 // config means the check never runs (the skip), so the destroy proceeds
 // silently.
 func TestAccSchedulerConfigResource_DestroySurvivesRefusedValidate_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{})
 	defer server.Close()
@@ -44,6 +45,7 @@ func TestAccSchedulerConfigResource_DestroySurvivesRefusedValidate_MockServer(t 
 // the apply still refuses: the mock's apply endpoint answers the POST with
 // the same server-side rejection, so nothing lands.
 func TestAccSchedulerConfigResource_ApplyStillRefusesAfterPlanForecast_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{})
 	defer server.Close()

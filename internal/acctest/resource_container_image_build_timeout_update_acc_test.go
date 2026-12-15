@@ -125,6 +125,7 @@ func newBuildTimeoutOnlyMockServer(t *testing.T, buildCallCount *int32, template
 // build-creation call when only timeouts changes, mirroring the service
 // resource's timeout-only Update test.
 func TestAccContainerImageBuildResource_UpdateSkipsBuildWhenOnlyTimeoutChanges(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "cet_h2_timeout_only"

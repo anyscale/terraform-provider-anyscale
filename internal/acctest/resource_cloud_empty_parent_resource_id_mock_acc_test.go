@@ -117,6 +117,7 @@ resource "anyscale_cloud_resource" "test" {
 // that apply and appears on the next refresh, with nothing planned on either
 // resource.
 func TestAccCloudResource_EmptyParentBackfillsCloudResourceID_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const cloudID = "cld_emptyparent_mock"
 	server := newEmptyParentMock(t, cloudID)
@@ -154,6 +155,7 @@ func TestAccCloudResource_EmptyParentBackfillsCloudResourceID_MockServer(t *test
 // The all-in-one pattern is unchanged: the cloud's own resource fills
 // cloud_resource_id at Create and a later refresh leaves it alone.
 func TestAccCloudResource_AllInOneKeepsCloudResourceID_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const cloudID = "cld_allinone_rid_mock"
 	cloudJSON := fmt.Sprintf(`{

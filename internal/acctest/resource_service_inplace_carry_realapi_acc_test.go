@@ -70,7 +70,7 @@ func TestAccServiceResource_InPlaceKeepsOutOfBandGCSAddressRealAPIResource(t *te
 	const buildID = "anyscaleray2561-slim-py312-cu129"
 	const workingDir = "https://github.com/anyscale/first-service/archive/refs/heads/main.zip"
 	const address = "redis.tfacc-probe.invalid:6379"
-	name := UniqueName(t, "inplace-carry")
+	name := UniqueName(t, RunTaggedSlug(t, "inplace-carry"))
 
 	// Out of band: a service whose version carries a custom GCS address.
 	status, raw := carryDo(t, client, http.MethodPut, "/api/v2/services-v2/apply", map[string]any{

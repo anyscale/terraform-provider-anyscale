@@ -28,6 +28,7 @@ data "anyscale_iam_role" "test" {
 
 // Two roles with one name cannot resolve to a single id.
 func TestAccIAMRoleDataSource_MockMultipleMatches(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingMockServer(t)
 	m.addRole(roleBindingMockRole{ID: "rol_dup0000000000000000000a", Name: "clashing"})
 	m.addRole(roleBindingMockRole{ID: "rol_dup0000000000000000000b", Name: "clashing"})
@@ -47,6 +48,7 @@ func TestAccIAMRoleDataSource_MockMultipleMatches(t *testing.T) {
 // environment, so both names are live at once. Either config name must resolve
 // the built-in in either state, keeping the configured name in state.
 func TestAccIAMRoleDataSource_MockOwnerRoleRename(t *testing.T) {
+	t.Parallel()
 	const ownerID = "rol_zdti5dxw7jy7bsekx179sfe13b"
 	for _, tc := range []struct{ stored, configured string }{
 		{"Organization owner", "Admin"},              // not yet renamed (prod at time of writing)
@@ -75,6 +77,7 @@ func TestAccIAMRoleDataSource_MockOwnerRoleRename(t *testing.T) {
 // An organization's own role named "Admin" wins over the rename fallback: the
 // name means that role there (the backend also refuses the rename then).
 func TestAccIAMRoleDataSource_MockCustomAdminWins(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingMockServer(t)
 	m.addRole(roleBindingMockRole{ID: "rol_zdti5dxw7jy7bsekx179sfe13b", Name: "Organization owner", BuiltIn: true})
 	m.addRole(roleBindingMockRole{ID: "rol_custom00000000000000000a", Name: "Admin"})
@@ -92,6 +95,7 @@ func TestAccIAMRoleDataSource_MockCustomAdminWins(t *testing.T) {
 // The fallback resolves only the built-in: a custom role that happens to carry
 // the other name is not substituted.
 func TestAccIAMRoleDataSource_MockRenameFallbackBuiltInOnly(t *testing.T) {
+	t.Parallel()
 	m := newRoleBindingMockServer(t)
 	m.addRole(roleBindingMockRole{ID: "rol_custom00000000000000000b", Name: "Organization owner"})
 	resource.Test(t, resource.TestCase{

@@ -131,6 +131,7 @@ resource "anyscale_container_image_registry" "test" {
 // register it again: a second POST builds/byod leaves a duplicate revision 2 in the backend and
 // in state.
 func TestAccContainerImageRegistryResource_CreateRegistersOneBuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_single_build_mock"
@@ -165,6 +166,7 @@ func TestAccContainerImageRegistryResource_CreateRegistersOneBuild_MockServer(t 
 // succeed (an error would taint a resource whose image is already registered), leaving the
 // build-derived attributes null; the next refresh fills them in without a replace.
 func TestAccContainerImageRegistryResource_CreateBuildNotFoundYetWarns_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_build_not_found_yet_mock"

@@ -126,6 +126,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 // behavior deny_roles' Optional+Computed shape with
 // listplanmodifier.UseStateForUnknown exists to give.
 func TestAccOrganizationUserRoleResource_DenyRolesOmittedPlanStability(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -198,6 +199,7 @@ resource "anyscale_organization_user_role" "mock" {
 // also be stable across a re-plan, and must remain distinct from the omitted
 // case above rather than collapsing into it.
 func TestAccOrganizationUserRoleResource_DenyRolesExplicitEmptyPlanStability(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -269,6 +271,7 @@ func (s *mockOrgUserRoleServer) pathCounts() (legacy, roles int) {
 // place - an owner's role resource does not get demoted to collaborator on
 // destroy, only their deny roles are cleared.
 func TestAccOrganizationUserRoleResource_DestroyClearsDeclaredDenyRolesLeavesBaseRole(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -324,6 +327,7 @@ resource "anyscale_organization_user_role" "mock" {
 // (recordDenyRolesDeclared), which Delete reads back via
 // denyRolesWereDeclared. Basing the check on state instead fails this test.
 func TestAccOrganizationUserRoleResource_DestroyLeavesOmittedDenyRolesUntouched(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -376,6 +380,7 @@ resource "anyscale_organization_user_role" "mock" {
 // The call counts distinguish the two paths: a value-preserving write through
 // the wrong endpoint would pass a value-only check.
 func TestAccOrganizationUserRoleResource_UpdateOmittedDenyRolesKeepsThemViaRolesAPI(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -444,6 +449,7 @@ resource "anyscale_organization_user_role" "mock" {
 // declared deny_roles - the declared branch failing in the other direction,
 // invisible to a test that destroys right after Create.
 func TestAccOrganizationUserRoleResource_DestroyClearAuthoritySurvivesRefresh(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -550,6 +556,7 @@ func (s *mockOrgUserRoleFlakyServer) handleFlaky(w http.ResponseWriter, r *http.
 // rather than a fresh create - which is what a wrongly-executed
 // RemoveResource would have forced instead.
 func TestAccOrganizationUserRoleResource_NonNotFoundReadErrorLeavesResourceInState(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleFlakyServer(t, 3)
@@ -607,6 +614,7 @@ resource "anyscale_organization_user_role" "mock" {
 // work for this resource, none of which a unit test calling ImportState
 // directly would exercise.
 func TestAccOrganizationUserRoleResource_ImportRecoversBaseRoleAndDenyRoles(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -670,6 +678,7 @@ resource "anyscale_organization_user_role" "mock" {
 // over-act) but had no test proving it holds through a real import - only
 // through Create, which always does record the key.
 func TestAccOrganizationUserRoleResource_ColdImportThenDestroyLeavesDenyRolesUntouched(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)
@@ -731,6 +740,7 @@ resource "anyscale_organization_user_role" "mock" {
 // the drift. Only asserting the plan's BEFORE value is "owner" proves Read
 // carried the real backend value into state ahead of the plan.
 func TestAccOrganizationUserRoleResource_RefreshDetectsBaseRoleDrift(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mock := newMockOrgUserRoleServer(t)

@@ -20,6 +20,12 @@
 # relative to a directory the text states (their first component is not a
 # repo-root entry). A trailing `:line` or `#anchor` is ignored.
 #
+# Also checked, in CLAUDE.md and AGENTS.md only: a product-repo file:line
+# cite (`models.py:1220`, `backend/server/x.py:77`, or a bare `:1246`). A line
+# number rots silently; cite the symbol (function, class, field) and keep the
+# file path. Fenced blocks are scanned too. A cite of a file tracked in this
+# repo is fine and not flagged.
+#
 # Vendored skills under .claude/skills/ are skipped: they are third-party text
 # (see skills-lock.json) whose paths refer to their own bundles.
 # Links in templates/ are resolved from where the page renders (templates/guides/x.md
@@ -115,6 +121,28 @@ for f in sorted(files):
             if not exists(s.rstrip("/")):
                 if (f, s) not in allow:
                     bad.append(f"{f}:{n}: path does not exist: {m.group(1)}")
+
+LINE_CITE_FILES = {"CLAUDE.md", "AGENTS.md"}
+tracked = set(subprocess.check_output(["git", "ls-files"], text=True).splitlines())
+LINE_CITES = [
+    re.compile(r"[A-Za-z0-9_./-]+\.(?:py|ts|tsx|proto):\d+(?:-\d+)?"),
+    re.compile(r"\b(?:backend|backend_shared_utils|frontend)/[A-Za-z0-9_./-]+:\d+(?:-\d+)?"),
+    re.compile(r"`:\d+(?:-\d+)?`"),
+]
+for f in sorted(files):
+    if f not in LINE_CITE_FILES or not os.path.isfile(f):
+        continue
+    for n, line in enumerate(open(f, encoding="utf-8", errors="replace"), 1):
+        seen = set()
+        for rx in LINE_CITES:
+            for m in rx.finditer(line):
+                t = m.group(0)
+                if re.sub(r":\d+(?:-\d+)?$", "", t.strip("`")) in tracked:
+                    continue
+                if t in seen or (f, t) in allow:
+                    continue
+                seen.add(t)
+                bad.append(f"{f}:{n}: line cite {t}: cite the symbol, not a line number")
 
 for b in bad:
     print(b)

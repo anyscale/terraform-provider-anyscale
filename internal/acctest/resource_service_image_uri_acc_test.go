@@ -75,6 +75,7 @@ func expectApplyBuildID(m *outcomeMock, i int, want string) resource.TestCheckFu
 // resolved once at create, the resolved build is deployed and recorded, and the next plan is
 // empty because the deployed build still is the image.
 func TestAccServiceResource_ImageURIResolvesBuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image"
@@ -181,6 +182,7 @@ func TestAccServiceResource_ImageURIDriftDetected_MockServer(t *testing.T) {
 // to the image_uri that build already is plans an update that rolls nothing out and resolves
 // nothing, and ExactlyOneOf accepts it although state holds a build_id (Gate 2).
 func TestAccServiceResource_BuildIDToImageURINoRollout_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image-switch"
@@ -213,6 +215,7 @@ func TestAccServiceResource_BuildIDToImageURINoRollout_MockServer(t *testing.T) 
 // TestAccServiceResource_ImportImageURILeavesNull (Test A): import recovers build_id and leaves
 // image_uri null; a config naming that build's image then updates state only.
 func TestAccServiceResource_ImportImageURILeavesNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image-import"
@@ -259,6 +262,7 @@ func TestAccServiceResource_ImportImageURILeavesNull(t *testing.T) {
 // TestAccServiceResource_InPlaceRejectsImageURIChange: a new image needs a new cluster, which
 // IN_PLACE cannot do; the error names image_uri.
 func TestAccServiceResource_InPlaceRejectsImageURIChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image-inplace"
@@ -282,6 +286,7 @@ func TestAccServiceResource_InPlaceRejectsImageURIChange(t *testing.T) {
 // anonymous environment was archived can never be registered again; the backend's bare 409 becomes
 // an error on image_uri that names the environment and the ways out.
 func TestAccServiceResource_ImageURIArchivedEnvironmentErrors_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-image-archived"

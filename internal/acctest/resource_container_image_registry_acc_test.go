@@ -88,6 +88,7 @@ func TestAccContainerImageRegistryResource_Basic(t *testing.T) {
 // field, so a Create that records the request-side default instead diverges
 // from import.
 func TestAccContainerImageRegistryResource_RayVersionImportRoundTrip_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_rayversion_import_mock"

@@ -49,6 +49,7 @@ func lastSentWorker(s *mockComputeConfigServer) (map[string]any, error) {
 }
 
 func TestAccComputeConfigResource_RemovedWorkerDoesNotLendNameToShiftedWorker_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 
@@ -91,6 +92,7 @@ func TestAccComputeConfigResource_RemovedWorkerDoesNotLendNameToShiftedWorker_Mo
 }
 
 func TestAccComputeConfigResource_RemovedWorkerDoesNotLendResourcesToShiftedWorker_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 
@@ -133,6 +135,7 @@ func TestAccComputeConfigResource_RemovedWorkerDoesNotLendResourcesToShiftedWork
 // index, their prior values are still reused (no spurious unknowns), and an
 // unchanged config plans nothing.
 func TestAccComputeConfigResource_RemovingLastWorkerKeepsOthersStable_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newMockComputeConfigServerWithState(t)
 	two := workerShiftConfig(server.URL, "cc-shift-last", `
@@ -165,6 +168,7 @@ func TestAccComputeConfigResource_RemovingLastWorkerKeepsOthersStable_MockServer
 // An unnamed group whose instance_type matches the prior element must still
 // not take a name another group was configured with.
 func TestAccComputeConfigResource_RemovedNamedWorkerDoesNotLendNameToUnnamedSameType_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newMockComputeConfigServerWithState(t)
 

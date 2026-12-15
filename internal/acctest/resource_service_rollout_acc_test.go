@@ -367,6 +367,7 @@ resource "anyscale_service" "test" {
 // this is plan-time-only, no real infra and no second apply needed, since ModifyPlan runs before
 // Update() ever executes.
 func TestAccServiceResource_InPlaceRejectsBuildIDChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_inplace_reject"
@@ -465,6 +466,7 @@ resource "anyscale_service" "test" {
 // request body to prove the wire value, not just the end state, which alone wouldn't distinguish "sent IN_PLACE and the
 // backend silently accepted it" from "transparently forced to ROLLOUT on the wire".
 func TestAccServiceResource_CreateWithInPlaceSendsTransparentRollout(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_create_inplace_transparent"

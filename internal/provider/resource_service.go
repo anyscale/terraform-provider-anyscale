@@ -100,6 +100,7 @@ type ServiceResourceModel struct {
 	// Per-version settings sent on every deploy and never read back (service_gcs_tracing.go).
 	RayGCSExternalStorageConfig types.Object `tfsdk:"ray_gcs_external_storage_config"`
 	TracingConfig               types.Object `tfsdk:"tracing_config"`
+	TrafficPolicy               types.Object `tfsdk:"traffic_policy"`
 
 	// Computed outputs. The four nested-object fields are typed as types.Object rather than the
 	// concrete ServiceObservabilityURLsModel/ServiceVersionModel/ServiceStatusChecklistModel
@@ -313,6 +314,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			},
 			"ray_gcs_external_storage_config": serviceRayGCSSchemaAttribute(),
 			"tracing_config":                  serviceTracingSchemaAttribute(),
+			"traffic_policy":                  serviceTrafficPolicySchemaAttribute(),
 
 			// ─── Computed outputs (reused from the anyscale_service data source's model - see
 			// service_conversion.go and populateServiceResourceModelComputed below) ───
@@ -672,7 +674,7 @@ func (r *ServiceResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		AddConfigError(&resp.Diagnostics, "Invalid Change Under IN_PLACE Rollout Strategy",
 			fmt.Sprintf(
 				"rollout_strategy = \"IN_PLACE\" permits changing only ray_serve_config. The following attribute(s) changed: %s. "+
-					"Anyscale refuses such an in-place upgrade (\"non-ray-serve config has been altered\"). "+
+					"Anyscale refuses such an in-place upgrade (\"non-ray-serve config has been altered\"), or ignores the change, as it does for traffic_policy. "+
 					"Use rollout_strategy = \"ROLLOUT\" (the default) to change them, or revert this change.",
 				strings.Join(changed, ", "),
 			))
@@ -1263,6 +1265,7 @@ func serviceDeployFieldsChanged(plan, state *ServiceResourceModel) bool {
 		serviceStringCollectionChanged(plan.GRPCServiceNames, state.GRPCServiceNames) ||
 		serviceStringCollectionChanged(plan.EnvVars, state.EnvVars) ||
 		serviceGCSTracingChanged(plan, state) ||
+		serviceTrafficPolicyChanged(plan, state) ||
 		!plan.VersionName.Equal(state.VersionName)
 }
 
@@ -1347,6 +1350,11 @@ func serviceInPlaceFrozenChanges(plan, state *ServiceResourceModel) []string {
 	}
 	if !plan.TracingConfig.IsNull() && !plan.TracingConfig.Equal(state.TracingConfig) {
 		changed = append(changed, "tracing_config")
+	}
+	// Any change, removal included: the backend ignores traffic_policy on an in-place upgrade, so a
+	// removal would leave the live version's weights in place while state read null.
+	if serviceTrafficPolicyChanged(plan, state) {
+		changed = append(changed, "traffic_policy")
 	}
 	if !plan.VersionName.Equal(state.VersionName) {
 		changed = append(changed, "version_name")
@@ -1518,6 +1526,8 @@ func (r *ServiceResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	if !restart && applyBody.RolloutStrategy == serviceRolloutStrategyInPlace {
+		// Anyscale ignores traffic_policy on an in-place upgrade; the plan already refused a change.
+		applyBody.Config.TrafficPolicy = nil
 		if err := carryLiveServiceConfigForInPlace(ctx, r.client, serviceID, applyBody); err != nil {
 			AddAPIError(&resp.Diagnostics, "read the live service before an in-place update", err)
 			return
@@ -1856,6 +1866,22 @@ func (r *ServiceResource) ImportState(ctx context.Context, req resource.ImportSt
 
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("ray_serve_config"), rsConfigDynamic)...)
 
+	// traffic_policy is recovered here and nowhere else: Read never refreshes it. The live policy is
+	// exact, so a configuration that sets it imports to no change instead of a new version. Like
+	// ray_serve_config, it comes from the version state's deploy fields describe.
+	trafficPolicy, ok, err := serviceTrafficPolicyFromVersion(seed.TrafficPolicy)
+	switch {
+	case err != nil:
+		AddConfigError(&resp.Diagnostics, "Failed to Convert Imported traffic_policy", err.Error())
+		return
+	case !ok:
+		resp.Diagnostics.AddWarning("Imported traffic_policy Not Recognised",
+			"The live version has a traffic policy this provider does not model, so traffic_policy is left unset. "+
+				"The next ROLLOUT resets it to an even split unless you set a matching traffic_policy.")
+	default:
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("traffic_policy"), trafficPolicy)...)
+	}
+
 	// ray_serve_config was just seeded from the primary, so that primary is the tracked version.
 	// For a held canary it was seeded from the canary, which is tracked as pending exactly as an
 	// apply that holds one records it: Read settles it once the rollout finishes or is rolled back,
@@ -1923,6 +1949,9 @@ type serviceConfigRequest struct {
 	// EnvVars is read by the cluster manager when it builds a node's Ray environment
 	// (cluster_manager_config_service._extract_env_vars_from_job_or_service_spec).
 	EnvVars map[string]string `json:"env_vars,omitempty"`
+	// TrafficPolicy splits the new version's traffic across its cloud resources; omitted, Anyscale
+	// splits evenly. An IN_PLACE apply never sends it (Anyscale ignores it there).
+	TrafficPolicy *serviceTrafficPolicyWire `json:"traffic_policy,omitempty"`
 }
 
 type serviceAccessConfigRequest struct {
@@ -1966,8 +1995,13 @@ func serviceConfigFromModel(ctx context.Context, plan *ServiceResourceModel) (*s
 			return nil, fmt.Errorf("invalid env_vars: %v", diags)
 		}
 	}
+	trafficPolicy, err := serviceTrafficPolicyRequest(ctx, plan.TrafficPolicy)
+	if err != nil {
+		return nil, err
+	}
 	return &serviceConfigRequest{
-		EnvVars: envVars,
+		EnvVars:       envVars,
+		TrafficPolicy: trafficPolicy,
 		Access: serviceAccessConfigRequest{
 			// Null only for a model that never went through the schema default.
 			UseBearerToken: plan.QueryAuthTokenEnabled.IsNull() || plan.QueryAuthTokenEnabled.ValueBool(),

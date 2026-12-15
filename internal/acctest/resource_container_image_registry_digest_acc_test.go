@@ -223,6 +223,7 @@ func newDigestMockRegistryServer(t *testing.T, templateID, name, imageURI, rayVe
 // set. The lifecycle and ray_version tests hold this resource to the same bar; this test
 // isolates it for the five build-mirror attributes together.
 func TestAccContainerImageRegistryResource_DigestStableAcrossRefresh_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f5_stable_mock"
@@ -303,6 +304,7 @@ resource "anyscale_container_image_registry" "test" {
 // independent refresh against the now-current build-B stays stable (ExpectEmptyPlan), so the
 // transition is real and non-destructive even though it does not surface as its own "Update".
 func TestAccContainerImageRegistryResource_LatestBuildAdvance_UpdatesNoReplace_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f5_advance_mock"

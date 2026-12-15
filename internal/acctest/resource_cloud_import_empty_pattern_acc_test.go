@@ -20,6 +20,7 @@ import (
 // The bare-ID form is guarded by TestAccCloudResource_Lifecycle_AWS_MockServer, whose import step
 // must recover both blocks to pass ImportStateVerify.
 func TestAccCloudResource_ImportEmptyPatternRecoversNoBlocks_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_import_empty_pattern_mock"
@@ -98,6 +99,7 @@ resource "anyscale_cloud" "test" {
 // An import ID with any other suffix, or no cloud ID before ":empty", is rejected and names both
 // accepted forms.
 func TestAccCloudResource_ImportEmptyPatternBadIDRejected_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_import_bad_id_mock"
@@ -139,6 +141,7 @@ resource "anyscale_cloud" "test" {
 // the import is the first step and persists its state, so the plan really runs against what
 // import recovered. The design's goal is exactly this empty plan.
 func TestAccCloudResource_ImportEmptyPatternPlansEmpty_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_import_empty_plan_mock"

@@ -87,6 +87,7 @@ func ugClearWrites(m *userGroupMockServer) resource.TestCheckFunc {
 // TestAccIAMUserGroupMembersResource_MockLifecycle walks create, a case-only
 // edit, out-of-band drift in both directions, emptying the set, and destroy.
 func TestAccIAMUserGroupMembersResource_MockLifecycle(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB, ugUserC)
 	const name = "tfacc-ug-mock-life"
@@ -209,6 +210,7 @@ func TestAccIAMUserGroupMembersResource_MockLifecycle(t *testing.T) {
 // TestAccIAMUserGroupMembersResource_MockServiceAccountMember: a service account
 // declared by email resolves and is added like a user.
 func TestAccIAMUserGroupMembersResource_MockServiceAccountMember(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	robot := userGroupMockUser{
 		UserID: "usr_rrrrrrrrrrrrrrrrrrrrrrrrrr", IdentityID: "ide_rrrrrrrrrrrrrrrrrrrrrrrrrr",
@@ -234,6 +236,7 @@ func TestAccIAMUserGroupMembersResource_MockServiceAccountMember(t *testing.T) {
 // someone added outside Terraform before deleting it. Per the backend source,
 // group delete does not revoke the access they held through the group.
 func TestAccIAMUserGroupResource_MockDestroyRemovesMembersFirst(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB)
 	const name = "tfacc-ug-mock-destroy"
@@ -269,6 +272,7 @@ func TestAccIAMUserGroupResource_MockDestroyRemovesMembersFirst(t *testing.T) {
 // TestAccIAMUserGroupMembersResource_MockEmptySet: members = [] is a valid,
 // distinct configuration from omitting the resource.
 func TestAccIAMUserGroupMembersResource_MockEmptySet(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	resource.Test(t, resource.TestCase{
@@ -294,6 +298,7 @@ func TestAccIAMUserGroupMembersResource_MockEmptySet(t *testing.T) {
 // that divergence from the mixed-case config is the one ignored field, and it
 // is asserted explicitly rather than excluded silently.
 func TestAccIAMUserGroupMembersResource_MockImport(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB)
 	resource.Test(t, resource.TestCase{
@@ -342,6 +347,7 @@ func TestAccIAMUserGroupMembersResource_MockImport(t *testing.T) {
 // emails) with a mixed-case config. It must be an in-place update that writes
 // nothing, never a replacement.
 func TestAccIAMUserGroupMembersResource_MockImportedShapePlansClean(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	resource.Test(t, resource.TestCase{
@@ -364,6 +370,7 @@ func TestAccIAMUserGroupMembersResource_MockImportedShapePlansClean(t *testing.T
 // disappears, both resources leave state on refresh and are planned for
 // creation, rather than the members resource failing the refresh.
 func TestAccIAMUserGroupMembersResource_MockGroupDeletedOutOfBand(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	const name = "tfacc-ug-mock-oob"
@@ -390,6 +397,7 @@ func TestAccIAMUserGroupMembersResource_MockGroupDeletedOutOfBand(t *testing.T) 
 // an org member fails the apply naming every such email, and nothing is
 // written.
 func TestAccIAMUserGroupMembersResource_MockUnresolvableEmails(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	resource.Test(t, resource.TestCase{
@@ -413,6 +421,7 @@ func TestAccIAMUserGroupMembersResource_MockUnresolvableEmails(t *testing.T) {
 // org drops out of the backend's listing, so the next plan proposes re-adding
 // them and the apply fails clearly instead of claiming success.
 func TestAccIAMUserGroupMembersResource_MockDepartedMember(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB)
 	const name = "tfacc-ug-mock-departed"
@@ -444,6 +453,7 @@ func TestAccIAMUserGroupMembersResource_MockDepartedMember(t *testing.T) {
 // TestAccIAMUserGroupMembersResource_MockDuplicateCaseRejected: two spellings of
 // one address resolve to one member and could never converge.
 func TestAccIAMUserGroupMembersResource_MockDuplicateCaseRejected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	resource.Test(t, resource.TestCase{
@@ -466,6 +476,7 @@ func TestAccIAMUserGroupMembersResource_MockDuplicateCaseRejected(t *testing.T) 
 // guard DELETE for scim groups, so the import refusal is what keeps a destroy
 // from deleting one.
 func TestAccIAMUserGroupResource_MockSCIMRejected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA)
 	scim := "scim"
@@ -513,6 +524,7 @@ resource "anyscale_iam_user_group_members" "test" {
 // stopping at Read does not take away anything that worked. Reporting "user"
 // again, as an older backend does, refreshes normally.
 func TestAccIAMUserGroupResource_MockManagedGroupReportedSCIM(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	cfg := ugMockConfig(m, "tfacc-ug-mock-flip")
@@ -544,6 +556,7 @@ func TestAccIAMUserGroupResource_MockManagedGroupReportedSCIM(t *testing.T) {
 // existing group's ID in a ready-to-run import command, and create is sent
 // exactly once.
 func TestAccIAMUserGroupResource_MockDuplicateName(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user := "user"
@@ -572,6 +585,7 @@ func TestAccIAMUserGroupResource_MockDuplicateName(t *testing.T) {
 // case and spacing, so a differently-spelled create hits the same 409 and
 // the import hint finds the existing group under the normalization.
 func TestAccIAMUserGroupResource_MockDuplicateNameVariant(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user := "user"
@@ -594,6 +608,7 @@ func TestAccIAMUserGroupResource_MockDuplicateNameVariant(t *testing.T) {
 // a group this identity cannot list offers no import command - it cannot be
 // imported - and says why, naming the hidden-group case.
 func TestAccIAMUserGroupResource_MockDuplicateNameHidden(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	m.setHiddenNameTaken("tfacc-ug platform clone")
@@ -623,6 +638,7 @@ func TestAccIAMUserGroupResource_MockDuplicateNameHidden(t *testing.T) {
 // names are only UNIQUE ignoring case and spacing - a case variant must not
 // resolve to the look-alike group.
 func TestAccIAMUserGroupResource_MockDataSourceNameMatchedExactly(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user := "user"
@@ -653,6 +669,7 @@ data "anyscale_iam_user_group" "case_variant" {
 // time along with an empty or over-long name. A clean name is the positive
 // control.
 func TestAccIAMUserGroupResource_MockNameValidation(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	for _, tc := range []struct {
@@ -679,6 +696,7 @@ func TestAccIAMUserGroupResource_MockNameValidation(t *testing.T) {
 
 // TestAccIAMUserGroupResource_MockRenameInPlace: a rename keeps the ID.
 func TestAccIAMUserGroupResource_MockRenameInPlace(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	resource.Test(t, resource.TestCase{
@@ -710,6 +728,7 @@ func TestAccIAMUserGroupResource_MockRenameInPlace(t *testing.T) {
 // name each match's id and source so the caller can select by id. A name held
 // by one group still resolves.
 func TestAccIAMUserGroupResource_MockDataSourceDuplicateNameRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user, scim := "user", "scim"
@@ -744,6 +763,7 @@ data "anyscale_iam_user_group" "solo" {
 // TestAccIAMUserGroupDataSource_Mock reads by name and by ID, including a scim
 // group with an organization role and a legacy group with a null source.
 func TestAccIAMUserGroupDataSource_Mock(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t, ugUserA, ugUserB, ugUserC)
 	scim := "scim"
@@ -793,6 +813,7 @@ data "anyscale_iam_user_group" "legacy" {
 // TestAccIAMUserGroupDataSource_MockArguments: exactly one of id or name, and a
 // miss is an error naming what was looked up.
 func TestAccIAMUserGroupDataSource_MockArguments(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	user := "user"
@@ -819,6 +840,7 @@ func TestAccIAMUserGroupDataSource_MockArguments(t *testing.T) {
 // TestAccIAMUserGroupsDataSource_Mock: the list follows paging, drops the row
 // an offset page repeats, and filters by source.
 func TestAccIAMUserGroupsDataSource_Mock(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupMockServer(t)
 	m.listPageSize = 2

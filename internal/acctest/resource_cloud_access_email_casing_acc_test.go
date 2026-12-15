@@ -16,6 +16,7 @@ import (
 // empty at all (see TestAccCloudAccessResourceImportRoundTrip). Positive
 // control: the lowercase key is declared the same way and is unaffected.
 func TestAccCloudAccessResource_MixedCaseMemberKeyPlansClean(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMockCloudAccessServer(t)

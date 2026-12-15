@@ -20,6 +20,7 @@ import (
 // then: the plan warns with the forecast, and terraform destroy still exits
 // zero and removes the resource.
 func TestAccServiceResource_DestroySurvivesCloudMismatch_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const serviceID = "svc_destroygate"
 	var mismatch atomic.Bool

@@ -15,6 +15,7 @@ import (
 // replaced with an empty list, which reads as "this project has no
 // collaborators". The 200 case is the control on the same path.
 func TestAccProjectDataSource_CollaboratorsFetchErrorFailsRead(t *testing.T) {
+	t.Parallel()
 	const projectID = "prj_collaborators_error_mock"
 
 	cases := []struct {

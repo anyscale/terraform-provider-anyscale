@@ -51,6 +51,7 @@ func rbErrorCheck(t *testing.T, want *regexp.Regexp, forbid ...*regexp.Regexp) (
 // does carry the import hint and "already exists", so a test that forbids
 // them is matching text the provider really emits.
 func TestAccIAMRoleGrantResource_ModesDuplicateKeepsImportHint(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	existing := m.seedBinding("user_group", rbGroup, rbRole, "cloud", rbCloud)
@@ -75,6 +76,7 @@ func TestAccIAMRoleGrantResource_ModesDuplicateKeepsImportHint(t *testing.T) {
 // An organization that has not converted refuses every role binding write
 // with 409. That is not a duplicate: no import hint, and nothing is created.
 func TestAccIAMRoleGrantResource_NotConvertedCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setUnconverted(true)
@@ -93,6 +95,7 @@ func TestAccIAMRoleGrantResource_NotConvertedCreate(t *testing.T) {
 // The same refusal on destroy: the destroy fails with the conversion
 // diagnostic and the binding stays. Once the refusal lifts, it destroys.
 func TestAccIAMRoleGrantResource_NotConvertedDelete(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -121,6 +124,7 @@ func TestAccIAMRoleGrantResource_NotConvertedDelete(t *testing.T) {
 
 // An archived role cannot be newly assigned (409, not a duplicate).
 func TestAccIAMRoleGrantResource_ArchivedRoleCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	const archived = "rol_00000000000000000000000099"
@@ -141,6 +145,7 @@ func TestAccIAMRoleGrantResource_ArchivedRoleCreate(t *testing.T) {
 // diagnostic carries the API detail, says the platform owns the group's
 // bindings, and the binding stays.
 func TestAccIAMRoleGrantResource_AdminGroupDelete(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	resource.Test(t, resource.TestCase{
@@ -173,6 +178,7 @@ func TestAccIAMRoleGrantResource_AdminGroupDelete(t *testing.T) {
 // holds-only-platform-roles 409 and the admin-group diagnostic; it is never
 // reported as a duplicate.
 func TestAccIAMRoleGrantResource_AdminGroupCreateRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setCreateConflict(roleBindingMockAdminGroupRolesDetail)
@@ -193,6 +199,7 @@ func TestAccIAMRoleGrantResource_AdminGroupCreateRefused(t *testing.T) {
 // A 409 the provider does not recognize passes through with the API detail
 // and is never reported as a duplicate.
 func TestAccIAMRoleGrantResource_UnrecognizedConflictPassesThrough(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	m.setCreateConflict("A refusal this provider has never seen.")
@@ -215,6 +222,7 @@ func TestAccIAMRoleGrantResource_UnrecognizedConflictPassesThrough(t *testing.T)
 // diagnostic names the operation and scope and says what identity to apply
 // with - never a duplicate, never an import hint.
 func TestAccIAMRoleGrantResource_ManageIAMOnCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	orgID := "org_00000000000000000000000001"
@@ -249,6 +257,7 @@ resource "anyscale_iam_role_grant" "test" {
 // found.", measured): lost IAM on the group, not a missing group, so the
 // manage-access diagnostic gets the group wording.
 func TestAccIAMRoleGrantResource_InvisibleGroupOnCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	invisible := "ug_00000000000000000000000099"
@@ -280,6 +289,7 @@ resource "anyscale_iam_role_grant" "test" {
 // ordinary 404 reporting: the raw API error, never the manage-access
 // diagnostic.
 func TestAccIAMRoleGrantResource_UnknownGroupOnCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newRBMock(t)
 	unknown := "ug_00000000000000000000000098"

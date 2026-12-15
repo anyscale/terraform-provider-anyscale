@@ -81,6 +81,7 @@ func newCloudIAMMappingDataSourceMockServer(t *testing.T, cloudID, primaryID, se
 // assertions in the Empty test below: the same paths are asserted non-null
 // here.
 func TestAccCloudIAMMappingDataSource_Basic_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_iammapds_basic"
@@ -137,6 +138,7 @@ data "anyscale_cloud_iam_mapping" "test" {
 // written back, and the {} wire shape of a never-configured mapping yields
 // null rules/fallback_rule/mode - never an empty list or "".
 func TestAccCloudIAMMappingDataSource_EmptyMappingPrimaryResolved_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_iammapds_empty"

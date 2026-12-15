@@ -120,6 +120,7 @@ func expectOrganizationRole(baseRole string, additional ...string) []statecheck.
 
 // (a) A collaborator binding beneath a null legacy field gives collaborator.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleFromBindings(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-binding")
@@ -136,6 +137,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleFromBindings(t *testing.T
 
 // (b) An empty bindings list keeps the legacy organization_permissions.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyWhenListEmpty(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-legacy")
@@ -152,6 +154,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyWhenListEmpty(t *te
 
 // (c) A 403 on the bindings list keeps the legacy organization_permissions.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnForbidden(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-forbidden")
@@ -170,6 +173,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnForbidden(t *test
 // (c2) A 404 on the bindings list keeps the legacy organization_permissions:
 // the feature is off, or the route does not know the group.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotFound(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-not-found")
@@ -188,6 +192,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotFound(t *testi
 // (c3) A 501 on the bindings list keeps the legacy organization_permissions:
 // the role bindings feature is off on this deployment.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotImplemented(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-not-implemented")
@@ -205,6 +210,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleLegacyOnNotImplemented(t 
 
 // (d) A 500 on the bindings list is an error, never a silent fallback.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleErrorOnServerError(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-server-error")
@@ -223,6 +229,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleErrorOnServerError(t *tes
 // (e) Owner wins over collaborator; the image reader is kept and an unmapped
 // role is ignored. The contradictory legacy value proves the bindings win.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleOwnerWins(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-owner")
@@ -244,6 +251,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleOwnerWins(t *testing.T) {
 // A converted no-base image reader holds the image reader role and the
 // base-image deny; the plain image reader holds the image reader role alone.
 func TestAccIAMUserGroupDataSource_MockOrganizationRoleNoBaseImageReader(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-no-base")
@@ -262,6 +270,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRoleNoBaseImageReader(t *test
 }
 
 func TestAccIAMUserGroupDataSource_MockOrganizationRolePlainImageReader(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-plain-reader")
@@ -281,6 +290,7 @@ func TestAccIAMUserGroupDataSource_MockOrganizationRolePlainImageReader(t *testi
 // The base-image deny alone has no legacy name: ignored, so a migrated group
 // holding only it reads null.
 func TestAccIAMUserGroupDataSource_MockMigratedBaseImageDenyAloneIsNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-deny-alone")
@@ -300,6 +310,7 @@ func TestAccIAMUserGroupDataSource_MockMigratedBaseImageDenyAloneIsNull(t *testi
 // (whose result is null either way), this reaches additional_roles, so it
 // pins that the deny never maps to image_reader_no_base_images by itself.
 func TestAccIAMUserGroupDataSource_MockMigratedBaseImageDenyBesideBaseRoleIgnored(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-deny-beside-base")
@@ -334,6 +345,7 @@ func expectNoOrganizationRole() []statecheck.StateCheck {
 
 // A revoked last binding reads null, not the frozen collaborator value.
 func TestAccIAMUserGroupDataSource_MockMigratedEmptyBindingsIsNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-migrated-empty")
@@ -349,6 +361,7 @@ func TestAccIAMUserGroupDataSource_MockMigratedEmptyBindingsIsNull(t *testing.T)
 
 // Bindings that map to no reported role also read null.
 func TestAccIAMUserGroupDataSource_MockMigratedUnrecognizedBindingsIsNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-migrated-unmapped")
@@ -368,6 +381,7 @@ func TestAccIAMUserGroupDataSource_MockMigratedUnrecognizedBindingsIsNull(t *tes
 // TestAccIAMUserGroupDataSource_MockMigratedForbiddenWarns, since
 // resource.Test does not surface warnings.
 func TestAccIAMUserGroupDataSource_MockMigratedForbiddenKeepsLegacy(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-migrated-forbidden")
@@ -385,6 +399,7 @@ func TestAccIAMUserGroupDataSource_MockMigratedForbiddenKeepsLegacy(t *testing.T
 // A legacy organization with an empty bindings list keeps the legacy value:
 // an empty list there is not a revocation.
 func TestAccIAMUserGroupDataSource_MockLegacyEmptyBindingsKeepsLegacy(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-legacy-empty")
@@ -402,6 +417,7 @@ func TestAccIAMUserGroupDataSource_MockLegacyEmptyBindingsKeepsLegacy(t *testing
 // A migrating organization is not yet converted: an empty list keeps the
 // legacy value.
 func TestAccIAMUserGroupDataSource_MockMigratingEmptyBindingsKeepsLegacy(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-migrating-empty")
@@ -421,6 +437,7 @@ func TestAccIAMUserGroupDataSource_MockMigratingEmptyBindingsKeepsLegacy(t *test
 // snapshot and that reading bindings needs manage-IAM. Driven through the
 // terraform CLI because resource.Test does not surface warnings.
 func TestAccIAMUserGroupDataSource_MockMigratedForbiddenWarns(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.migratedGroup("tfacc-ug-role-migrated-warns")
@@ -456,6 +473,7 @@ func hasWarning(lines []tfApplyJSONLine, text *regexp.Regexp) bool {
 // could not be read. Driven through the CLI: resource.Test does not surface
 // warnings.
 func TestAccIAMUserGroupDataSource_MockUnknownStateEmptyBindingsWarns(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-unknown-empty")
@@ -485,6 +503,7 @@ func TestAccIAMUserGroupDataSource_MockUnknownStateEmptyBindingsWarns(t *testing
 // trusted without knowing the organization is converted, so the legacy value
 // stays, with the conversion-status warning.
 func TestAccIAMUserGroupDataSource_MockUnknownStateRecognizedBindingIgnored(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-unknown-bound")
@@ -568,6 +587,7 @@ func TestAccIAMUserGroupDataSource_MockMigratingIgnoresRecognizedBindings(t *tes
 // A 200 whose state is not one the provider knows is unknown, not legacy:
 // the legacy value stays, with the conversion-status warning naming the value.
 func TestAccIAMUserGroupDataSource_MockUnrecognizedStateEmptyBindingsWarns(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newUserGroupOrgRoleMock(t)
 	groupID := m.seedGroup("tfacc-ug-role-unrecognized-state")

@@ -179,6 +179,7 @@ func (s *mockCollaboratorLifecycleServer) isDeleted() bool {
 // role-field assertions themselves live with the data sources that still
 // expose them.
 func TestAccIAMOrganizationUserResource_Lifecycle_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	httpServer, mockServer := newMockCollaboratorLifecycleServer(t)

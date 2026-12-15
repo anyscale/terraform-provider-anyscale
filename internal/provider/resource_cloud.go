@@ -239,14 +239,14 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Whether lineage tracking is enabled for this cloud. Previously named `enable_lineage_tracking`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).",
+				MarkdownDescription: "Whether lineage tracking is enabled for this cloud. See [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).",
 			},
 
 			"aggregated_logs_enabled": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Whether aggregated log ingestion is enabled for this cloud. Previously named `enable_log_ingestion`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).",
+				MarkdownDescription: "Whether aggregated log ingestion is enabled for this cloud. See [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).",
 			},
 
 			// ─── Computed Fields ──────────────────────────────────

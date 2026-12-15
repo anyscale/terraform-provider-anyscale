@@ -32,11 +32,11 @@ How far each platform has been tested:
 
 In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes when it is created and never changes it. A parent whose primary resource will be `K8S` needs `compute_stack = "K8S"` from the start; without it the cloud stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. The provider refuses to add a `K8S` resource to such a parent at apply time, so the resource is never created; the plan shows no error. This check applies only while the parent has no resources other than machine pools. If one apply creates both a `VM` and a `K8S` resource, the `K8S` one can be refused because the `VM` one does not exist yet; apply again.
 
-If the `anyscale_cloud` data source reports `compute_stack = "K8S"` with `is_k8s = false` for the parent, adding `compute_stack = "K8S"` changes nothing, because that value is already reported. Set it in the configuration and run `terraform apply -replace=anyscale_cloud.<name>`; this deletes and recreates the cloud and its cloud resources, with new IDs. For a VM cloud, omit `compute_stack` on the parent or set it to `"VM"`; it then reports `compute_stack = "VM"` with `is_k8s = false`, which is expected.
-
-**Known limitation (AWS multi-resource pattern):** replacing an AWS K8S `anyscale_cloud_resource`, which happens when you change any attribute that requires replacement, can fail with a `500` while re-attaching. Initial creation and GCP are unaffected. The provider cannot retry around it.
-
 An all-in-one `anyscale_cloud` (one with `aws_config`, `gcp_config`, `azure_config` or `kubernetes_config`) is checked before any cloud is created. It needs `compute_stack`, a `region` (inferred only from `aws_config.subnet_ids_to_az`, so set it explicitly otherwise), and the blocks its provider and compute stack require. A gap fails at plan time when the values are known, otherwise at the start of apply, and either way leaves no cloud behind. The checks are skipped when a cloud with the same `name` already exists, since apply adopts it; a plan that would otherwise fail looks the name up to find out, and fails with the lookup error if the listing fails.
+
+### A cloud registered as non-Kubernetes
+
+If the `anyscale_cloud` data source shows `is_k8s = false` for a cloud that runs Kubernetes, set `compute_stack = "K8S"` on the `anyscale_cloud` and run `terraform apply -replace=anyscale_cloud.<name>`. This deletes and recreates the cloud and its cloud resources, with new IDs. Setting `compute_stack` without `-replace` changes nothing: the cloud's `compute_stack` already reports `K8S`. A VM cloud needs no such step; omit `compute_stack` or set it to `"VM"`, and it reports `is_k8s = false`, which is expected.
 
 ## Renaming a cloud
 
@@ -68,7 +68,7 @@ A cloud can have several `anyscale_cloud_resource`s, for example a second AWS re
 ## Naming differences between resources and data sources
 
 - **Private networking:** `is_private_cloud` on `anyscale_cloud` describes the cloud as a whole; `is_private` on `anyscale_cloud_resource` describes that one resource. They are distinct attributes, not a typo. Both are self-asserted flags: setting either to `true` does not configure or verify any VPN or PrivateLink connectivity, which remains your responsibility.
-- **Lineage tracking and log ingestion:** all three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`. Earlier versions used `enable_lineage_tracking` and `enable_log_ingestion` on the resource and singular data source, and `lineage_tracking_enabled` and `is_aggregated_logs_enabled` on the plural data source. This is a breaking change: configuration and output references that use an old name must be updated. Resource state migrates automatically on the next read, with no `terraform import`; data sources have no state to migrate. See CHANGELOG.md for the release.
+- **Lineage tracking and log ingestion:** all three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`.
 
 ## Deprecated and removed attributes
 
@@ -78,7 +78,7 @@ Only `anyscale_operator_iam_identity`, `zones` and `redis_endpoint` in `kubernet
 
 ### `is_k8s` on the `anyscale_cloud` and `anyscale_clouds` data sources
 
-`is_k8s` exists on both data sources but not on the resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes.
+`is_k8s` exists on both data sources but not on the resources. It is the flag Anyscale stored when the cloud was created, and it can differ from `compute_stack`, which reports the stack of the cloud's primary resource: a Kubernetes cloud created by a provider version before 0.45.0 reports `compute_stack = "K8S"` but `is_k8s = false`. Use `compute_stack` for what a cloud runs, and `is_k8s` to check whether Anyscale registered it as Kubernetes. To correct a mismatch, see [A cloud registered as non-Kubernetes](#a-cloud-registered-as-non-kubernetes). On a cloud that declares its own `kubernetes_config`, `compute_stack` is already `K8S`, so `terraform apply -replace=anyscale_cloud.<name>` alone is enough.
 
 ## Credentials handling
 

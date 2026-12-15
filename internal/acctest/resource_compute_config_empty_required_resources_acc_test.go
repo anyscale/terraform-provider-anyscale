@@ -72,6 +72,7 @@ func newEmptyRequiredResourcesMock(t *testing.T) (*httptest.Server, *atomic.Bool
 }
 
 func TestAccComputeConfigResource_EmptyRequiredResources_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, _ := newEmptyRequiredResourcesMock(t)
 
@@ -99,6 +100,7 @@ resource "anyscale_compute_config" "test" {
 // object: the plan must show the update. This pins the precision of the empty-object rule, which
 // must not keep prior state for any non-null object.
 func TestAccComputeConfigResource_PopulatedRequiredResourcesDriftPlansUpdate_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, drop := newEmptyRequiredResourcesMock(t)
 	cfg := testAccProviderBlock(server.URL) + `

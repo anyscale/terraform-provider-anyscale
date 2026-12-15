@@ -122,6 +122,7 @@ resource "anyscale_compute_config" "test" {
 
 // TestAccServiceResource_ComputeConfigIDRejectsLiteralName: a known non-cpt_ value fails at plan.
 func TestAccServiceResource_ComputeConfigIDRejectsLiteralName(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	applies, server := newComputeConfigIDServer(t)
 
@@ -145,6 +146,7 @@ func TestAccServiceResource_ComputeConfigIDRejectsLiteralName(t *testing.T) {
 //     lands before the service apply call.
 //   - Step 2 plans with the compute config already in state, so .id is known and the plan fails.
 func TestAccServiceResource_ComputeConfigIDRejectsComputeConfigName(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	applies, server := newComputeConfigIDServer(t)
 	config := computeConfigIDServiceConfig(server.URL, computeConfigIDComputeConfig,

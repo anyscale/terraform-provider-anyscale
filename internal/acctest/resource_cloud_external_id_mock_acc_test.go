@@ -22,6 +22,7 @@ import (
 // which the framework test harness does not surface; the unit test
 // TestWarnCreateExternalIDNotRecorded asserts that.
 func TestAccCloudResource_NonOrgExternalIDOmittedFromCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	inner, _ := newConvOrgCloudServer(t)
 	target, err := url.Parse(inner.URL)

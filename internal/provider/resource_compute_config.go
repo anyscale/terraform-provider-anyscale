@@ -240,8 +240,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				Description:         "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see the Adopting an existing compute config name guide). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
-				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see [Adopting an existing compute config name](../guides/compute-config-existing-name.md)). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
+				Description:         "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see the Compute Config: Creating Under an Existing Name guide). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
+				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see [Compute Config: Creating Under an Existing Name](../guides/compute-config-existing-name.md)). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},

@@ -8,10 +8,11 @@
 #   1. apply succeeds;
 #   2. a plan right after apply is empty (no perpetual diff);
 #   3. after every anyscale_cloud and anyscale_cloud_resource is removed from a copy of the state
-#      and imported back, the plan is still empty (import round-trip, including backend-derived
-#      fields). An anyscale_cloud with no aws_config, gcp_config or kubernetes_config in state
-#      is imported as "<id>:empty", the split-pattern form. The real state is never edited, so
-#      destroy and cleanup always see every cloud;
+#      and imported back through `import` blocks (a temporary imports.tf in the example
+#      directory), the plan changes nothing but the imports (import round-trip, including
+#      backend-derived fields). An anyscale_cloud with no aws_config, gcp_config or
+#      kubernetes_config in state is imported as "<id>:empty", the split-pattern form. The real
+#      state is never edited, so destroy and cleanup always see every cloud;
 #   4. destroy succeeds;
 #   5. every cloud the scenario created is gone within SCENARIO_GONE_TIMEOUT seconds (default
 #      120), since cloud delete does not wait. Gone means GET /api/v2/clouds/<id> answers 404,
@@ -74,8 +75,20 @@ export TF_CLI_CONFIG_FILE=$tf_config
 export TF_IN_AUTOMATION=1
 
 destroyed=0
+# Set before the first step that can fail, so the EXIT trap can always remove them. imports.tf
+# lives in the example directory because import blocks are read from the configuration.
+import_plan="$state.import.plan"
+import_plan_log="$state.import.plan.log"
+imports_tf="$(cd "$example_dir" && pwd)/imports.tf"
+imports_tf_ours=0 # the trap removes imports.tf only when this run wrote it
 cleanup() {
   local status=$?
+  # The imports.tf this run wrote goes first: destroy reads the configuration, and a failing or
+  # invalid imports.tf must never get in the way of tearing the infrastructure down.
+  if [ "$imports_tf_ours" -eq 1 ]; then
+    rm -f "$imports_tf"
+    imports_tf_ours=0
+  fi
   if [ "$destroyed" -eq 0 ] && [ -s "$state" ]; then
     step "cleanup: destroying after a failed step"
     if ! terraform destroy -auto-approve -input=false -state="$state"; then
@@ -84,10 +97,77 @@ cleanup() {
       status=1
     fi
   fi
-  rm -f "$tf_config" "$state.import" "$state.import".*backup
+  rm -f "$tf_config" "$state.import" "$state.import".*backup "$import_plan" "$import_plan_log"
   exit "$status"
 }
 trap cleanup EXIT
+
+# BEGIN import-plan helpers
+# write_imports_tf <file> writes an `import` block for each "<type>\t<address>\t<id>" line on
+# stdin. The ID is written as an HCL string literal with backslashes, quotes and the template
+# markers ${ and %{ escaped, so nothing in it is interpolated. An address or ID holding a control
+# character is refused: it cannot be written to a one-line literal safely.
+write_imports_tf() {
+  local file=$1 address id
+  : >"$file"
+  while IFS=$'\t' read -r _ address id; do
+    case $address$id in
+      *[[:cntrl:]]*) fail "an address or import ID holds a control character: $address" ;;
+    esac
+    id=${id//\\/\\\\}
+    id=${id//\"/\\\"}
+    id=${id//\$\{/\$\$\{}
+    id=${id//%\{/%%\{}
+    printf 'import {\n  to = %s\n  id = "%s"\n}\n\n' "$address" "$id" >>"$file"
+  done
+}
+
+# expect_clean_import_plan <label> <state-file> <resources> plans against a state copy from which
+# the imported addresses were removed, with their import blocks in the configuration.
+# <resources> holds the "<type>\t<address>\t<id>" lines the blocks were written from. The run
+# fails unless the plan changes nothing but the imports. `-detailed-exitcode` cannot decide this:
+# a plan that only imports exits 2 even when the imported state matches the configuration exactly
+# ("Plan: N to import, 0 to add, 0 to change, 0 to destroy"). So the saved plan's JSON is judged
+# instead, and must satisfy all of:
+#   - terraform show printed a JSON plan object (empty or unparseable output is a failure, never a
+#     pass: the checks below would otherwise see no fields and flag nothing);
+#   - the plan is complete;
+#   - every resource change and every output change is a no-op;
+#   - every address in <resources> was imported by the plan, with exactly the expected ID.
+# A plan error (exit 1) or any other outcome fails with the full plan text.
+expect_clean_import_plan() {
+  local label=$1 plan_state=$2 resources=$3 rc=0 plan_json bad incomplete address id
+  terraform plan -input=false -lock=false -no-color -state="$plan_state" -out="$import_plan" \
+    >"$import_plan_log" 2>&1 || rc=$?
+  cat "$import_plan_log"
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+    fail "$label: plan errored (exit $rc; full plan output above)"
+  fi
+  plan_json=$(terraform show -json "$import_plan") || fail "$label: could not read the saved plan"
+  [ -n "$plan_json" ] || fail "$label: terraform show printed nothing for the saved plan"
+  jq -e 'type == "object"' <<<"$plan_json" >/dev/null 2>&1 ||
+    fail "$label: terraform show did not print a JSON plan object"
+  incomplete=$(jq -r 'if .complete == true then empty else "complete=\(.complete)" end' <<<"$plan_json") ||
+    fail "$label: could not read the saved plan"
+  [ -z "$incomplete" ] || fail "$label: the plan is not complete ($incomplete); full plan above"
+  bad=$(jq -r '
+      ([.resource_changes[]? | select(.change.actions != ["no-op"])
+        | "\(.address): \(.change.actions | join(","))"] +
+       [(.output_changes // {}) | to_entries[] | select(.value.actions != ["no-op"])
+        | "output \(.key): \(.value.actions | join(","))"])
+      | .[]' <<<"$plan_json") || fail "$label: could not read the saved plan"
+  if [ -n "$bad" ]; then
+    fail "$label: plan is not empty after import; it changes:
+$bad
+(full plan above)"
+  fi
+  while IFS=$'\t' read -r _ address id; do
+    jq -e --arg a "$address" --arg id "$id" \
+      'any(.resource_changes[]?; .address == $a and .change.importing.id == $id)' \
+      <<<"$plan_json" >/dev/null || fail "$label: the plan did not import $address with ID $id"
+  done <<<"$resources"
+}
+# END import-plan helpers
 
 # expect_empty_plan <label> <state-file> fails unless `terraform plan` reports no changes.
 # -detailed-exitcode returns 0 for an empty plan, 2 for a non-empty one, 1 for an error.
@@ -173,6 +253,9 @@ expect_empty_plan "plan after apply" "$state"
 
 # Every managed anyscale_cloud and anyscale_cloud_resource, at any module depth, as
 # "<type>\t<address>\t<import id>", clouds first so each cloud resource imports after its cloud.
+# An address or ID holding a control character is rejected here, before the TSV: a trailing
+# newline would be stripped by the command substitution and a tab trimmed by `read`, so a later
+# check would never see it.
 # Walks modules only (child_modules), never resource values, which can hold keys named
 # "resources" themselves.
 anyscale_resources=$(terraform show -json "$state" | jq -r '
@@ -184,7 +267,9 @@ anyscale_resources=$(terraform show -json "$state" | jq -r '
         and ([.values.aws_config, .values.gcp_config, .values.kubernetes_config]
              | all(. == null or . == []))
      then "\(.values.id):empty" else .values.id end) as $import_id
-  | "\(.type)\t\(.address)\t\($import_id)"') || fail "could not list anyscale resources in state"
+  | if ([.address, $import_id] | any(explode | any(. < 32 or . == 127)))
+    then error("address or import ID holds a control character: \(.address | @json)")
+    else "\(.type)\t\(.address)\t\($import_id)" end') || fail "could not list anyscale resources in state"
 if [ "${SCENARIO_NO_CLOUD:-0}" = "1" ]; then
   [ -z "$anyscale_resources" ] || fail "SCENARIO_NO_CLOUD=1, but the state holds a cloud: $anyscale_resources"
   step "destroy (no cloud in this scenario: import round-trip and cloud check skipped)"
@@ -207,13 +292,15 @@ while IFS=$'\t' read -r _ address _; do
   terraform state rm -state="$import_state" "$address" </dev/null || fail "state rm $address failed"
 done <<<"$anyscale_resources"
 
-step "import round-trip: import"
-while IFS=$'\t' read -r _ address id; do
-  terraform import -input=false -state="$import_state" "$address" "$id" </dev/null || fail "import $address $id failed"
-done <<<"$anyscale_resources"
-
-step "plan after import must be empty"
-expect_empty_plan "plan after import" "$import_state"
+step "import round-trip: import through import blocks, then plan"
+[ ! -e "$imports_tf" ] || fail "$imports_tf already exists; the scenario would not own it"
+imports_tf_ours=1
+write_imports_tf "$imports_tf" <<<"$anyscale_resources"
+cat "$imports_tf"
+expect_clean_import_plan "plan after import" "$import_state" "$anyscale_resources"
+# The later steps must see only the scenario's own configuration again.
+rm -f "$imports_tf"
+imports_tf_ours=0
 
 step "destroy"
 terraform destroy -auto-approve -input=false -state="$state" || fail "destroy failed"

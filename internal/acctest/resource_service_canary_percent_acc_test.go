@@ -180,6 +180,7 @@ func heldCanary(percent int) outcomeSnapshot {
 // resource's rollout: Read must not adopt its share, so a config without canary_percent plans
 // empty rather than proposing to finish someone else's rollout.
 func TestAccServiceResource_CanaryPercentOutOfBandCanaryPlansEmpty(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-oob"
@@ -207,6 +208,7 @@ func TestAccServiceResource_CanaryPercentOutOfBandCanaryPlansEmpty(t *testing.T)
 // Importing a service with a manually held canary recovers canary_percent from it and adopts
 // the hold, so a config that declares the same share plans empty.
 func TestAccServiceResource_CanaryPercentImportRecoversHeldCanary(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-import"
@@ -246,6 +248,7 @@ func TestAccServiceResource_CanaryPercentImportRecoversHeldCanary(t *testing.T) 
 
 // canary_percent splits traffic between two versions, which an IN_PLACE upgrade never has.
 func TestAccServiceResource_CanaryPercentInPlaceRejected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-inplace"
@@ -267,6 +270,7 @@ func TestAccServiceResource_CanaryPercentInPlaceRejected(t *testing.T) {
 // While a canary is held, renaming it alone is rejected at plan: the next apply only re-sends
 // the held version, and Anyscale keeps that version's name.
 func TestAccServiceResource_CanaryPercentRenameWhileHeldRejected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-rename"
@@ -312,6 +316,7 @@ func expectImportedAttr(states []*terraform.InstanceState, key, want string) err
 // canary held from outside Terraform must not be adopted on its first read either: the plan
 // stays empty instead of proposing to finish someone else's rollout.
 func TestAccServiceResource_CanaryPercentLegacyStateOutOfBandCanaryPlansEmpty(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-legacy-oob"
@@ -449,6 +454,7 @@ func TestAccServiceResource_CanaryPercentHoldShiftComplete(t *testing.T) {
 // With no canary present, a canary_percent change has nothing to split: it is recorded in state
 // with no API write and takes effect on the next deploy.
 func TestAccServiceResource_CanaryPercentNoCanaryIsStateOnly(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-state-only"
@@ -480,6 +486,7 @@ func TestAccServiceResource_CanaryPercentNoCanaryIsStateOnly(t *testing.T) {
 // the config that was live before the hold stops after the rollback: re-sending it would start a
 // new version.
 func TestAccServiceResource_CanaryPercentDeployWhileHeldRollsBack(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-redeploy"
@@ -534,6 +541,7 @@ func TestAccServiceResource_CanaryPercentDeployWhileHeldRollsBack(t *testing.T) 
 // A held canary that fails is never rolled back by Anyscale. The apply holding it rolls it back
 // itself, fails with Service Rollout Rolled Back, and the next plan proposes the change again.
 func TestAccServiceResource_CanaryPercentFailedHoldRollsBack(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-failed"
@@ -717,6 +725,7 @@ func TestAccServiceResource_CanaryPercentCutoverNotCompletedThenNullFinishes(t *
 // A canary failing at 100 is a manual rollout too, so Anyscale never rolls it back; the apply
 // does, rather than leave all traffic on a failed version.
 func TestAccServiceResource_CanaryPercentCutoverFailureRollsBack(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "canary-cutover-failed"

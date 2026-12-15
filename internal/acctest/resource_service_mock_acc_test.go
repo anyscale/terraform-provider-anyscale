@@ -114,6 +114,7 @@ func serveServiceGetOrDelete(t *testing.T, w http.ResponseWriter, r *http.Reques
 // fields (service_observability_urls / primary_version / canary_version /
 // service_status_checklist).
 func TestAccServiceResource_PlainCreateSucceeds(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_p0_plain_create"
@@ -181,6 +182,7 @@ func TestAccServiceResource_PlainCreateSucceeds(t *testing.T) {
 // exactly one such GET, which then errors and fails the whole resource.Test (a leaked destroy
 // diagnostic fails the test's own automatic cleanup destroy).
 func TestAccServiceResource_DeleteAlreadyGone(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_h1_already_gone"
@@ -263,6 +265,7 @@ func TestAccServiceResource_DeleteAlreadyGone(t *testing.T) {
 // consider timeouts{}; this asserts it directly: the apply endpoint is hit exactly once (from
 // Create) even after a second apply with a different timeouts.update value.
 func TestAccServiceResource_UpdateSkipsApplyWhenOnlyTimeoutChanges(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_h2_timeout_only"
@@ -353,6 +356,7 @@ resource "anyscale_service" "test" {
 // a production service. Proven by importing a service created with a known project_id and
 // asserting the imported state's project_id is populated with that real value, not empty/null.
 func TestAccServiceResource_ImportPopulatesProjectID(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_h3_import"
@@ -424,6 +428,7 @@ func TestAccServiceResource_ImportPopulatesProjectID(t *testing.T) {
 // against - a non-empty plan. Buggy code leaves the stale {a:"1"} in state, which matches config,
 // so no diff is detected and the plan comes back empty.
 func TestAccServiceResource_TagsFullRemovalDetected(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const serviceID = "svc_h4_tags_removed"
@@ -586,6 +591,7 @@ resource "anyscale_service" "test" {
 // services unless archive_status asks for them, and PUT /apply rejects a name held by an
 // archived service. Create must refuse up front with a clear error and never call /apply.
 func TestAccServiceResource_ArchivedSameNameRefusedAtCreate(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "archived-same-name"
@@ -629,6 +635,7 @@ func TestAccServiceResource_ArchivedSameNameRefusedAtCreate(t *testing.T) {
 // same-name search spans every project the token sees, and the backend applies to the resolved
 // default project. An archived same-name service elsewhere must not block the create.
 func TestAccServiceResource_ArchivedSameNameInAnotherProjectIgnored(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const (

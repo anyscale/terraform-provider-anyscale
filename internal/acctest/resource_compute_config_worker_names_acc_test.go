@@ -74,6 +74,7 @@ resource "anyscale_compute_config" "test" {
 }
 
 func TestAccComputeConfigResource_DuplicateDerivedWorkerNamesGetUniqueSuffix_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMockComputeConfigServer(t)
@@ -124,6 +125,7 @@ resource "anyscale_compute_config" "test" {
 // the regression proof for that second call site: without it, only the
 // primary path has CI-gated coverage.
 func TestAccComputeConfigResource_AdditionalResourcesDuplicateDerivedWorkerNamesGetUniqueSuffix_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMockComputeConfigServer(t)
@@ -178,6 +180,7 @@ resource "anyscale_compute_config" "test" {
 // worker_nodes reordered by the backend must resolve back to the
 // user's configured order, so a pure backend-side reorder never diffs.
 func TestAccComputeConfigResource_WorkerOrderMatchesConfiguredOrder_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server, state := newMockComputeConfigServerWithState(t)

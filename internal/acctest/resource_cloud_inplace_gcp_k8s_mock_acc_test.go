@@ -266,6 +266,7 @@ func putBlock(body, block string) map[string]any {
 // (unmodeled by this provider's schema) must ride through a zones update
 // unchanged, and the backend must end up storing the new zones.
 func TestAccCloudResource_InPlaceKubernetesZonesEchoUnmodeledRegistry(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newInplaceMixedServer(t, "K8S")
 	resource.Test(t, resource.TestCase{
@@ -315,6 +316,7 @@ func TestAccCloudResource_InPlaceKubernetesZonesEchoUnmodeledRegistry(t *testing
 // object_storage block fails the plan - every attribute in both is in place,
 // so a null block would be a silently skipped, never-converging update.
 func TestAccCloudResource_InPlaceKubernetesRemovalsRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newInplaceMixedServer(t, "K8S")
 	base := inplaceK8SConfig(server.URL, `"us-central1-a"`)
@@ -361,6 +363,7 @@ func TestAccCloudResource_InPlaceKubernetesRemovalsRefused(t *testing.T) {
 // ─── GCP: a firewall-policy change updates in place, losslessly ────────────
 
 func TestAccCloudResource_InPlaceGCPFirewallPolicyChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newInplaceMixedServer(t, "VM")
 	resource.Test(t, resource.TestCase{
@@ -410,6 +413,7 @@ func TestAccCloudResource_InPlaceGCPFirewallPolicyChange(t *testing.T) {
 // but the config never declared it, so state stays null and the plan stays
 // empty - the refresh must not adopt the live value as a perpetual diff.
 func TestAccCloudResource_InPlaceGCPUnmanagedStaysNull(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newInplaceMixedServer(t, "VM")
 	resource.Test(t, resource.TestCase{
@@ -439,6 +443,7 @@ func TestAccCloudResource_InPlaceGCPUnmanagedStaysNull(t *testing.T) {
 // subnets when the sent block is empty, so the removal would otherwise plan
 // 'to null' while nothing clears - a silent lie.
 func TestAccCloudResource_InPlaceGCPSubnetNamesRemovalRefused(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	server, mock := newInplaceMixedServer(t, "VM")
 	base := inplaceGCPConfig(server.URL, `"fw-existing"`)

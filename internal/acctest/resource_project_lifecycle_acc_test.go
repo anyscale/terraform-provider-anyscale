@@ -230,6 +230,7 @@ func (s *mockProjectServer) handlePatch(w http.ResponseWriter, r *http.Request) 
 // The full-verify import step is what would catch a regression where Read or
 // ImportState populates an attribute the other one leaves null.
 func TestAccProjectResource_Lifecycle_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	server := newMockProjectServer(t)

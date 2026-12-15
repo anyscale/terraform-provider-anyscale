@@ -48,6 +48,7 @@ const schedulerFailOpenReadConfig = `{"resource_flavors":[{"name":"cpu-standard"
 // Overlaps TestAccSchedulerConfigResourceProceedsWhenValidateUnavailableAtCreate
 // in resource_scheduler_config_plan_validation_acc_test.go (same 503 case).
 func TestAccSchedulerConfigResourceValidationUnreachableDoesNotBlockPlan(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig:     schedulerFailOpenReadConfig,
 		ValidateStatus: 503,
@@ -86,6 +87,7 @@ func TestAccSchedulerConfigResourceValidationUnreachableDoesNotBlockPlan(t *test
 // scheduler enabled. Blocking plan here would make the whole workspace
 // unplannable, not just this resource.
 func TestAccSchedulerConfigResourceAdmissionFlag403DoesNotBlockPlan(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig:     schedulerFailOpenReadConfig,
 		ValidateStatus: 403,
@@ -131,6 +133,7 @@ func TestAccSchedulerConfigResourceAdmissionFlag403DoesNotBlockPlan(t *testing.T
 // So the empty-plan check is not a stylistic tightening of the completion
 // assertion. It is the second half of what this test proves.
 func TestAccSchedulerConfigResourceRefreshForbiddenRetainsState(t *testing.T) {
+	t.Parallel()
 	server, mock := newSchedulerConfigServer(t, schedulerConfigServerOpts{
 		ReadConfig: schedulerFailOpenReadConfig,
 	})

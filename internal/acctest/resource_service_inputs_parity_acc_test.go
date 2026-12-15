@@ -51,6 +51,7 @@ func outcomeRolloutFromV1() func(int, map[string]any) outcomeApplyResult {
 // TestAccServiceResource_AuthDisabledSendsAccessConfig_MockServer: false is sent as
 // config.access.use_bearer_token, recorded in state from the (absent) token, and plans clean.
 func TestAccServiceResource_AuthDisabledSendsAccessConfig_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-auth-off"
@@ -112,6 +113,7 @@ func TestAccServiceResource_AuthToggleRollsOut_MockServer(t *testing.T) {
 // TestAccServiceResource_AuthDriftDetected_MockServer: auth turned off outside Terraform (the
 // token disappears from GET) plans an update back to the configured value.
 func TestAccServiceResource_AuthDriftDetected_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-auth-drift"
@@ -181,6 +183,7 @@ func TestAccServiceResource_AuthTokenNotIssuedErrors_MockServer(t *testing.T) {
 // TestAccServiceResource_InPlaceRejectsAuthChange: IN_PLACE ignores the service config, so a
 // toggle under it is rejected at plan time.
 func TestAccServiceResource_InPlaceRejectsAuthChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-auth-inplace"
@@ -206,6 +209,7 @@ func TestAccServiceResource_InPlaceRejectsAuthChange(t *testing.T) {
 // TestAccServiceResource_ImportRecoversAuthDisabled (Test A): a cold import of a service with
 // auth off records false, so a config that sets false plans clean.
 func TestAccServiceResource_ImportRecoversAuthDisabled(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-auth-import"

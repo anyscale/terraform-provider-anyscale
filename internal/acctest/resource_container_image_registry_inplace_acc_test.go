@@ -186,6 +186,7 @@ func expectInPlaceUpdate() resource.ConfigPlanChecks {
 }
 
 func TestAccContainerImageRegistryResource_InPlaceRayVersionAndSecret_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_inplace_mock", "tfacc-inplace-mock"
 	m, server := newInplaceRegistryMock(t, templateID, name)
@@ -260,6 +261,7 @@ func TestAccContainerImageRegistryResource_InPlaceRayVersionAndSecret_MockServer
 
 // An omitted ray_version is never sent, on create or on a later build, and reads back null.
 func TestAccContainerImageRegistryResource_RayVersionOmittedIsNotSent_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_ray_omitted_mock", "tfacc-ray-omitted-mock"
 	m, server := newInplaceRegistryMock(t, templateID, name)
@@ -298,6 +300,7 @@ func TestAccContainerImageRegistryResource_RayVersionOmittedIsNotSent_MockServer
 // not be re-sent: a build triggered by another change sends no ray_version, and state takes
 // the API's null. With no build, nothing changes.
 func TestAccContainerImageRegistryResource_StampedRayVersionNotResent_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_stamped_mock", "tfacc-stamped-mock"
 	m, server := newInplaceRegistryMock(t, templateID, name)
@@ -342,6 +345,7 @@ func TestAccContainerImageRegistryResource_StampedRayVersionNotResent_MockServer
 
 // A failed build request leaves state as it was, so the next plan proposes the same update.
 func TestAccContainerImageRegistryResource_InPlaceBuildFailureKeepsState_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_build_fail_mock", "tfacc-build-fail-mock"
 	m, server := newInplaceRegistryMock(t, templateID, name)
@@ -384,6 +388,7 @@ func TestAccContainerImageRegistryResource_InPlaceBuildFailureKeepsState_MockSer
 // as a build: the build-derived attributes and the config-omitted ray_version plan
 // Unknown, and apply produces a consistent result.
 func TestAccContainerImageRegistryResource_UnknownImageURIPlansBuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_unknown_image_mock", "tfacc-unknown-image-mock"
 	m, server := newInplaceRegistryMock(t, templateID, name)
@@ -427,6 +432,7 @@ resource "terraform_data" "image" {
 // against exactly what import recovered. The secret is not recovered, so a config that
 // sets one plans one in-place build; a config without one plans nothing.
 func TestAccContainerImageRegistryResource_ImportAfterInPlaceUpdate_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_import_inplace_mock", "tfacc-import-inplace-mock"
 	const image = "docker.io/example/image:v1"
@@ -486,6 +492,7 @@ func TestAccContainerImageRegistryResource_ImportAfterInPlaceUpdate_MockServer(t
 // registry_login_secret from another resource's computed output is unknown at plan time.
 // Like an unknown image_uri, that counts as a build.
 func TestAccContainerImageRegistryResource_UnknownSecretPlansBuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	const templateID, name = "apptemp_unknown_secret_mock", "tfacc-unknown-secret-mock"
 	m, server := newInplaceRegistryMock(t, templateID, name)

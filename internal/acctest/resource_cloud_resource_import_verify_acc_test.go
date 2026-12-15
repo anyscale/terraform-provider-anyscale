@@ -162,6 +162,7 @@ func newCloudResourceIVMockServer(t *testing.T, cloudID string) (*httptest.Serve
 // object_storage.region left null, and the backend-derived
 // file_storage.mount_targets recovered to the same value Create merged in.
 func TestAccCloudResourceResource_ImportStateVerify_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_cloud_resource_iv_mock"
