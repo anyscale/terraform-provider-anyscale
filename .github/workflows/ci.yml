@@ -350,7 +350,7 @@ jobs:
         # refuses the filter outside the services sweeper. The leading and
         # trailing "-" stop r1a1 from matching r1a10. A failed terminate fails
         # this step.
-        if: always() && matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true' && steps.creds.outputs.withheld != 'true'
+        if: matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true' && steps.creds.outputs.withheld != 'true'
         # Lists, terminates, waits 60s, lists again for late creates, then waits up
         # to 5m for TERMINATED: about 7m at most.
         timeout-minutes: 8
