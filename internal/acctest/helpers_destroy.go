@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"strings"
 	"time"
 
@@ -289,7 +290,7 @@ func extractArchivedValue(body []byte, jsonPath string) (bool, error) {
 
 // destroyListPaths are the list endpoints absentFromList can page through, by resource type.
 var destroyListPaths = map[string]string{
-	"anyscale_cloud":   "/api/v2/clouds",
+	"anyscale_cloud":   cloudsListPath,
 	"anyscale_project": "/api/v2/projects",
 	"anyscale_service": "/api/v2/services-v2",
 }
@@ -322,6 +323,11 @@ func absentFromList(client *provider.Client, resourceType, id string) (absent, d
 		})
 	if err != nil {
 		return false, true, err
+	}
+	if listPath == cloudsListPath {
+		for _, listed := range ids {
+			maskCloudIDInCI(os.Stdout, listed)
+		}
 	}
 	for _, listed := range ids {
 		if listed == id {

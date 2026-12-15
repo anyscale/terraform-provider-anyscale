@@ -8,7 +8,18 @@ import (
 	"time"
 )
 
+// forgetMasked removes synthetic IDs so a repeated run (-count=N) starts clean.
+func forgetMasked(t *testing.T, ids ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		for _, id := range ids {
+			maskedCloudIDs.Delete(id)
+		}
+	})
+}
+
 func TestMaskCloudIDInCI(t *testing.T) {
+	forgetMasked(t, "cld_masktest_off", "cld_masktest_on")
 	var out bytes.Buffer
 	t.Setenv("GITHUB_ACTIONS", "")
 	maskCloudIDInCI(&out, "cld_masktest_off")
@@ -41,6 +52,7 @@ func (w *slowWriter) Write(p []byte) (int, error) {
 // until the first caller's add-mask line has been written.
 func TestMaskCloudIDInCIBlocksConcurrentCallers(t *testing.T) {
 	t.Setenv("GITHUB_ACTIONS", "true")
+	forgetMasked(t, "cld_masktest_race")
 	w := &slowWriter{started: make(chan struct{})}
 	var wg sync.WaitGroup
 	wg.Add(1)

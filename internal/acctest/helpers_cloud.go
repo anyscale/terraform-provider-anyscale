@@ -111,6 +111,23 @@ func GetTestCloudID(t *testing.T) string {
 
 var maskedCloudIDs sync.Map
 
+// cloudsListPath is the cloud list endpoint. listCloudsMasked is the only
+// caller of it in this package's helpers: a new listing must go through that
+// helper so every cloud ID it receives is masked before anything can use it.
+const cloudsListPath = "/api/v2/clouds"
+
+// listCloudsMasked pages through every cloud and masks each ID in CI logs
+// before returning, so no caller can wake, log or select a cloud first.
+func listCloudsMasked[T any](ctx context.Context, client *provider.Client, idOf func(T) string,
+	parse func(body []byte) ([]T, *string, error),
+) ([]T, error) {
+	rows, err := provider.PaginatedRequest(ctx, client, cloudsListPath, nil, parse)
+	for _, r := range rows {
+		maskCloudIDInCI(os.Stdout, idOf(r))
+	}
+	return rows, err
+}
+
 // maskCloudIDInCI asks GitHub Actions to redact id from the rest of the job
 // log, once per ID. The `::add-mask::` workflow command is documented to mask
 // the value in subsequent log output and is not itself shown. Framework
@@ -357,7 +374,7 @@ func resolveCloudNameToIDCore(cloudName string) (string, int, error) {
 		Name      string `json:"name"`
 		CreatedAt string `json:"created_at"`
 	}
-	clouds, err := provider.PaginatedRequest(context.Background(), client, "/api/v2/clouds", nil,
+	clouds, err := listCloudsMasked(context.Background(), client, func(c cloudSummary) string { return c.ID },
 		func(body []byte) ([]cloudSummary, *string, error) {
 			var page struct {
 				Results  []cloudSummary `json:"results"`
@@ -373,11 +390,6 @@ func resolveCloudNameToIDCore(cloudName string) (string, int, error) {
 	)
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to list clouds: %w", err)
-	}
-
-	// Mask every ID this lookup saw before any caller can log or wake one.
-	for _, cloud := range clouds {
-		maskCloudIDInCI(os.Stdout, cloud.ID)
 	}
 
 	// Find matching cloud(s) across every page - if multiple exist, use the most recent
@@ -547,7 +559,7 @@ type testCloudRow struct {
 // metadata.next_paging_token. Pagination travels in the query string, which is
 // where the API reads it.
 func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testCloudRow, error) {
-	rows, err := provider.PaginatedRequest(ctx, client, "/api/v2/clouds", nil,
+	return listCloudsMasked(ctx, client, func(r testCloudRow) string { return r.ID },
 		func(body []byte) ([]testCloudRow, *string, error) {
 			var resp struct {
 				Results  []testCloudRow `json:"results"`
@@ -560,11 +572,6 @@ func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testClou
 			}
 			return resp.Results, resp.Metadata.NextPagingToken, nil
 		})
-	// Mask before any caller can select, log or wake a discovered cloud.
-	for _, r := range rows {
-		maskCloudIDInCI(os.Stdout, r.ID)
-	}
-	return rows, err
 }
 
 // autoDiscoverTestCloud attempts to find a suitable test cloud automatically.
@@ -699,41 +706,19 @@ func GetAnyCloudID(t *testing.T) string {
 		t.Fatalf("GetAnyCloudID: failed to get test client: %v", err)
 	}
 
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/clouds", nil)
+	clouds, err := listAllTestClouds(context.Background(), client)
 	if err != nil {
 		t.Fatalf("GetAnyCloudID: failed to list clouds: %v", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode != 200 {
-		body, _ := io.ReadAll(resp.Body)
-		t.Fatalf("GetAnyCloudID: list clouds returned status %d: %s", resp.StatusCode, string(body))
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("GetAnyCloudID: failed to read response: %v", err)
-	}
-
-	var cloudsResp struct {
-		Results []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"results"`
-	}
-
-	if err := json.Unmarshal(body, &cloudsResp); err != nil {
-		t.Fatalf("GetAnyCloudID: failed to parse clouds response: %v", err)
-	}
-
-	if len(cloudsResp.Results) == 0 {
+	if len(clouds) == 0 {
 		t.Skip("No cloud available - no clouds found in the account.")
 		return ""
 	}
 
 	// Return the first available cloud
-	cachedAnyCloudID = cloudsResp.Results[0].ID
-	t.Logf("Using cloud for data source test: %s", cloudsResp.Results[0].Name)
+	cachedAnyCloudID = clouds[0].ID
+	t.Logf("Using cloud for data source test: %s", clouds[0].Name)
 	return cachedAnyCloudID
 }
 
@@ -810,7 +795,7 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 
 	// Every page: the fixture or auto-discovered cloud may sit past the first page in an org
 	// with many clouds.
-	results, err := provider.PaginatedRequest(context.Background(), client, "/api/v2/clouds", nil,
+	results, err := listCloudsMasked(context.Background(), client, func(c listedCloud) string { return c.ID },
 		func(body []byte) ([]listedCloud, *string, error) {
 			var page struct {
 				Results  []listedCloud `json:"results"`
