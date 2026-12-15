@@ -166,8 +166,9 @@ cd examples/aws-vm-basic/ && terraform plan && terraform apply   # no init neede
   - **Say it once.** If the paragraph above already says it, cut the repeat.
   - The model to copy:
 
-    > A `ROLLOUT` builds the new version only from what Terraform manages. Anything else goes back
-    > to Anyscale's defaults:
+    > A `ROLLOUT` builds the new version only from what Terraform manages, which includes
+    > `ray_gcs_external_storage_config` and `tracing_config` when you set them. Anything else goes
+    > back to Anyscale's defaults:
     >
     > - Traffic is split evenly across the version's clusters.
     > - Tracing is off.
@@ -175,12 +176,11 @@ cd examples/aws-vm-basic/ && terraform plan && terraform apply   # no init neede
     >   (`aws_config.memorydb_*`, `gcp_config.memorystore_*` or `kubernetes_config.redis_endpoint`),
     >   and off elsewhere.
     >
-    > Fault tolerance keeps a service answering requests while its head node recovers from a
-    > failure, and it needs Redis. A fault tolerance you turned off, or a custom Redis address, does
-    > not survive a rollout.
+    > An `IN_PLACE` update keeps all three: it updates the running version instead of building a
+    > new one.
 
-    It leads with the consequence, names the trigger first, defines its one term in a clause, drops
-    "modelled", and turns three settings into a list instead of one long sentence.
+    It leads with the consequence, names the trigger first, drops "modelled", and turns three
+    settings into a list instead of one long sentence.
 - **`docs/` is output, not source.** Doc edits belong in the schema's `MarkdownDescription`, in
   `templates/index.md.tmpl` (landing page), or in `templates/guides/*.md` — then `make docs`. Editing
   `docs/` directly gets overwritten on the next regeneration.
