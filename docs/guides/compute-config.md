@@ -27,7 +27,7 @@ Archiving covers every version under a `(name, cloud_id)`. Destroying or replaci
 
 An archived config keeps its name for good, so the name cannot be reused or re-imported. If a config is archived outside Terraform, the next `plan` or `apply` removes it from state; the create that follows then fails. Declare the resource under a name that cloud has never used.
 
-Creating under a `(name, cloud_id)` that a live config already holds is refused rather than adding a version to it. Import its latest version, edit it and apply to publish the next version, or choose another name. See [Compute Config: Adopting an Existing Name](./compute-config-existing-name.md).
+Creating under a `(name, cloud_id)` that a live config already holds is refused rather than adding a version to it. Import its latest version, edit it and apply to publish the next version, or choose another name. See [Compute Config: Creating Under an Existing Name](./compute-config-existing-name.md).
 
 ## Renaming a compute config, or changing its cloud
 

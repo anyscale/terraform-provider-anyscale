@@ -1,17 +1,16 @@
 ---
-page_title: "Compute Config: Adopting an Existing Name"
+page_title: "Compute Config: Creating Under an Existing Name"
 subcategory: "Concepts & Reference"
 description: |-
-  How to manage a compute config that already exists, now that creating under an existing name is refused: import it, edit it, apply.
+  What to do when creating a compute config under a name already in use is refused: import it, edit it, apply.
 ---
 
-# Compute Config: Adopting an Existing Name
+# Compute Config: Creating Under an Existing Name
 
-`anyscale_compute_config` no longer adopts an existing config when you create one under a name that
-is already in use in the cloud. Earlier versions did: the create call added a new version to the
-existing config and Terraform began managing it. Now the apply fails with "Compute Config Already
-Exists", so a config that was created by the CLI, the console or another state is never taken over
-by accident.
+`anyscale_compute_config` no longer adopts an existing config when you create one under a name already
+in use in the cloud. Before v0.45.0, create added a new version to the existing config and Terraform
+began managing it. Now the apply fails with "Compute Config Already Exists", so a config created by
+the CLI, console or another state is never taken over by accident.
 
 ## Who is affected
 

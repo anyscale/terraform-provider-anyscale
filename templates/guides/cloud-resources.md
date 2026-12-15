@@ -166,22 +166,7 @@ A few concepts are named differently depending on which resource or data source 
   the API, so a real cloud got created and the very next apply failed with a generic "Provider produced
   inconsistent result after apply" error; that's fixed, and the value now round-trips correctly.
 
-Lineage tracking and log ingestion used to be a second case here: the `anyscale_cloud` resource and the
-singular `anyscale_cloud` data source called these `enable_lineage_tracking` and `enable_log_ingestion`,
-while the plural `anyscale_clouds` data source called them `lineage_tracking_enabled` and
-`is_aggregated_logs_enabled` (matching the backend's own field names at the time). This is now unified
-across all three surfaces on `lineage_tracking_enabled` and `aggregated_logs_enabled` — a uniform
-`<noun>_enabled` shape. `lineage_tracking_enabled` only required renaming the resource and singular data
-source, to match what the plural already used. `aggregated_logs_enabled` is a rename on **all three**
-surfaces, including the plural: `is_aggregated_logs_enabled` was the lone `is_`-prefixed name once the
-other two settled on the uniform shape, so it was dropped there too rather than left as a mismatch. This
-is a breaking change for any configuration that set or referenced the old names on any of the three
-surfaces. On the resource, existing state migrates automatically the next time Terraform reads it,
-with no `terraform import` required. The data sources have no persisted state to migrate - they
-simply return the value under its new attribute name on your next read, so there is nothing to do
-beyond updating your configuration and any output references
-(`anyscale_cloud.example.enable_lineage_tracking`, `data.anyscale_clouds.example.clouds[0].is_aggregated_logs_enabled`,
-etc.) to the new names. See CHANGELOG.md for the release this shipped in.
+All three cloud surfaces use `lineage_tracking_enabled` and `aggregated_logs_enabled`.
 
 ## Deprecated and removed attributes
 

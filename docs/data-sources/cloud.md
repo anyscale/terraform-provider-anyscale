@@ -69,7 +69,7 @@ output "cloud_external_id" {
 
 ### Read-Only
 
-- `aggregated_logs_enabled` (Boolean) Whether aggregated log ingestion is enabled for this cloud. Previously named `enable_log_ingestion`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
+- `aggregated_logs_enabled` (Boolean) Whether aggregated log ingestion is enabled for this cloud. See [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
 - `auto_add_user` (Boolean, Deprecated) See [Legacy RBAC deprecation](../guides/rbac.md#legacy-rbac-deprecation). Whether users are automatically added to this cloud.
 - `availability_zones` (List of String) The availability zones considered for this cloud.
 - `cloud_provider` (String) The cloud provider (AWS, GCP, AZURE, or GENERIC).
@@ -82,7 +82,7 @@ output "cloud_external_id" {
 - `is_empty_cloud` (Boolean) Whether this is an empty cloud (created without embedded resource configuration). Null for an Anyscale-hosted cloud, which has no resources to list.
 - `is_k8s` (Boolean) Whether this cloud uses Kubernetes.
 - `is_private_cloud` (Boolean) Whether this cloud is registered as private (see the `anyscale_cloud` resource's `is_private_cloud` for the full explanation). A self-asserted value with no backend verification of actual VPN/PrivateLink connectivity - not a guarantee that private connectivity is actually configured or reachable.
-- `lineage_tracking_enabled` (Boolean) Whether lineage tracking is enabled for this cloud. Previously named `enable_lineage_tracking`; see CHANGELOG.md and [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
+- `lineage_tracking_enabled` (Boolean) Whether lineage tracking is enabled for this cloud. See [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
 - `region` (String) The region where the cloud is deployed.
 - `state` (String) The lifecycle state of the cloud (e.g., ACTIVE, CREATING, FAILED).
 - `status` (String) The operational status of the cloud (e.g., ready, pending, failed).
