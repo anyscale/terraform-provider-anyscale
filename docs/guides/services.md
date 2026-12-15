@@ -125,8 +125,8 @@ the job. A canary that fails afterwards is not acted on: check `canary_version.c
 `UNHEALTHY` in your monitoring step and abort as above.
 
 A GitHub Actions workflow that triggers it. The configuration lives in the repository root with
-remote state storage (a runner has no state of its own); add the `ANYSCALE_CLI_TOKEN` secret and your
-state storage credentials.
+remote state (a CI runner keeps no state of its own); add the `ANYSCALE_CLI_TOKEN` secret and your
+remote state credentials.
 
 ```yaml
 name: service-rollout
