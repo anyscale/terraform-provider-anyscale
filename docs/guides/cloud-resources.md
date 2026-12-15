@@ -72,9 +72,7 @@ A cloud can have several `anyscale_cloud_resource`s, for example a second AWS re
 
 ## Deprecated and removed attributes
 
-### Removed: Kubernetes configuration bookkeeping fields
-
-Since v0.17.0, `kubernetes_config.namespace`, `ingress_host`, `cluster_name`, `context` and `kubeconfig_path` no longer exist on `anyscale_cloud` or `anyscale_cloud_resource`. They were deprecated since v0.1.2 because the provider never sent them to Anyscale and setting them had no effect. Delete all five from your configuration; `terraform plan` and `validate` fail with "Unsupported argument" if any remain. Existing state upgrades automatically on the next plan or apply.
+### Kubernetes fields sent to Anyscale
 
 Only `anyscale_operator_iam_identity`, `zones` and `redis_endpoint` in `kubernetes_config` are sent to Anyscale.
 
