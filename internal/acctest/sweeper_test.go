@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -99,12 +100,21 @@ func resolveSweepMinAge(defaultMinAge time.Duration) (time.Duration, error) {
 // only that run's services and can safely use a zero minimum age.
 const sweepNameContainsEnv = "ANYSCALE_SWEEP_NAME_CONTAINS"
 
-// requireFilterForZeroAge refuses a minimum age of zero (or less) unless a name
-// filter narrows the sweep: with no age floor and no filter, a sweep deletes
-// every matching resource, including ones a live test is still using.
+// runTagFilterPattern is the only name filter a zero min age accepts: one
+// run's tag with both delimiters, as CI builds it ("-r<run id>a<attempt>-").
+// Anything looser, such as "-" or "tfacc-", would select every active test
+// service.
+var runTagFilterPattern = regexp.MustCompile(`^-r[0-9]+a[0-9]+-$`)
+
+// requireFilterForZeroAge refuses a negative min age outright, and a zero min
+// age unless the name filter is exactly one run's tag: with no age floor the
+// filter is the only thing keeping a sweep off services a live test is using.
 func requireFilterForZeroAge(minAge time.Duration, nameContains string) error {
-	if minAge <= 0 && nameContains == "" {
-		return fmt.Errorf("ANYSCALE_SWEEP_MIN_AGE=%s needs %s: with no age floor and no name filter a sweep would delete live test resources", minAge, sweepNameContainsEnv)
+	if minAge < 0 {
+		return fmt.Errorf("ANYSCALE_SWEEP_MIN_AGE=%s is negative", minAge)
+	}
+	if minAge == 0 && !runTagFilterPattern.MatchString(nameContains) {
+		return fmt.Errorf("ANYSCALE_SWEEP_MIN_AGE=0 needs %s set to one run's tag, like -r123a1- (got %q): with no age floor a broader filter would delete live test resources", sweepNameContainsEnv, nameContains)
 	}
 	return nil
 }

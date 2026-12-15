@@ -33,9 +33,18 @@ func init() {
 // that helper is unexported (package provider, this file is package acctest), and a sweeper has
 // no need for the millisecond-injectable timing that helper's unit tests rely on - a real,
 // several-minute bound is the right shape for a background cleanup job.
-const (
+//
+// sweepServiceMaxTerminateWait bounds the whole batch, not each service: every terminate is sent
+// first and one poll loop then waits for all of them, so a slow service cannot starve the rest
+// (a CI cleanup step after a cancel has only a short window). Variables so tests can shorten them.
+//
+// sweepServiceRelistDelay is how long a run-scoped sweep waits before listing again: a create the
+// cancelled test already sent can finish server-side after the first list, and its service would
+// otherwise be missed.
+var (
 	sweepServiceMaxTerminateWait  = 5 * time.Minute
 	sweepServiceTerminatePollTick = 10 * time.Second
+	sweepServiceRelistDelay       = 60 * time.Second
 )
 
 type sweepServiceResult struct {
@@ -83,29 +92,46 @@ func sweepServicesWithClient(ctx context.Context, client *provider.Client, cutof
 
 	log.Printf("[sweep:anyscale_service] listed %d service(s); min-age=%s name-contains=%q", len(services), minAge, nameContains)
 
-	var failures []string
-	swept := 0
-	for _, s := range services {
-		if !serviceSweepSelects(s.Name, nameContains) {
-			continue
+	// A zero min age only exists for a run-scoped sweep (the guard in sharedSweepCutoff requires
+	// the run tag), and there the tag is the authority: a missing or future created_at must not
+	// hide a service that is live and counting against the quota.
+	runScoped := minAge <= 0
+	seen := map[string]bool{}
+	selectFrom := func(all []sweepServiceResult) []sweepServiceResult {
+		var out []sweepServiceResult
+		for _, s := range all {
+			if seen[s.ID] || !serviceSweepSelects(s.Name, nameContains) {
+				continue
+			}
+			if !runScoped {
+				createdAt, perr := time.Parse(time.RFC3339, s.CreatedAt)
+				if perr != nil {
+					log.Printf("[sweep:anyscale_service] skip %s (%s): unparseable created_at %q: %v", s.ID, s.Name, s.CreatedAt, perr)
+					continue
+				}
+				if createdAt.After(cutoff) {
+					log.Printf("[sweep:anyscale_service] skip %s (%s): too young (created %s)", s.ID, s.Name, s.CreatedAt)
+					continue
+				}
+			}
+			seen[s.ID] = true
+			out = append(out, s)
 		}
-
-		createdAt, perr := time.Parse(time.RFC3339, s.CreatedAt)
-		if perr != nil {
-			log.Printf("[sweep:anyscale_service] skip %s (%s): unparseable created_at %q: %v", s.ID, s.Name, s.CreatedAt, perr)
-			continue
-		}
-		if createdAt.After(cutoff) {
-			log.Printf("[sweep:anyscale_service] skip %s (%s): too young (created %s)", s.ID, s.Name, s.CreatedAt)
-			continue
-		}
-
-		if derr := sweepDeleteService(ctx, client, s); derr != nil {
-			failures = append(failures, fmt.Sprintf("%s (%s): %v", s.ID, s.Name, derr))
-			continue
-		}
-		swept++
+		return out
 	}
+	selected := selectFrom(services)
+
+	var relist func() ([]sweepServiceResult, error)
+	if runScoped {
+		relist = func() ([]sweepServiceResult, error) {
+			again, err := listAllServicesForSweep(ctx, client)
+			if err != nil {
+				return nil, err
+			}
+			return selectFrom(again), nil
+		}
+	}
+	swept, failures := sweepDeleteServices(ctx, client, selected, relist)
 
 	log.Printf("[sweep:anyscale_service] swept=%d failed=%d", swept, len(failures))
 	if len(failures) > 0 {
@@ -174,36 +200,83 @@ func TestListAllServicesForSweep_MultiPage(t *testing.T) {
 	}
 }
 
-// sweepDeleteService terminates a leaked test service, waits for it to reach TERMINATED (DELETE
-// 400s otherwise), then deletes the record. Mirrors the resource's own Delete lifecycle.
-func sweepDeleteService(ctx context.Context, client *provider.Client, s sweepServiceResult) error {
+// sweepDeleteServices terminates leaked test services, waits for them to reach TERMINATED (DELETE
+// 400s otherwise), then deletes the records. Mirrors the resource's own Delete lifecycle, in three
+// phases so the wait is shared: send every terminate, poll all of them against one deadline, then
+// delete. It returns how many were removed and one message per failure.
+func sweepDeleteServices(ctx context.Context, client *provider.Client, selected []sweepServiceResult, relist func() ([]sweepServiceResult, error)) (int, []string) {
+	var failures []string
 	if isSweepDryRun() {
-		log.Printf("[sweep:anyscale_service] DRY-RUN would TERMINATE+DELETE %s (%s)", s.ID, s.Name)
-		return nil
+		for _, s := range selected {
+			log.Printf("[sweep:anyscale_service] DRY-RUN would TERMINATE+DELETE %s (%s)", s.ID, s.Name)
+		}
+		return len(selected), nil
 	}
 
-	if s.CurrentState != "TERMINATED" {
+	pending, ready, failures := terminateServicesForSweep(ctx, client, selected)
+
+	// Late-create race: after a cancel, a create that was already sent can finish after the first
+	// list. Wait, list again by the same filter, and terminate whatever is new.
+	if relist != nil {
+		select {
+		case <-ctx.Done():
+		case <-time.After(sweepServiceRelistDelay):
+		}
+		more, err := relist()
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("second list: %v", err))
+		} else if len(more) > 0 {
+			log.Printf("[sweep:anyscale_service] second list found %d more matching service(s)", len(more))
+			p2, r2, f2 := terminateServicesForSweep(ctx, client, more)
+			pending, ready, failures = append(pending, p2...), append(ready, r2...), append(failures, f2...)
+		}
+	}
+
+	terminated, stuck := waitForServicesTerminatedForSweep(ctx, client, pending)
+	ready = append(ready, terminated...)
+	for id, msg := range stuck {
+		failures = append(failures, fmt.Sprintf("%s: %s", id, msg))
+	}
+
+	swept := 0
+	for _, s := range ready {
+		if err := sweepDeleteServiceRecord(ctx, client, s); err != nil {
+			failures = append(failures, fmt.Sprintf("%s (%s): %v", s.ID, s.Name, err))
+			continue
+		}
+		swept++
+	}
+	return swept, failures
+}
+
+// terminateServicesForSweep sends a terminate for every service not already TERMINATED, without
+// waiting. pending are the accepted ones, ready the already terminated, failures the rest.
+func terminateServicesForSweep(ctx context.Context, client *provider.Client, selected []sweepServiceResult) (pending, ready []sweepServiceResult, failures []string) {
+	for _, s := range selected {
+		if s.CurrentState == "TERMINATED" {
+			ready = append(ready, s)
+			continue
+		}
 		resp, err := client.DoRequest(ctx, "POST", fmt.Sprintf("/api/v2/services-v2/%s/terminate", s.ID), nil)
 		if err != nil {
-			return fmt.Errorf("terminate: %w", err)
+			failures = append(failures, fmt.Sprintf("%s (%s): terminate: %v", s.ID, s.Name, err))
+			continue
 		}
 		_ = resp.Body.Close()
-
 		switch resp.StatusCode {
 		case http.StatusAccepted:
-			if err := waitForServiceTerminatedForSweep(ctx, client, s.ID); err != nil {
-				return err
-			}
+			pending = append(pending, s)
 		case http.StatusNotFound:
-			// Already gone (terminated+deleted out-of-band) - matches the resource's own Delete
-			// handling; nothing left to wait for or delete.
+			// Already gone (terminated+deleted out-of-band) - nothing left to wait for or delete.
 			log.Printf("[sweep:anyscale_service] %s (%s) already gone at terminate", s.ID, s.Name)
-			return nil
 		default:
-			return fmt.Errorf("terminate: unexpected status %d", resp.StatusCode)
+			failures = append(failures, fmt.Sprintf("%s (%s): terminate: unexpected status %d", s.ID, s.Name, resp.StatusCode))
 		}
 	}
+	return pending, ready, failures
+}
 
+func sweepDeleteServiceRecord(ctx context.Context, client *provider.Client, s sweepServiceResult) error {
 	resp, err := client.DoRequest(ctx, "DELETE", fmt.Sprintf("/api/v2/services-v2/%s", s.ID), nil)
 	if err != nil {
 		return fmt.Errorf("delete: %w", err)
@@ -218,46 +291,73 @@ func sweepDeleteService(ctx context.Context, client *provider.Client, s sweepSer
 	return fmt.Errorf("delete: unexpected status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
 }
 
-// waitForServiceTerminatedForSweep polls a service until its current_state reaches TERMINATED, a
-// 404 (already gone), or sweepServiceMaxTerminateWait elapses.
-func waitForServiceTerminatedForSweep(ctx context.Context, client *provider.Client, serviceID string) error {
+// waitForServicesTerminatedForSweep polls every service in pending until each reaches TERMINATED
+// (returned, ready to delete), answers 404 (gone, dropped), or the one shared
+// sweepServiceMaxTerminateWait deadline passes. Services still not terminated by then, and any
+// whose poll errors, come back in stuck keyed by ID with the reason.
+func waitForServicesTerminatedForSweep(ctx context.Context, client *provider.Client, pending []sweepServiceResult) ([]sweepServiceResult, map[string]string) {
 	deadline := time.Now().Add(sweepServiceMaxTerminateWait)
-	for {
-		resp, err := client.DoRequest(ctx, "GET", fmt.Sprintf("/api/v2/services-v2/%s", serviceID), nil)
-		if err != nil {
-			return fmt.Errorf("poll for termination: %w", err)
+	var terminated []sweepServiceResult
+	stuck := map[string]string{}
+	lastState := map[string]string{}
+	for len(pending) > 0 {
+		var still []sweepServiceResult
+		for _, s := range pending {
+			state, gone, err := pollServiceStateForSweep(ctx, client, s.ID)
+			switch {
+			case err != nil:
+				stuck[s.ID] = fmt.Sprintf("(%s) poll for termination: %v", s.Name, err)
+			case gone:
+				log.Printf("[sweep:anyscale_service] %s (%s) gone while terminating", s.ID, s.Name)
+			case state == "TERMINATED":
+				terminated = append(terminated, s)
+			default:
+				lastState[s.ID] = state
+				still = append(still, s)
+			}
 		}
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-
-		if resp.StatusCode == http.StatusNotFound {
-			return nil
+		pending = still
+		if len(pending) == 0 {
+			break
 		}
-		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("poll for termination: unexpected status %d", resp.StatusCode)
-		}
-
-		var page struct {
-			Result struct {
-				CurrentState string `json:"current_state"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal(body, &page); err != nil {
-			return fmt.Errorf("parse termination poll response: %w", err)
-		}
-		if page.Result.CurrentState == "TERMINATED" {
-			return nil
-		}
-
 		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for service %s to terminate (currently %s)",
-				sweepServiceMaxTerminateWait, serviceID, page.Result.CurrentState)
+			for _, s := range pending {
+				stuck[s.ID] = fmt.Sprintf("(%s) timed out after %s waiting to terminate (currently %s)", s.Name, sweepServiceMaxTerminateWait, lastState[s.ID])
+			}
+			break
 		}
-
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			for _, s := range pending {
+				stuck[s.ID] = fmt.Sprintf("(%s) %v", s.Name, ctx.Err())
+			}
+			return terminated, stuck
 		case <-time.After(sweepServiceTerminatePollTick):
 		}
 	}
+	return terminated, stuck
+}
+
+func pollServiceStateForSweep(ctx context.Context, client *provider.Client, serviceID string) (state string, gone bool, err error) {
+	resp, err := client.DoRequest(ctx, "GET", fmt.Sprintf("/api/v2/services-v2/%s", serviceID), nil)
+	if err != nil {
+		return "", false, err
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return "", true, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", false, fmt.Errorf("unexpected status %d", resp.StatusCode)
+	}
+	var page struct {
+		Result struct {
+			CurrentState string `json:"current_state"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return "", false, fmt.Errorf("parse response: %w", err)
+	}
+	return page.Result.CurrentState, false, nil
 }

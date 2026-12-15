@@ -392,16 +392,22 @@ var runTagPattern = regexp.MustCompile(`^[a-z0-9]{1,24}$`)
 // "<slug>-<tag>" when it is set, for use as UniqueName's slug. The tag must be
 // 1-24 lowercase letters or digits: it ends up inside a service name and is
 // matched by a substring filter, so anything looser could match another run.
-func RunTaggedSlug(slug string) string {
-	return runTaggedSlug(slug, os.Getenv(runTagEnv))
+// A bad tag fails only the calling test.
+func RunTaggedSlug(t *testing.T, slug string) string {
+	t.Helper()
+	tagged, err := runTaggedSlug(slug, os.Getenv(runTagEnv))
+	if err != nil {
+		t.Fatalf("%v", err)
+	}
+	return tagged
 }
 
-func runTaggedSlug(slug, tag string) string {
+func runTaggedSlug(slug, tag string) (string, error) {
 	if tag == "" {
-		return slug
+		return slug, nil
 	}
 	if !runTagPattern.MatchString(tag) {
-		panic(fmt.Sprintf("%s must be 1-24 lowercase letters or digits, got %q", runTagEnv, tag))
+		return "", fmt.Errorf("%s must be 1-24 lowercase letters or digits, got %q", runTagEnv, tag)
 	}
-	return slug + "-" + tag
+	return slug + "-" + tag, nil
 }

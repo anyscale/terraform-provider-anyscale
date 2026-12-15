@@ -298,6 +298,10 @@ jobs:
         # Same docs-only skip and hermetic mode as "Acceptance Tests - Data
         # Sources" above - see that step's comment.
         if: matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true'
+        # Time budget against the job's timeout-minutes (40): setup ~3 + this step
+        # 28 + the cleanup step 8 = 39. go test's own timeout (25m) fires before
+        # the step's, so the job is never killed with the cleanup still waiting.
+        timeout-minutes: 28
         env:
           ANYSCALE_CLI_TOKEN: ${{ secrets.ANYSCALE_CLI_TOKEN }}
           ANYSCALE_TEST_CREATE_CLOUD: 1
@@ -316,10 +320,10 @@ jobs:
           cd internal/acctest
           export TF_ACC=1
           set +e
-          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 35m -test.parallel 4 \
+          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 25m -test.parallel 4 \
             -test.run "$REAL_SERVICE_ACCTESTS" > /tmp/acctest-real-service.log 2>&1 &
           bg_pid=$!
-          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 35m -test.parallel 4 \
+          "$RUNNER_TEMP/acctest.test" -test.v -test.timeout 25m -test.parallel 4 \
             -test.run '^TestAcc[A-Za-z]+Resource' \
             -test.skip "$CONTAINER_IMAGE_ACCTESTS|$REAL_SERVICE_ACCTESTS" 2>&1 | tee /tmp/acctest.log
           main_rc=${PIPESTATUS[0]}
@@ -345,6 +349,9 @@ jobs:
         # trailing "-" stop r1a1 from matching r1a10. A failed terminate fails
         # this step.
         if: always() && matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true' && steps.creds.outputs.withheld != 'true'
+        # Lists, terminates, waits 60s, lists again for late creates, then waits up
+        # to 5m for TERMINATED: about 7m at most.
+        timeout-minutes: 8
         env:
           ANYSCALE_CLI_TOKEN: ${{ secrets.ANYSCALE_CLI_TOKEN }}
           ANYSCALE_SWEEP_NAME_CONTAINS: -r${{ github.run_id }}a${{ github.run_attempt }}-
@@ -354,7 +361,7 @@ jobs:
           # fixture cloud's ID and this repository is public: print only the
           # service lines, and redact cloud IDs from anything shown on failure.
           set +e
-          TF_ACC=1 go test ./internal/acctest/ -v -timeout 20m \
+          TF_ACC=1 go test ./internal/acctest/ -v -timeout 7m \
             -sweep=anyscale -sweep-run=anyscale_service > /tmp/service-cleanup.log 2>&1
           rc=$?
           set -e

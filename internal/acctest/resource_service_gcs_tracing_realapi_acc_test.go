@@ -58,7 +58,7 @@ func TestAccServiceResource_GcsTracingWriteThroughRealAPIResource(t *testing.T) 
 
 	const buildID = "anyscaleray2561-slim-py312-cu129"
 	const workingDir = "https://github.com/anyscale/first-service/archive/refs/heads/main.zip"
-	name := UniqueName(t, RunTaggedSlug("gcs-tracing"))
+	name := UniqueName(t, RunTaggedSlug(t, "gcs-tracing"))
 
 	cfg := func(strategy, marker, attrs string) string {
 		return fmt.Sprintf(`
