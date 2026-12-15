@@ -17,3 +17,8 @@ data-source/anyscale_clouds: Drop the rename history from the `aggregated_logs_e
 release-note:changed
 resource/anyscale_container_image_registry: Drop the upgrade history from the `id` description.
 ```
+
+```
+release-note:changed
+resource/anyscale_compute_config: Rename the guide link in the `name` description to match the guide's new title.
+```
