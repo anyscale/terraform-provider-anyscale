@@ -1,4 +1,4 @@
 ```
 release-note:changed
-provider: The cloud-resources guide now says that when a cloud's `compute_stack` already reports `K8S`, `terraform apply -replace` alone clears an `is_k8s = false` mismatch.
+provider: The cloud-resources guide now says that on a cloud whose configuration declares its own `kubernetes_config`, `terraform apply -replace` alone clears an `is_k8s = false` mismatch.
 ```
