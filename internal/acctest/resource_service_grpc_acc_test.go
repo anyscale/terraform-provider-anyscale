@@ -78,6 +78,7 @@ func TestAccServiceResource_GrpcServiceNamesSent_MockServer(t *testing.T) {
 // TestAccServiceResource_GrpcServiceNamesCapValidated: the backend's limit (one name with bearer
 // auth, two without) is enforced at plan time.
 func TestAccServiceResource_GrpcServiceNamesCapValidated(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-grpc-cap"
@@ -102,6 +103,7 @@ func TestAccServiceResource_GrpcServiceNamesCapValidated(t *testing.T) {
 
 // TestAccServiceResource_InPlaceRejectsGrpcChange: IN_PLACE ignores the service config.
 func TestAccServiceResource_InPlaceRejectsGrpcChange(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const name = "parity-grpc-inplace"
