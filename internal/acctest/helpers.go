@@ -44,7 +44,7 @@ func CreateEphemeralTestProjectForCloud(t *testing.T, parentCloudID string) (pro
 	}
 
 	projectName = UniqueName(t, "project")
-	t.Logf("Creating ephemeral test project: %s (parent cloud: %s)", projectName, parentCloudID)
+	t.Logf("Creating ephemeral test project: %s", projectName)
 
 	createReq := struct {
 		Name          string `json:"name"`

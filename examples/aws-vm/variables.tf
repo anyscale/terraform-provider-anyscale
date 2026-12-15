@@ -63,7 +63,7 @@ variable "is_private_cloud" {
 }
 
 variable "auto_add_user" {
-  description = "Whether to automatically add org users to the cloud. Set true only in orgs not yet converted to role bindings; a converted org rejects it at apply."
+  description = "Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it false or omit it in an organization converted to role bindings."
   type        = bool
   default     = false
 }

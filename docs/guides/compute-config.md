@@ -7,55 +7,27 @@ description: |-
 
 # Compute Config: Versioning, Identity, and Write-Only Fields
 
-This guide covers how [`anyscale_compute_config`](../resources/compute_config.md) (resource) and
-[`anyscale_compute_config`](../data-sources/compute_config.md) (data source) actually behave: how
-the versioning model separates a stable identity (`id`, `name`) from an advancing version
-(`config_id`, `version`, `name_version`), why renaming a compute config and changing its cloud are
-handled differently, the difference between `resources` and `required_resources`, which fields are
-write-only at the top level but readable per node, and what import and the data source do and don't
-recover.
+How [`anyscale_compute_config`](../resources/compute_config.md) (resource) and [`anyscale_compute_config`](../data-sources/compute_config.md) (data source) behave beyond the schema table: versioning, renaming and changing the cloud, `resources` versus `required_resources`, write-only fields, and what import and the data source recover.
 
-For a compute config created as part of a full setup, see the [Create a VM
-Cloud](./create-a-vm-cloud.md) getting-started walkthrough.
+For a compute config created as part of a full setup, see the [Create a VM Cloud](./create-a-vm-cloud.md) walkthrough.
 
 ## Versioning model
 
-Anyscale compute configs are versioned, not mutated in place. A few attributes carry the identity
-versus the version:
+Anyscale compute configs are versioned rather than mutated. Editing almost any attribute (`flags`, `head_node`, `worker_nodes`, `min_resources`, and so on) publishes a **new version** under the same name, which Terraform treats as an in-place update, never a replacement, and the previous version stays in your organization's history, superseded but not archived. Only destroying or replacing the resource archives.
 
-- `id` and `name` are the same value and stay stable for the life of the resource — this is what
-  Terraform tracks the resource by, and what you reference from other resources or data sources.
-- `config_id` is the version-specific API identifier. It changes every time the compute config gets a
-  new version.
-- `version` is the version number, and `name_version` is `name` and `version` formatted as
-  `name:version` — the format the Anyscale APIs expect when you need to reference an exact version
-  rather than whatever is latest.
+Identity and version are separate attributes:
 
-Changing almost any attribute (`flags`, `head_node`, `worker_nodes`, `min_resources`, and so on)
-updates the resource by creating a **new version** of the compute config under the same name:
-`config_id` and `version` advance, `id` and `name` do not change, and the change applies in place from
-Terraform's point of view — no plan-time replacement. The previous version is not automatically
-archived when this happens; it stays in your organization's compute config history, superseded but not
-deleted. Only destroying or replacing the resource archives a version.
+- `id` and `name` are the same value and stay stable for the life of the resource. Terraform tracks the resource by them; reference them from other resources or data sources.
+- `config_id` identifies one version and changes with every new version.
+- `version` is the version number, and `name_version` is `name:version`, the format Anyscale APIs expect for an exact version rather than the latest.
 
-Archiving is scoped to the whole `(name, cloud_id)` lineage, not just the one version Terraform happens to
-be tracking: destroying or replacing this resource archives **every** version under that name, including any
-version a teammate or the CLI/console created out-of-band that Terraform never knew about. There is no way
-to archive a single version in isolation — archiving a name always takes its entire history with it.
+A new version is a full specification: Terraform sends only the fields it manages, and Anyscale sets the rest to its defaults, the same as a CLI-created version.
 
-If a compute config is archived outside Terraform — through the Anyscale CLI or web console — the next
-`plan` or `apply` detects this and removes it from state, the same as any other resource that
-disappears out from under Terraform. The create that follows then fails, because an archived config keeps
-its name for good: archiving retires the name for that cloud, so it cannot be reused or re-imported.
-Declare the resource under a name that cloud has never used.
+Archiving covers every version under a `(name, cloud_id)`. Destroying or replacing the resource archives all of them, including versions a teammate or the CLI or console created outside Terraform. A single version cannot be archived alone.
 
-Creating under a `(name, cloud_id)` that a live config already holds is refused too, rather than adding a
-version to that config: import its latest version, edit it, and apply to publish the next version, or
-choose another name. See [Compute Config: Adopting an Existing
-Name](./compute-config-existing-name.md).
+An archived config keeps its name for good, so the name cannot be reused or re-imported. If a config is archived outside Terraform, the next `plan` or `apply` removes it from state; the create that follows then fails. Declare the resource under a name that cloud has never used.
 
-A new version is a full specification: Terraform sends only the fields this resource manages, and
-Anyscale sets the rest to its defaults, the same as a CLI-driven version.
+Creating under a `(name, cloud_id)` that a live config already holds is refused rather than adding a version to it. Import its latest version, edit it and apply to publish the next version, or choose another name. See [Compute Config: Adopting an Existing Name](./compute-config-existing-name.md).
 
 ## Renaming a compute config, or changing its cloud
 

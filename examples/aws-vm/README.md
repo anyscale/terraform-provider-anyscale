@@ -112,7 +112,7 @@ infrastructure a plain `terraform apply` creates.
 | `customer_ingress_cidr_ranges` | CIDR block allowed through the security group on 443 | *(required, no default)* |
 | `cloud_name` | Name of the Anyscale cloud shell (and its attached cloud resource) | `tf-aws-vm-test` |
 | `is_private_cloud` | Whether the cloud shell and its attached resource are private | `false` |
-| `auto_add_user` | Whether to automatically add org users to the cloud. Set `true` only in orgs not yet converted to role bindings; a converted org rejects it at apply | `false` |
+| `auto_add_user` | Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it `false` or omit it in an organization converted to role bindings. | `false` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for AWS resource names; must be unique per scenario/run, max 30 chars | `as-aws-vm-` |
 | `anyscale_s3_force_destroy` | Allow `terraform destroy` to remove a non-empty S3 bucket | `true` |
