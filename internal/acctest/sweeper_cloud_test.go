@@ -160,18 +160,23 @@ func sweepClouds(region string) error {
 		return nil
 	}
 
-	minAge, err := resolveSweepMinAge(defaultSweepMinAge)
+	cutoff, minAge, err := sharedSweepCutoff()
 	if err != nil {
 		return err
 	}
+	return sweepCloudsWithClient(context.Background(), client, cutoff, minAge)
+}
 
-	ctx := context.Background()
+func sweepCloudsWithClient(ctx context.Context, client *provider.Client, cutoff time.Time, minAge time.Duration) error {
 	clouds, err := listAllCloudsForSweep(ctx, client)
 	if err != nil {
 		return fmt.Errorf("list clouds: %w", err)
 	}
 
-	now := time.Now().UTC()
+	// Age is measured from the shared sweep instant (cutoff + minAge), not
+	// from now: the cloud sweep runs after its children's sweeps, and a later
+	// clock would delete a cloud whose young child was skipped.
+	now := cutoff.Add(minAge).UTC()
 	var failures []string
 	var tally cloudSweepTally
 

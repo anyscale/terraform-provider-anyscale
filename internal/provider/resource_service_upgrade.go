@@ -337,14 +337,16 @@ func upgradeServiceResourceStateV0toV1(ctx context.Context, req resource.Upgrade
 		CanaryVersion:            priorState.CanaryVersion,
 		ServiceStatusChecklist:   priorState.ServiceStatusChecklist,
 		// Attributes added after v1 have no v0 source; the first refresh fills them.
-		QueryAuthTokenEnabled: types.BoolNull(),
-		GRPCServiceNames:      types.ListNull(types.StringType),
-		EnvVars:               types.MapNull(types.StringType),
-		ImageURI:              types.StringNull(),
-		RegistryLoginSecret:   types.StringNull(),
-		VersionName:           types.StringNull(),
-		CanaryPercent:         types.Int64Null(),
-		Stopped:               types.BoolNull(),
+		QueryAuthTokenEnabled:       types.BoolNull(),
+		GRPCServiceNames:            types.ListNull(types.StringType),
+		EnvVars:                     types.MapNull(types.StringType),
+		ImageURI:                    types.StringNull(),
+		RegistryLoginSecret:         types.StringNull(),
+		VersionName:                 types.StringNull(),
+		CanaryPercent:               types.Int64Null(),
+		RayGCSExternalStorageConfig: types.ObjectNull(serviceRayGCSAttrTypes),
+		TracingConfig:               types.ObjectNull(serviceTracingAttrTypes),
+		Stopped:                     types.BoolNull(),
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
