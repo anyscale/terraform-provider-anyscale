@@ -7,32 +7,17 @@
 [![Terraform Version][badge-terraform]](https://github.com/hashicorp/terraform/releases)
 [![Downloads][badge-downloads]](https://registry.terraform.io/providers/anyscale/anyscale/latest)
 
-> [!WARNING]
-> ## Beta / Use at Your Own Risk
+> [!NOTE]
+> This provider is in beta, before its first stable (1.0) release. A minor release can include
+> breaking changes - a plan diff on an existing configuration, or a replaced resource - so pin a
+> version and read the [changelog](CHANGELOG.md) before you upgrade.
 >
-> This Terraform provider is currently in **beta** and is intended for
-> **evaluation, experimentation, and early feedback**.
->
-> **Do not rely on this provider for production infrastructure.**
->
-> Expect:
->
-> - Breaking changes between releases
-> - Incomplete API coverage
-> - Missing features and documentation
-> - Bugs that may result in failed or partial infrastructure changes
-> - State compatibility changes without notice
->
-> Use this provider **at your own risk**.
+> Some Anyscale API areas are not covered yet; [Current Beta Capabilities](#current-beta-capabilities)
+> lists what is. To report a problem, see [Feedback](#feedback).
 
 A Terraform provider for managing Anyscale resources using the Anyscale API v2.
 
-This provider is currently in **beta**. APIs, resource schemas, behavior,
-and Terraform state compatibility may change before the first stable release.
-
-We welcome bug reports and feedback as the provider evolves toward a stable v1.0 release.
-
-This beta provider requires Terraform v1.10 or newer.
+This provider requires Terraform v1.10 or newer.
 
 ```hcl
 terraform {
@@ -162,8 +147,8 @@ provider "anyscale" {
 ## Examples
 
 > [!NOTE]
-> These examples demonstrate provider functionality during beta. They are
-> not production reference architectures.
+> The examples are starting points. Review sizing, networking and access before using one for a
+> real workload.
 
 See the [`examples/`](examples/) directory for complete, working examples:
 
