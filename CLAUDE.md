@@ -304,11 +304,12 @@ does recover it at import). The *derivation* that makes that shape dangerous doe
 Traced on both halves, each with a positive control proving the search could match real code:
 
 - Backend: `_populate_missing_derived_values`
-  (`backend/server/api/base/resources/clouds_resource.py:2572`) dispatches only on AWS and GCP and
+  (`backend/server/api/base/resources/clouds_resource.py`) dispatches only on AWS and GCP and
   writes only `aws_config`/`gcp_config`. No server-side assignment to `kubernetes_config.zones`
-  exists anywhere. (Control: `aws_config.zones = …` is found at `:2619`.)
+  exists anywhere. (Control: `aws_config.zones = …` is found in `_populate_aws_values`, which it calls.)
 - CLI: no client-side derivation of Kubernetes zones. (Control: the AWS subnet→AZ resolution in
-  `frontend/cli/anyscale/util.py:409` and `:918` is found.)
+  `get_availability_zones` and `prepare_cloudformation_template` in
+  `frontend/cli/anyscale/util.py` is found.)
 - Provider: K8S zones are sent only when the practitioner declares them
   (`expandKubernetesConfig` in `resource_cloud_resource.go`), and `stringListOrNull` maps an empty
   API list to **null**, so an undeclared value cannot come back as a phantom diff.
@@ -330,16 +331,19 @@ are order-sensitive, so a recovered `RequiresReplace` list whose element order d
 would force replacement on import. It does not happen: the backend preserves order end to end, and
 nothing sorts. `security_group_ids` → `aws_security_groups`, `firewall_policy_names` →
 `gcp_firewall_policy_ids`, and the GCP subnet list → `gcp_subnet_ids` are all
-`Column(PSQL_JSONB())` (`server/database/models/models.py:1220`, `:1246`, `:1226`/`:1250`), and JSON
+`Column(PSQL_JSONB())` (`aws_security_groups` and `gcp_subnet_ids` on `CloudResourceModel`, `gcp_firewall_policy_ids` and
+`gcp_subnet_ids` on `CloudResourceGCPModel`, all in `server/database/models/models.py`), and JSON
 array element order is preserved by definition — that part is documented, undisputed PostgreSQL
 behavior, so it is asserted rather than re-tested. Writes go through `list(...)`
-(`cloud_resources_dao.py:317`) and protobuf `repeated`/`extend()` (`:841`); the read helper
-`optional_sqlalchemy_json_to_optional_list_of_strings` (`server/util.py:344`) returns `list(obj)`
+(`transform_cloud_resource_model_to_cloud_resource_record` in `cloud_resources_dao.py`) and protobuf
+`repeated`/`extend()` (`update_or_create_cloud_resource` in the same file); the read helper
+`optional_sqlalchemy_json_to_optional_list_of_strings` (`server/util.py`) returns `list(obj)`
 with no sort. A controlled search found **no** sorting applied to any of these lists (control: a
-`sorted(` call *is* found at `resource_tags_dao.py:123`, so the pattern matches real code).
+`sorted(` call *is* found in `validate_and_filter_resource_tags` in `resource_tags_dao.py`, so the pattern matches real code).
 `kubernetes_config.zones` is immune for the stronger reason above — the backend never writes it at
 all. Corroborating: the backend's own drift check compares
-`resource.security_group_ids == record.aws_security_groups` (`cloud_resources_dao.py:259`), a Python
+`resource.security_group_ids == record.aws_security_groups` (`validate_aws_cloud_resource_proto_values` in
+`cloud_resources_dao.py`), a Python
 list equality that is itself order-sensitive, so unstable order would break the control plane before
 it broke us.
 
