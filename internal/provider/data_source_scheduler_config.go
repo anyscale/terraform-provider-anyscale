@@ -52,14 +52,14 @@ func schedulerConfigDataSourceSelectorAttributes(what string) map[string]schema.
 
 func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads the active [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules, and recycle policy that govern how workloads are admitted and where they run.\n\n" +
-			"~> **Beta.** The Anyscale Scheduler is a beta product and its configuration fields may change.\n\n" +
-			"This data source takes no arguments. An organization has at most one active scheduler config and the API token already scopes the request to an organization, so there is nothing to select on - and for the same reason there is no plural variant. Versions are not addressable either: the API serves only the active config, so this always reads the current one and reports its number in `version`.\n\n" +
-			"~> **Errors when no config exists.** If the organization has never applied a scheduler config, this fails rather than returning an empty document - an empty read would be indistinguishable from a config with every section unset. Create one with the `anyscale_scheduler_config` resource, or in the Anyscale console.\n\n" +
-			"~> **Errors when the scheduler is disabled.** If the Anyscale Scheduler is not enabled for your organization, the read fails with an actionable message rather than an empty result. Unlike the resource's refresh, which leaves prior state untouched, there is no prior state here to fall back to.\n\n" +
-			"~> **Reading a config this same configuration applies.** Terraform may read a data source during plan, before the `anyscale_scheduler_config` resource in the same configuration has applied. If you read a config your own configuration manages, add `depends_on = [anyscale_scheduler_config.<name>]` so the read is deferred to apply; otherwise the first plan errors with \"no active scheduler config\" or returns the previous version.\n\n" +
+		MarkdownDescription: "Reads the active [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy.\n\n" +
+			"~> **Beta.** The Anyscale Scheduler is a beta product and its fields may change.\n\n" +
+			"This data source takes no arguments: an organization has at most one active config and the token already scopes the request, which is also why there is no plural variant. Only the active config is served, so `version` reports its number.\n\n" +
+			"~> **Fails when no config exists.** If the organization has never applied one, this fails rather than returning an empty document, which would be indistinguishable from a config with every section unset. Create one with the `anyscale_scheduler_config` resource, or in the console.\n\n" +
+			"~> **Fails when the Scheduler is disabled.** The read fails with an actionable message rather than an empty result.\n\n" +
+			"~> **Reading a config this configuration applies.** Terraform may read a data source during plan, before the resource in the same configuration has applied. If you read a config your own configuration manages, add `depends_on = [anyscale_scheduler_config.<name>]`, or the first plan errors with \"no active scheduler config\" or returns the previous version.\n\n" +
 			"Sections the config does not set - `resource_flavors`, `resource_queues`, `scheduling_rules`, `recycle_policy` - read back as `null`, never as an empty list.\n\n" +
-			"-> **A note on naming.** You may also see this called the **Global Resource Scheduler (GRS)** - the Anyscale CLI help text and some API error messages still use that name. They are the same product.",
+			"-> **A note on naming.** You may also see this called the **Global Resource Scheduler (GRS)** - the CLI help and some API errors still use that name. They are the same product.",
 		Attributes: map[string]schema.Attribute{
 			"version": schema.Int64Attribute{
 				Computed:            true,
