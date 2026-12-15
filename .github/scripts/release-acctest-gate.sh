@@ -79,11 +79,12 @@ self_test() {
   local f
   for f in docs/resources/cloud.md examples/resources/x/resource.tf README.md CHANGELOG.md \
            guides/a.md .changelog/441.txt templates/index.md.tmpl \
-           .claude/settings.json .claude/hooks/release-gate.sh; do
+           .claude/settings.json .claude/hooks/release-gate.sh .pre-commit-config.yaml; do
     is_docs_only_path "$f" || { echo "self-test: '$f' should be docs-only" >&2; exit 1; }
   done
   for f in internal/provider/provider.go main.go go.mod Makefile .github/workflows/ci.yml \
-           .github/scripts/release-acctest-gate.sh .golangci.yml tools/changelog-build/main.go; do
+           .github/scripts/release-acctest-gate.sh .github/scripts/check-doc-paths.sh \
+           .golangci.yml tools/changelog-build/main.go; do
     is_docs_only_path "$f" && { echo "self-test: '$f' must NOT be docs-only" >&2; exit 1; }
   done
   echo "self-test ok ($n exclusions)"

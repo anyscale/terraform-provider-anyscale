@@ -45,7 +45,7 @@ workflow; for building, testing, and project layout see the [README](README.md#d
    | `example-width` | registry `examples/` | a line is wider than 72 columns |
    | `doc-paths` | contributor docs, `templates/`, `docs/decisions/`, `.github/` | a repo path or relative link does not exist |
    | `terraform_fmt`, `terraform_tflint` | `*.tf` | formatting or lint findings |
-7. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, or a `*.md` file, CI's
+7. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, `.pre-commit-config.yaml`, or a `*.md` file, CI's
    `ci (acctest-*)` checks skip the real-infra test run and report success
    immediately instead (see `.github/workflows/ci.yml`'s "Detect docs-only diff" step) — this is
    expected, not a stuck check. Real acceptance-test coverage for these paths still runs daily via
