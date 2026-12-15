@@ -234,13 +234,21 @@ its changelog section the same way (`make changelog-release VERSION=1.2.3-rc1`).
   failing step's log includes the exact remediation command (description-only `gh release edit`;
   assets and signatures are untouched), but it points at `release-notes.md`, which exists only on
   the runner that published the release. To repair it afterwards, rebuild the same file locally
-  from the tag's changelog plus the verification footer, then edit the release:
+  from the tag's own files, then edit the release. Run this from the repository root; reading the
+  tag keeps a working copy that has moved on from changing the result, and `set -e` stops before
+  `gh release edit` if any step fails (the steps are chained with `&&` as well, so a shell that
+  does not honour `set -e` still stops):
   ```bash
+  set -euo pipefail
   VERSION=x.y.z
-  go run ./tools/changelog-build -extract "$VERSION" -notes-out notes.md
-  printf '\n' >> notes.md
-  cat .github/release-notes-verify-footer.md >> notes.md
-  gh release edit "v${VERSION}" --notes-file notes.md
+  TMP="$(mktemp -d)"
+  git show "v${VERSION}:CHANGELOG.md" > "$TMP/CHANGELOG.md" &&
+  go run ./tools/changelog-build -changelog "$TMP/CHANGELOG.md" -extract "$VERSION" \
+    -notes-out "$TMP/notes.md" &&
+  test -s "$TMP/notes.md" &&
+  printf '\n' >> "$TMP/notes.md" &&
+  git show "v${VERSION}:.github/release-notes-verify-footer.md" >> "$TMP/notes.md" &&
+  gh release edit "v${VERSION}" --notes-file "$TMP/notes.md"
   ```
 - **A local dry-run before tagging** to catch config problems without touching anything remote:
   ```bash
