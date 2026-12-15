@@ -248,6 +248,9 @@ expect_empty_plan "plan after apply" "$state"
 
 # Every managed anyscale_cloud and anyscale_cloud_resource, at any module depth, as
 # "<type>\t<address>\t<import id>", clouds first so each cloud resource imports after its cloud.
+# An address or ID holding a control character is rejected here, before the TSV: a trailing
+# newline would be stripped by the command substitution and a tab trimmed by `read`, so a later
+# check would never see it.
 # Walks modules only (child_modules), never resource values, which can hold keys named
 # "resources" themselves.
 anyscale_resources=$(terraform show -json "$state" | jq -r '
@@ -259,7 +262,9 @@ anyscale_resources=$(terraform show -json "$state" | jq -r '
         and ([.values.aws_config, .values.gcp_config, .values.kubernetes_config]
              | all(. == null or . == []))
      then "\(.values.id):empty" else .values.id end) as $import_id
-  | "\(.type)\t\(.address)\t\($import_id)"') || fail "could not list anyscale resources in state"
+  | if ([.address, $import_id] | any(explode | any(. < 32 or . == 127)))
+    then error("address or import ID holds a control character: \(.address | @json)")
+    else "\(.type)\t\(.address)\t\($import_id)" end') || fail "could not list anyscale resources in state"
 if [ "${SCENARIO_NO_CLOUD:-0}" = "1" ]; then
   [ -z "$anyscale_resources" ] || fail "SCENARIO_NO_CLOUD=1, but the state holds a cloud: $anyscale_resources"
   step "destroy (no cloud in this scenario: import round-trip and cloud check skipped)"
