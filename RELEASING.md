@@ -232,7 +232,16 @@ its changelog section the same way (`make changelog-release VERSION=1.2.3-rc1`).
   *published* body is empty — but only after the fact, since the release already exists by then;
   treat it like any other post-publish defect (fix forward) rather than grounds for a re-cut. The
   failing step's log includes the exact remediation command (description-only `gh release edit`;
-  assets and signatures are untouched).
+  assets and signatures are untouched), but it points at `release-notes.md`, which exists only on
+  the runner that published the release. To repair it afterwards, rebuild the same file locally
+  from the tag's changelog plus the verification footer, then edit the release:
+  ```bash
+  VERSION=x.y.z
+  go run ./tools/changelog-build -extract "$VERSION" -notes-out notes.md
+  printf '\n' >> notes.md
+  cat .github/release-notes-verify-footer.md >> notes.md
+  gh release edit "v${VERSION}" --notes-file notes.md
+  ```
 - **A local dry-run before tagging** to catch config problems without touching anything remote:
   ```bash
   make release-dry-run    # goreleaser release --skip=publish --clean
