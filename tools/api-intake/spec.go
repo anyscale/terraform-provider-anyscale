@@ -1,0 +1,494 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Spec mode (-spec FILE) compares the live OpenAPI document, which the operator saved
+// beforehand, against the previous run's projection of it. It makes no network call.
+//
+// The projection keeps only what the provider can be affected by: every path and method inside
+// the provider's surface (the mapping's Endpoints and Bases), with the request body and the 2xx
+// response flattened to one entry per field: type, whether it is required, nullable, and its enum
+// values. Descriptions and examples are ignored.
+//
+// Rows, one per change, tab-separated, in rank order:
+//
+//	spec  <path>  <METHOD>  <kind>  <in|out>:<field>  <detail>
+//
+// A path-removed row has "-" for field and detail. Kinds, most severe first: removed-field,
+// type-changed, became-required, enum-value-removed, nullable-changed, path-removed, new-field,
+// enum-value-added.
+
+// specKinds is the rank order of the row kinds; a lower index is more severe.
+var specKinds = []string{
+	"removed-field", "type-changed", "became-required", "enum-value-removed",
+	"nullable-changed", "path-removed", "new-field", "enum-value-added",
+}
+
+var httpMethods = []string{"get", "put", "post", "delete", "patch"}
+
+// specField is one flattened request or response field.
+type specField struct {
+	Type     string   `json:"type"`
+	Required bool     `json:"required,omitempty"`
+	Nullable bool     `json:"nullable,omitempty"`
+	Enum     []string `json:"enum,omitempty"`
+}
+
+// specProjection is what is stored between runs.
+type specProjection struct {
+	// Ops is every in-scope "<path> <METHOD>".
+	Ops []string `json:"ops"`
+	// Fields is keyed "<path> <METHOD> <in|out> <field>".
+	Fields map[string]specField `json:"fields"`
+}
+
+// inScope reports whether a spec path is provider surface: it matches a provider endpoint, or sits
+// at or beneath a base the provider composes suffixes onto.
+func inScope(m *Mapping, path string) bool {
+	if !strings.HasPrefix(path, apiPrefix) {
+		return false
+	}
+	for _, e := range m.Endpoints {
+		if pathsMatch(path, e) {
+			return true
+		}
+	}
+	for b := range m.Bases {
+		if hasPrefix(path, b) {
+			return true
+		}
+	}
+	return false
+}
+
+// projectSpec flattens the in-scope part of a parsed OpenAPI document.
+func projectSpec(doc map[string]any, m *Mapping) specProjection {
+	p := specProjection{Fields: map[string]specField{}}
+	paths, _ := doc["paths"].(map[string]any)
+	for path, item := range paths {
+		if !inScope(m, path) {
+			continue
+		}
+		ops, _ := item.(map[string]any)
+		for _, method := range httpMethods {
+			op, ok := ops[method].(map[string]any)
+			if !ok {
+				continue
+			}
+			label := path + " " + strings.ToUpper(method)
+			p.Ops = append(p.Ops, label)
+			f := &flattener{doc: doc, out: p.Fields, prefix: label}
+			if body, ok := op["requestBody"].(map[string]any); ok {
+				f.dir = "in"
+				f.walk(jsonContentSchema(body), "", false, nil)
+			}
+			if resps, ok := op["responses"].(map[string]any); ok {
+				f.dir = "out"
+				for code, r := range resps {
+					if !strings.HasPrefix(code, "2") {
+						continue
+					}
+					if rm, ok := r.(map[string]any); ok {
+						f.walk(jsonContentSchema(rm), "", false, nil)
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(p.Ops)
+	return p
+}
+
+// jsonContentSchema returns content["application/json"].schema of a request body or response.
+func jsonContentSchema(holder map[string]any) map[string]any {
+	content, _ := holder["content"].(map[string]any)
+	mt, _ := content["application/json"].(map[string]any)
+	s, _ := mt["schema"].(map[string]any)
+	return s
+}
+
+// flattener walks one schema, resolving $ref transitively. A $ref already being expanded on the
+// current path is recorded by name and not entered again, so a cycle terminates.
+type flattener struct {
+	doc    map[string]any
+	out    map[string]specField
+	prefix string // "<path> <METHOD>"
+	dir    string // in | out
+}
+
+func (f *flattener) key(field string) string {
+	return f.prefix + " " + f.dir + " " + field
+}
+
+// resolve follows a "#/components/schemas/X" reference and returns its name.
+func (f *flattener) resolve(ref string) (map[string]any, string) {
+	const pre = "#/"
+	if !strings.HasPrefix(ref, pre) {
+		return nil, ref
+	}
+	var cur any = f.doc
+	for _, seg := range strings.Split(strings.TrimPrefix(ref, pre), "/") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, ref
+		}
+		cur = m[seg]
+	}
+	s, _ := cur.(map[string]any)
+	return s, ref[strings.LastIndex(ref, "/")+1:]
+}
+
+// walk records the field at name (empty for the body root) and recurses into its children.
+// required says the parent object lists this field as required; stack holds the refs open on this
+// path.
+func (f *flattener) walk(s map[string]any, name string, required bool, stack []string) {
+	if s == nil {
+		return
+	}
+	if ref, ok := s["$ref"].(string); ok {
+		for _, open := range stack {
+			if open == ref {
+				if name != "" {
+					f.record(name, specField{Type: "ref:" + ref[strings.LastIndex(ref, "/")+1:], Required: required})
+				}
+				return
+			}
+		}
+		target, _ := f.resolve(ref)
+		if target == nil {
+			if name != "" {
+				f.record(name, specField{Type: "unresolved:" + ref, Required: required})
+			}
+			return
+		}
+		f.walk(target, name, required, append(append([]string(nil), stack...), ref))
+		return
+	}
+
+	// Merge allOf into one view; take the non-null branches of anyOf/oneOf as alternatives.
+	merged := map[string]any{}
+	for k, v := range s {
+		merged[k] = v
+	}
+	nullable, _ := s["nullable"].(bool)
+	var alts []map[string]any
+	for _, key := range []string{"anyOf", "oneOf"} {
+		list, _ := s[key].([]any)
+		for _, a := range list {
+			am, _ := a.(map[string]any)
+			if t, _ := am["type"].(string); t == "null" {
+				nullable = true
+				continue
+			}
+			alts = append(alts, am)
+		}
+	}
+	var allOf []map[string]any
+	if list, ok := s["allOf"].([]any); ok {
+		for _, a := range list {
+			if am, ok := a.(map[string]any); ok {
+				allOf = append(allOf, am)
+			}
+		}
+	}
+	typ, tnull := schemaType(s)
+	nullable = nullable || tnull
+
+	if name != "" && len(alts) == 0 && len(allOf) == 0 {
+		fld := specField{Type: typ, Required: required, Nullable: nullable}
+		if enum, ok := s["enum"].([]any); ok {
+			for _, e := range enum {
+				fld.Enum = append(fld.Enum, fmt.Sprint(e))
+			}
+			sort.Strings(fld.Enum)
+		}
+		f.record(name, fld)
+	}
+
+	reqSet := map[string]bool{}
+	if reqs, ok := s["required"].([]any); ok {
+		for _, r := range reqs {
+			if rs, ok := r.(string); ok {
+				reqSet[rs] = true
+			}
+		}
+	}
+	if props, ok := s["properties"].(map[string]any); ok {
+		for pn, pv := range props {
+			pm, _ := pv.(map[string]any)
+			f.walk(pm, joinField(name, pn), reqSet[pn], stack)
+		}
+	}
+	if items, ok := s["items"].(map[string]any); ok {
+		f.walk(items, name+"[]", false, stack)
+	}
+	if ap, ok := s["additionalProperties"].(map[string]any); ok {
+		f.walk(ap, name+"{}", false, stack)
+	}
+	for _, a := range allOf {
+		f.walk(withNullable(a, nullable), name, required, stack)
+	}
+	for _, a := range alts {
+		f.walk(withNullable(a, nullable), name, required, stack)
+	}
+}
+
+// withNullable carries a parent's nullability into a branch so the field it records keeps it.
+func withNullable(branch map[string]any, nullable bool) map[string]any {
+	if !nullable {
+		return branch
+	}
+	c := map[string]any{}
+	for k, v := range branch {
+		c[k] = v
+	}
+	c["nullable"] = true
+	return c
+}
+
+// schemaType returns a schema's type, and whether a type list included null.
+func schemaType(s map[string]any) (string, bool) {
+	switch t := s["type"].(type) {
+	case string:
+		return t, false
+	case []any:
+		var names []string
+		null := false
+		for _, v := range t {
+			if vs, ok := v.(string); ok {
+				if vs == "null" {
+					null = true
+				} else {
+					names = append(names, vs)
+				}
+			}
+		}
+		sort.Strings(names)
+		return strings.Join(names, "|"), null
+	}
+	if _, ok := s["properties"]; ok {
+		return "object", false
+	}
+	return "any", false
+}
+
+func joinField(parent, name string) string {
+	if parent == "" {
+		return name
+	}
+	return parent + "." + name
+}
+
+// record stores a field; when two branches record the same field, the type keeps the union and the
+// field is required only if every branch says so.
+func (f *flattener) record(name string, fld specField) {
+	k := f.key(name)
+	if old, ok := f.out[k]; ok {
+		if old.Type != fld.Type {
+			set := map[string]bool{}
+			for _, t := range strings.Split(old.Type+"|"+fld.Type, "|") {
+				set[t] = true
+			}
+			var ts []string
+			for t := range set {
+				ts = append(ts, t)
+			}
+			sort.Strings(ts)
+			old.Type = strings.Join(ts, "|")
+		}
+		old.Required = old.Required && fld.Required
+		old.Nullable = old.Nullable || fld.Nullable
+		old.Enum = unionSorted(old.Enum, fld.Enum)
+		f.out[k] = old
+		return
+	}
+	f.out[k] = fld
+}
+
+func unionSorted(a, b []string) []string {
+	set := map[string]bool{}
+	for _, v := range a {
+		set[v] = true
+	}
+	for _, v := range b {
+		set[v] = true
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for v := range set {
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// specRow is one change before it is formatted.
+type specRow struct {
+	kind, path, method, field, detail string
+}
+
+func (r specRow) String() string {
+	return strings.Join([]string{"spec", r.path, r.method, r.kind, r.field, r.detail}, "\t")
+}
+
+// splitKey takes "<path> <METHOD> <dir> <field>" apart.
+func splitKey(k string) (path, method, dir, field string) {
+	parts := strings.SplitN(k, " ", 4)
+	for len(parts) < 4 {
+		parts = append(parts, "")
+	}
+	return parts[0], parts[1], parts[2], parts[3]
+}
+
+// diffProjections lists every change from old to cur, most severe kind first.
+func diffProjections(old, cur specProjection) []string {
+	curOps := map[string]bool{}
+	for _, o := range cur.Ops {
+		curOps[o] = true
+	}
+	oldOps := map[string]bool{}
+	for _, o := range old.Ops {
+		oldOps[o] = true
+	}
+	var rows []specRow
+	removedOps := map[string]bool{}
+	for _, o := range old.Ops {
+		if !curOps[o] {
+			removedOps[o] = true
+			path, method, _ := strings.Cut(o, " ")
+			rows = append(rows, specRow{"path-removed", path, method, "-", "-"})
+		}
+	}
+	for k, of := range old.Fields {
+		path, method, dir, field := splitKey(k)
+		if removedOps[path+" "+method] {
+			continue
+		}
+		nf, ok := cur.Fields[k]
+		label := dir + ":" + field
+		if !ok {
+			rows = append(rows, specRow{"removed-field", path, method, label, of.Type})
+			continue
+		}
+		if of.Type != nf.Type {
+			rows = append(rows, specRow{"type-changed", path, method, label, of.Type + " -> " + nf.Type})
+		}
+		if dir == "in" && !of.Required && nf.Required {
+			rows = append(rows, specRow{"became-required", path, method, label, "optional -> required"})
+		}
+		if dir == "out" && of.Nullable != nf.Nullable {
+			rows = append(rows, specRow{"nullable-changed", path, method, label, fmt.Sprintf("nullable %t -> %t", of.Nullable, nf.Nullable)})
+		}
+		for _, v := range minus(of.Enum, nf.Enum) {
+			rows = append(rows, specRow{"enum-value-removed", path, method, label, v})
+		}
+		for _, v := range minus(nf.Enum, of.Enum) {
+			rows = append(rows, specRow{"enum-value-added", path, method, label, v})
+		}
+	}
+	for k, nf := range cur.Fields {
+		path, method, dir, field := splitKey(k)
+		if _, ok := old.Fields[k]; ok || !oldOps[path+" "+method] {
+			continue // existing field, or a whole new operation (not a change to a known one)
+		}
+		detail := nf.Type
+		if dir == "in" && nf.Required {
+			detail += " required"
+		}
+		rows = append(rows, specRow{"new-field", path, method, dir + ":" + field, detail})
+	}
+	rank := map[string]int{}
+	for i, k := range specKinds {
+		rank[k] = i
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		switch {
+		case rank[a.kind] != rank[b.kind]:
+			return rank[a.kind] < rank[b.kind]
+		case a.path != b.path:
+			return a.path < b.path
+		case a.method != b.method:
+			return a.method < b.method
+		case a.field != b.field:
+			return a.field < b.field
+		}
+		return a.detail < b.detail
+	})
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.String()
+	}
+	return out
+}
+
+// minus returns the values of a that are not in b.
+func minus(a, b []string) []string {
+	in := map[string]bool{}
+	for _, v := range b {
+		in[v] = true
+	}
+	var out []string
+	for _, v := range a {
+		if !in[v] {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// runSpec projects the saved spec, diffs it against the stored projection, prints the changes and
+// stores the new projection. The first run stores only the baseline.
+func runSpec(c config, m *Mapping, stdout io.Writer, stderr io.Writer) int {
+	raw, err := os.ReadFile(c.Spec)
+	if err != nil {
+		fmt.Fprintln(stderr, "error: reading spec:", err)
+		return 1
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		fmt.Fprintln(stderr, "error: parsing spec:", err)
+		return 1
+	}
+	cur := projectSpec(doc, m)
+	statePath := filepath.Join(c.State, "spec-projection.json")
+	prevRaw, rerr := os.ReadFile(statePath) //nolint:gosec // state path from flag
+	switch {
+	case rerr == nil:
+		var prev specProjection
+		if err := json.Unmarshal(prevRaw, &prev); err != nil {
+			fmt.Fprintln(stderr, "error: parsing", statePath+":", err)
+			return 1
+		}
+		for _, r := range diffProjections(prev, cur) {
+			fmt.Fprintln(stdout, r)
+		}
+	case os.IsNotExist(rerr):
+		fmt.Fprintln(stderr, "no baseline spec projection: recording", len(cur.Ops), "operations")
+	default:
+		fmt.Fprintln(stderr, "error: reading", statePath+":", rerr)
+		return 1
+	}
+	if !c.DryRun {
+		b, err := json.MarshalIndent(cur, "", "  ")
+		if err != nil {
+			fmt.Fprintln(stderr, "error: encoding projection:", err)
+			return 1
+		}
+		if err := writeAtomic(statePath, append(b, '\n')); err != nil {
+			fmt.Fprintln(stderr, "error: writing spec-projection.json:", err)
+			return 1
+		}
+	}
+	return 0
+}
