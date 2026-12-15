@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Fail on a broken in-repo file path or relative markdown link in the docs
+# that tell contributors and agents where things live.
+#
+# Scope: CLAUDE.md, AGENTS.md, CONTRIBUTING.md, RELEASING.md, templates/,
+# docs/decisions/, docs/deferred/, .github/ and .claude/ (text files only).
+#
+# Checked:
+#   - relative markdown links, resolved against the file's
+#     own directory (URLs, mailto: and #anchors are skipped);
+#   - inline code spans that read as a repo path: they contain a `/`, and
+#     their first component is an entry at the repo root (so `internal/...`,
+#     `docs/...`, `.github/...`).
+#
+# Not flagged, because they are not in-repo paths: API routes (leading `/`),
+# registry names and module/dependency paths (`anyscale/anyscale`,
+# `github.com/...`), product-repo paths (`backend/...`, `frontend/...`),
+# `~/` paths, anything with a placeholder or glob (`<`, `{`, `*`, `$`),
+# gitignored generated files (`dist/`, `backend/gen/openapi.json`), and paths
+# relative to a directory the text states (their first component is not a
+# repo-root entry). A trailing `:line` or `#anchor` is ignored.
+#
+# Vendored skills under .claude/skills/ are skipped: they are third-party text
+# (see skills-lock.json) whose paths refer to their own bundles.
+# Links in templates/ are resolved from where the page renders (templates/guides/x.md
+# becomes docs/guides/x.md, templates/index.md.tmpl becomes docs/index.md).
+# Deliberate exceptions go in doc-paths-allow.txt next to this script.
+#
+# Usage: check-doc-paths.sh [FILE...]   (default: every in-scope tracked file)
+set -euo pipefail
+
+PY=$(cat <<'PYEOF'
+import os, re, subprocess, sys
+
+root = subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip()
+os.chdir(root)
+
+SCOPE_FILES = {"CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "RELEASING.md"}
+SCOPE_DIRS = ("templates/", "docs/decisions/", "docs/deferred/", ".github/", ".claude/")
+TEXT_EXT = (".md", ".tmpl", ".yml", ".yaml", ".sh", ".txt", ".json", ".hcl")
+
+def in_scope(p):
+    if p.startswith(".claude/skills/"):
+        return False
+    return (p in SCOPE_FILES or p.startswith(SCOPE_DIRS)) and p.endswith(TEXT_EXT)
+
+args = [a for a in sys.argv[1:]]
+if args:
+    files = [a for a in args if in_scope(a)]
+else:
+    out = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+    files = [f for f in out if in_scope(f)]
+
+allow = set()
+for l in open(".github/scripts/doc-paths-allow.txt"):
+    l = l.split("#")[0].strip()
+    if l:
+        allow.add(tuple(l.split(None, 1)))
+
+def rendered(f):
+    if f == "templates/index.md.tmpl":
+        return "docs/index.md"
+    if f.startswith("templates/") and f.endswith(".md"):
+        return "docs/" + f[len("templates/"):]
+    return f
+
+top = set(os.listdir("."))
+top.discard(".git")
+
+def ignored(path):
+    return subprocess.run(["git", "check-ignore", "-q", path]).returncode == 0
+
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+SPAN = re.compile(r"`([^`\n]+)`")
+PATHLIKE = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9_./-]*$")
+
+def exists(p):
+    return os.path.exists(p) or ignored(p)
+
+bad = []
+for f in sorted(files):
+    if not os.path.isfile(f):
+        continue
+    base = os.path.dirname(rendered(f))
+    in_fence = False
+    for n, line in enumerate(open(f, encoding="utf-8", errors="replace"), 1):
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for m in LINK.finditer(line):
+            t = m.group(1).split("#")[0]
+            if not t or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", t) or t.startswith("{{"):
+                continue
+            if any(c in t for c in "<{*$"):
+                continue
+            p = os.path.normpath(os.path.join(root if t.startswith("/") else base, t.lstrip("/") if t.startswith("/") else t))
+            if not exists(os.path.relpath(p, root) if os.path.isabs(p) else p):
+                bad.append(f"{f}:{n}: broken link target {m.group(1)}")
+        for m in SPAN.finditer(line):
+            s = m.group(1).strip()
+            if any(c in s for c in "<{*$ ") or "://" in s or s.startswith(("/", "~")):
+                continue
+            s = re.sub(r":\d+(-\d+)?$", "", s).split("#")[0].rstrip(".,;)")
+            s = s[2:] if s.startswith("./") else s
+            if "/" not in s or not PATHLIKE.match(s):
+                continue
+            if s.split("/")[0] not in top:
+                continue
+            if not exists(s.rstrip("/")):
+                if (f, s) not in allow:
+                    bad.append(f"{f}:{n}: path does not exist: {m.group(1)}")
+
+for b in bad:
+    print(b)
+print(f"doc paths: {len(bad)} broken in {len(files)} files", file=sys.stderr)
+sys.exit(1 if bad else 0)
+PYEOF
+)
+exec python3 -I -c "$PY" "$@"
