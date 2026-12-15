@@ -288,7 +288,7 @@ detected.
 In a converted organization, destroying `anyscale_organization_user_role` warns "Organization Role Left In
 Place" and removes it from state; nothing is reverted, and the existing role is left in place.
 
-Terraform **cannot detect** a conversion. After it, a refresh of `anyscale_organization_user_role` still
+Terraform **cannot detect** a conversion. After it, a read of `anyscale_organization_user_role` still
 returns the record from before conversion, so `plan` shows no changes while the access that matters now
 lives in role bindings. The next write is what fails.
 
@@ -358,7 +358,7 @@ are subject to the same constraints.
   your identity provider.
 - **Re-inviting a pending address** silently invalidates the earlier invitation and creates a new one
   with a new `id`; letter case does not matter. A tracked earlier invitation then reads `expired`
-  on its next refresh.
+  on its next plan.
 - **Destroying never removes a member.** Destroying `anyscale_iam_organization_user` cancels only a
   still-pending invitation it sent, and never evicts anyone who had joined or was adopted. Destroying
   `anyscale_iam_organization_invitation` revokes a pending invitation and has no effect on an accepted
@@ -436,10 +436,10 @@ Anyscale manages these groups, and refuses changes to them whether or not the or
 Groups created by directory sync (SCIM) are owned by your identity provider. The resources refuse to
 manage them: importing one, or declaring members for it, fails with an error. Read them with the
 `anyscale_iam_user_group` data source (its `source` attribute is `scim`) and reference their IDs from
-other configuration. A group holding either identity-provider ID reports `scim`, and the
-backend refuses to edit it. A built-in group such as All Users has a null `source`: Anyscale manages
+other configuration. A group holding either identity-provider ID reports `scim`, and
+Anyscale refuses to edit it. A built-in group such as All Users has a null `source`: Anyscale manages
 it, so read it with the data source rather than importing it. An ordinary group with no recorded
-creator (older backend) also reports null and is fully manageable.
+creator (from an older Anyscale release) also reports null and is fully manageable.
 
 ### Destroying
 
@@ -447,7 +447,7 @@ Destroying `anyscale_iam_user_group_members` removes every member and leaves the
 `anyscale_iam_user_group` removes the members first, then deletes the group; deleting a group alone
 does not revoke access that was derived from its membership.
 
-### Cost of a refresh
+### Cost of reading membership
 
 Reading membership fetches the whole organization's group memberships once per
 `anyscale_iam_user_group_members`, so refreshes scale with the number of groups you manage.
@@ -603,7 +603,7 @@ access to a scope; use `anyscale_iam_role_grant` when several owners share it.
   itself, such as the Admin binding a project or cloud creator receives. The first apply on a scope
   that already has bindings is no exception. When the scope ID and every role and principal are known
   at plan time, the plan dry-runs the policy: a refusal an apply would report fails the plan instead,
-  and a create warns naming each grant the first apply revokes — read it before you apply. A policy
+  and a create warns naming each grant the first apply revokes - read it before you apply. A policy
   aimed at a project or cloud this same configuration creates is first checked at apply, not plan.
 - **Bindings on a parent scope are not part of the policy** and are never touched.
 - **Name your own binding.** Anyscale refuses a policy that revokes the identity Terraform runs as, so if
@@ -648,7 +648,7 @@ accepted and has no effect. Roles are referenced by ID, so renaming a role never
 
 | Message | Meaning |
 |---|---|
-| "Role bindings are not enabled" | The feature flag is off for your organization; contact support@anyscale.com. During a refresh, state is kept unchanged. |
+| "Role bindings are not enabled" | The feature flag is off for your organization; contact support@anyscale.com. While Terraform reads the resource, its state is kept unchanged. |
 | "Role Grant Already Exists" | The principal already holds that role on that scope; the message names the existing binding's import ID. |
 | "Organization Not Converted to Role Bindings" | The organization is not converted. See [Organization access mode](#organization-access-mode). |
 | "Role or User Group Not Found" | An `anyscale_iam_role_binding` policy names a role or group that does not exist (a deleted group is reported this way). A group that exists but that this identity cannot see is reported as "Not Allowed to Manage Access", not as missing. |

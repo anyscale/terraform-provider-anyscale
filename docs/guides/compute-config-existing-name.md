@@ -20,7 +20,7 @@ You are affected if a configuration or state relied on that adoption:
   exists, applied from empty state (a new workspace, a new state file, or after `terraform state rm`).
 - A module applied by more than one state, each declaring the same name in the same cloud.
 
-Existing state is not touched: a resource already in state keeps planning and applying as before, and
+Existing state is not touched: a resource Terraform already manages keeps planning and applying as before, and
 editing it still publishes a new version.
 
 ## Manage an existing config: import it
@@ -62,6 +62,6 @@ run `terraform state rm anyscale_compute_config.example` instead of destroying i
 ## Or choose a new name
 
 If you want a separate config rather than a new version of the existing one, give the resource a name
-that is not in use in that cloud. Changing `name` on a resource already in state replaces it, which
+that is not in use in that cloud. Changing `name` on a resource Terraform already manages replaces it, which
 archives the old config; see [Renaming a compute
 config](./compute-config.md#renaming-a-compute-config-or-changing-its-cloud).
