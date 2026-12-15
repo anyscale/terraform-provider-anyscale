@@ -268,3 +268,25 @@ This is intentional, not an inconsistency with the resource's behavior described
 specifically to stop a *resource's* plan from drifting toward values you never configured. A data source
 has no plan to protect — it's a lookup, refreshed in full on every read — so there's nothing to mask
 against, and no reason to hide real values behind a null.
+
+## Warm pools
+
+A [warm pool](../resources/warm_pool.md) keeps VM hosts of one instance type ready so a cluster starts on a running host. Create an `anyscale_warm_pool`, then name it in a node group's `warm_pool` and set that node group's `instance_type` to the pool's instance type. The pool must already exist in the same cloud as the compute config, or apply fails. The pool sets the hosts' market and zones. A worker's `market_type` does not apply when it names a pool, and the node group's `advanced_instance_config` applies over the pool's. Kubernetes clouds don't support warm pools: the API rejects a compute config that names one with `warm_pool is only supported on VM cloud deployments.`
+
+```terraform
+resource "anyscale_warm_pool" "gpu" {
+  cloud_id      = anyscale_cloud.example.id
+  name          = "gpu-pool"
+  instance_type = "g5.2xlarge"
+}
+
+resource "anyscale_compute_config" "example" {
+  # ...
+  worker_nodes = [{
+    instance_type = "g5.2xlarge"
+    warm_pool     = anyscale_warm_pool.gpu.name
+  }]
+}
+```
+
+Only a pool's `idle_timeout_seconds` and `max_host_age_seconds` update in place; changing any other pool argument replaces the pool. Deleting a pool terminates its idle hosts, and each busy host once its node ends.
