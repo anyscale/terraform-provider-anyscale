@@ -189,40 +189,15 @@ instances have no sequence. The same data behaves differently depending on which
 See [`examples/resources/scheduler_config_composition`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/scheduler_config_composition)
 for a complete, runnable version of this pattern.
 
-## Warm pools: select them, don't expect the scheduler to manage them
+## Warm pools
 
-A [warm pool](../resources/warm_pool.md) keeps VM hosts of one instance type ready for reuse. The
-scheduler only reads which pool a node group names: it never creates, resizes or deletes one. Pools
-come from [`anyscale_warm_pool`](../resources/warm_pool.md), and the node group names its pool in
-[`anyscale_compute_config`](../resources/compute_config.md). Set that node group's `instance_type`
-to the pool's, and leave its `advanced_instance_config` unset so the pool's launch settings apply
-unchanged. The pool, not the node group's `market_type`, decides on-demand or spot.
-
-A node group that names a pool carries a `warm-pool` label holding the pool's name. A node group
-without one has no such label, so a selector on `warm-pool` never matches it. This flavor covers
-only the nodes that run on `gpu-pool`:
+A node group that names a [warm pool](../guides/compute-config.md#warm-pools) carries a `warm-pool` label
+set to the pool's name, and other node groups carry no such label. Select on it in a resource
+flavor to give pool launches their own quota. Only the node group's pool sets this label: a
+workload label named `warm-pool` is ignored. The scheduler config only selects pools; they are
+created and changed through [`anyscale_warm_pool`](../resources/warm_pool.md).
 
 ```hcl
-resource "anyscale_warm_pool" "gpu" {
-  cloud_id      = var.cloud_id
-  name          = "gpu-pool"
-  instance_type = "g5.2xlarge"
-}
-
-resource "anyscale_compute_config" "gpu" {
-  name     = "gpu-warm"
-  cloud_id = var.cloud_id
-
-  head_node = {
-    instance_type = "m5.xlarge"
-  }
-
-  worker_nodes = [{
-    instance_type = "g5.2xlarge"
-    warm_pool     = anyscale_warm_pool.gpu.name
-  }]
-}
-
 resource "anyscale_scheduler_config" "this" {
   resource_flavors = [{
     name = "gpu-pool"
@@ -235,9 +210,6 @@ resource "anyscale_scheduler_config" "this" {
   # resource_queues and scheduling_rules as above.
 }
 ```
-
-The `warm-pool` label can't be set from a workload's own labels. Only a node group that names a
-pool carries it.
 
 ## Out-of-band changes show up as a plan diff, not a silent drop
 
