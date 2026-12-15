@@ -143,6 +143,16 @@ jobs:
             exit 1
           fi
 
+      # The body otherwise holds only this version's CHANGELOG.md section, which
+      # says nothing about checking what was downloaded. Append the
+      # signature-verification steps so every release carries them. Kept in a
+      # committed file rather than inline so the wording is reviewable and
+      # lives next to the rest of the release docs.
+      - name: Append release verification instructions
+        run: |
+          printf '\n' >> release-notes.md
+          cat .github/release-notes-verify-footer.md >> release-notes.md
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:

@@ -85,8 +85,9 @@ it. Pushing the tag is what triggers the automated release.
 ### 3. Verify
 - Watch the **Release** workflow run to completion in the Actions tab.
 - Confirm the [GitHub Release](https://github.com/anyscale/terraform-provider-anyscale/releases)
-  exists, its **body matches the `CHANGELOG.md` section** for this version, and it has the signed
-  assets (`..._SHA256SUMS`, `..._SHA256SUMS.sig`, the per-OS/arch zips, and `..._manifest.json`).
+  exists, its **body matches the `CHANGELOG.md` section** for this version plus the appended
+  [verification steps](#verifying-a-release), and it has the signed assets (`..._SHA256SUMS`,
+  `..._SHA256SUMS.sig`, the per-OS/arch zips, and `..._manifest.json`).
 - Within a few minutes the version should appear on the
   [Terraform Registry](https://registry.terraform.io/providers/anyscale/anyscale/latest).
 
@@ -155,10 +156,45 @@ change to `main`. This keeps the reviewed changelog PR as the audit record of wh
 - **Repo secrets** (already configured; needed by `release.yml`): `GPG_PRIVATE_KEY` (armor-exported
   private key), `GPG_PASSPHRASE`. `GITHUB_TOKEN` is provided automatically.
 - **Registry signing key**: the *public* half of the GPG key is registered on the Terraform Registry
-  under the `anyscale` namespace's signing keys. The key must be RSA or DSA (the Registry rejects the
-  modern ECC/Ed25519 default).
+  under the `anyscale` namespace's signing keys, and is committed as
+  `anyscale-release-signing-key.asc` — see [Verifying a release](#verifying-a-release). The key must
+  be RSA or DSA (the Registry rejects the modern ECC/Ed25519 default).
 - **Local tooling** (only if you run a release or dry-run locally rather than via CI):
   [`goreleaser`](https://goreleaser.com/), plus a GPG key and `GPG_FINGERPRINT` set for `make release`.
+
+---
+
+## Verifying a release
+
+Every release publishes `..._SHA256SUMS`, `..._SHA256SUMS.sig` and six platform zips. The `.sig` is
+a detached OpenPGP signature over the checksums file, so a download can be traced to this
+repository's release key instead of trusted on sight.
+
+The key's ID is `9BC81CFBFC4D81A6`. Its full fingerprint is
+**TODO(maintainer): the 40-hex fingerprint** — never publish the secret key. The public half is
+committed as [anyscale-release-signing-key.asc](anyscale-release-signing-key.asc), and the Terraform
+Registry serves the same key for every version under `signing_keys` in its download response.
+
+To check a download, replace the version and platform with yours:
+```bash
+VERSION=0.46.0
+PLATFORM=darwin_arm64
+base="https://github.com/anyscale/terraform-provider-anyscale/releases/download/v${VERSION}"
+for f in SHA256SUMS SHA256SUMS.sig "${PLATFORM}.zip"; do
+  curl -LO "${base}/terraform-provider-anyscale_${VERSION}_${f}"
+done
+
+gpg --import anyscale-release-signing-key.asc
+gpg --verify "terraform-provider-anyscale_${VERSION}_SHA256SUMS.sig" \
+  "terraform-provider-anyscale_${VERSION}_SHA256SUMS"
+shasum -a 256 --ignore-missing -c "terraform-provider-anyscale_${VERSION}_SHA256SUMS"
+```
+`gpg --verify` must report a good signature from the fingerprint above; `shasum` then confirms the
+files you downloaded. The Terraform Registry checks the same signature when it ingests a version, so
+anything it serves has already passed this check.
+
+If the Registry reports a different key ID for a version, the key was rotated: use the key the
+Registry serves for that version rather than the copy here, and update this page.
 
 ---
 
