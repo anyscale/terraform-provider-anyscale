@@ -64,9 +64,9 @@ func (r *SystemClusterResource) Schema(ctx context.Context, req resource.SchemaR
 		Version: 1,
 		MarkdownDescription: `Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches ` + "`RUNNING`" + `. Only creation does this: a later apply does not restart a cluster that has since terminated (use ` + "`terraform apply -replace`" + `).
 
-This resource manages the System Cluster of the cloud's primary (default) ` + "`anyscale_cloud_resource`" + `. A secondary cloud resource runs its own only when the cloud has Anyscale's multi-resource System Cluster support enabled - a per-cloud feature flag, off by default, that the API does not report, so this resource neither manages nor can detect it. That scope is a documentation caveat rather than a plan/apply-time guard.
+This resource manages the System Cluster of the cloud's primary ` + "`anyscale_cloud_resource`" + `. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
 
-~> **Note:** ` + "`terraform destroy`" + ` only removes this resource from Terraform state. It does not stop, disable, or terminate the underlying System Cluster, which keeps running afterward. This provider does not support stopping or disabling the System Cluster from this resource - use the Anyscale console's Clouds > Settings > Observability page, the ` + "`anyscale cloud terminate-system-cluster`" + ` CLI command, or the ` + "`anyscale.cloud.terminate_system_cluster`" + ` SDK call to do so directly. A future stop/restart capability may arrive later as a separate provider Action layered on top of this resource, not as a change to this resource's converging lifecycle (the same design choice this provider already made for ` + "`anyscale_service`" + `'s canary promote/rollback).`,
+~> **Note:** ` + "`terraform destroy`" + ` only removes this resource from state; the System Cluster keeps running. To stop it, use the console (Clouds > Settings > Observability), the ` + "`anyscale cloud terminate-system-cluster`" + ` CLI command, or the ` + "`anyscale.cloud.terminate_system_cluster`" + ` SDK call.`,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -84,25 +84,25 @@ This resource manages the System Cluster of the cloud's primary (default) ` + "`
 			},
 			"cluster_id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The System Cluster's own identifier. Null until the cluster has been created at least once (which happens automatically as part of this resource's `Create`) - a cloud that has never had its System Cluster started has no `cluster_id` yet.",
+				MarkdownDescription: "The System Cluster's identifier. Null until the cluster has been created.",
 			},
 			"state": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`). Ships as a plain string with no client-side enum validation, matching this provider's convention of not hand-maintaining a copy of the backend's enum list. Refreshed on every `terraform plan`/`apply` - if the cluster is terminated outside Terraform (e.g. from the console, or by the backend's own idle auto-termination), this reflects `Terminated` rather than hiding the change; re-run `terraform apply -replace` against this resource to start it again (this resource does not auto-recreate on an observed termination).",
+				MarkdownDescription: "The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), refreshed on every plan and apply. If the cluster is terminated outside Terraform, including by Anyscale's idle auto-termination, this shows `Terminated` and Terraform does not restart it; run `terraform apply -replace` to start it again.",
 			},
 			"is_enabled": schema.BoolAttribute{
 				Computed:            true,
-				MarkdownDescription: "Whether the System Cluster is enabled for this cloud. Set to `true` by create and refreshed from the API afterward, so it becomes `false` if the cluster is disabled outside Terraform. `true` with a non-running `state` is valid (enabled, then terminated).",
+				MarkdownDescription: "Whether the System Cluster is enabled for this cloud. `true` after create; becomes `false` if the cluster is disabled outside Terraform. `true` with a non-running `state` is valid (enabled, then terminated).",
 			},
 			"workload_service_url": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The URL the task and actor observability dashboards use to reach this System Cluster's workload service. Null until the cluster has been created and reaches a state where this URL is populated.",
+				MarkdownDescription: "The URL the observability dashboards use to reach this System Cluster. Null until the cluster has been created and Anyscale has assigned the URL.",
 			},
 		},
 		Blocks: map[string]schema.Block{
 			"timeouts": timeouts.Block(ctx, timeouts.Opts{
 				Create:            true,
-				CreateDescription: "Maximum time to wait for the System Cluster to reach `Running` after create triggers a start (e.g. `10m`, `30m`). Defaults to `20m` - a real start observed on a live cloud took about 49 seconds, so this default carries substantial real-world headroom rather than just the minimum a fast environment needs. Purely local to this provider - never sent to or read from the Anyscale API.",
+				CreateDescription: "Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`; a start typically takes about a minute.",
 			}),
 		},
 	}

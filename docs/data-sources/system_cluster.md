@@ -3,26 +3,21 @@
 page_title: "anyscale_system_cluster Data Source - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Reads the current status of an Anyscale Cloud's System Cluster - the always-on cluster that backs the task and actor observability dashboards. Read-only and always side-effect-free: unlike a naive status check built directly on the describe endpoint, this data source never creates, starts, or otherwise provisions anything as a side effect of being read, regardless of whether the System Cluster has ever been created (it first confirms existence via a side-effect-free existence check, and only asks for detailed status once that existence is confirmed).
-  If the cloud has no System Cluster yet (never enabled, or enabled but never started), this data source returns cluster_id = null, state = null, is_enabled = null, and workload_service_url = null rather than an error - a cloud without a System Cluster is an expected, valid state, not a misconfiguration.
-  Companion to the anyscale_system_cluster resource, which shares this data source's computed field shapes and is the only way to enable and start a System Cluster through this provider.
+  Reads the current status of an Anyscale Cloud's System Cluster - the always-on cluster that backs the task and actor observability dashboards. Read-only: reading it never creates or starts a System Cluster, whether or not one exists.
+  If the cloud has no System Cluster yet (never enabled, or enabled but never started), cluster_id, state, is_enabled and workload_service_url are null rather than an error. To enable and start one, use the anyscale_system_cluster resource.
 ---
 
 # anyscale_system_cluster (Data Source)
 
-Reads the current status of an Anyscale Cloud's System Cluster - the always-on cluster that backs the task and actor observability dashboards. Read-only and always side-effect-free: unlike a naive status check built directly on the describe endpoint, this data source never creates, starts, or otherwise provisions anything as a side effect of being read, regardless of whether the System Cluster has ever been created (it first confirms existence via a side-effect-free existence check, and only asks for detailed status once that existence is confirmed).
+Reads the current status of an Anyscale Cloud's System Cluster - the always-on cluster that backs the task and actor observability dashboards. Read-only: reading it never creates or starts a System Cluster, whether or not one exists.
 
-If the cloud has no System Cluster yet (never enabled, or enabled but never started), this data source returns `cluster_id = null`, `state = null`, `is_enabled = null`, and `workload_service_url = null` rather than an error - a cloud without a System Cluster is an expected, valid state, not a misconfiguration.
-
-Companion to the `anyscale_system_cluster` resource, which shares this data source's computed field shapes and is the only way to enable and start a System Cluster through this provider.
+If the cloud has no System Cluster yet (never enabled, or enabled but never started), `cluster_id`, `state`, `is_enabled` and `workload_service_url` are `null` rather than an error. To enable and start one, use the `anyscale_system_cluster` resource.
 
 ## Example Usage
 
 ```terraform
-# Read-only lookup of a cloud's System Cluster status. Always
-# side-effect-free, even if the System Cluster has never been created
-# (cluster_id/state/is_enabled come back null instead of an error in
-# that case).
+# Read-only lookup of a cloud's System Cluster status. If none has
+# been created, the attributes are null instead of an error.
 data "anyscale_system_cluster" "primary" {
   cloud_id = "cld_abc123"
 }
@@ -43,6 +38,6 @@ output "system_cluster_state" {
 ### Read-Only
 
 - `cluster_id` (String) The System Cluster's own identifier, or `null` if the cloud has no System Cluster yet.
-- `is_enabled` (Boolean) Whether the System Cluster is enabled for this cloud, or `null` if the cloud has no System Cluster yet - confirming a true `false` in that case would require a call with a real side effect, which this data source deliberately never makes.
-- `state` (String) The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), or `null` if the cloud has no System Cluster yet. Ships as a plain string with no client-side enum validation, matching this provider's convention of not hand-maintaining a copy of the backend's enum list.
+- `is_enabled` (Boolean) Whether the System Cluster is enabled for this cloud, or `null` if the cloud has no System Cluster yet (never `false` in that case: checking would risk starting one).
+- `state` (String) The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), or `null` if the cloud has no System Cluster yet.
 - `workload_service_url` (String) The URL the task and actor observability dashboards use to reach this System Cluster's workload service, or `null` if the cloud has no System Cluster yet.
