@@ -207,6 +207,7 @@ func newBuildDigestMockServer(t *testing.T, templateID, name, buildID1, digest1,
 // continuity - so a clean, error-free apply plus a real digest change is the whole
 // point of this test, not two separate concerns.
 func TestAccContainerImageBuildResource_DigestUpdatesOnRebuild_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f5_build_digest_mock"

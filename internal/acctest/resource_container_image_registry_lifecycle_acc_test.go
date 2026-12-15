@@ -164,6 +164,7 @@ func newRegistryLifecycleMockServer(t *testing.T, templateID, buildID, name, ima
 // id is the resource's only identity attribute and import keys on it, so a
 // clean ImportStateVerify here is the import coverage for that identity.
 func TestAccContainerImageRegistryResource_Lifecycle_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const templateID = "apptemp_f3_lifecycle_mock"
