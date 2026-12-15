@@ -725,17 +725,13 @@ func TestAccCloudResourceResource_FileStorageIDDerivedMountTargetsNoMisfire(t *t
 	runFileStorageIDDerivedMountTargetsNoMisfire(t, derivedFSCloudResource, "cld_fsid_nomisfire_res_mock", "fsid-nomisfire-res")
 }
 
-// TestAccCloudResource_FileStorageConflictUnknownAtPlan pins the apply-time
-// repeat of the file_storage conflict check. file_storage_id comes from a
-// sibling resource's output, so it is unknown at plan time and the plan-time
-// ConflictsWith validators cannot see it; Create must refuse before the name
-// lookup, POST /api/v2/clouds or add_resource, so nothing is created and no
-// cloud is left behind. The mock counts those requests and fails the test if
-// any arrives.
-func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
-	SkipIfNotAcceptanceTest(t)
-
-	var posts, addResources atomic.Int32
+// newFileStorageConflictMock serves a backend that fails every request with
+// a 500 and counts the ones a refused config must never send: the cloud name
+// lookup, POST /api/v2/clouds and add_resource. The test fails at cleanup if
+// any arrived.
+func newFileStorageConflictMock(t *testing.T) *httptest.Server {
+	t.Helper()
+	var lookups, posts, addResources atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -744,9 +740,7 @@ func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/add_resource"):
 			addResources.Add(1)
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
-			w.WriteHeader(http.StatusOK)
-			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
-			return
+			lookups.Add(1)
 		}
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = fmt.Fprint(w, `{"error": {"detail": "unexpected request"}}`)
@@ -754,10 +748,40 @@ func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	t.Cleanup(func() {
-		if p, a := posts.Load(), addResources.Load(); p != 0 || a != 0 {
-			t.Errorf("Create sent %d POST /api/v2/clouds and %d add_resource requests, want 0 of each", p, a)
+		if l, p, a := lookups.Load(), posts.Load(), addResources.Load(); l != 0 || p != 0 || a != 0 {
+			t.Errorf("refused config sent %d name lookups, %d POST /api/v2/clouds and %d add_resource requests, want 0 of each", l, p, a)
 		}
 	})
+	return server
+}
+
+// fileStorageConflictUnknownAtPlanSteps runs config twice: first a plan-only
+// step that must succeed with a non-empty plan, which proves file_storage_id
+// is unknown at plan time (a plan-time refusal would fail it), then the apply
+// that must be refused.
+func fileStorageConflictUnknownAtPlanSteps(config string) []resource.TestStep {
+	return []resource.TestStep{
+		{
+			Config:             config,
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+		},
+		{
+			Config:      config,
+			ExpectError: regexp.MustCompile(fsConflictErrIDPVC),
+		},
+	}
+}
+
+// TestAccCloudResource_FileStorageConflictUnknownAtPlan:
+// file_storage_id comes from a sibling resource's output, so it is unknown when
+// the plan is first made. Terraform validates the configuration again at apply
+// once the value is known, so the conflict is refused before Create runs and
+// nothing is created. The mock counts the name lookup, POST /api/v2/clouds and
+// add_resource requests and fails the test if any arrives.
+func TestAccCloudResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server := newFileStorageConflictMock(t)
 
 	config := testAccProviderBlock(server.URL) + `
 resource "terraform_data" "fs" {
@@ -788,11 +812,48 @@ resource "anyscale_cloud" "test" {
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config:      config,
-				ExpectError: regexp.MustCompile(fsConflictErrIDPVC),
-			},
-		},
+		Steps:                    fileStorageConflictUnknownAtPlanSteps(config),
+	})
+}
+
+// TestAccCloudResourceResource_FileStorageConflictUnknownAtPlan is the
+// anyscale_cloud_resource twin of
+// TestAccCloudResource_FileStorageConflictUnknownAtPlan: same unknown-at-plan
+// file_storage_id, same refusal at apply, nothing sent to the API.
+func TestAccCloudResourceResource_FileStorageConflictUnknownAtPlan(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	server := newFileStorageConflictMock(t)
+
+	config := testAccProviderBlock(server.URL) + `
+resource "terraform_data" "fs" {
+  input = "fs-from-sibling"
+}
+
+resource "anyscale_cloud_resource" "test" {
+  cloud_id       = "cld_fs_conflict_unknown_placeholder"
+  name           = "fs-conflict-unknown-at-plan"
+  cloud_provider = "GCP"
+  region         = "us-central1"
+  compute_stack  = "K8S"
+
+  kubernetes_config {
+    anyscale_operator_iam_identity = "op@proj.iam.gserviceaccount.com"
+    zones                          = ["us-central1-a"]
+  }
+
+  object_storage {
+    bucket_name = "tfacc-fs-conflict-bucket"
+  }
+
+  file_storage {
+    file_storage_id         = terraform_data.fs.output
+    persistent_volume_claim = "test-pvc"
+  }
+}
+`
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps:                    fileStorageConflictUnknownAtPlanSteps(config),
 	})
 }
