@@ -83,6 +83,12 @@ imports_tf="$(cd "$example_dir" && pwd)/imports.tf"
 imports_tf_ours=0 # the trap removes imports.tf only when this run wrote it
 cleanup() {
   local status=$?
+  # The imports.tf this run wrote goes first: destroy reads the configuration, and a failing or
+  # invalid imports.tf must never get in the way of tearing the infrastructure down.
+  if [ "$imports_tf_ours" -eq 1 ]; then
+    rm -f "$imports_tf"
+    imports_tf_ours=0
+  fi
   if [ "$destroyed" -eq 0 ] && [ -s "$state" ]; then
     step "cleanup: destroying after a failed step"
     if ! terraform destroy -auto-approve -input=false -state="$state"; then
@@ -92,57 +98,69 @@ cleanup() {
     fi
   fi
   rm -f "$tf_config" "$state.import" "$state.import".*backup "$import_plan" "$import_plan_log"
-  [ "$imports_tf_ours" -eq 0 ] || rm -f "$imports_tf"
   exit "$status"
 }
 trap cleanup EXIT
 
 # BEGIN import-plan helpers
 # write_imports_tf <file> writes an `import` block for each "<type>\t<address>\t<id>" line on
-# stdin. The ID is HCL-quoted, so a backslash or quote in it cannot end the string early.
+# stdin. The ID is written as an HCL string literal with backslashes, quotes and the template
+# markers ${ and %{ escaped, so nothing in it is interpolated. An address or ID holding a control
+# character is refused: it cannot be written to a one-line literal safely.
 write_imports_tf() {
-  local address id
-  : >"$1"
+  local file=$1 address id
+  : >"$file"
   while IFS=$'\t' read -r _ address id; do
+    case $address$id in
+      *[[:cntrl:]]*) fail "an address or import ID holds a control character: $address" ;;
+    esac
     id=${id//\\/\\\\}
     id=${id//\"/\\\"}
-    printf 'import {\n  to = %s\n  id = "%s"\n}\n\n' "$address" "$id" >>"$1"
+    id=${id//\$\{/\$\$\{}
+    id=${id//%\{/%%\{}
+    printf 'import {\n  to = %s\n  id = "%s"\n}\n\n' "$address" "$id" >>"$file"
   done
 }
 
-# expect_clean_import_plan <label> <state-file> plans against a state copy from which the
-# imported addresses were removed, with their import blocks in the configuration. It fails unless
-# the plan changes nothing but the imports. `-detailed-exitcode` cannot decide this: a plan that
-# only imports resources exits 2 even when the imported state matches the configuration exactly
+# expect_clean_import_plan <label> <state-file> <resources> plans against a state copy from which
+# the imported addresses were removed, with their import blocks in the configuration.
+# <resources> holds the "<type>\t<address>\t<id>" lines the blocks were written from. The run
+# fails unless the plan changes nothing but the imports. `-detailed-exitcode` cannot decide this:
+# a plan that only imports exits 2 even when the imported state matches the configuration exactly
 # ("Plan: N to import, 0 to add, 0 to change, 0 to destroy"). So the saved plan's JSON is judged
-# instead: every resource change must be a no-op, and every address in $3.. must have been
-# imported by the plan. A plan error (exit 1) or any other change fails with the full plan text.
+# instead, and must satisfy all of:
+#   - the plan is complete;
+#   - every resource change and every output change is a no-op;
+#   - every address in <resources> was imported by the plan, with exactly the expected ID.
+# A plan error (exit 1) or any other outcome fails with the full plan text.
 expect_clean_import_plan() {
-  local label=$1 plan_state=$2 rc=0 bad missing address
-  shift 2
+  local label=$1 plan_state=$2 resources=$3 rc=0 plan_json bad incomplete address id
   terraform plan -input=false -lock=false -no-color -state="$plan_state" -out="$import_plan" \
     >"$import_plan_log" 2>&1 || rc=$?
+  cat "$import_plan_log"
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
-    cat "$import_plan_log" >&2
     fail "$label: plan errored (exit $rc; full plan output above)"
   fi
-  cat "$import_plan_log"
-  bad=$(terraform show -json "$import_plan" |
-    jq -r '[.resource_changes[]? | select(.change.actions != ["no-op"])
-            | "\(.address): \(.change.actions | join(","))"] | .[]') ||
+  plan_json=$(terraform show -json "$import_plan") || fail "$label: could not read the saved plan"
+  incomplete=$(jq -r 'if .complete == true then empty else "complete=\(.complete)" end' <<<"$plan_json") ||
     fail "$label: could not read the saved plan"
+  [ -z "$incomplete" ] || fail "$label: the plan is not complete ($incomplete); full plan above"
+  bad=$(jq -r '
+      ([.resource_changes[]? | select(.change.actions != ["no-op"])
+        | "\(.address): \(.change.actions | join(","))"] +
+       [(.output_changes // {}) | to_entries[] | select(.value.actions != ["no-op"])
+        | "output \(.key): \(.value.actions | join(","))"])
+      | .[]' <<<"$plan_json") || fail "$label: could not read the saved plan"
   if [ -n "$bad" ]; then
     fail "$label: plan is not empty after import; it changes:
 $bad
 (full plan above)"
   fi
-  missing=""
-  for address in "$@"; do
-    terraform show -json "$import_plan" |
-      jq -e --arg a "$address" 'any(.resource_changes[]?; .address == $a and .change.importing != null)' \
-        >/dev/null || missing="$missing $address"
-  done
-  [ -z "$missing" ] || fail "$label: the plan did not import:$missing"
+  while IFS=$'\t' read -r _ address id; do
+    jq -e --arg a "$address" --arg id "$id" \
+      'any(.resource_changes[]?; .address == $a and .change.importing.id == $id)' \
+      <<<"$plan_json" >/dev/null || fail "$label: the plan did not import $address with ID $id"
+  done <<<"$resources"
 }
 # END import-plan helpers
 
@@ -269,11 +287,7 @@ step "import round-trip: import through import blocks, then plan"
 imports_tf_ours=1
 write_imports_tf "$imports_tf" <<<"$anyscale_resources"
 cat "$imports_tf"
-import_addresses=()
-while IFS=$'\t' read -r _ address _; do
-  import_addresses+=("$address")
-done <<<"$anyscale_resources"
-expect_clean_import_plan "plan after import" "$import_state" "${import_addresses[@]}"
+expect_clean_import_plan "plan after import" "$import_state" "$anyscale_resources"
 # The later steps must see only the scenario's own configuration again.
 rm -f "$imports_tf"
 imports_tf_ours=0
