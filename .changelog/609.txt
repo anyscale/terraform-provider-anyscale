@@ -1,3 +1,0 @@
-```release-note:changed
-resource/anyscale_scheduler_config: The scheduler guide explains how to select a warm pool with a resource flavor on the `warm-pool` label.
-```

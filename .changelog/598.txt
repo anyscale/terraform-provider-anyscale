@@ -1,3 +1,0 @@
-```release-note:changed
-resource/anyscale_cloud_iam_mapping: Shorter page description; no behavior change.
-```

@@ -5,6 +5,42 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.46.0] - 2026-12-15
+
+### Breaking Changes
+
+- resource/anyscale_cloud_resource: Creating a `K8S` resource on an `anyscale_cloud` created without `compute_stack = "K8S"` and still empty is now refused at apply; the plan shows no error. It was accepted before, which left a cloud reporting `K8S` but not registered as Kubernetes, breaking Kubernetes-only behavior such as its services' DNS names - and that cannot be changed afterwards. Set `compute_stack = "K8S"` on the parent, which replaces it, then apply again. An existing cloud is not re-checked: if the `anyscale_cloud` data source reports `compute_stack = "K8S"` with `is_k8s = false`, set the same on the parent and run `terraform apply -replace=anyscale_cloud.<name>`. That deletes and recreates the cloud and its cloud resources with new IDs.
+
+### New Resources
+
+- resource/anyscale_warm_pool: Manage a cloud's warm pools.
+
+### Added
+
+- resource/anyscale_compute_config: Add `warm_pool` to `head_node`, `worker_nodes` and the nodes of `additional_resources`, naming an `anyscale_warm_pool` in the same cloud for the node group's nodes to run on. The `anyscale_compute_config` data source reports it too.
+- resource/anyscale_service: Add `ray_gcs_external_storage_config` (fault tolerance) and `tracing_config`, sent with every deploy and not read back. Unset on a `ROLLOUT`, Anyscale's default applies; an `IN_PLACE` deploy keeps what is running and refuses to add or change either. Use `ROLLOUT` for that.
+
+### Changed
+
+- resource/anyscale_cloud_iam_mapping: Shorter page description; no behavior change.
+- resource/anyscale_scheduler_config: Shorter page descriptions for the resource and data source; no behavior change.
+- resource/anyscale_cloud: Shorter subnet, file storage and Operator identity descriptions; the shared explanation moved to the cloud-resources guide. No behavior change.
+- resource/anyscale_cloud_resource: Shorter subnet, file storage and Operator identity descriptions; the shared explanation moved to the cloud-resources guide. No behavior change.
+- resource/anyscale_scheduler_config: The scheduler guide explains how to select a warm pool with a resource flavor on the `warm-pool` label.
+
+### Fixed
+
+- data-source/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELETING` or `DELETED`, so a name that matches only such a cloud now reports no cloud found; a cloud in `CREATING` still resolves.
+- resource/anyscale_cloud: A cloud name no longer resolves to a cloud in `DELETING` or `DELETED`, so create no longer adopts a cloud that is shutting down; until that cloud's deletion finishes, creating one with the same name fails with the API's "already exists" error. A cloud in `CREATING` still resolves.
+- provider: The `cloud_name` filter shared by the compute config, project and service data sources no longer resolves to a cloud in `DELETING` or `DELETED`, and a name that matches only such a cloud now reports no cloud found; a cloud in `CREATING` still resolves.
+- resource/anyscale_compute_config: A config whose deployment entries name cloud resources only by ID now applies, plans and imports instead of failing with an ambiguity error. If you import one whose primary is named only by ID and is not the cloud's default, set `cloud_resource` to that name to keep it.
+- data-source/anyscale_compute_config: `cloud_resource` now reports the name for deployment entries that gave only a cloud resource ID, instead of null - or, with `additional_resources`, instead of an ambiguity error. A config without `additional_resources` keeps null for the cloud's default resource, and is null with a warning if that resource is gone or unreadable; with `additional_resources` those cases fail.
+- data-source/anyscale_iam_user_group: Read `organization_role` from the group's organization role bindings in a converted organization, so the value is no longer stale after conversion and is `null` once every role is revoked. If the bindings cannot be read, the pre-conversion value is kept with a warning.
+- resource/anyscale_service: Fix an in-place update failing with "non-ray-serve config has been altered" when the live version's `ray_gcs_external_storage_config` or `tracing_config` was set outside Terraform; an in-place update now keeps both.
+- resource/anyscale_cloud: `cloud_resource_id` is now filled in on an empty parent cloud once its primary `anyscale_cloud_resource` exists, as its description says; it was null for the life of a multi-resource cloud. Anything that reads the attribute sees the value appear once, on the next plan or apply.
+- resource/anyscale_cloud: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` now fails before anything is created, instead of leaving a tainted cloud after a failed apply.
+- resource/anyscale_cloud_resource: Setting `file_storage.file_storage_id` or `file_storage.mount_targets` together with `file_storage.persistent_volume_claim` or `file_storage.csi_ephemeral_volume_driver` now fails before any request is sent to Anyscale, instead of being rejected by Anyscale at apply.
+
 ## [0.45.0] - 2026-12-14
 
 ### Breaking Changes
@@ -1566,7 +1602,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.46.0
 [0.45.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.45.0
 [0.43.6]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.6
 [0.43.5]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.5
