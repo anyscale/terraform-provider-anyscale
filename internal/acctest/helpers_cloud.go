@@ -121,7 +121,7 @@ func resolveTestCloudID(t *testing.T) string {
 			return cachedTestCloudID
 		}
 		// Cached cloud no longer exists, clear cache and re-discover
-		t.Logf("Cached cloud ID %s no longer exists, clearing cache and re-discovering", cachedTestCloudID)
+		t.Logf("Cached test cloud no longer exists, clearing cache and re-discovering")
 		cachedTestCloudID = ""
 		cachedTestCloudName = ""
 	}
@@ -132,7 +132,7 @@ func resolveTestCloudID(t *testing.T) string {
 	// Priority 1: Explicit cloud ID
 	if envCloudID := os.Getenv("ANYSCALE_TEST_CLOUD_ID"); envCloudID != "" {
 		requireTestCloudExists(t, envCloudID)
-		t.Logf("Using test cloud ID from ANYSCALE_TEST_CLOUD_ID: %s", envCloudID)
+		t.Logf("Using test cloud ID from ANYSCALE_TEST_CLOUD_ID")
 		cachedTestCloudID = envCloudID
 		return cachedTestCloudID
 	}
@@ -157,7 +157,7 @@ func resolveTestCloudID(t *testing.T) string {
 	// (ID not hardcoded). Gives every run a healthy cloud with zero setup;
 	// falls through if the name does not resolve in the current org.
 	if id := resolveDefaultKnownGoodCloudID(t); id != "" {
-		t.Logf("Using default known-good test cloud: %s (%s)", defaultKnownGoodCloudName, id)
+		t.Logf("Using default known-good test cloud: %s", defaultKnownGoodCloudName)
 		cachedTestCloudID = id
 		cachedTestCloudName = defaultKnownGoodCloudName
 		return cachedTestCloudID
@@ -200,7 +200,7 @@ func GetTestCloudName(t *testing.T) string {
 			return cachedTestCloudName
 		}
 		// Cached cloud no longer exists, clear cache and re-discover
-		t.Logf("Cached cloud %s (ID: %s) no longer exists, clearing cache and re-discovering", cachedTestCloudName, cachedTestCloudID)
+		t.Logf("Cached cloud %s no longer exists, clearing cache and re-discovering", cachedTestCloudName)
 		cachedTestCloudID = ""
 		cachedTestCloudName = ""
 	}
@@ -310,9 +310,9 @@ func resolveCloudNameToID(t *testing.T, cloudName string) (string, error) {
 		return "", err
 	}
 	if matchCount > 1 {
-		t.Logf("Warning: Multiple clouds (%d) found with name '%s', using most recent: %s", matchCount, cloudName, id)
+		t.Logf("Warning: Multiple clouds (%d) found with name '%s', using most recent", matchCount, cloudName)
 	}
-	t.Logf("Resolved cloud name '%s' to ID: %s", cloudName, id)
+	t.Logf("Resolved cloud name '%s' to a cloud ID", cloudName)
 	return id, nil
 }
 
@@ -638,9 +638,9 @@ func autoDiscoverTestCloud(t *testing.T) (cloudID string, cloudName string, err 
 	}
 
 	if bestCloud.Priority == 1 {
-		t.Logf("Auto-discovered cloud (no test-specific cloud found): %s (ID: %s)", bestCloud.Name, bestCloud.ID)
+		t.Logf("Auto-discovered cloud (no test-specific cloud found): %s", bestCloud.Name)
 	} else {
-		t.Logf("Auto-discovered test cloud: %s (ID: %s)", bestCloud.Name, bestCloud.ID)
+		t.Logf("Auto-discovered test cloud: %s", bestCloud.Name)
 	}
 	if len(testClouds) > 1 {
 		t.Logf("Note: Found %d clouds, selected '%s' based on priority and recency", len(testClouds), bestCloud.Name)
@@ -701,7 +701,7 @@ func GetAnyCloudID(t *testing.T) string {
 
 	// Return the first available cloud
 	cachedAnyCloudID = cloudsResp.Results[0].ID
-	t.Logf("Using cloud for data source test: %s (ID: %s)", cloudsResp.Results[0].Name, cachedAnyCloudID)
+	t.Logf("Using cloud for data source test: %s", cloudsResp.Results[0].Name)
 	return cachedAnyCloudID
 }
 
@@ -815,11 +815,11 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 			// later call gets a real chance to see this cloud once the
 			// blip clears, instead of it being silently excluded forever.
 			allDefinitive = false
-			t.Logf("  skipping %s (ID: %s): could not determine resource status (transient error), not caching this result", cloud.Name, cloud.ID)
+			t.Logf("  skipping %s: could not determine resource status (transient error), not caching this result", cloud.Name)
 			continue
 		}
 		if !hasResources {
-			t.Logf("  skipping %s (ID: %s): no cloud resources configured", cloud.Name, cloud.ID)
+			t.Logf("  skipping %s: no cloud resources configured", cloud.Name)
 			continue
 		}
 		clouds = append(clouds, CloudInfo{
@@ -842,7 +842,7 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 
 	t.Logf("Found %d configured clouds for testing", len(clouds))
 	for _, c := range clouds {
-		t.Logf("  - %s (ID: %s, provider: %s, compute_stack: %s)", c.Name, c.ID, c.Provider, c.ComputeStack)
+		t.Logf("  - %s (provider: %s, compute_stack: %s)", c.Name, c.Provider, c.ComputeStack)
 	}
 
 	// Only a genuine, fully-definitive resolution is cached - the early
@@ -912,7 +912,7 @@ func GetAllVMClouds(t *testing.T) []CloudInfo {
 			if !seen[key] {
 				seen[key] = true
 				vmClouds = append(vmClouds, cloud)
-				t.Logf("Selected %s VM cloud for testing: %s (ID: %s)", cloud.Provider, cloud.Name, cloud.ID)
+				t.Logf("Selected %s VM cloud for testing: %s", cloud.Provider, cloud.Name)
 				ensureCloudAwake(t, cloud.ID, cloudLabelFor(cloud.Name))
 			}
 		}
@@ -938,7 +938,7 @@ func GetAllK8sClouds(t *testing.T) []CloudInfo {
 	for _, cloud := range allClouds {
 		if cloud.IsK8s() {
 			k8sClouds = append(k8sClouds, cloud)
-			t.Logf("Selected K8S cloud for testing: %s (ID: %s)", cloud.Name, cloud.ID)
+			t.Logf("Selected K8S cloud for testing: %s", cloud.Name)
 		}
 	}
 
