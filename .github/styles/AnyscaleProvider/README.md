@@ -25,6 +25,13 @@ existing hits, goes in its own pull request.
 | InState | error | Say what Terraform records or shows. |
 | Refresh | warning | Mostly the internal sense, but `terraform refresh` is a real command (a code span is ignored). Promote to error once the published pages carry no hits. |
 | Computed | suggestion | Sometimes the exact attribute behavior a reader must act on, and a sentence-initial English "Computed" is a false positive. Revisit after a release with no exceptions added. |
+| UnicodeChars | warning | Straight quotes and plain hyphens only (no em or en dashes, no curly quotes). Whole-tree measurement of the published set: 68 hits, all em dashes in the README and four guides. It stays at warning until those are fixed and a fresh run is clean. |
+| Headings | warning | Sentence case. Anyscale, Ray, Kubernetes, AWS, GCP, GKE, EKS, AKS, Helm, Terraform, Azure, Google, IAM, VPC, RBAC, API, CLI, Beta and `anyscale_*` names keep their capitals, as do the headings the docs generator writes on every page. Whole-tree measurement: 14 hits, all Title Case headings in the README, `docs/index.md` and the guides, plus one heading that opens with a code span, which the check cannot read. It stays at warning until those are rewritten and a fresh run is clean. |
 
-Rules are existence checks with no vocabulary file. Each rule file is one
-word list, one message and one level.
+Promotion rule: a warning becomes an error only after a fresh whole-tree run of
+the published set reports no hits for it. Record the level and the measurement
+here when that changes.
+
+Most rules are existence checks (Headings is a capitalization check) with no
+vocabulary file. Each rule file is one word list or pattern, one message and one
+level.
