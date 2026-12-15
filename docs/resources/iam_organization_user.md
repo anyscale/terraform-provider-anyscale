@@ -3,19 +3,19 @@
 page_title: "anyscale_iam_organization_user Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API call or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
+  Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
   ~> A successful apply means access was requested, not granted. The person must accept the emailed link before they have access; read the anyscale_iam_organization_user data source to see where they are.
-  ~> Destroying this resource never removes a member. It cancels only a still-pending invitation it sent. Anyone who was adopted, imported or has since accepted keeps full access, and the apply warns; remove people from the Anyscale console.
+  ~> Destroying this resource never removes a member. It cancels only a still-pending invitation it sent. Members (adopted, imported or since accepted) keep full access, and the apply warns. An imported pending invitation stays redeemable until you cancel it separately. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
   Invitation rate limits, single sign-on, and directory-sync restrictions are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync. Roles are managed separately by anyscale_organization_user_role; see the RBAC guide ../guides/rbac.md for how access control is split across organizations, clouds, and projects.
 ---
 
 # anyscale_iam_organization_user (Resource)
 
-Declares that a person **should have access** to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API call or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
+Declares that a person **should have access** to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
 
 ~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.
 
-~> **Destroying this resource never removes a member.** It cancels only a still-pending invitation it sent. Anyone who was adopted, imported or has since accepted keeps full access, and the apply warns; remove people from the Anyscale console.
+~> **Destroying this resource never removes a member.** It cancels only a still-pending invitation it sent. Members (adopted, imported or since accepted) keep full access, and the apply warns. An imported pending invitation stays redeemable until you cancel it separately. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
 
 Invitation rate limits, single sign-on, and directory-sync restrictions are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). Roles are managed separately by `anyscale_organization_user_role`; see the [RBAC guide](../guides/rbac.md) for how access control is split across organizations, clouds, and projects.
 
@@ -23,8 +23,8 @@ Invitation rate limits, single sign-on, and directory-sync restrictions are in t
 
 ```terraform
 # anyscale_iam_organization_user manages MEMBERSHIP only - whether
-# someone is in the organization. It has no writable attributes besides
-# email.
+# someone is in the organization. Its only writable attributes are
+# email and reinvite_if_expired.
 # To manage what a member can DO, use anyscale_organization_user_role,
 # which owns base_role and deny_roles.
 #
@@ -33,14 +33,16 @@ Invitation rate limits, single sign-on, and directory-sync restrictions are in t
 
 # Keyed by email, which names the same person before and after they
 # accept an invitation (identity_id and user_id exist only afterward).
-# An existing member is adopted with no API call; you can import them
-# instead:
-#   terraform import anyscale_iam_organization_user.existing_user user@example.com
+# An existing member is adopted with no API write or email; you can
+# import them instead:
+#   terraform import \
+#     anyscale_iam_organization_user.existing_user user@example.com
 #
 # Someone who is not yet a member is sent an invitation, and must accept
 # it before they have access. Destroying this resource never removes a
 # member: an adopted member keeps full access and a warning says so.
-# Remove members from the Anyscale console.
+# Remove members from the Anyscale console, or through your identity
+# provider if the organization uses directory sync.
 resource "anyscale_iam_organization_user" "existing_user" {
   email = "user@example.com"
 }

@@ -1,6 +1,6 @@
 # anyscale_iam_organization_user manages MEMBERSHIP only - whether
-# someone is in the organization. It has no writable attributes besides
-# email.
+# someone is in the organization. Its only writable attributes are
+# email and reinvite_if_expired.
 # To manage what a member can DO, use anyscale_organization_user_role,
 # which owns base_role and deny_roles.
 #
@@ -9,14 +9,16 @@
 
 # Keyed by email, which names the same person before and after they
 # accept an invitation (identity_id and user_id exist only afterward).
-# An existing member is adopted with no API call; you can import them
-# instead:
-#   terraform import anyscale_iam_organization_user.existing_user user@example.com
+# An existing member is adopted with no API write or email; you can
+# import them instead:
+#   terraform import \
+#     anyscale_iam_organization_user.existing_user user@example.com
 #
 # Someone who is not yet a member is sent an invitation, and must accept
 # it before they have access. Destroying this resource never removes a
 # member: an adopted member keeps full access and a warning says so.
-# Remove members from the Anyscale console.
+# Remove members from the Anyscale console, or through your identity
+# provider if the organization uses directory sync.
 resource "anyscale_iam_organization_user" "existing_user" {
   email = "user@example.com"
 }
