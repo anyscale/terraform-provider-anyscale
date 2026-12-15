@@ -66,7 +66,7 @@ output "system_cluster_workload_service_url" {
 
 Optional:
 
-- `create` (String) Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`; a start typically takes about a minute.
+- `create` (String) Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`. Controls only how long Terraform waits; never sent to Anyscale.
 
 ## Import
 

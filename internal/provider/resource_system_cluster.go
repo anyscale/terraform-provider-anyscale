@@ -102,7 +102,7 @@ This resource manages the System Cluster of the cloud's primary ` + "`anyscale_c
 		Blocks: map[string]schema.Block{
 			"timeouts": timeouts.Block(ctx, timeouts.Opts{
 				Create:            true,
-				CreateDescription: "Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`; a start typically takes about a minute.",
+				CreateDescription: "Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`. Controls only how long Terraform waits; never sent to Anyscale.",
 			}),
 		},
 	}
