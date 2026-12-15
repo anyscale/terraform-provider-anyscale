@@ -133,7 +133,7 @@ jobs:
         # reason.
         run: |
           set -euo pipefail
-          git ls-files -z '.github/scripts/*.sh' 'scripts/*.sh' \
+          git ls-files -z -- '.github/scripts/*.sh' 'scripts/*.sh' \
             | xargs -0 pipx run --spec 'shellcheck-py==0.11.0.1' shellcheck
 
       - name: Setup Terraform
