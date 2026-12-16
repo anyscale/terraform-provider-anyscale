@@ -1,0 +1,37 @@
+# Source concept: headings use sentence case, with product and resource names keeping their capitals.
+extends: capitalization
+message: "Use sentence case in the heading: '%s'."
+level: warning
+scope: heading
+match: $sentence
+indicators:
+  - ":"
+exceptions:
+  - Anyscale
+  - Ray
+  - Kubernetes
+  - AWS
+  - GCP
+  - GKE
+  - EKS
+  - AKS
+  - Helm
+  - Terraform
+  - Azure
+  - Google
+  - IAM
+  - VPC
+  - RBAC
+  - API
+  - CLI
+  # Fixed headings the docs generator writes on every page.
+  - Example Usage
+  - Read-Only
+  - Nested Schema for
+  - Resource
+  - Data Source
+  - Ephemeral Resource
+  - gRPC
+  # Resource and data source names are written as code identifiers.
+  - 'anyscale_[a-z0-9_]+'
+  - anyscale Provider

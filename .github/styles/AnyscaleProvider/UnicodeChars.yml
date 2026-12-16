@@ -1,0 +1,13 @@
+# Source concept: published prose uses plain ASCII quotes and hyphens, no typographic dashes.
+extends: existence
+message: "Use a straight quote or a plain hyphen or comma instead of '%s'."
+level: warning
+scope: text
+nonword: true
+tokens:
+  - "—"
+  - "–"
+  - "‘"
+  - "’"
+  - "“"
+  - "”"
