@@ -695,3 +695,19 @@ revert the role:
 - You cannot destroy your own role resource: self-modification is refused with an error.
 - Changing `email` - including fixing a typo - replaces the resource; the person at the old address
   keeps the role Terraform last gave them, with no automatic cleanup.
+
+## `anyscale_cloud_access`: refusals and blind spots
+
+`anyscale_cloud_access` owns the whole member list of one cloud, so a clean plan cannot show everything:
+
+- Organization admins and your own identity are invisible to it.
+- Project roles are compared only for the projects you name.
+- A console change of a member's project role between `writer` and `owner` is not detected.
+- Manage a given cloud from one Terraform state.
+
+It also refuses some applies:
+
+- Create and update are refused while the cloud has `auto_add_user` enabled. Turning it off does not remove the collaborators it already added, so the first apply after that revokes everyone you do not declare.
+- Create and update are refused when a group policy binding exists and the apply would revoke someone; destroy still proceeds. The check is best-effort: when it is inconclusive the resource warns and proceeds.
+- A project role for a member with no cloud role is a plan-time error.
+- Organizations without the cloud roles API answer `501`. Reading and writing are gated by two separate feature flags with the same response, so ask Anyscale support to enable both.

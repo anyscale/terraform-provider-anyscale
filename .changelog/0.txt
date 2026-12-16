@@ -1,0 +1,3 @@
+```release-note:changed
+provider: Shortened the `anyscale_cloud_access`, `anyscale_organization_user_role`, `anyscale_cloud_iam_mapping` and `anyscale_organization_default_cloud` pages. The RBAC guide now covers what `anyscale_cloud_access` refuses and cannot see.
+```

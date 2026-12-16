@@ -230,20 +230,9 @@ func (r *OrganizationUserRoleResource) Schema(ctx context.Context, req resource.
 	resp.Schema = schema.Schema{
 		DeprecationMessage: legacyRBACResourceDeprecation,
 		MarkdownDescription: legacyRBACResourceCallout() + "\n\n" +
-			"Manages one organization member's organization-scope role. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes.\n\n" +
-			"This resource manages the role of a user who is **already** a member of the organization; it does " +
-			"not add or remove members. Membership is managed by `anyscale_iam_organization_user`.\n\n" +
-			"### Destroying this resource does not revert `base_role`\n\n" +
-			"Destroy leaves the member at whatever `base_role` they currently have and emits a warning naming " +
-			"them and that role. If `deny_roles` was declared, destroy clears it to empty.\n\n" +
-			"Because `email` forces replacement, **correcting a typo in `email` leaves the previously-named " +
-			"person at the role Terraform gave them**: Terraform destroys the old resource and creates a new " +
-			"one, and the destroy does not revert the role. Review the plan.\n\n" +
-			"**Organization roles are not cloud roles.** The same words mean different things at different " +
-			"scopes - `collaborator` is an organization base role *and* a cloud base role with " +
-			"different meanings.\n\n" +
-			"**`deny_roles` requires a feature that is not enabled in every organization.** Managing `base_role` " +
-			"alone uses an endpoint that works everywhere. See the `deny_roles` description.",
+			"Manages one organization member's organization-scope role, for a member who is **already** in the organization; `anyscale_iam_organization_user` adds and removes members. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes.\n\n" +
+			"Destroy does not revert `base_role`: the member keeps the role they have, and the destroy warns naming them. A declared `deny_roles` is cleared, which widens that member's access. Changing `email`, even to fix a typo, replaces the resource, so **the person at the old address keeps the role Terraform gave them**; review the plan.\n\n" +
+			"Organization roles are not cloud roles: `collaborator` means different things at each scope. `deny_roles` needs a feature that is not enabled in every organization, while `base_role` alone works everywhere. See [authority and destroy](../guides/rbac.md#anyscale_organization_user_role-authority-and-destroy).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
