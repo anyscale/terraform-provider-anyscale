@@ -152,7 +152,7 @@ func (d *CloudsDataSource) Schema(ctx context.Context, req datasource.SchemaRequ
 	// see a DIFFERENT cloud marked is_default here.
 	itemAttributes["is_default"] = schema.BoolAttribute{
 		Computed:            true,
-		MarkdownDescription: "Best-effort marker, not a reliable org-default flag. Anyscale picks one default candidate for the whole list through a fallback (the org default, then the caller's last-used cloud, then the first cloud the caller can see) and marks only that row `true`; if the caller cannot see the real default, a different cloud can read `true`. For a specific cloud, use the `anyscale_cloud` data source's `is_default`.",
+		MarkdownDescription: "Best-effort marker, not a reliable organization-default flag. Anyscale marks one cloud `true` in the list, chosen by fallback (the organization default, then your last-used cloud, then the first cloud you can see), so a different cloud can read `true` when you cannot see the real default. For one specific cloud, use `anyscale_cloud`'s `is_default`.",
 	}
 
 	resp.Schema = schema.Schema{
