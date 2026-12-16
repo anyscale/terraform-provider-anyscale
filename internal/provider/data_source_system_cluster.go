@@ -43,9 +43,8 @@ func (d *SystemClusterDataSource) Metadata(ctx context.Context, req datasource.M
 
 func (d *SystemClusterDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: `Reads the current status of an Anyscale Cloud's System Cluster - the always-on cluster that backs the task and actor observability dashboards. Read-only: reading it never creates or starts a System Cluster, whether or not one exists.
-
-If the cloud has no System Cluster yet (never enabled, or enabled but never started), ` + "`cluster_id`" + `, ` + "`state`" + `, ` + "`is_enabled`" + ` and ` + "`workload_service_url`" + ` are ` + "`null`" + ` rather than an error. To enable and start one, use the ` + "`anyscale_system_cluster`" + ` resource.`,
+		MarkdownDescription: "Reads the current status of an Anyscale Cloud's System Cluster, the always-on cluster that backs the task and actor observability dashboards. " +
+			"Reading never creates or starts one; a cloud with no System Cluster returns nulls rather than an error. Use the `anyscale_system_cluster` resource to enable and start one.",
 		Attributes: map[string]schema.Attribute{
 			"cloud_id": schema.StringAttribute{
 				Required:            true,

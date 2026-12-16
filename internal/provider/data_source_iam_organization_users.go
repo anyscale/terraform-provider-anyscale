@@ -75,7 +75,7 @@ func (d *OrganizationUsersDataSource) Schema(ctx context.Context, req datasource
 	}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Use this data source to retrieve a list of all users (including service accounts) in your organization. Useful for auditing organization membership, resolving emails before importing `anyscale_iam_organization_user` resources, or filtering users by email or account type.\n\n" +
+		MarkdownDescription: "Lists all users in your organization, including service accounts: use it to audit membership, resolve emails before importing `anyscale_iam_organization_user` resources, or filter by email or account type.\n\n" +
 			"The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated: in an organization converted to role bindings they report access from before conversion. See " + legacyRBACGuideLink + ".",
 
 		Attributes: map[string]schema.Attribute{

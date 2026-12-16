@@ -3,15 +3,15 @@
 page_title: "anyscale_iam_role Data Source - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  ~> Beta. Role bindings are enabled per organization by Anyscale while customers migrate; contact support@anyscale.com mailto:support@anyscale.com to enable them. Beta resources may change incompatibly; every breaking change is listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
-  Looks up a role that can be granted with anyscale_iam_role_grant: a built-in role or one of the organization's own. Archived roles are not found, since they cannot be newly granted. The API does not check that a role suits the resource it is granted on, so a role with only organization permissions granted on a cloud is accepted and has no effect. A token without the organization's role-management permission sees built-in roles only, so a custom role can resolve as not found for one token and succeed for another.
+  ~> Beta. Anyscale enables role bindings per organization; contact support@anyscale.com mailto:support@anyscale.com to enable them. May change incompatibly; breaking changes are listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
+  Looks up a role that can be granted with anyscale_iam_role_grant: a built-in role or one of the organization's own. Archived roles are not found, since they cannot be newly granted. A role with only organization permissions granted on a cloud is accepted and has no effect. A token without role-management permission sees built-in roles only, so a custom role can resolve for one token and not for another.
 ---
 
 # anyscale_iam_role (Data Source)
 
-~> **Beta.** Role bindings are enabled per organization by Anyscale while customers migrate; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. Beta resources may change incompatibly; every breaking change is listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
+~> **Beta.** Anyscale enables role bindings per organization; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. May change incompatibly; breaking changes are listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
 
-Looks up a role that can be granted with `anyscale_iam_role_grant`: a built-in role or one of the organization's own. Archived roles are not found, since they cannot be newly granted. The API does not check that a role suits the resource it is granted on, so a role with only organization permissions granted on a cloud is accepted and has no effect. A token without the organization's role-management permission sees built-in roles only, so a custom role can resolve as not found for one token and succeed for another.
+Looks up a role that can be granted with `anyscale_iam_role_grant`: a built-in role or one of the organization's own. Archived roles are not found, since they cannot be newly granted. A role with only organization permissions granted on a cloud is accepted and has no effect. A token without role-management permission sees built-in roles only, so a custom role can resolve for one token and not for another.
 
 ## Example Usage
 
