@@ -323,8 +323,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				Description:         "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, instead of from `worker_nodes`. The pool is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
-				MarkdownDescription: "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, instead of from `worker_nodes`. The pool is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
+				Description:         "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, not tailored to this workload, instead of from `worker_nodes`. The pool is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
+				MarkdownDescription: "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, not tailored to this workload, instead of from `worker_nodes`. The pool is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
 			},
 			"flags": schema.DynamicAttribute{
 				Optional:            true,
