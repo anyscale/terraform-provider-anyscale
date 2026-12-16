@@ -59,7 +59,7 @@ output "system_cluster_workload_service_url" {
 - `cluster_id` (String) The System Cluster's identifier. Null until the cluster has been created.
 - `id` (String) Mirrors `cloud_id`. Present for import/tooling convention; use `cloud_id` for the real identity.
 - `is_enabled` (Boolean) Whether the System Cluster is enabled for this cloud. `true` after create; becomes `false` if the cluster is disabled outside Terraform. `true` with a non-running `state` is valid (enabled, then terminated).
-- `state` (String) The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), refreshed on every plan and apply. If the cluster is terminated outside Terraform, including by Anyscale's idle auto-termination, this shows `Terminated` and Terraform does not restart it; run `terraform apply -replace` to start it again.
+- `state` (String) The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), read again on every plan and apply. If the cluster is terminated outside Terraform, including by Anyscale's idle auto-termination, this shows `Terminated` and Terraform does not restart it; run `terraform apply -replace` to start it again.
 - `workload_service_url` (String) The URL the observability dashboards use to reach this System Cluster. Null until the cluster has been created and Anyscale has assigned the URL.
 
 <a id="nestedblock--timeouts"></a>

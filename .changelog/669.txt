@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Reword the `state` description on the anyscale_system_cluster resource to say Terraform reads it again on every plan and apply, with no change in behavior.
+```
