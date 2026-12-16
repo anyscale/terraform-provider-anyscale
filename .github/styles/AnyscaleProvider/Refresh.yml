@@ -1,6 +1,6 @@
 extends: existence
 message: "'%s' describes provider internals; say when the value updates or what the reader sees."
-level: warning
+level: error
 ignorecase: true
 tokens:
   - 'refresh(?:es|ed|ing)?'

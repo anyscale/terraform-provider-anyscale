@@ -124,7 +124,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   fi
 
   # 2. Vale with the repository's own config: an error on an added line fails,
-  #    the same word on an unchanged line does not, a warning never fails,
+  #    the same word on an unchanged line does not, a warning or suggestion never fails,
   #    and a code span is ignored.
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
@@ -135,7 +135,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   printf '%s\n' \
     'an unchanged backend line' \
     'an added backend line' \
-    'Refresh is only a warning' \
+    'Computed is only a suggestion' \
     "a \`backend\` code span" >"$tmp/docs/resources/f.md"
   run_vale "$tmp" docs/resources/f.md >"$tmp/alerts" || exit 2
   printf 'docs/resources/f.md:2\ndocs/resources/f.md:3\ndocs/resources/f.md:4\n' >"$tmp/added"
@@ -150,7 +150,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   rc=0
   report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
   if ((rc != 0)) || ! grep -q 'f.md:3: note' "$tmp/report"; then
-    printf 'doc-jargon self-test FAILED (warning must not fail)\n' >&2
+    printf 'doc-jargon self-test FAILED (a suggestion must not fail)\n' >&2
     cat "$tmp/report" >&2
     exit 2
   fi
