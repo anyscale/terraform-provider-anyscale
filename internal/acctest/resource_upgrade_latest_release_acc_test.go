@@ -35,11 +35,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
-// latestReleasedProviderVersion is the provider release the upgrade tests start from. It is
-// bumped by hand after each release, once the Registry's versions list serves the new version
-// (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always cover the
-// upgrade users actually perform.
-const latestReleasedProviderVersion = "0.46.0"
+// latestReleasedProviderVersion is the provider release the *_UpgradeFromLatestRelease tests start
+// from. It is bumped by hand after each release, once the Registry's versions list serves the new
+// version (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always
+// cover the upgrade users actually perform. The system cluster upgrade tests are pinned separately
+// (systemClusterPreTerminateOnDestroyVersion).
+const latestReleasedProviderVersion = "0.47.0"
 
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
@@ -60,10 +61,16 @@ func useReleasedProviderFromRegistry(t *testing.T) {
 
 // releasedProvider is the last released provider, installed from the Registry.
 func releasedProvider() map[string]resource.ExternalProvider {
+	return releasedProviderAt(latestReleasedProviderVersion)
+}
+
+// releasedProviderAt is a specific released provider, installed from the Registry. Use it for a
+// test that must start from a release with a particular schema, rather than the newest one.
+func releasedProviderAt(version string) map[string]resource.ExternalProvider {
 	return map[string]resource.ExternalProvider{
 		"anyscale": {
 			Source:            "anyscale/anyscale",
-			VersionConstraint: latestReleasedProviderVersion,
+			VersionConstraint: version,
 		},
 	}
 }

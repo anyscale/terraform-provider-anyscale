@@ -113,6 +113,11 @@ from `latestReleasedProviderVersion`, which is maintained by hand. After each re
 the new version (no `v` prefix) in a small `skip-changelog` PR, or the tests keep covering an
 ever-older upgrade than the one users perform.
 
+**Do not bump every upgrade test.** `internal/acctest/resource_system_cluster_upgrade_acc_test.go`
+is pinned to its own constant and must stay there: those tests exist to upgrade from a release
+whose `anyscale_system_cluster` predates `terminate_on_destroy`, and starting from a release that
+has the attribute makes their first plan a no-op.
+
 Bump it only once the Registry's versions list serves the new version:
 ```bash
 VERSION=0.46.0  # the version just released
