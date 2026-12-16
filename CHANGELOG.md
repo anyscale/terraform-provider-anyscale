@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.47.0] - 2026-12-16
+
+### Breaking Changes
+
+- resource/anyscale_system_cluster: `terraform destroy` now turns off and terminates the System Cluster, and waits until it has stopped; set `terminate_on_destroy = false` to keep the old behavior; after upgrading, the first plan shows `terminate_on_destroy` changing to `true` on each existing System Cluster, and until you apply it destroy leaves the cluster running as before.
+
+### Added
+
+- resource/anyscale_service: Add `traffic_policy` to split a version's traffic across the cloud resources it runs on, evenly (`EQUAL`) or by weight (`STATIC`). A `ROLLOUT` sends it, removing it resets the next version to an even split, and `IN_PLACE` rejects any change to it. Import reads it from the live version.
+
+### Changed
+
+- resource/anyscale_scheduler_config: The Anyscale Scheduler is generally available, so its page no longer labels it beta.
+- data-source/anyscale_scheduler_config: The Anyscale Scheduler is generally available, so its page no longer labels it beta.
+- resource/anyscale_cloud_iam_mapping: Simplify the `cloud_resource_id` description to say what it does now, without rename history.
+- provider: Remove notes about behavior before v0.20 from the cloud, container image registry and compute config documentation.
+- provider: Deprecation text on the RBAC access-model resources and data sources now names the unconverted organization and the deprecated access resources, and the related error messages use the same wording.
+- provider: The README and the Registry landing page keep the beta label and now ask you to pin a version and read the changelog before upgrading, note that some API areas are not covered yet, and say how to report a problem.
+- provider: The cloud-resources guide now says that on a cloud whose configuration declares its own `kubernetes_config`, `terraform apply -replace` alone clears an `is_k8s = false` mismatch.
+- provider: Reword and shorten attribute descriptions and page intros across the cloud, cloud resource, service, compute config, scheduler config, container image registry, warm pool, RBAC and project pages, correct a preposition in the System Cluster `state` description, and add three guide sections: 'When a grant or revoke is refused' in the RBAC guide, and 'Leaving a section unset' and 'Comparing `advanced_instance_config`' in the scheduler config guide, with no change in behavior.
+- provider: Reword the `state` description on the anyscale_system_cluster resource to say Terraform reads it again on every plan and apply, and to name what can terminate the cluster (the console, the CLI, or an idle timeout Anyscale sets for the cloud), with no change in behavior.
+
+### Fixed
+
+- resource/anyscale_service: After importing a service, the first plan no longer shows `rollout_strategy` changing to `ROLLOUT`; state imported before this fix keeps the null value, and the next apply records the value without redeploying the service.
+
 ## [0.46.0] - 2026-12-15
 
 ### Breaking Changes
@@ -1602,7 +1628,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.0
 [0.46.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.46.0
 [0.45.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.45.0
 [0.43.6]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.43.6

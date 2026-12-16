@@ -1,7 +1,0 @@
-```release-note:changed
-resource/anyscale_scheduler_config: The Anyscale Scheduler is generally available, so its page no longer labels it beta.
-```
-
-```release-note:changed
-data-source/anyscale_scheduler_config: The Anyscale Scheduler is generally available, so its page no longer labels it beta.
-```

@@ -1,3 +1,0 @@
-```release-note:changed
-provider: Shortened the descriptions on the user group, role binding, role grant, organization user, invitation and project resources, and on the organization users, IAM role, IAM role binding and System Cluster data sources, and the shared Beta notice on the user group and role binding pages. No behavior changes.
-```
