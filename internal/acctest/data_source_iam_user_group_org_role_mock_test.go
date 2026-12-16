@@ -576,11 +576,13 @@ func testRecognizedBindingsIgnored(t *testing.T, state string) {
 // A legacy organization reads organization_permissions even when the
 // bindings route would return recognised owner and image reader bindings.
 func TestAccIAMUserGroupDataSource_MockLegacyIgnoresRecognizedBindings(t *testing.T) {
+	t.Parallel()
 	testRecognizedBindingsIgnored(t, "legacy")
 }
 
 // The same while migrating: nothing about permissions changes until commit.
 func TestAccIAMUserGroupDataSource_MockMigratingIgnoresRecognizedBindings(t *testing.T) {
+	t.Parallel()
 	testRecognizedBindingsIgnored(t, "migrating")
 }
 

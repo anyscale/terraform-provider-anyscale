@@ -152,6 +152,7 @@ resource "anyscale_container_image_registry" "test" {
 // the backend's "Cannot archive a default cluster environment." 400 is the
 // already-gone state for Anyscale-provided images, so destroy succeeds.
 func TestAccContainerImageRegistryResource_ArchiveDefaultEnvironment400_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccArchiveStatusRegistry(t, "archive-default400", archiveResponse{
 		status: http.StatusBadRequest,
@@ -164,6 +165,7 @@ func TestAccContainerImageRegistryResource_ArchiveDefaultEnvironment400_MockServ
 // succeed (the image is left in place with a warning), or it could never
 // complete there.
 func TestAccContainerImageRegistryResource_ArchiveAzureControlPlane400_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccArchiveStatusRegistry(t, "archive-azure400", archiveResponse{
 		status: http.StatusBadRequest,
@@ -176,6 +178,7 @@ func TestAccContainerImageRegistryResource_ArchiveAzureControlPlane400_MockServe
 // fix, 400 was an accepted status, so this was logged as "archived
 // successfully" and the resource silently left state with the image live.
 func TestAccContainerImageRegistryResource_ArchiveOther400FailsDestroy_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccArchiveStatusRegistry(t, "archive-other400", archiveResponse{
 		status: http.StatusBadRequest,

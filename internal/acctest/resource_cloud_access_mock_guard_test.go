@@ -27,6 +27,7 @@ import (
 //
 // Not a TestAcc* name on purpose: no provider, no Terraform, no credentials.
 func TestCloudAccessMockRefusesUnrevokableRevoke(t *testing.T) {
+	t.Parallel()
 	server := newMockCloudAccessServer(t)
 
 	revoke := func(t *testing.T, email string) int {

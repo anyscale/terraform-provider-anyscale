@@ -347,6 +347,7 @@ resource "anyscale_container_image_build" "test" {
 }
 
 func TestAccContainerImageBuildResource_ImportRecoversProjectID_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccBuildImportProjectID(t, `"prj_build_import_mock"`, func(attrs map[string]string) error {
 		if got := attrs["project_id"]; got != "prj_build_import_mock" {
@@ -357,6 +358,7 @@ func TestAccContainerImageBuildResource_ImportRecoversProjectID_MockServer(t *te
 }
 
 func TestAccContainerImageBuildResource_ImportLeavesUnsetProjectIDNull_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccBuildImportProjectID(t, `null`, func(attrs map[string]string) error {
 		if got, ok := attrs["project_id"]; ok && got != "" {
