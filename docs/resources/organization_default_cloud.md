@@ -3,12 +3,15 @@
 page_title: "anyscale_organization_default_cloud Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages which cloud is the organization's default, the pointer the anyscale_cloud data source reports as is_default. Declare at most one per organization, or the two fight over the pointer on every apply. It needs an organization-owner token; any other token fails at apply with a 403. If someone changes the default in the console or CLI, the next plan shows the drift and apply sets it back to cloud_id. Destroying it only stops Terraform managing the pointer: the current default stays, because Anyscale has no way to clear it.
+  Authoritative for the organization's default cloud. Manages which cloud is the default, the pointer the anyscale_cloud data source reports as is_default. If someone changes the default in the console or CLI, the next plan shows the drift and apply sets it back to cloud_id. It needs an organization-owner token; any other token fails at apply with a 403. Destroying it only stops Terraform managing the pointer: the current default stays, because Anyscale has no way to clear it. See Which resource manages what ../guides/rbac.md#which-resource-manages-what.
+  ~> Declare at most one per organization: two fight over the pointer on every apply.
 ---
 
 # anyscale_organization_default_cloud (Resource)
 
-Manages which cloud is the organization's default, the pointer the `anyscale_cloud` data source reports as `is_default`. Declare **at most one** per organization, or the two fight over the pointer on every apply. It needs an organization-owner token; any other token fails at apply with a 403. If someone changes the default in the console or CLI, the next plan shows the drift and apply sets it back to `cloud_id`. Destroying it only stops Terraform managing the pointer: the current default stays, because Anyscale has no way to clear it.
+Authoritative for the organization's default cloud. Manages which cloud is the default, the pointer the `anyscale_cloud` data source reports as `is_default`. If someone changes the default in the console or CLI, the next plan shows the drift and apply sets it back to `cloud_id`. It needs an organization-owner token; any other token fails at apply with a 403. Destroying it only stops Terraform managing the pointer: the current default stays, because Anyscale has no way to clear it. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).
+
+~> Declare at most one per organization: two fight over the pointer on every apply.
 
 ## Example Usage
 

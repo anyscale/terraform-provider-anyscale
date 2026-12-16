@@ -64,10 +64,10 @@ func (r *OrganizationInvitationResource) Schema(ctx context.Context, req resourc
 // SourceSchema without duplicating the literal.
 func organizationInvitationSchema() schema.Schema {
 	return schema.Schema{
-		MarkdownDescription: "Sends an email invitation to join the organization. " +
+		MarkdownDescription: "Non-authoritative. Sends an email invitation to join the organization. " +
 			"Once the recipient accepts, they are a member with default collaborator permissions. " +
 			"An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.\n\n" +
-			"~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member's access, destroy their `anyscale_iam_organization_user` resource instead; inviting an existing member fails and points you there.\n\n" +
+			"~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member, use the Anyscale console, or your identity provider if the organization uses directory sync; inviting an existing member fails.\n\n" +
 			"Re-invitation, rate limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync).",
 
 		Attributes: map[string]schema.Attribute{

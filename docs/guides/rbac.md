@@ -7,10 +7,23 @@ description: |-
 
 # RBAC: Roles Across Organizations, Clouds, and Projects
 
-Anyscale access control spans three scopes: organization, cloud, and project. This guide starts
-with a progressive walkthrough - understand the model, give joining members a baseline, give a
-team scoped access, keep access correct as people join and leave, adopt access that already
-exists - and then covers each resource, its constraints, and its error messages in detail.
+Anyscale access control spans three scopes: organization, cloud, and project. This guide opens
+with which resource manages what, then a progressive walkthrough - understand the model, give
+joining members a baseline, give a team scoped access, keep access correct as people join and
+leave, adopt access that already exists - and then covers each resource, its constraints, and its
+error messages in detail.
+
+## Which resource manages what
+
+| Scope | Resource | Manages |
+|---|---|---|
+| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. It cannot create a member - people join by invitation - but declaring it adopts an existing member with no API call. Destroying it removes nobody: it cancels only a still-pending invitation this resource itself sent. |
+| Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
+| User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
+| Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group or one user on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct role binding on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
+| Cloud access (unconverted organizations) | [`anyscale_cloud_access`](../resources/cloud_access.md) | **Authoritative** for one cloud's whole member list: cloud roles, deny roles and project roles on the projects you name. Deprecated; see [Deprecated access resources and attributes](#deprecated-access-resources-and-attributes). |
+| Cloud IAM mapping | [`anyscale_cloud_iam_mapping`](../resources/cloud_iam_mapping.md) | **Authoritative** for one cloud deployment's IAM mapping: which cloud IAM identity a launching workload gets. Not a person's access to the cloud. |
+| Organization default cloud | [`anyscale_organization_default_cloud`](../resources/organization_default_cloud.md) | **Authoritative** for which cloud is the organization's default. Not access control; listed so the authority modes sit in one place. |
 
 ## The model
 
@@ -41,15 +54,6 @@ For a runnable, end-to-end tutorial of every RBAC resource, see
 [`examples/resources/role_binding_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/role_binding_workflow);
 for the unconverted-organization equivalent,
 [`examples/resources/organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/organization_user_workflow).
-
-## Which resource manages what
-
-| Scope | Resource | Manages |
-|---|---|---|
-| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. It cannot create a member - people join by invitation - but declaring it adopts an existing member with no API call. Destroying it removes nobody: it cancels only a still-pending invitation this resource itself sent. |
-| Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
-| User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
-| Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group or one user on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct role binding on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
 
 ## Before you start
 

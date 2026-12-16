@@ -131,10 +131,12 @@ func (r *IAMRoleBindingResource) Schema(ctx context.Context, req resource.Schema
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: roleBindingsBetaBanner +
-			"Manages every direct role binding on one organization, cloud or project. Authoritative: an apply revokes any direct binding on the scope that `roles` does not name, " +
+			"Authoritative for a scope's direct role bindings. Manages every direct role binding on one organization, cloud or project: an apply revokes any direct binding on the scope that `roles` does not name, " +
 			"including ones Anyscale grants itself, such as a project or cloud creator's Admin binding. " +
-			"Never combine it with `anyscale_iam_role_grant` or `anyscale role-binding policy apply` on the same scope; destroy, import and the first-apply behavior are in the [RBAC guide](../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding). " +
-			"Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode).",
+			"Destroy, import and the first-apply behavior are in the [RBAC guide](../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding). " +
+			"Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode).\n\n" +
+			"~> Never combine it with `anyscale_iam_role_grant` or `anyscale role-binding policy apply` on the same scope, and declare one `anyscale_iam_role_binding` per scope: each revokes the bindings the others create. Different scopes are fine.",
+
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,

@@ -59,9 +59,11 @@ func (r *IAMUserGroupMembersResource) Schema(ctx context.Context, req resource.S
 		// via import or create, which write version 1 directly.
 		Version: 1,
 		MarkdownDescription: userGroupsBetaBanner +
-			"Manages the complete member list of an Anyscale user group. This resource is authoritative: members added outside Terraform are removed on the next apply, and destroying it empties the group without deleting it. " +
-			"Use at most one per group. Directory-synced (SCIM) groups are rejected. " +
-			"Do not manage Anyscale's `All Users` or `All Service Accounts` groups with this resource; see the [RBAC guide](../guides/rbac.md#anyscale_iam_user_group_members-is-authoritative).",
+			"Authoritative for a group's membership. Manages the complete member list of an Anyscale user group: members added outside Terraform are removed on the next apply, and destroying it empties the group without deleting it. " +
+			"Directory-synced (SCIM) groups are rejected. " +
+			"Do not manage Anyscale's `All Users` or `All Service Accounts` groups with this resource; see the [RBAC guide](../guides/rbac.md#anyscale_iam_user_group_members-is-authoritative).\n\n" +
+			"~> Declare one per group: two for the same group each remove the other's members. It is meant to be used with `anyscale_iam_user_group`, which manages the group itself.",
+
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,

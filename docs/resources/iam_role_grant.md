@@ -4,14 +4,17 @@ page_title: "anyscale_iam_role_grant Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
   ~> Beta. Anyscale enables role bindings per organization; contact support@anyscale.com mailto:support@anyscale.com to enable them. May change incompatibly; breaking changes are listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
-  Grants one role to one user group or user on an organization, cloud or project. Access granted this way is not visible to anyscale_cloud_access. A binding cannot be edited, so changing any argument replaces it. Never combine it with anyscale_iam_role_binding or anyscale role-binding policy apply on the same scope: they revoke this resource's grants, and the next apply re-creates them (details ../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding). Requires an organization converted to role bindings ../guides/rbac.md#organization-access-mode.
+  Non-authoritative. Grants one role to one user group or user on an organization, cloud or project, and leaves every other binding on that scope alone. A binding cannot be edited, so changing any argument replaces it. Requires an organization converted to role bindings ../guides/rbac.md#organization-access-mode. See Which resource manages what ../guides/rbac.md#which-resource-manages-what.
+  ~> Never combine it with anyscale_iam_role_binding or anyscale role-binding policy apply on the same scope: they revoke this resource's grants, and the next apply re-creates them (details ../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding). Different scopes are fine. A second grant of the same role to the same principal on the same scope fails with a 409.
 ---
 
 # anyscale_iam_role_grant (Resource)
 
 ~> **Beta.** Anyscale enables role bindings per organization; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. May change incompatibly; breaking changes are listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
 
-Grants one role to one user group or user on an organization, cloud or project. Access granted this way is not visible to `anyscale_cloud_access`. A binding cannot be edited, so changing any argument replaces it. Never combine it with `anyscale_iam_role_binding` or `anyscale role-binding policy apply` on the same scope: they revoke this resource's grants, and the next apply re-creates them ([details](../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding)). Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode).
+Non-authoritative. Grants one role to one user group or user on an organization, cloud or project, and leaves every other binding on that scope alone. A binding cannot be edited, so changing any argument replaces it. Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode). See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).
+
+~> Never combine it with `anyscale_iam_role_binding` or `anyscale role-binding policy apply` on the same scope: they revoke this resource's grants, and the next apply re-creates them ([details](../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding)). Different scopes are fine. A second grant of the same role to the same principal on the same scope fails with a `409`.
 
 ## Example Usage
 
