@@ -147,7 +147,7 @@ func (d *ServiceDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 	}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Fetches details about an Anyscale Service by ID or name. Use this data source to look up a service - one deployed by the `anyscale_service` resource, or one deployed and managed some other way (e.g. the Anyscale CLI or console) - without taking over its lifecycle. To create a service or roll out new versions from Terraform, use the `anyscale_service` resource instead; this data source stays read-only.",
+		MarkdownDescription: "Looks up an Anyscale service by ID or name, whether the `anyscale_service` resource deployed it or something else did (the Anyscale CLI or console), without taking over its lifecycle. To create a service or roll out versions from Terraform, use the `anyscale_service` resource; this data source is read-only.",
 		Attributes:          attributes,
 	}
 }

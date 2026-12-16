@@ -40,9 +40,8 @@ func (e *ServiceCredentialsEphemeralResource) Metadata(ctx context.Context, req 
 
 func (e *ServiceCredentialsEphemeralResource) Schema(ctx context.Context, req ephemeral.SchemaRequest, resp *ephemeral.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: `Fetches live authentication credentials for an ` + "`anyscale_service`" + ` without ever writing them to Terraform state or plan output - the defining property of an ephemeral resource. This is different from a ` + "`Sensitive`" + ` attribute on a regular resource or data source, which is still persisted to state in plaintext regardless of the ` + "`Sensitive`" + ` marking; use this ephemeral resource instead whenever the value must never be written to state at all. Requires Terraform 1.10 or later - ephemeral resources are a Terraform Core / Plugin Framework primitive with no earlier-version fallback.
-
-Every read re-fetches fresh: there is no caching or renewal between separate reads (this resource implements Open only, with no Renew or Close). ` + "`auth_token`" + ` and ` + "`secondary_auth_token`" + ` are ` + "`null`" + ` when the service's ` + "`query_auth_token_enabled`" + ` is ` + "`false`" + `. Changing that setting issues a new token or clears it during the apply.`,
+		MarkdownDescription: "Fetches the authentication tokens of an `anyscale_service` without writing them to the state file or plan output. Terraform saves a `Sensitive` attribute to its state file in plaintext; an ephemeral resource never saves the value, so use it whenever the token must not be stored. Requires Terraform 1.10 or later.\n\n" +
+			"Every read fetches fresh; nothing is cached or renewed between reads. `auth_token` and `secondary_auth_token` are `null` when the service's `query_auth_token_enabled` is `false`; changing that setting issues a new token or clears it during the apply.",
 		Attributes: map[string]schema.Attribute{
 			"service_id": schema.StringAttribute{
 				Required:            true,

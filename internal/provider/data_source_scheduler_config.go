@@ -52,13 +52,10 @@ func schedulerConfigDataSourceSelectorAttributes(what string) map[string]schema.
 
 func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads the active [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy.\n\n" +
-			"This data source takes no arguments: an organization has at most one active config and the token already scopes the request, which is also why there is no plural variant. Only the active config is served, so `version` reports its number.\n\n" +
-			"~> **Fails when no config exists.** If the organization has never applied one, this fails rather than returning an empty document, which would be indistinguishable from a config with every section unset. Create one with the `anyscale_scheduler_config` resource, or in the console.\n\n" +
-			"~> **Fails when the Scheduler is disabled.** The read fails with an actionable message rather than an empty result.\n\n" +
-			"~> **Reading a config this configuration applies.** Terraform may read a data source during plan, before the resource in the same configuration has applied. If you read a config your own configuration manages, add `depends_on = [anyscale_scheduler_config.<name>]`, or the first plan errors with \"no active scheduler config\" or returns the previous version.\n\n" +
-			"Sections the config does not set - `resource_flavors`, `resource_queues`, `scheduling_rules`, `recycle_policy` - read back as `null`, never as an empty list.\n\n" +
-			"-> **A note on naming.** You may also see this called the **Global Resource Scheduler (GRS)** - the CLI help and some API errors still use that name. They are the same product.",
+		MarkdownDescription: "Reads the active [Anyscale Scheduler](https://docs.anyscale.com/scheduler) configuration for your organization: the resource flavors, resource queues, scheduling rules and recycle policy. The CLI and some API errors call this the Global Resource Scheduler (GRS); it is the same product.\n\n" +
+			"It takes no arguments: an organization has at most one active config, so there is no plural variant, and `version` reports its number. Sections the config does not set read back as `null`, never as an empty list.\n\n" +
+			"~> **Fails when there is nothing to read.** The read errors if the organization has never applied a config, or if the Scheduler is disabled for it, rather than returning an empty result that looks like a config with every section unset. Create a config with the `anyscale_scheduler_config` resource or in the console; a config can only be applied once the Scheduler is enabled for the organization.\n\n" +
+			"~> **Reading a config this configuration applies.** Terraform may read a data source during plan, before the resource applies. If your own configuration manages the config, add `depends_on = [anyscale_scheduler_config.<name>]`, or the first plan errors with \"no active scheduler config\" or returns the previous version.",
 		Attributes: map[string]schema.Attribute{
 			"version": schema.Int64Attribute{
 				Computed:            true,
