@@ -3,12 +3,12 @@
 page_title: "anyscale_system_cluster Data Source - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Reads the current status of an Anyscale Cloud's System Cluster, the always-on cluster that backs the task and actor observability dashboards. Reading never starts one; a cloud with no System Cluster returns nulls rather than an error. Use the anyscale_system_cluster resource to enable and start one.
+  Reads the current status of an Anyscale Cloud's System Cluster, the always-on cluster that backs the task and actor observability dashboards. Reading never creates or starts one; a cloud with no System Cluster returns nulls rather than an error. Use the anyscale_system_cluster resource to enable and start one.
 ---
 
 # anyscale_system_cluster (Data Source)
 
-Reads the current status of an Anyscale Cloud's System Cluster, the always-on cluster that backs the task and actor observability dashboards. Reading never starts one; a cloud with no System Cluster returns nulls rather than an error. Use the `anyscale_system_cluster` resource to enable and start one.
+Reads the current status of an Anyscale Cloud's System Cluster, the always-on cluster that backs the task and actor observability dashboards. Reading never creates or starts one; a cloud with no System Cluster returns nulls rather than an error. Use the `anyscale_system_cluster` resource to enable and start one.
 
 ## Example Usage
 
