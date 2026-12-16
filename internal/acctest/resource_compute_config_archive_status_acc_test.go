@@ -76,6 +76,7 @@ resource "anyscale_compute_config" "test" {
 // still succeed, leaving the config in place with a warning, as it does for
 // container images.
 func TestAccComputeConfigResource_ArchiveAzureControlPlane400_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccComputeConfigArchiveStatus(t, "cc-archive-azure", archiveResponse{
 		status: http.StatusBadRequest,
@@ -85,6 +86,7 @@ func TestAccComputeConfigResource_ArchiveAzureControlPlane400_MockServer(t *test
 
 // Positive control on the same path: any other 400 still fails destroy.
 func TestAccComputeConfigResource_ArchiveOther400FailsDestroy_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccComputeConfigArchiveStatus(t, "cc-archive-other", archiveResponse{
 		status: http.StatusBadRequest,

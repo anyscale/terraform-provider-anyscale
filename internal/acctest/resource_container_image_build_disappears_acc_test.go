@@ -164,6 +164,7 @@ resource "anyscale_container_image_build" "test" {
 // archived out of band (GET 200 with archived_at set, the state the archive
 // endpoint leaves behind); the next plan must recreate it.
 func TestAccContainerImageBuildResource_Disappears_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccContainerImageBuildDisappears(t, "cib-disappears-archived", containerImageArchived)
 }
@@ -171,6 +172,7 @@ func TestAccContainerImageBuildResource_Disappears_MockServer(t *testing.T) {
 // TestAccContainerImageBuildResource_DisappearsNotFound_MockServer: the
 // template no longer resolves at all (GET 404); the next plan must recreate it.
 func TestAccContainerImageBuildResource_DisappearsNotFound_MockServer(t *testing.T) {
+	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	testAccContainerImageBuildDisappears(t, "cib-disappears-404", containerImageNotFound)
 }
