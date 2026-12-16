@@ -60,10 +60,16 @@ func useReleasedProviderFromRegistry(t *testing.T) {
 
 // releasedProvider is the last released provider, installed from the Registry.
 func releasedProvider() map[string]resource.ExternalProvider {
+	return releasedProviderAt(latestReleasedProviderVersion)
+}
+
+// releasedProviderAt is a specific released provider, installed from the Registry. Use it for a
+// test that must start from a release with a particular schema, rather than the newest one.
+func releasedProviderAt(version string) map[string]resource.ExternalProvider {
 	return map[string]resource.ExternalProvider{
 		"anyscale": {
 			Source:            "anyscale/anyscale",
-			VersionConstraint: latestReleasedProviderVersion,
+			VersionConstraint: version,
 		},
 	}
 }

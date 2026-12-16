@@ -10,13 +10,19 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
-// These two tests cover upgrading an anyscale_system_cluster created by the last release, which
-// has no terminate_on_destroy. The state keeps a null there, so the first plan with this build
-// proposes an in-place update to true, and until it is applied destroy must behave as before:
-// leave the cluster running. Step 1 uses the released provider from the Registry and needs
-// network access (see resource_upgrade_latest_release_acc_test.go).
+// These two tests cover upgrading an anyscale_system_cluster created by a release that has no
+// terminate_on_destroy. The state keeps a null there, so the first plan with this build proposes
+// an in-place update to true, and until it is applied destroy must behave as before: leave the
+// cluster running. Step 1 uses that release's provider from the Registry and needs network access
+// (see resource_upgrade_latest_release_acc_test.go).
 
 const systemClusterAddr = "anyscale_system_cluster.test"
+
+// systemClusterPreTerminateOnDestroyVersion is the last release whose anyscale_system_cluster had
+// no terminate_on_destroy. It must NOT follow latestReleasedProviderVersion: once the newest
+// release has the attribute, step 1 stores true, the first plan proposes no change, and the
+// upgrade these tests assert never happens.
+const systemClusterPreTerminateOnDestroyVersion = "0.46.0"
 
 // TestAccSystemClusterResource_UpgradePlansInPlaceThenDestroyLeavesItRunning: plan with the
 // build shows terminate_on_destroy null -> true as an in-place update (never a replacement), and
@@ -30,7 +36,7 @@ func TestAccSystemClusterResource_UpgradePlansInPlaceThenDestroyLeavesItRunning(
 	resource.Test(t, resource.TestCase{
 		Steps: []resource.TestStep{
 			{
-				ExternalProviders: releasedProvider(),
+				ExternalProviders: releasedProviderAt(systemClusterPreTerminateOnDestroyVersion),
 				Config:            cfg,
 				Check:             resource.TestCheckResourceAttr(systemClusterAddr, "state", "Running"),
 			},
@@ -77,7 +83,7 @@ func TestAccSystemClusterResource_UpgradeApplyUpdatesInPlaceThenDestroyTerminate
 	resource.Test(t, resource.TestCase{
 		Steps: []resource.TestStep{
 			{
-				ExternalProviders: releasedProvider(),
+				ExternalProviders: releasedProviderAt(systemClusterPreTerminateOnDestroyVersion),
 				Config:            released,
 				Check:             resource.TestCheckResourceAttr(systemClusterAddr, "state", "Running"),
 			},
