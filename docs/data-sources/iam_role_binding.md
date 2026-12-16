@@ -3,13 +3,13 @@
 page_title: "anyscale_iam_role_binding Data Source - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  ~> Beta. Role bindings are enabled per organization by Anyscale while customers migrate; contact support@anyscale.com mailto:support@anyscale.com to enable them. Beta resources may change incompatibly; every breaking change is listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
+  ~> Beta. Anyscale enables role bindings per organization; contact support@anyscale.com mailto:support@anyscale.com to enable them. May change incompatibly; breaking changes are listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
   Reads every direct role binding on one organization, cloud or project, in the shape anyscale_iam_role_binding takes. Bindings held on a parent scope are not included. Reading requires managing IAM on the scope.
 ---
 
 # anyscale_iam_role_binding (Data Source)
 
-~> **Beta.** Role bindings are enabled per organization by Anyscale while customers migrate; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. Beta resources may change incompatibly; every breaking change is listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
+~> **Beta.** Anyscale enables role bindings per organization; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. May change incompatibly; breaking changes are listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
 
 Reads every direct role binding on one organization, cloud or project, in the shape `anyscale_iam_role_binding` takes. Bindings held on a parent scope are not included. Reading requires managing IAM on the scope.
 

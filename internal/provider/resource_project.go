@@ -82,7 +82,7 @@ func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest
 		// anyscale_project state is affected, not just ones that used the block.
 		Version: 2,
 		MarkdownDescription: "Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.\n\n" +
-			"**`terraform destroy` shortly after `apply` may pause before succeeding.** Deleting a project created in the last five minutes can hit a transient permission-check race in Anyscale, which the provider retries for up to 90 seconds - invisible unless `TF_LOG` is `WARN` or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.",
+			"Deleting a project created in the last five minutes can pause up to 90 seconds while Anyscale retries a transient permission-check race; set `TF_LOG=WARN` to see the retries. A real permission problem is not masked: an older project, or one with active jobs or services, fails immediately instead.",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

@@ -3,18 +3,18 @@
 page_title: "anyscale_iam_organization_invitation Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions; manage them with anyscale_iam_organization_user and their role with anyscale_organization_user_role. An accepted invitation is a harmless record whose status reads accepted, so there is no need to remove it from your configuration.
-  ~> Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member. To remove a member's access, destroy their anyscale_iam_organization_user resource instead. Inviting an existing member fails and points you to anyscale_iam_organization_user.
-  Re-invitation, rate limits, single sign-on, and directory-sync restrictions are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync.
+  Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose status reads accepted, so there is no need to remove it from your configuration.
+  ~> Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member. To remove a member's access, destroy their anyscale_iam_organization_user resource instead; inviting an existing member fails and points you there.
+  Re-invitation, rate limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync.
 ---
 
 # anyscale_iam_organization_invitation (Resource)
 
-Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions; manage them with `anyscale_iam_organization_user` and their role with `anyscale_organization_user_role`. An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.
+Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.
 
-~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member's access, destroy their `anyscale_iam_organization_user` resource instead. Inviting an existing member fails and points you to `anyscale_iam_organization_user`.
+~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member's access, destroy their `anyscale_iam_organization_user` resource instead; inviting an existing member fails and points you there.
 
-Re-invitation, rate limits, single sign-on, and directory-sync restrictions are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync).
+Re-invitation, rate limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync).
 
 ## Example Usage
 

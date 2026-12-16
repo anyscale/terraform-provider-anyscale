@@ -3,15 +3,15 @@
 page_title: "anyscale_iam_role_grant Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  ~> Beta. Role bindings are enabled per organization by Anyscale while customers migrate; contact support@anyscale.com mailto:support@anyscale.com to enable them. Beta resources may change incompatibly; every breaking change is listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
-  Grants one role to one user group or user on an organization, cloud or project. Access granted this way is not visible to anyscale_cloud_access. A binding cannot be edited, so changing any argument replaces it. Don't manage one scope with both this resource and anyscale_iam_role_binding or anyscale role-binding policy apply: the binding resource and a policy apply revoke this resource's grants, and the next apply re-creates them. Requires an organization converted to role bindings ../guides/rbac.md#organization-access-mode.
+  ~> Beta. Anyscale enables role bindings per organization; contact support@anyscale.com mailto:support@anyscale.com to enable them. May change incompatibly; breaking changes are listed in the changelog. See the RBAC guide ../guides/rbac.md#role-bindings-beta.
+  Grants one role to one user group or user on an organization, cloud or project. Access granted this way is not visible to anyscale_cloud_access. A binding cannot be edited, so changing any argument replaces it. Never combine it with anyscale_iam_role_binding or anyscale role-binding policy apply on the same scope: they revoke this resource's grants, and the next apply re-creates them (details ../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding). Requires an organization converted to role bindings ../guides/rbac.md#organization-access-mode.
 ---
 
 # anyscale_iam_role_grant (Resource)
 
-~> **Beta.** Role bindings are enabled per organization by Anyscale while customers migrate; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. Beta resources may change incompatibly; every breaking change is listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
+~> **Beta.** Anyscale enables role bindings per organization; contact [support@anyscale.com](mailto:support@anyscale.com) to enable them. May change incompatibly; breaking changes are listed in the changelog. See the [RBAC guide](../guides/rbac.md#role-bindings-beta).
 
-Grants one role to one user group or user on an organization, cloud or project. Access granted this way is not visible to `anyscale_cloud_access`. A binding cannot be edited, so changing any argument replaces it. Don't manage one scope with both this resource and `anyscale_iam_role_binding` or `anyscale role-binding policy apply`: the binding resource and a policy apply revoke this resource's grants, and the next apply re-creates them. Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode).
+Grants one role to one user group or user on an organization, cloud or project. Access granted this way is not visible to `anyscale_cloud_access`. A binding cannot be edited, so changing any argument replaces it. Never combine it with `anyscale_iam_role_binding` or `anyscale role-binding policy apply` on the same scope: they revoke this resource's grants, and the next apply re-creates them ([details](../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding)). Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode).
 
 ## Example Usage
 
