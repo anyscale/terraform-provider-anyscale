@@ -178,7 +178,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 			"cloud_provider": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Cloud provider: AWS, GCP, or AZURE. Inferred from whichever of aws_config/gcp_config/azure_config is set. An empty cloud, or one with only kubernetes_config, must set it to match the anyscale_cloud_resource you attach: it otherwise defaults to AWS, changing it later replaces the cloud, and on an empty VM cloud services then fail. AZURE supports K8S only (AKS); azure_config with any other compute_stack is a plan-time error. GENERIC is not yet supported.",
+				MarkdownDescription: "AWS, GCP or AZURE. Inferred from `aws_config`, `gcp_config` or `azure_config`. For an empty cloud or one with only `kubernetes_config`, set it to match the resource you attach: it defaults to AWS, changing it later replaces the cloud, and otherwise services on a VM cloud with no other resources fail to create a load balancer. See [Split pattern](../guides/cloud-resources.md#split-pattern-an-empty-cloud-plus-a-cloud-resource).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
@@ -287,7 +287,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"subnet_ids_to_az": schema.MapAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "Map of subnet ID to availability zone (e.g., {\"subnet-123\": \"us-east-2a\"}). Preferred over `subnet_ids` and used instead of it when both are set. The only subnet form that can change after creation: a change applies in place with each subnet paired to the zone named here, and apply reverts a subnet change made outside Terraform. VPC membership and capacity are not verified by the provider. Also the source for inferring `region` on AWS. VM compute only: rejected on a Kubernetes cloud, whose networking comes from `kubernetes_config.zones`.",
+						MarkdownDescription: cloudSubnetIDsToAZDescriptionHead + " Also used to infer `region` on AWS." + cloudSubnetIDsToAZDescriptionTail,
 					},
 					"security_group_ids": schema.ListAttribute{
 						ElementType:         types.StringType,
@@ -485,11 +485,11 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 
 			// ─── File Storage ─────────────────────────────────────
 			"file_storage": schema.SingleNestedBlock{
-				MarkdownDescription: "File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster.",
+				MarkdownDescription: cloudFileStorageDescription,
 				Attributes: map[string]schema.Attribute{
 					"file_storage_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The file storage ID (EFS ID, Filestore name, etc.). Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed.",
+						MarkdownDescription: cloudFileStorageIDDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
@@ -500,7 +500,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_path": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it. Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: cloudFileStorageMountPathDescription,
 						PlanModifiers: []planmodifier.String{
 							fileStorageDerivedStringModifier{},
 						},
@@ -513,7 +513,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"persistent_volume_claim": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
+						MarkdownDescription: cloudFileStoragePVCDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
@@ -523,7 +523,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"csi_ephemeral_volume_driver": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
+						MarkdownDescription: cloudFileStorageCSIDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
@@ -534,7 +534,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"mount_targets": schema.ListNestedAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "NFS mount addresses, each with an optional zone. Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed. Derived from `file_storage_id` when unset and re-derived when that ID changes, so set it only to pin a known address, such as a sibling EFS or Filestore module output. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: cloudFileStorageMountTargetsDescription,
 						PlanModifiers: []planmodifier.List{
 							fileStorageDerivedListModifier{},
 						},

@@ -192,7 +192,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 			// ─── Resource Identity ────────────────────────────────
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The name of the cloud resource. Must be a non-empty string, distinct among resources on the same cloud. Part of the resource's identity - used in the `cloud_id:name` import ID - so changing it requires replacing the resource. If Terraform state is lost, re-applying does not recover the existing resource: a configuration with the same name fails with a duplicate-name error. Use `terraform import` to recover state instead.",
+				MarkdownDescription: "Name of the cloud resource: non-empty and unique on the cloud. It is part of the import ID (`cloud_id:name`), so changing it replaces the resource. If state is lost, re-applying fails with a duplicate-name error: use `terraform import` instead.",
 				PlanModifiers: []planmodifier.String{
 					guardPrimaryString(stringplanmodifier.RequiresReplace()),
 				},
@@ -205,7 +205,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 			"cloud_provider": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
-				MarkdownDescription: "Cloud provider: AWS, GCP, or AZURE. Required for K8S compute_stack when aws_config/gcp_config/azure_config is not provided. Inferred from aws_config/gcp_config/azure_config if not specified. AWS and GCP support both VM and K8S compute stacks; AZURE supports K8S only (AKS) - Anyscale does not support Azure VM clouds, and setting azure_config with any other compute_stack is a plan-time error. GENERIC is not yet supported by this provider.",
+				MarkdownDescription: "AWS, GCP or AZURE. Required for a `K8S` `compute_stack` when none of `aws_config`, `gcp_config` or `azure_config` is set; otherwise inferred from the one that is. See [Supported cloud providers](../guides/cloud-resources.md#supported-cloud-providers).",
 				PlanModifiers: []planmodifier.String{
 					guardPrimaryString(stringplanmodifier.RequiresReplace()),
 					stringplanmodifier.UseStateForUnknown(),
@@ -239,7 +239,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Whether to register this specific resource deployment as private - the same concept as `is_private_cloud` on the `anyscale_cloud` resource (see its schema description for the full explanation of what \"private\" does and does not mean), scoped to this one resource rather than the cloud as a whole. This is a self-asserted flag: setting `true` does not itself verify, configure, or provision any VPN or PrivateLink connectivity - arranging that separately remains your own responsibility. Changing this value after creation requires replacement.",
+				MarkdownDescription: "Whether to register this resource deployment as private. Same meaning as `is_private_cloud` on `anyscale_cloud`, scoped to this one deployment; it does not set up or verify VPN or PrivateLink connectivity. Changing it after creation replaces the resource. See [Private networking](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).",
 				PlanModifiers: []planmodifier.Bool{
 					guardPrimaryBool(boolplanmodifier.RequiresReplace()),
 				},
@@ -248,7 +248,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 			// ─── Computed Fields ──────────────────────────────────
 			"cloud_resource_id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The unique cloud resource ID assigned by Anyscale when this resource deployment was registered. This is what you pass to the Anyscale operator during installation for a K8S cloud (as `global.cloudDeploymentId` in the operator's Helm values, despite the key's name - the value is this resource id). `anyscale_cloud`'s own `cloud_resource_id` attribute exposes the same populated identifier for the all-in-one pattern. Stable for the life of this resource deployment - it does not move out of band between applies.",
+				MarkdownDescription: "The ID Anyscale assigns when this resource is registered. For a Kubernetes cloud, pass it to the Anyscale operator at install as the Helm value `global.cloudDeploymentId` (the key keeps its older name). `anyscale_cloud` exposes the same ID as `cloud_resource_id` for the all-in-one pattern. Stable for the life of the resource. See [Create a Kubernetes cloud](../guides/create-a-kubernetes-cloud.md#step-5-install-the-gateway-and-the-anyscale-operator).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -307,7 +307,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"subnet_ids_to_az": schema.MapAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "Map of subnet ID to availability zone (e.g., {\"subnet-123\": \"us-east-2a\"}). Preferred over `subnet_ids` and used instead of it when both are set. The only subnet form that can change after creation: a change applies in place with each subnet paired to the zone named here, and apply reverts a subnet change made outside Terraform. VPC membership and capacity are not verified by the provider. VM compute only: rejected on a Kubernetes cloud, whose networking comes from `kubernetes_config.zones`.",
+						MarkdownDescription: cloudSubnetIDsToAZDescriptionHead + cloudSubnetIDsToAZDescriptionTail,
 					},
 					"security_group_ids": schema.ListAttribute{
 						ElementType:         types.StringType,
@@ -438,7 +438,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 
 			// ─── Azure Configuration ──────────────────────────────
 			"azure_config": schema.SingleNestedBlock{
-				MarkdownDescription: "Azure-specific configuration. Required when cloud_provider is AZURE. Azure clouds are Kubernetes-only (AKS) - Anyscale does not support Azure VM clouds, so compute_stack must be \"K8S\"; setting azure_config with any other compute_stack is a plan-time error. Unlike aws_config/gcp_config, this has a single field: AKS setup creates no VNet/subnet resources of its own, and real authentication is operator workload-identity federation (see kubernetes_config.anyscale_operator_iam_identity), not network or IAM-role wiring.",
+				MarkdownDescription: "Azure settings. Required when `cloud_provider` is AZURE. Azure clouds are Kubernetes-only (AKS), so `compute_stack` must be `K8S`; any other value is a plan-time error. It has a single field because AKS setup creates no VNet or subnet of its own; authentication uses workload identity (see `kubernetes_config.anyscale_operator_iam_identity`). See [Supported cloud providers](../guides/cloud-resources.md#supported-cloud-providers).",
 				Attributes: map[string]schema.Attribute{
 					"tenant_id": schema.StringAttribute{
 						Optional:            true,
@@ -505,11 +505,11 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 
 			// ─── File Storage ─────────────────────────────────────
 			"file_storage": schema.SingleNestedBlock{
-				MarkdownDescription: "File storage configuration (EFS, Filestore, etc.). If omitted, Anyscale falls back to using the object storage bucket for shared storage. On GCP, Filestore is optional and not created by default, and must be in the same region as the cloud's VPC when used. Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the [Anyscale shared storage documentation](https://docs.anyscale.com/storage/shared) for how this is used across a cluster.",
+				MarkdownDescription: cloudFileStorageDescription,
 				Attributes: map[string]schema.Attribute{
 					"file_storage_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The file storage ID (EFS ID, Filestore name, etc.). Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed.",
+						MarkdownDescription: cloudFileStorageIDDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
@@ -520,7 +520,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"mount_path": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Only used on GCP Filestore and Azure/Generic NFS-backed clouds; AWS rejects it. Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed. On GCP, if `mount_targets` is unset, Anyscale looks the Filestore instance up and replaces this value with its file share name. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: cloudFileStorageMountPathDescription,
 						PlanModifiers: []planmodifier.String{
 							fileStorageDerivedStringModifier{},
 						},
@@ -533,7 +533,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"persistent_volume_claim": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Name of a Kubernetes PersistentVolumeClaim to mount for shared storage (Kubernetes cloud resources only). Mutually exclusive with `csi_ephemeral_volume_driver`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
+						MarkdownDescription: cloudFileStoragePVCDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("csi_ephemeral_volume_driver"),
@@ -543,7 +543,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"csi_ephemeral_volume_driver": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "CSI driver name for an ephemeral inline volume to use for shared storage (Kubernetes cloud resources only). Mutually exclusive with `persistent_volume_claim`, `mount_path`, `mount_targets` and `file_storage_id`; setting it with any of them fails before anything is created or changed.",
+						MarkdownDescription: cloudFileStorageCSIDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("file_storage").AtName("persistent_volume_claim"),
@@ -554,7 +554,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"mount_targets": schema.ListNestedAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "NFS mount addresses, each with an optional zone. Mutually exclusive with `persistent_volume_claim` and `csi_ephemeral_volume_driver`; setting both fails before anything is created or changed. Derived from `file_storage_id` when unset and re-derived when that ID changes, so set it only to pin a known address, such as a sibling EFS or Filestore module output. Terraform keeps the value from create or import, so a later change warns at plan time. See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage).",
+						MarkdownDescription: cloudFileStorageMountTargetsDescription,
 						PlanModifiers: []planmodifier.List{
 							fileStorageDerivedListModifier{},
 						},
