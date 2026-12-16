@@ -4,7 +4,7 @@ page_title: "anyscale_organization_user_role Resource - terraform-provider-anysc
 subcategory: ""
 description: |-
   ~> Deprecated for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See Deprecated access resources and attributes ../guides/rbac.md#deprecated-access-resources-and-attributes.
-  Authoritative for one member's organization role. Every apply re-sets base_role, and deny_roles too when you declare it, for a member who is already in the organization; anyscale_iam_organization_user adds and removes members. A converted organization ../guides/rbac.md#organization-access-mode refuses these writes. See Which resource manages what ../guides/rbac.md#which-resource-manages-what.
+  Authoritative for one member's organization role. Apply sets base_role back if it changes outside Terraform, and deny_roles too when you declare it, for a member who is already in the organization; anyscale_iam_organization_user adds and removes members. A converted organization ../guides/rbac.md#organization-access-mode refuses these writes. See Which resource manages what ../guides/rbac.md#which-resource-manages-what.
   ~> Declare one per email: two for the same member fight over base_role.
   Destroy does not revert base_role: the member keeps the role they have, and the destroy warns naming them. A declared deny_roles is cleared, which widens that member's access. See authority and destroy ../guides/rbac.md#anyscale_organization_user_role-authority-and-destroy. Changing email, even to fix a typo, replaces the resource, so the person at the old address keeps the role Terraform gave them; review the plan.
   Organization roles are not cloud roles, so this never conflicts with anyscale_cloud_access: collaborator means different things at each scope. deny_roles needs a feature that is not enabled in every organization, while base_role alone works everywhere.
@@ -14,7 +14,7 @@ description: |-
 
 ~> **Deprecated** for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes).
 
-Authoritative for one member's organization role. Every apply re-sets `base_role`, and `deny_roles` too when you declare it, for a member who is **already** in the organization; `anyscale_iam_organization_user` adds and removes members. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).
+Authoritative for one member's organization role. Apply sets `base_role` back if it changes outside Terraform, and `deny_roles` too when you declare it, for a member who is **already** in the organization; `anyscale_iam_organization_user` adds and removes members. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).
 
 ~> Declare one per email: two for the same member fight over `base_role`.
 
