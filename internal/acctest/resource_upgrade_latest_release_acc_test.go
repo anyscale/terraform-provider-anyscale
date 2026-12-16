@@ -35,10 +35,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
-// latestReleasedProviderVersion is the provider release the upgrade tests start from. It is
-// bumped by hand after each release, once the Registry's versions list serves the new version
-// (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always cover the
-// upgrade users actually perform.
+// latestReleasedProviderVersion is the provider release the *_UpgradeFromLatestRelease tests start
+// from. It is bumped by hand after each release, once the Registry's versions list serves the new
+// version (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always
+// cover the upgrade users actually perform. The system cluster upgrade tests are pinned separately
+// (systemClusterPreTerminateOnDestroyVersion).
 const latestReleasedProviderVersion = "0.47.0"
 
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
