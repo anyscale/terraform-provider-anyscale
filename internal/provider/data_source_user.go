@@ -86,7 +86,7 @@ func (d *UserDataSource) Schema(ctx context.Context, req datasource.SchemaReques
 			"organization_ids": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Computed:            true,
-				MarkdownDescription: "List of organization IDs the user belongs to. In practice always exactly one element. Mirrors a field the backend has deprecated; prefer `organizations[].id` for new configurations.",
+				MarkdownDescription: "List of organization IDs the user belongs to. Always exactly one element. Anyscale has deprecated this field; use `organizations[].id` in new configurations.",
 			},
 			"organizations": schema.ListNestedAttribute{
 				Computed:            true,

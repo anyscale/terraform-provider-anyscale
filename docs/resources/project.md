@@ -4,14 +4,14 @@ page_title: "anyscale_project Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
   Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.
-  terraform destroy shortly after apply may pause before succeeding. Deleting a project created in the last five minutes can hit a transient backend permission-check race, which the provider retries for up to 90 seconds - invisible unless TF_LOG is WARN or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.
+  terraform destroy shortly after apply may pause before succeeding. Deleting a project created in the last five minutes can hit a transient permission-check race in Anyscale, which the provider retries for up to 90 seconds - invisible unless TF_LOG is WARN or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.
 ---
 
 # anyscale_project (Resource)
 
 Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.
 
-**`terraform destroy` shortly after `apply` may pause before succeeding.** Deleting a project created in the last five minutes can hit a transient backend permission-check race, which the provider retries for up to 90 seconds - invisible unless `TF_LOG` is `WARN` or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.
+**`terraform destroy` shortly after `apply` may pause before succeeding.** Deleting a project created in the last five minutes can hit a transient permission-check race in Anyscale, which the provider retries for up to 90 seconds - invisible unless `TF_LOG` is `WARN` or higher. An older project, or one that still has active jobs or services, fails immediately instead: a real permission problem is never masked.
 
 ## Example Usage
 
@@ -57,7 +57,7 @@ output "project_directory_name" {
 
 ### Required
 
-- `cloud_id` (String) The cloud ID for this project. If a later refresh finds the backend reports no associated cloud (an inconsistent state), this reads as null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).
+- `cloud_id` (String) The cloud ID for this project. If Anyscale later reports no associated cloud (an inconsistent state), the value is null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).
 - `name` (String) The name of the project. Use only ASCII letters, digits, `_` and single `-`: the API rewrites any other name into that form (a space becomes `-`, other characters are dropped), so such a name is rejected at plan time. The names `-` and `default` (case-insensitive) are reserved.
 
 ### Optional

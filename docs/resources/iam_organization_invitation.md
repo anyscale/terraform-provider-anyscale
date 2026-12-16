@@ -72,7 +72,7 @@ output "second_user_accepted" {
 - `expires_at` (String) Timestamp when the invitation expires.
 - `id` (String) The unique identifier of the invitation (invitation_id).
 - `organization_id` (String) The organization ID this invitation belongs to.
-- `status` (String) One of `pending`, `accepted`, or `expired`, derived from `accepted_at` and `expires_at`. Re-inviting the same address expires this invitation immediately, so it reads `expired` on the next refresh rather than erroring.
+- `status` (String) One of `pending`, `accepted`, or `expired`, derived from `accepted_at` and `expires_at`. Re-inviting the same address expires this invitation immediately, so the next `terraform plan` shows `expired` rather than an error.
 
 ## Import
 

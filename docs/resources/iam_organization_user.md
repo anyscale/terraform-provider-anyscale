@@ -102,7 +102,7 @@ output "user_additional_roles" {
 
 ### Optional
 
-- `reinvite_if_expired` (Boolean) Issue a new invitation if a previous one expired unaccepted (default `false`). When `false`, each refresh warns and sends nothing. When `true`, refresh drops the lapsed resource and the plan shows a create; the new invitation has a new link (the old one stays dead) and counts against the daily invitation limit.
+- `reinvite_if_expired` (Boolean) Issue a new invitation if a previous one expired unaccepted (default `false`). When `false`, each `terraform plan` warns and sends nothing. When `true`, Terraform drops the lapsed resource and the plan shows a create; the new invitation has a new link (the old one stays dead) and counts against the daily invitation limit.
 
 ### Read-Only
 
