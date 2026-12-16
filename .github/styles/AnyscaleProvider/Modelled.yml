@@ -1,0 +1,7 @@
+extends: existence
+message: "Say 'Terraform manages' or describe what the reader sees instead of '%s'."
+level: error
+ignorecase: true
+tokens:
+  - modelled
+  - modeled

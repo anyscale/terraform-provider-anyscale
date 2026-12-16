@@ -1,0 +1,6 @@
+extends: existence
+message: "Check that '%s' is the attribute behavior a reader must act on; otherwise say what the reader sees."
+level: suggestion
+ignorecase: false
+tokens:
+  - Computed

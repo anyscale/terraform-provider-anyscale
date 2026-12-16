@@ -1,0 +1,7 @@
+extends: existence
+message: "Name the access model the reader uses ('unconverted organization', 'role bindings') instead of '%s'; put a verbatim product string in a code span."
+level: error
+ignorecase: true
+tokens:
+  - 'legacy'
+  - 'legacies'

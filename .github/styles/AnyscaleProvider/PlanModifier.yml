@@ -1,0 +1,6 @@
+extends: existence
+message: "'%s' is provider internals; say what the reader sees, such as a plan diff or a replacement."
+level: error
+ignorecase: true
+tokens:
+  - 'plan[ -]modifiers?'

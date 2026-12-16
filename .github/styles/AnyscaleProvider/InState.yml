@@ -1,0 +1,6 @@
+extends: existence
+message: "Say what Terraform records or shows, not '%s'."
+level: error
+ignorecase: true
+tokens:
+  - in state
