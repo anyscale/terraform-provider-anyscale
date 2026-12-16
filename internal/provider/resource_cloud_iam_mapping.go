@@ -85,13 +85,12 @@ func (r *CloudIAMMappingResource) Metadata(ctx context.Context, req resource.Met
 
 func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a " +
+		MarkdownDescription: "Authoritative for one cloud deployment's IAM mapping. Manages ordered rules that give a " +
 			"launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when " +
-			"none match. A cloud's settings in the console call it \"IAM mapping\"; the CLI reads and writes it with " +
-			"`anyscale cloud config get` and `anyscale cloud config update --spec-file`.\n\n" +
-			"This resource owns the whole mapping and every apply writes all of it, so two of them for the same " +
-			"`cloud_id`/`cloud_resource_id` overwrite each other and leave a permanent plan diff. Destroying it " +
-			"clears the cloud's mapping. `anyscale_cloud` and `anyscale_cloud_resource` own everything else on the cloud.",
+			"none match; every apply writes all of it, and destroying it clears the cloud's mapping. A cloud's settings in the console call it \"IAM mapping\"; the CLI reads and writes it with " +
+			"`anyscale cloud config get` and `anyscale cloud config update --spec-file`. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
+			"~> Declare one per `cloud_id`/`cloud_resource_id`: two for the same cloud deployment overwrite each other and leave a permanent plan diff. " +
+			"`anyscale_cloud` and `anyscale_cloud_resource` own everything else on the cloud and do not conflict with it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,

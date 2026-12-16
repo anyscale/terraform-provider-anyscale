@@ -3,7 +3,7 @@
 page_title: "anyscale_iam_organization_user Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
+  Non-authoritative. Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
   ~> A successful apply means access was requested, not granted. The person must accept the emailed link before they have access; read the anyscale_iam_organization_user data source to see where they are.
   ~> Destroying this resource never removes a member. It cancels only a still-pending invitation it sent. Members (adopted, imported or since accepted) keep full access, and the apply warns. An imported pending invitation stays redeemable until you cancel it separately. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
   Invitation limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync; roles are separate, managed by anyscale_organization_user_role.
@@ -11,7 +11,7 @@ description: |-
 
 # anyscale_iam_organization_user (Resource)
 
-Declares that a person **should have access** to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
+Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
 
 ~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.
 

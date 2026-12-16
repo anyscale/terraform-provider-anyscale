@@ -3,16 +3,16 @@
 page_title: "anyscale_iam_organization_invitation Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose status reads accepted, so there is no need to remove it from your configuration.
-  ~> Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member. To remove a member's access, destroy their anyscale_iam_organization_user resource instead; inviting an existing member fails and points you there.
+  Non-authoritative. Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose status reads accepted, so there is no need to remove it from your configuration.
+  ~> Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member. To remove a member, use the Anyscale console, or your identity provider if the organization uses directory sync; inviting an existing member fails.
   Re-invitation, rate limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync.
 ---
 
 # anyscale_iam_organization_invitation (Resource)
 
-Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.
+Non-authoritative. Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.
 
-~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member's access, destroy their `anyscale_iam_organization_user` resource instead; inviting an existing member fails and points you there.
+~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member, use the Anyscale console, or your identity provider if the organization uses directory sync; inviting an existing member fails.
 
 Re-invitation, rate limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync).
 

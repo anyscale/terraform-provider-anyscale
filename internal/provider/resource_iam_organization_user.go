@@ -96,7 +96,7 @@ func organizationUserSchemaV1() schema.Schema {
 		// required rather than cosmetic.
 		Version: 1,
 
-		MarkdownDescription: "Declares that a person **should have access** to the Anyscale organization, keyed by email. " +
+		MarkdownDescription: "Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. " +
 			"If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. " +
 			"Otherwise it sends an invitation.\n\n" +
 			"~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.\n\n" +

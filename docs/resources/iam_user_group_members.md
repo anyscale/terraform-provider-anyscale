@@ -4,14 +4,17 @@ page_title: "anyscale_iam_user_group_members Resource - terraform-provider-anysc
 subcategory: ""
 description: |-
   ~> Beta. May change incompatibly; breaking changes are listed in the changelog. See the RBAC guide ../guides/rbac.md#user-groups-beta.
-  Manages the complete member list of an Anyscale user group. This resource is authoritative: members added outside Terraform are removed on the next apply, and destroying it empties the group without deleting it. Use at most one per group. Directory-synced (SCIM) groups are rejected. Do not manage Anyscale's All Users or All Service Accounts groups with this resource; see the RBAC guide ../guides/rbac.md#anyscale_iam_user_group_members-is-authoritative.
+  Authoritative for a group's membership. Manages the complete member list of an Anyscale user group: members added outside Terraform are removed on the next apply, and destroying it empties the group without deleting it. Directory-synced (SCIM) groups are rejected. Do not manage Anyscale's All Users or All Service Accounts groups with this resource; see the RBAC guide ../guides/rbac.md#anyscale_iam_user_group_members-is-authoritative.
+  ~> Declare one per group: two for the same group each remove the other's members. It is meant to be used with anyscale_iam_user_group, which manages the group itself.
 ---
 
 # anyscale_iam_user_group_members (Resource)
 
 ~> **Beta.** May change incompatibly; breaking changes are listed in the changelog. See the [RBAC guide](../guides/rbac.md#user-groups-beta).
 
-Manages the complete member list of an Anyscale user group. This resource is authoritative: members added outside Terraform are removed on the next apply, and destroying it empties the group without deleting it. Use at most one per group. Directory-synced (SCIM) groups are rejected. Do not manage Anyscale's `All Users` or `All Service Accounts` groups with this resource; see the [RBAC guide](../guides/rbac.md#anyscale_iam_user_group_members-is-authoritative).
+Authoritative for a group's membership. Manages the complete member list of an Anyscale user group: members added outside Terraform are removed on the next apply, and destroying it empties the group without deleting it. Directory-synced (SCIM) groups are rejected. Do not manage Anyscale's `All Users` or `All Service Accounts` groups with this resource; see the [RBAC guide](../guides/rbac.md#anyscale_iam_user_group_members-is-authoritative).
+
+~> Declare one per group: two for the same group each remove the other's members. It is meant to be used with `anyscale_iam_user_group`, which manages the group itself.
 
 ## Example Usage
 
