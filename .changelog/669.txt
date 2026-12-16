@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Reword the `state` description on the anyscale_system_cluster resource to say Terraform reads it again on every plan and apply, and to name what can terminate the cluster (the console, the CLI, or an idle timeout Anyscale sets for the cloud), with no change in behavior.
+```
