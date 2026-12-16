@@ -1,0 +1,9 @@
+```
+release-note:changed
+provider: Correct a preposition in the `state` description on the anyscale_system_cluster resource, with no change in behavior.
+```
+
+```
+release-note:changed
+provider: Shorten the page intros of the anyscale_cloud_resource resource, the anyscale_scheduler_config and anyscale_service data sources and the anyscale_service_credentials ephemeral resource, with no change in behavior.
+```
