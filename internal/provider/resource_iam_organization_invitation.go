@@ -122,7 +122,7 @@ func organizationInvitationSchema() schema.Schema {
 
 			"status": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "One of `pending`, `accepted`, or `expired`, derived from `accepted_at` and `expires_at`. Re-inviting the same address expires this invitation immediately, so it reads `expired` on the next refresh rather than erroring.",
+				MarkdownDescription: "One of `pending`, `accepted`, or `expired`, derived from `accepted_at` and `expires_at`. Re-inviting the same address expires this invitation immediately, so the next `terraform plan` shows `expired` rather than an error.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},

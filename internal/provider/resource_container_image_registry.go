@@ -103,7 +103,7 @@ func containerImageRegistryAttributes() map[string]schema.Attribute {
 		"name": schema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "The name for the cluster environment that will be created to hold this image. If not specified, a name will be auto-generated and recorded here after create/import - the generated value is not derivable from config (it embeds a timestamp), so it lives only in state.",
+			MarkdownDescription: "The name for the cluster environment that will be created to hold this image. If not specified, Anyscale generates a name (it embeds a timestamp, so you cannot write it in your configuration) and Terraform records it here after create or import.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 				stringplanmodifier.RequiresReplace(),
@@ -165,7 +165,7 @@ func containerImageRegistryAttributes() map[string]schema.Attribute {
 		},
 		"digest": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The content digest of this image's current latest successful build (e.g. `sha256:...`). May occasionally be briefly empty immediately after creation if the build is still settling. Like `build_id`, `revision`, and `name_version`, it reflects whichever build is currently latest for the underlying cluster environment, and can change on a later refresh if a new build supersedes this one outside this resource's own apply.",
+			MarkdownDescription: "The content digest of this image's current latest successful build (e.g. `sha256:...`). May occasionally be briefly empty immediately after creation if the build is still settling. Like `build_id`, `revision`, and `name_version`, it reflects whichever build is currently latest for the underlying cluster environment, and can change the next time Terraform reads the resource if a new build supersedes this one outside this resource's own apply.",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},

@@ -42,7 +42,7 @@ resource "anyscale_iam_user_group_members" "ml_platform" {
 
 ### Required
 
-- `members` (Set of String) Email addresses of the group's members. Each must already belong to the organization; invite new users first. Emails match case-insensitively. An empty set removes every member. A member who leaves the organization drops out of this set on the next refresh.
+- `members` (Set of String) Email addresses of the group's members. Each must already belong to the organization; invite new users first. Emails match case-insensitively. An empty set removes every member. A member who leaves the organization drops out of this set on the next `terraform plan`.
 - `user_group_id` (String) The ID of the user group whose members this resource manages (`ug_...`). Changing it forces a new resource.
 
 ### Read-Only
