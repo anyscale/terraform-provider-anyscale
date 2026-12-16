@@ -238,7 +238,7 @@ func serviceStatusChecklistItemAttributes() map[string]schema.Attribute {
 		},
 		"message": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Reconciler-provided message describing the current state. Empty string, not null, when the backend has no message to report.",
+			MarkdownDescription: "Reconciler-provided message describing the current state. Empty string, not null, when Anyscale has no message to report.",
 		},
 		"version_id": schema.StringAttribute{
 			Computed:            true,
@@ -384,7 +384,7 @@ func serviceSharedAttributes() map[string]schema.Attribute {
 		"service_observability_urls": schema.SingleNestedAttribute{
 			Computed: true,
 			MarkdownDescription: "Dashboard URLs for this service. The whole block is null while a service is still being processed (a confirmed real transitional state, e.g. a not-yet-healthy service that has not finished its first reconcile). " +
-				"Once present, each individual URL is separately null if the backend has none to report for it (e.g. before the service's first successful deploy).",
+				"Once present, each individual URL is separately null if Anyscale has none to report for it (e.g. before the service's first successful deploy).",
 			Attributes: map[string]schema.Attribute{
 				"service_dashboard_url": schema.StringAttribute{
 					Computed:            true,
@@ -406,7 +406,7 @@ func serviceSharedAttributes() map[string]schema.Attribute {
 		},
 		"primary_version": schema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "The primary version of this service. If the service is terminated, this refers to the most recently active version. Can be null if the backend has not returned one yet.",
+			MarkdownDescription: "The primary version of this service. If the service is terminated, this refers to the most recently active version. Can be null if Anyscale has not returned one yet.",
 			Attributes:          serviceVersionAttributes(),
 		},
 		"canary_version": schema.SingleNestedAttribute{

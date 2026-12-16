@@ -102,10 +102,10 @@ output "service_base_url" {
 
 - `build_id` (String) The ID of the container image build this service runs, e.g. from `anyscale_container_image_build` or `anyscale_container_image_registry`. Set this or `image_uri`; with `image_uri`, it is the build that URI resolved to. Changing it rolls out a new version; it is not a replace.
 - `canary_percent` (Number) Traffic share, 0-100 percent, for a new version while it rolls out. When set, a deploy holds the new version at this share, and changing it shifts traffic. Remove it to finish the rollout; `100` also finishes it where Anyscale completes manual rollouts. No effect on create or restart. See [Canary rollouts](../guides/services.md#canary-rollouts).
-- `connection_ids` (List of String) Connection IDs for the new service version. Null (the default) keeps the attached connections, federated connection configs included; a list replaces all of them, and `[]` removes them all. Not refreshed, so null keeps meaning "leave them alone". `primary_version.connection_ids` omits federated configs, which this provider cannot re-attach: leave this null if the service has them. Changing it rolls out a new version, which `IN_PLACE` rejects.
+- `connection_ids` (List of String) Connection IDs for the new service version. Null (the default) keeps the attached connections, federated connection configs included; a list replaces all of them, and `[]` removes them all. Terraform does not read them back, so null keeps meaning "leave them alone". `primary_version.connection_ids` omits federated configs, which this provider cannot re-attach: leave this null if the service has them. Changing it rolls out a new version, which `IN_PLACE` rejects.
 - `description` (String) Description of the service. Null if not set. Changing it rolls out a new version under `ROLLOUT` and is rejected at plan time under `IN_PLACE`.
-- `env_vars` (Map of String) Environment variables Anyscale sets for Ray on the service's cluster nodes. Unlike the Anyscale CLI, this does not also copy them into each application's `runtime_env`; set those in `ray_serve_config`. Not refreshed: the API does not return it. Changing it rolls out a new version.
-- `grpc_service_names` (List of String) gRPC service names the load balancer routes to the service, by path prefix `/<name>`. Null or empty disables gRPC routing. At most one name while `query_auth_token_enabled` is `true`, two otherwise. Set Ray Serve's side in `ray_serve_config`'s `grpc_options`. Not refreshed: the API does not return it. Changing it rolls out a new version.
+- `env_vars` (Map of String) Environment variables Anyscale sets for Ray on the service's cluster nodes. Unlike the Anyscale CLI, this does not also copy them into each application's `runtime_env`; set those in `ray_serve_config`. Terraform does not read it back: the API does not return it. Changing it rolls out a new version.
+- `grpc_service_names` (List of String) gRPC service names the load balancer routes to the service, by path prefix `/<name>`. Null or empty disables gRPC routing. At most one name while `query_auth_token_enabled` is `true`, two otherwise. Set Ray Serve's side in `ray_serve_config`'s `grpc_options`. Terraform does not read it back: the API does not return it. Changing it rolls out a new version.
 - `image_uri` (String) Container image to run: `anyscale/ray:<tag>`, `anyscale/image/<name>:<revision>`, or a registry URI; set this or `build_id`. Resolved to a build at apply time and recorded in `build_id`; each plan checks the build still matches. Needs permission to create images, even for base images. For an image `anyscale_container_image_registry` manages, use its `build_id`: a registry URI here registers a separate copy.
 - `max_surge_percent` (Number) Extra capacity, 0-100 percent, to allocate during a rollout. It paces the rollout but does not hold it. Requires resource-constrained upgrades, which Anyscale support enables per cloud; without them, every rollout after create fails with a 400. Drift is not detected; a change takes effect on the next rollout.
 - `project_id` (String) The ID of the project this service starts clusters in. If unset, your organization's default project for the compute config's cloud is used and recorded here. Changing it replaces the service. Its cloud must match `compute_config_id`'s, which plan checks; to move to a compute config on another cloud, change `project_id` in the same apply.
@@ -113,8 +113,8 @@ output "service_base_url" {
 - `ray_gcs_external_storage_config` (Attributes) Fault tolerance, which needs Redis. Unset, Anyscale's default applies: on where the cloud has Redis registered, and off elsewhere. Set `address` for your own Redis. Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing). (see [below for nested schema](#nestedatt--ray_gcs_external_storage_config))
 - `registry_login_secret` (String, Sensitive) Name of the secret holding credentials for the private registry in `image_uri`. Requires `image_uri`.
 - `rollout_strategy` (String) `ROLLOUT` (default) starts a new cluster and shifts traffic to it. `IN_PLACE` upgrades the existing cluster, which is faster but allows changing only `ray_serve_config`; plan rejects any other change that rolls out. A change takes effect on the next rollout, and the first deploy always uses `ROLLOUT`. Drift is not detected. See [Rollout strategy](../guides/services.md#rollout-strategy).
-- `stopped` (Boolean) Set `true` to terminate the service but keep its id and hostname; `false` (the default) restarts it under the same id as a new version. Refreshed from `goal_state`, so a service terminated outside Terraform, or by Anyscale after its cluster failed, plans a restart. Cannot be `true` on create. While `true`, inputs that define the deployed version cannot change. See [Stopping and restarting](../guides/services.md#stopping-and-restarting).
-- `tags` (Map of String) Tags to associate with the service. Refreshed from Anyscale; a key removed from this map is deleted from the service.
+- `stopped` (Boolean) Set `true` to terminate the service but keep its id and hostname; `false` (the default) restarts it under the same id as a new version. Terraform reads it from the service's goal state, so a service terminated outside Terraform, or by Anyscale after its cluster failed, plans a restart. Cannot be `true` on create. While `true`, inputs that define the deployed version cannot change. See [Stopping and restarting](../guides/services.md#stopping-and-restarting).
+- `tags` (Map of String) Tags to associate with the service. Terraform reads them back from Anyscale, and a key removed from this map is deleted from the service.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `tracing_config` (Attributes) Tracing for the Serve application. Unset, tracing is off. Terraform shows what you set, and removing it takes effect on the next `ROLLOUT`. See [Fault tolerance and tracing](../guides/services.md#fault-tolerance-and-tracing). (see [below for nested schema](#nestedatt--tracing_config))
 - `traffic_policy` (Attributes) How one version splits its traffic across the cloud resources it runs on - unlike `canary_percent`, which splits traffic between versions. Unset, traffic is split evenly. Terraform shows what you set, and a `ROLLOUT` sends it. See [Owning config for imported services](../guides/services.md#owning-config-for-imported-services). (see [below for nested schema](#nestedatt--traffic_policy))
@@ -156,7 +156,7 @@ Optional:
 
 - `create` (String) How long to wait for the first deploy to reach `RUNNING`, e.g. `45m` or `2h`. Defaults to `60m`. See [Timeouts](../guides/services.md#timeouts).
 - `delete` (String) Maximum time to wait for termination before deleting. Defaults to `60m`.
-- `update` (String) How long to wait for a rollout, restart, or stop. Defaults to `60m`. A rollout still running at the timeout continues, and the next refresh records its result.
+- `update` (String) How long to wait for a rollout, restart, or stop. Defaults to `60m`. A rollout still running at the timeout continues, and the next plan records its result.
 
 
 <a id="nestedatt--tracing_config"></a>
@@ -261,7 +261,7 @@ Read-Only:
 
 - `kind` (String) The kind of resource this checklist row represents (e.g. `SERVICE`, `SERVICE_VERSION`, `LOAD_BALANCER`).
 - `label` (String) User-facing label for this resource (e.g. `Cluster`, `Load Balancer`).
-- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when the backend has no message to report.
+- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when Anyscale has no message to report.
 - `observed_at` (String) When this row's state was last observed by the cluster manager. Null when the snapshot is missing a timestamp (older event).
 - `state` (String) The state of this resource (e.g. `RUNNING`, `UNHEALTHY`, `STARTING`).
 - `version_id` (String) The service version this item belongs to. Null for items shared across versions (e.g. cloud networking).
@@ -275,7 +275,7 @@ Read-Only:
 
 - `kind` (String) The kind of resource this checklist row represents (e.g. `SERVICE`, `SERVICE_VERSION`, `LOAD_BALANCER`).
 - `label` (String) User-facing label for this resource (e.g. `Cluster`, `Load Balancer`).
-- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when the backend has no message to report.
+- `message` (String) Reconciler-provided message describing the current state. Empty string, not null, when Anyscale has no message to report.
 - `observed_at` (String) When this row's state was last observed by the cluster manager. Null when the snapshot is missing a timestamp (older event).
 - `state` (String) The state of this resource (e.g. `RUNNING`, `UNHEALTHY`, `STARTING`).
 - `version_id` (String) The service version this item belongs to. Null for items shared across versions (e.g. cloud networking).
