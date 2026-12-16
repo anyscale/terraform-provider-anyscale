@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches Running. Only creation does this: a later apply does not restart a cluster that has since terminated (use terraform apply -replace).
   This resource manages the System Cluster of the cloud's primary anyscale_cloud_resource. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
-  ~> Note: terraform destroy only removes this resource from state; the System Cluster keeps running. To stop it, use the console (Clouds > Settings > Observability), the anyscale cloud terminate-system-cluster CLI command, or the anyscale.cloud.terminate_system_cluster SDK call.
+  ~> terraform destroy stops the System Cluster. It turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to timeouts.delete, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set terminate_on_destroy = false. To stop managing it in Terraform without stopping it, use a removed block with destroy = false.
 ---
 
 # anyscale_system_cluster (Resource)
@@ -14,7 +14,7 @@ Enables and starts the System Cluster for an Anyscale Cloud - the always-on clus
 
 This resource manages the System Cluster of the cloud's primary `anyscale_cloud_resource`. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
 
-~> **Note:** `terraform destroy` only removes this resource from state; the System Cluster keeps running. To stop it, use the console (Clouds > Settings > Observability), the `anyscale cloud terminate-system-cluster` CLI command, or the `anyscale.cloud.terminate_system_cluster` SDK call.
+~> **`terraform destroy` stops the System Cluster.** It turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to `timeouts.delete`, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set `terminate_on_destroy = false`. To stop managing it in Terraform without stopping it, use a `removed` block with `destroy = false`.
 
 ## Example Usage
 
@@ -27,9 +27,9 @@ resource "anyscale_system_cluster" "primary" {
   cloud_id = "cld_abc123"
 }
 
-# Destroying this resource only removes it from Terraform state - it
-# does not stop, disable, or terminate the running System Cluster. See
-# the resource docs for how to do that directly.
+# Destroying this resource turns the cloud's System Cluster off and
+# terminates it. To leave it running instead, set
+# terminate_on_destroy = false.
 
 output "system_cluster_state" {
   value       = anyscale_system_cluster.primary.state
@@ -51,6 +51,7 @@ output "system_cluster_workload_service_url" {
 
 ### Optional
 
+- `terminate_on_destroy` (Boolean) Whether `terraform destroy` turns off and terminates the System Cluster. Defaults to `true`. Set `false` to leave it running when this resource is destroyed or replaced.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 
 ### Read-Only
@@ -67,6 +68,7 @@ output "system_cluster_workload_service_url" {
 Optional:
 
 - `create` (String) Maximum time to wait for the System Cluster to reach `Running` after create (e.g. `10m`, `30m`). Defaults to `20m`. Controls only how long Terraform waits; never sent to Anyscale.
+- `delete` (String) Maximum time to wait for the System Cluster to reach `Terminated` on destroy. Defaults to `10m`. Applies only when `terminate_on_destroy` is `true`; controls only how long Terraform waits.
 
 ## Import
 
