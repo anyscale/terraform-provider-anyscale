@@ -25,7 +25,7 @@ existing hits, goes in its own pull request.
 | InState | error | Say what Terraform records or shows. |
 | Refresh | warning | Mostly the internal sense, but `terraform refresh` is a real command (a code span is ignored). Promote to error once the published pages carry no hits. |
 | Computed | suggestion | Sometimes the exact attribute behavior a reader must act on, and a sentence-initial English "Computed" is a false positive. Revisit after a release with no exceptions added. |
-| UnicodeChars | warning | Straight quotes and plain hyphens only (no em or en dashes, no curly quotes). The published set is clean: 0 hits on main at 83e8f2ff, after the Phase 2 content PRs removed the em dashes. Promote this rule to error in its own PR, under the separate-rule-change rule. |
+| UnicodeChars | error | Straight quotes and plain hyphens only (no em or en dashes, no curly quotes). Promoted from warning after a whole-tree run of the published set on main at 1687b69d reported 0 hits. Only lines a change adds can fail. |
 | Headings | warning | Sentence case. Anyscale, Ray, Kubernetes, AWS, GCP, GKE, EKS, AKS, Helm, Terraform, Azure, Google, IAM, VPC, RBAC, API, CLI, gRPC and `anyscale_*` names keep their capitals, as do the headings the docs generator writes on every page. Whole-tree measurement: 16 hits, all Title Case or "(Beta)" headings in the README, `docs/index.md` and the guides, plus one heading that opens with a code span, which the check cannot read. It stays at warning until those are rewritten and a fresh run is clean. |
 
 Headings exceptions beyond the maintainer's list (Anyscale, Ray, Kubernetes,
