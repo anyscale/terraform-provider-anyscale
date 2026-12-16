@@ -122,12 +122,8 @@ func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.Schem
 				},
 			},
 			"rules": schema.ListNestedAttribute{
-				Optional: true,
-				MarkdownDescription: "The mapping's rules, evaluated in order: the first match wins, so order is " +
-					"configuration - any reorder shows as a plan diff, and with overlapping selectors it also changes which IAM identity a workload " +
-					"receives. Omit this attribute to declare that the cloud has no IAM mapping; a mapping added " +
-					"outside Terraform then shows as drift. `rules = []` is rejected at plan time: `null` is the only " +
-					"way to say \"no mapping\", so an empty list would never converge.",
+				Optional:            true,
+				MarkdownDescription: "The mapping's rules, evaluated in order: the first match wins, so a reorder shows as a plan diff and, with overlapping selectors, changes which IAM identity a workload receives. Omit this attribute to declare no IAM mapping; one added outside Terraform then shows as drift. `rules = []` is rejected at plan time: use `null` for no mapping.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"selector": schema.StringAttribute{
@@ -155,12 +151,8 @@ func (r *CloudIAMMappingResource) Schema(ctx context.Context, req resource.Schem
 				},
 			},
 			"fallback_rule": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "What to do when no rule in `rules` matches: `CLOUD_DEFAULT` falls back to " +
-					"the cloud's default IAM role, `FAIL` rejects the workload launch. **Required when `rules` is " +
-					"non-empty, and must be omitted when `rules` is empty** - the API silently ignores it in the " +
-					"empty-rules case rather than erroring, which this provider instead rejects at plan time (an " +
-					"absorbed value would hide from you that your setting does nothing).",
+				Optional:            true,
+				MarkdownDescription: "What to do when no rule in `rules` matches: `CLOUD_DEFAULT` uses the cloud's default IAM role, `FAIL` rejects the workload launch. **Required when `rules` is non-empty, and must be omitted when it is empty**: setting it with empty `rules` is rejected at plan time, because it would do nothing.",
 				Validators: []validator.String{
 					stringvalidator.OneOf("CLOUD_DEFAULT", "FAIL"),
 				},

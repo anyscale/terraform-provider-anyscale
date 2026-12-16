@@ -37,7 +37,7 @@ output "organization_default_cloud_org_id" {
 
 ### Required
 
-- `cloud_id` (String) The ID of the cloud to set as the organization's default. Must be an existing cloud in this organization - checked before the API call, since the underlying endpoint performs no validation of its own and would otherwise silently accept a typo'd or wrong-organization ID. This is also the resource's Terraform import ID: `terraform import anyscale_organization_default_cloud.example <cloud_id>` imports the cloud that is CURRENTLY the organization default - importing any other cloud ID fails with a clear error.
+- `cloud_id` (String) The ID of the cloud to set as the organization's default. It must be an existing cloud in this organization: Terraform checks that before calling Anyscale, which would otherwise accept a mistyped or wrong-organization ID. This is also the import ID, and import accepts only the cloud that is currently the organization default.
 
 ### Read-Only
 

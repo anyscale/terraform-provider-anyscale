@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Shorten attribute descriptions on the anyscale_cloud_access, anyscale_cloud_iam_mapping, anyscale_compute_config, anyscale_organization_default_cloud and anyscale_organization_user_role resources and add a short section on refused grants and revokes to the RBAC guide, with no change in behavior.
+```

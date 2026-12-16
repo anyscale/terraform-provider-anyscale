@@ -81,7 +81,7 @@ output "analyst_current_role" {
 
 ### Optional
 
-- `deny_roles` (List of String) Container image deny roles, which only subtract from `base_role` (they also restrict owners): `image_reader` (cannot create or register images) and `image_reader_no_base_images` (also cannot deploy base images). Order is ignored and duplicates are rejected. Omit to leave existing deny roles untouched; set it, with `[]` clearing all, to manage the set authoritatively. Setting it requires the organization roles API, which not every organization has.
+- `deny_roles` (List of String) Container image deny roles. They only subtract from `base_role`, and also restrict owners: `image_reader` (cannot create or register images) and `image_reader_no_base_images` (also cannot deploy base images). Omit to leave existing deny roles untouched; set it, with `[]` clearing all, to replace the set. Needs the organization roles API, which not every organization has.
 
 ### Read-Only
 
