@@ -37,7 +37,7 @@ rolls out a new version. `tags`, `rollout_strategy`, `max_surge_percent` and `ti
 
 By default a rollout goes to 100% and the apply waits for it to reach `RUNNING`. To hold the new
 version at a partial share first, see [Canary rollouts](#canary-rollouts). `max_surge_percent`
-only paces the rollout, and the backend rejects it unless Anyscale support has enabled it for
+only paces the rollout, and Anyscale rejects it unless Anyscale support has enabled it for
 your cloud.
 
 ## Canary rollouts
@@ -125,8 +125,8 @@ the job. A canary that fails afterwards is not acted on: check `canary_version.c
 `UNHEALTHY` in your monitoring step and abort as above.
 
 A GitHub Actions workflow that triggers it. The configuration lives in the repository root with
-a remote backend (a runner has no state of its own); add the `ANYSCALE_CLI_TOKEN` secret and your
-backend credentials.
+remote state (a CI runner keeps no state of its own); add the `ANYSCALE_CLI_TOKEN` secret and your
+remote state credentials.
 
 ```yaml
 name: service-rollout
@@ -216,7 +216,7 @@ the failed version used the name. Fix the cause first: the error gives the reaso
 reports one, and otherwise points to the service's events.
 
 If the rollout is still running when the timeout expires, or you interrupt the apply, it continues
-on Anyscale. The next refresh settles it: a success needs no further change, and a rollback plans
+on Anyscale. The next plan settles it: a success needs no further change, and a rollback plans
 the change again.
 
 ## Rolling back
@@ -235,7 +235,7 @@ redeploys what the configuration says. To keep the change, copy it into the conf
 
 `stopped = true` terminates the service and keeps its id, hostname and record. `false` (default)
 restarts it under the same id as a new version. A service terminated outside Terraform, or by
-Anyscale after its cluster failed, refreshes to `stopped = true`, so the next plan restarts it
+Anyscale after its cluster failed, reads back as `stopped = true`, so the next plan restarts it
 unless the configuration says `true`.
 
 - A service cannot be created with `stopped = true`.
@@ -288,7 +288,7 @@ An `IN_PLACE` update keeps all three - including the current traffic split - but
 
 `traffic_policy` splits one version's traffic across the cloud resources it runs on, by name. With
 `type = "STATIC"`, `static.weights` must name every cloud resource the service runs on, or Anyscale
-rejects the deploy. Terraform shows what you set and does not refresh it, so a policy changed
+rejects the deploy. Terraform shows what you set and does not read it back, so a policy changed
 outside Terraform is not detected.
 
 ## Fault tolerance and tracing
@@ -324,8 +324,8 @@ resource "anyscale_service" "example" {
 
 `timeouts` defaults to `60m` for `create`, `update` and `delete`. Anyscale sets no deadline on a
 rollout, so this is the only limit, with two exceptions. A create or update fails as soon as an
-error state is confirmed — a failing version or `service_status_checklist` item, or no component
-status at all — quoting the most specific reason Anyscale offers: the service's error message,
+error state is confirmed - a failing version or `service_status_checklist` item, or no component
+status at all - quoting the most specific reason Anyscale offers: the service's error message,
 else the failing checklist items. An error state no component confirms is bounded to 5 minutes
 while the primary and any canary version are `RUNNING`, quoting the service's newest error event;
 while a version is still starting, the full timeout applies instead. A delete ignores error
@@ -333,7 +333,7 @@ states and waits for `TERMINATED`: the service is being torn down either way. An
 only shifts a held canary's traffic share follows neither rule while that share stays below
 100%; a shift to 100% completes the rollout and follows them (see
 [Canary rollouts](#canary-rollouts)). When a timeout expires the apply fails but the rollout
-continues on Anyscale and is settled on the next refresh (see [Failed rollouts](#failed-rollouts)).
+continues on Anyscale and is settled on the next plan (see [Failed rollouts](#failed-rollouts)).
 
 ## Import
 

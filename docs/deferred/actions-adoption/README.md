@@ -6,6 +6,12 @@ This is not a stalled or half-finished effort. It stopped at the last step (open
 because of a floor-policy choice, not because anything about the work itself needed more time.
 Nothing here should be redone from scratch when this gets picked back up.
 
+**Update:** the Action stays deferred. `terraform destroy` on `anyscale_system_cluster` now turns the
+cloud off and terminates it (`terminate_on_destroy`, default `true`), which covers the main reason
+to want the Action, stopping the cluster and its cost. What the Action would add is "terminate but
+keep managing it", and that is weak: an enabled cluster is restarted by Anyscale or by the next
+dashboard view.
+
 ## Why this is deferred
 
 Terraform's Actions primitive (`action.Action` / `provider.ProviderWithActions`) requires

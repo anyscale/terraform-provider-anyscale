@@ -20,7 +20,7 @@ func TestAccSystemClusterDataSource_ReturnsObservedState(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccProviderBlock(server.URL) + syscClusterBaseConfig + `
+				Config: testAccProviderBlock(server.URL) + syscClusterConfig("") + `
 data "anyscale_system_cluster" "test" {
   cloud_id = anyscale_cloud.test.id
   depends_on = [anyscale_system_cluster.test]

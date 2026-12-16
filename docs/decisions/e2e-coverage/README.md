@@ -155,7 +155,7 @@ surfaces, P3 waits on a decision.
 | G4 | No EKS split-pattern scenario; other examples unrun (`aws-vm-basic-resource`, `kitchen-sink`, `container-image-compute-config`) | P2 | EKS empty cloud + `anyscale_cloud_resource`; `test-*` targets for the unrun examples on the G1 script. |
 | G5 | Workload tests run only on AWS-VM | P1 | One platform inputs table (instance types, K8S via `ResolveK8sInstanceType`; region; base image; `advanced_instance_config` sample). Move onto `pinnedCloud` + the table: service golden path, stop/restart, the three canary e2e tests, `RuntimeEnvPackageResource_RealInfra(Service)` (AKS asserts the documented unsupported error), `CloudDataSource_ByName`, `ProjectResource_Basic`. No behavior change on AWS-VM. |
 | G6 | `anyscale_service_credentials` has no real test | P2 | Running service; open the ephemeral resource through `echoprovider`; `auth_token` and `base_url` set; a request to `base_url` with the token is not 401/403, and without it is. AWS-VM and EKS. |
-| G7 | `anyscale_system_cluster` has only a mock test | P2 | Runs only on a dedicated cloud named by `ANYSCALE_TEST_SYSTEM_CLUSTER_CLOUD_ID` (skips when unset, refuses the static fixture): create enables and starts it and Delete is state-only, so it would permanently change a shared fixture. Enable+start, describe reports running, plan empty, import, destroy; after destroy the cluster is still enabled (Delete is state-only by contract). `t.Cleanup` calls `POST /api/v2/system_workload/{cloud_id}/terminate` (what `anyscale cloud terminate-system-cluster` uses) so the cluster does not keep running. On K8S accept running or the clean 501 diagnostic (`enable_task_dashboard_k8s` off), never another error. |
+| G7 | `anyscale_system_cluster` has only a mock test | P2 | Runs only on a dedicated cloud named by `ANYSCALE_TEST_SYSTEM_CLUSTER_CLOUD_ID` (skips when unset, refuses the static fixture): create enables and starts it and a default destroy turns it off and terminates it, so it would permanently change a shared fixture. Enable+start, describe reports running, plan empty, import, destroy; after destroy the cluster is disabled and Terminated, and a re-read about 15 minutes later confirms nothing restarted it. A second test with `terminate_on_destroy = false` confirms the cluster stays Running, and its `t.Cleanup` turns the cluster off and calls `POST /api/v2/system_workload/{cloud_id}/terminate` (what `anyscale cloud terminate-system-cluster` uses). `TestAccSystemClusterResource_RealInfraAWSVMCloud`, by contrast, needs no pre-existing cloud: it builds and destroys its own throwaway AWS VM cloud (plain AWS resources in `internal/acctest/testdata/system_cluster_aws_vm`, no module) and runs the same sequence against it, so it never touches a shared fixture. It needs `ANYSCALE_TEST_ORG_NAME`, `ANYSCALE_TEST_AWS_ACCOUNT_ID` and `ANYSCALE_TEST_AWS_REGION`, `-timeout 180m`, and AWS credentials with at least 3 hours left; afterwards it lists, read-only, anything of the run that remains and fails if there is any. On K8S accept running or the clean 501 diagnostic (`enable_task_dashboard_k8s` off), never another error. |
 | G8 | Data sources not read back on real infra | P2 | `service`, `services`, `system_cluster`, `cloud_iam_mapping` read back what G5-G7 created, per platform. |
 | G9 | `compute_config` only on AWS-VM | P1 | `_Basic`/`_Update`/`_WithWorkers` per platform; `advanced_instance_config` round-trips with no diff; import no-op. |
 | G10 | Org resources with no real test: `organization_invitation`, `organization_user`, `organization_default_cloud`, `scheduler_config` | P2 | Invitation: create to a plus-alias, import, destroy revokes. The other three change org-wide state: snapshot before, restore in `t.Cleanup`, and gate on a new `ANYSCALE_TEST_ORG_MUTATION=1` so they never run in a shared org by accident. |
@@ -167,3 +167,27 @@ Test rules for every new or moved test: names match the CI regexes and include `
 `UniqueName`; sweepable; `CheckDestroy` against the API; mutation-proof each new assertion
 (break the provider behavior, see the test fail, revert); the PR says what was run on real
 infrastructure and what was only compile-checked.
+
+## G7 real-API evidence: `terminate_on_destroy`
+
+`TestAccSystemClusterResource_RealInfraAWSVMCloud` ran against a throwaway AWS VM cloud it built itself
+(`us-west-2`, 1637 s, 2026-12-15):
+
+1. Create: cloud and system cluster created, cluster `Running`, `terminate_on_destroy = true`.
+2. Default destroy (cluster removed from the configuration): the cluster was disabled and `Terminated` straight
+   away, and still disabled and `Terminated` when read again after 15 minutes, so nothing revived it.
+3. Recreate with `terminate_on_destroy = false`: `Running`.
+4. Destroy with `terminate_on_destroy = false`: the cluster stayed `Running` and enabled. The test then turned
+   it off (`PUT .../update_system_cluster_config?is_enabled=false`, then `POST .../terminate`, HTTP 202) and
+   polled to `Terminated`, and the framework's own destroy removed the cloud and every AWS resource.
+
+Teardown was checked read-only afterwards: the cloud returns 404, and no VPC, IAM role, policy, instance profile,
+bucket or instance of the run remained.
+
+The run still reported FAIL, only because its leftover scan listed a VPC endpoint that the AWS tagging API
+kept returning after the endpoint was deleted (describe: not found). The scan now counts a tagged VPC endpoint only
+if describe finds it. That fix is unit-checked but has not yet run against real infrastructure.
+
+An earlier attempt with the registry module in the configuration failed before step 1's checks, and the
+framework's destroy did not run, because terraform-plugin-testing cannot read state that contains a module. The
+configuration therefore spells the AWS resources out as plain resources, and a unit test rejects any `module` block.

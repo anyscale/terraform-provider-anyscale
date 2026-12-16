@@ -6,9 +6,9 @@ resource "anyscale_system_cluster" "primary" {
   cloud_id = "cld_abc123"
 }
 
-# Destroying this resource only removes it from Terraform state - it
-# does not stop, disable, or terminate the running System Cluster. See
-# the resource docs for how to do that directly.
+# Destroying this resource turns the cloud's System Cluster off and
+# terminates it. To leave it running instead, set
+# terminate_on_destroy = false.
 
 output "system_cluster_state" {
   value       = anyscale_system_cluster.primary.state

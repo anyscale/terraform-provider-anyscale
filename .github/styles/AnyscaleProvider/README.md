@@ -46,7 +46,7 @@ Promotion rule: a warning becomes an error only after a fresh whole-tree run of
 the published set reports no hits for it. Record the level and the measurement
 here when that changes.
 
-Whole-tree measurement of the published set with the ten word rules (inflected forms
+Whole-tree measurement of the published set with the word rules (inflected forms
 included, such as "refreshed" and "plan modifiers"): 100 hits. Errors: backend
 47, in state 12, plan modifier 2. Warnings: refresh 34. Suggestions: Computed 5.
 Modelled, legacy, flatten, unmarshal and nil have none. None of the errors

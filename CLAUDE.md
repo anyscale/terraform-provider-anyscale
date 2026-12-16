@@ -515,6 +515,11 @@ comment gives the exact command). They skip cleanly when unset.
 
 - `ANYSCALE_TEST_REAL_INFRA=1` — gates tests that create real cloud infrastructure
   (`SkipIfNoRealInfra`).
+- `ANYSCALE_TEST_AWS_ACCOUNT_ID` and `ANYSCALE_TEST_AWS_REGION` — the AWS account (12 digits, never
+  committed) and region for the real-infra tests that create their own AWS resources
+  (`TestAccSystemClusterResource_RealInfraAWSVMCloud`). They skip when either is unset and refuse to
+  run when the credentials belong to another account. They also need `ANYSCALE_TEST_ORG_NAME` and
+  skip without it. Run them with `-timeout 180m` and credentials with at least 3 hours left.
 - `ANYSCALE_TEST_AZURE_APPROVED=1` — required by `make test-azure-aks-basic`, which otherwise
   refuses to start. Real AKS infrastructure is not pre-authorized; set it only once the user
   approves an Azure run.
