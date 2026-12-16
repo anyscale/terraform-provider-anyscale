@@ -196,7 +196,7 @@ Optional:
 - `dataplane_iam_role_arn` (String) IAM role ARN for Anyscale data plane (cluster nodes). See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the trust policy and permissions this role needs.
 - `external_id` (String) External ID Anyscale passes when assuming the control-plane role for this resource; it must match the role's trust policy. Anyscale external IDs start with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`). The cloud-level external ID, which services use, is set by `anyscale_cloud`'s `aws_config.external_id`. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.
 - `memorydb_cluster_arn` (String) MemoryDB cluster ARN. Derived from `memorydb_cluster_name` when unset (recorded at create, recovered at import); set it only to pin a value. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.
-- `memorydb_cluster_endpoint` (String) MemoryDB cluster endpoint address, formatted as `<name>.<random>.clustercfg.memorydb.<region>.amazonaws.com:6379`. Requires TLS: use a `rediss://` prefix. Derived from `memorydb_cluster_name` when unset, like `memorydb_cluster_arn`; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (the backend rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.
+- `memorydb_cluster_endpoint` (String) MemoryDB cluster endpoint address, formatted as `<name>.<random>.clustercfg.memorydb.<region>.amazonaws.com:6379`. Requires TLS: use a `rediss://` prefix. Derived from `memorydb_cluster_name` when unset, like `memorydb_cluster_arn`; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.
 - `memorydb_cluster_name` (String) MemoryDB cluster name for Ray GCS fault tolerance. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.
 - `security_group_ids` (List of String) List of security group IDs for Anyscale resources. Missing the required rules causes the cluster to fail silently rather than erroring at plan or apply time - Anyscale needs at minimum an inbound rule for port 443 and a self-referencing rule allowing all traffic.
 - `subnet_ids` (List of String) Subnet IDs, compared as a set: reordering is not a change. Changing which subnets it contains is rejected at plan time, so rewrite the new ones as `subnet_ids_to_az` (it wins when both are set). See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage). VM compute only: a Kubernetes cloud takes its networking from `kubernetes_config.zones`. VPC membership and capacity are not checked.
@@ -242,7 +242,7 @@ Optional:
 - `dataplane_service_account_email` (String) Service account email for Ray cluster nodes. See the [Anyscale Google Cloud IAM documentation](https://docs.anyscale.com/iam/google-cloud) for the roles this service account needs.
 - `firewall_policy_names` (List of String) List of firewall policy names.
 - `host_project_id` (String) The host project ID for shared VPCs (optional).
-- `memorystore_endpoint` (String) Memorystore endpoint address (no TLS, unlike AWS MemoryDB). Derived from `memorystore_instance_name` when unset. Conflicts with `kubernetes_config.redis_endpoint`: the backend rejects more than one GCS fault-tolerance backing store per cloud. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.
+- `memorystore_endpoint` (String) Memorystore endpoint address (no TLS, unlike AWS MemoryDB). Derived from `memorystore_instance_name` when unset. Conflicts with `kubernetes_config.redis_endpoint`: Anyscale rejects more than one GCS fault-tolerance backing store per cloud. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.
 - `memorystore_instance_name` (String) Memorystore instance name for Ray GCS fault tolerance.
 - `project_id` (String) The GCP project ID.
 - `provider_name` (String) Workload Identity Federation provider name.
@@ -256,7 +256,7 @@ Optional:
 Optional:
 
 - `anyscale_operator_iam_identity` (String) AWS EKS: the ARN of an IAM role whose trust policy allows `pods.eks.amazonaws.com`; a node group's role will not work, and a wrong role fails at runtime, not at plan. See [Anyscale EKS IAM](https://docs.anyscale.com/iam/eks) and [Step 3 of the EKS guide](../guides/create-a-kubernetes-cloud.md#step-3-give-the-operator-its-own-iam-identity). GCP GKE: a service account email. Azure AKS: the managed identity's principal ID, not its client ID.
-- `redis_endpoint` (String) Endpoint of a Redis service reachable from the data plane (e.g. `redis.ray-system.svc.cluster.local:6379`). Used for Ray GCS fault tolerance. Conflicts with `aws_config.memorydb_cluster_endpoint` and `gcp_config.memorystore_endpoint` - the backend rejects more than one GCS fault-tolerance backing store on the same cloud.
+- `redis_endpoint` (String) Endpoint of a Redis service reachable from the data plane (e.g. `redis.ray-system.svc.cluster.local:6379`). Used for Ray GCS fault tolerance. Conflicts with `aws_config.memorydb_cluster_endpoint` and `gcp_config.memorystore_endpoint` - Anyscale rejects more than one GCS fault-tolerance backing store on the same cloud.
 - `zones` (List of String) List of availability zones for the Kubernetes cluster.
 
 
@@ -266,8 +266,8 @@ Optional:
 Optional:
 
 - `bucket_name` (String) The bucket name (e.g., my-bucket for S3, gs://my-bucket for GCP). Updated in place. A bare name and its scheme-prefixed form (s3://, gs://) are treated as the same bucket for plan purposes, so a bucket written with either form imports without a diff.
-- `endpoint` (String) Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it on the backend.
-- `region` (String) Bucket region, if different from the cloud resource's region. Updated in place. A value equal to the cloud resource's own region is equivalent to leaving it unset: the backend cannot store the two apart, and both read back as null. A cloud resource from an older provider version with a null value reconciles with a one-time in-place update, never a replace.
+- `endpoint` (String) Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it in Anyscale.
+- `region` (String) Bucket region, if different from the cloud resource's region. Updated in place. A value equal to the cloud resource's own region is equivalent to leaving it unset: Anyscale cannot store the two apart, and both read back as null. A cloud resource from an older provider version with a null value reconciles with a one-time in-place update, never a replace.
 
 
 <a id="nestedblock--timeouts"></a>

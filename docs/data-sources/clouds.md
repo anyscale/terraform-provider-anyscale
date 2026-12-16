@@ -98,9 +98,9 @@ Read-Only:
 - `creator_id` (String) The ID of the user who created the cloud.
 - `external_id` (String) The external ID associated with this cloud, used for cross-account trust relationships. Null if not set.
 - `id` (String) The unique identifier of the cloud.
-- `is_default` (Boolean) Best-effort marker, not a reliable org-default flag. The backend picks one default candidate for the whole list through a fallback (the org default, then the caller's last-used cloud, then the first cloud the caller can see) and marks only that row `true`; if the caller cannot see the real default, a different cloud can read `true`. For a specific cloud, use the `anyscale_cloud` data source's `is_default`.
+- `is_default` (Boolean) Best-effort marker, not a reliable org-default flag. Anyscale picks one default candidate for the whole list through a fallback (the org default, then the caller's last-used cloud, then the first cloud the caller can see) and marks only that row `true`; if the caller cannot see the real default, a different cloud can read `true`. For a specific cloud, use the `anyscale_cloud` data source's `is_default`.
 - `is_k8s` (Boolean) Whether this cloud uses Kubernetes.
-- `is_private_cloud` (Boolean) Whether this cloud is registered as private (see the `anyscale_cloud` resource's `is_private_cloud` for the full explanation). A self-asserted value with no backend verification of actual VPN/PrivateLink connectivity - not a guarantee that private connectivity is actually configured or reachable.
+- `is_private_cloud` (Boolean) Whether this cloud is registered as private (see the `anyscale_cloud` resource's `is_private_cloud` for the full explanation). A self-declared value: Anyscale does not verify VPN or PrivateLink connectivity, so it does not guarantee that private connectivity is configured or reachable.
 - `lineage_tracking_enabled` (Boolean) Whether lineage tracking is enabled for this cloud.
 - `name` (String) The name of the cloud.
 - `region` (String) The region where the cloud is deployed.
