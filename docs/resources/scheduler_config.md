@@ -165,10 +165,10 @@ resource "anyscale_scheduler_config" "this" {
 
 ### Optional
 
-- `recycle_policy` (Attributes) When the scheduler retires and replaces the machines it manages. Stored and returned by the API, but the scheduler does not act on it yet, so setting it changes no scheduling behavior today. Omit the attribute entirely, not `{}`, to leave the section unset: unlike the list sections, where `[]` is dropped from the request, an empty object here is sent to the API as an empty policy. (see [below for nested schema](#nestedatt--recycle_policy))
+- `recycle_policy` (Attributes) When the scheduler retires and replaces the machines it manages. Anyscale stores it, but the scheduler does not act on it yet, so setting it changes no scheduling behavior today. Omit the attribute to leave it unset. See [Leaving a section unset](../guides/scheduler-config.md#leaving-a-section-unset). (see [below for nested schema](#nestedatt--recycle_policy))
 - `resource_flavors` (Attributes List) Named hardware profiles that queues allocate quota against. Order is significant: when a workload can run on more than one flavor, flavors are tried in the order written here. If declared, it must contain at least one element - omit the attribute entirely, not `[]`, to leave the section unset. (see [below for nested schema](#nestedatt--resource_flavors))
 - `resource_queues` (Attributes List) Queues that workloads are admitted into, each carrying its own quota and preemption policy. If declared, it must contain at least one element - omit the attribute entirely, not `[]`, to leave the section unset. (see [below for nested schema](#nestedatt--resource_queues))
-- `scheduling_rules` (Attributes List) Rules mapping workloads to queues. **First match wins, top to bottom**, so order is significant. Once any rule exists, a workload matching no rule is rejected rather than run unscheduled - keep a catch-all rule last unless that is what you intend. If declared, it must contain at least one element - omit the attribute entirely, not `[]`, to leave the section unset. (see [below for nested schema](#nestedatt--scheduling_rules))
+- `scheduling_rules` (Attributes List) Rules mapping workloads to queues. **First match wins, top to bottom**, so order is significant. Once any rule exists, a workload matching no rule is rejected rather than run unscheduled: keep a catch-all rule last unless that is what you intend. See [Deny-by-default](../guides/scheduler-config.md#deny-by-default-what-the-missing-catch-all-rule-actually-does) and [Leaving a section unset](../guides/scheduler-config.md#leaving-a-section-unset). (see [below for nested schema](#nestedatt--scheduling_rules))
 
 ### Read-Only
 
@@ -195,7 +195,7 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Cloud-provider-specific instance configuration applied to machines in this flavor, as a JSON string - use `jsonencode()` and pass the result, since the shape varies by provider. Compared semantically rather than by text, so key order and whitespace never produce a diff: `{"a":1,"b":2}` and `{ "b":2, "a":1 }` are the same value. Numbers are compared as written, so `1` and `1.0` are *not* the same value; `jsonencode()` avoids the question. A mismatch never resolves itself - the same plan reappears on every apply, and because there is no delete route and no content dedupe, each apply mints another permanent config version.
+- `advanced_instance_config` (String) Provider-specific instance configuration for machines in this flavor, as a JSON string; the shape varies by provider, so build it with `jsonencode()`. Compared by value, so key order and whitespace never produce a diff. See [Comparing `advanced_instance_config`](../guides/scheduler-config.md#comparing-advanced_instance_config).
 - `selector` (Attributes List) Node label expressions selecting the machines this flavor covers. All expressions must match (AND). (see [below for nested schema](#nestedatt--resource_flavors--selector))
 
 <a id="nestedatt--resource_flavors--selector"></a>

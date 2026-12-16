@@ -116,7 +116,7 @@ func containerImageRegistryAttributes() map[string]schema.Attribute {
 		"ray_version": schema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "The Ray version the image contains (e.g. `2.9.0`); it must be one Anyscale supports, or the API returns an error. Anyscale uses it for cluster configuration, such as Ray resource isolation, and for service validation. If omitted, the build records no Ray version, which Anyscale treats as unknown, so those features are off. Changing it registers a new build in place, incrementing `revision`; removing it keeps the current value until another change registers a build, which then sends none.",
+			MarkdownDescription: "The Ray version the image contains (for example `2.9.0`); it must be one Anyscale supports. Anyscale uses it for features such as Ray resource isolation and service validation, which are off when it is omitted. Changing it registers a new build in place and increments `revision`. See [If you don't set `ray_version`](../guides/container-images.md#if-you-dont-set-ray_version).",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},
@@ -165,7 +165,7 @@ func containerImageRegistryAttributes() map[string]schema.Attribute {
 		},
 		"digest": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The content digest of this image's current latest successful build (e.g. `sha256:...`). May occasionally be briefly empty immediately after creation if the build is still settling. Like `build_id`, `revision`, and `name_version`, it reflects whichever build is currently latest for the underlying cluster environment, and can change the next time Terraform reads the resource if a new build supersedes this one outside this resource's own apply.",
+			MarkdownDescription: "The content digest of this image's latest successful build (for example `sha256:...`). It can be briefly empty right after creation while the build settles. Like `build_id`, `revision` and `name_version`, it changes the next time Terraform reads the resource if a new build supersedes this one outside Terraform. See [Digest-based image pinning](../guides/container-images.md#digest-based-image-pinning).",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},

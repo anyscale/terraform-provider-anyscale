@@ -276,7 +276,7 @@ func (r *SchedulerConfigResource) Schema(ctx context.Context, req resource.Schem
 							Optional:            true,
 							CustomType:          jsontypes.NormalizedType{},
 							Validators:          []validator.String{nonEmptyJSONObjectValidator{attrName: "advanced_instance_config"}},
-							MarkdownDescription: "Cloud-provider-specific instance configuration applied to machines in this flavor, as a JSON string - use `jsonencode()` and pass the result, since the shape varies by provider. Compared semantically rather than by text, so key order and whitespace never produce a diff: `{\"a\":1,\"b\":2}` and `{ \"b\":2, \"a\":1 }` are the same value. Numbers are compared as written, so `1` and `1.0` are *not* the same value; `jsonencode()` avoids the question. A mismatch never resolves itself - the same plan reappears on every apply, and because there is no delete route and no content dedupe, each apply mints another permanent config version.",
+							MarkdownDescription: "Provider-specific instance configuration for machines in this flavor, as a JSON string; the shape varies by provider, so build it with `jsonencode()`. Compared by value, so key order and whitespace never produce a diff. See [Comparing `advanced_instance_config`](../guides/scheduler-config.md#comparing-advanced_instance_config).",
 						},
 					},
 				},
@@ -373,7 +373,7 @@ func (r *SchedulerConfigResource) Schema(ctx context.Context, req resource.Schem
 			"scheduling_rules": schema.ListNestedAttribute{
 				Optional:            true,
 				Validators:          []validator.List{nonEmptyListValidator{attrName: "scheduling_rules"}},
-				MarkdownDescription: "Rules mapping workloads to queues. **First match wins, top to bottom**, so order is significant. Once any rule exists, a workload matching no rule is rejected rather than run unscheduled - keep a catch-all rule last unless that is what you intend. If declared, it must contain at least one element - omit the attribute entirely, not `[]`, to leave the section unset.",
+				MarkdownDescription: "Rules mapping workloads to queues. **First match wins, top to bottom**, so order is significant. Once any rule exists, a workload matching no rule is rejected rather than run unscheduled: keep a catch-all rule last unless that is what you intend. See [Deny-by-default](../guides/scheduler-config.md#deny-by-default-what-the-missing-catch-all-rule-actually-does) and [Leaving a section unset](../guides/scheduler-config.md#leaving-a-section-unset).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"resource_queue": schema.StringAttribute{
@@ -414,7 +414,7 @@ func (r *SchedulerConfigResource) Schema(ctx context.Context, req resource.Schem
 			},
 			"recycle_policy": schema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "When the scheduler retires and replaces the machines it manages. Stored and returned by the API, but the scheduler does not act on it yet, so setting it changes no scheduling behavior today. Omit the attribute entirely, not `{}`, to leave the section unset: unlike the list sections, where `[]` is dropped from the request, an empty object here is sent to the API as an empty policy.",
+				MarkdownDescription: "When the scheduler retires and replaces the machines it manages. Anyscale stores it, but the scheduler does not act on it yet, so setting it changes no scheduling behavior today. Omit the attribute to leave it unset. See [Leaving a section unset](../guides/scheduler-config.md#leaving-a-section-unset).",
 				Attributes: map[string]schema.Attribute{
 					"rotation_interval": schema.StringAttribute{
 						Optional:            true,

@@ -274,7 +274,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 			"connection_ids": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				MarkdownDescription: "Connection IDs for the new service version. Null (the default) keeps the attached connections, federated connection configs included; a list replaces all of them, and `[]` removes them all. Terraform does not read them back, so null keeps meaning \"leave them alone\". `primary_version.connection_ids` omits federated configs, which this provider cannot re-attach: leave this null if the service has them. Changing it rolls out a new version, which `IN_PLACE` rejects.",
+				MarkdownDescription: "Connection IDs for the new service version. Null (the default) keeps the attached connections, federated ones included; a list replaces all of them and `[]` removes them all. Terraform does not read them back. Leave it null if the service has federated connections, which this provider cannot re-attach. Changing it rolls out a new version, which `IN_PLACE` rejects.",
 			},
 
 			"version_name": schema.StringAttribute{
@@ -289,7 +289,7 @@ func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Set `true` to terminate the service but keep its id and hostname; `false` (the default) restarts it under the same id as a new version. Terraform reads it from the service's goal state, so a service terminated outside Terraform, or by Anyscale after its cluster failed, plans a restart. Cannot be `true` on create. While `true`, inputs that define the deployed version cannot change. See [Stopping and restarting](../guides/services.md#stopping-and-restarting).",
+				MarkdownDescription: "Set `true` to terminate the service but keep its id and hostname; `false` (the default) restarts it under the same id as a new version. A service terminated outside Terraform, or by Anyscale after its cluster failed, plans a restart. Cannot be `true` on create; while `true`, inputs that define the deployed version cannot change. See [Stopping and restarting](../guides/services.md#stopping-and-restarting).",
 			},
 			"query_auth_token_enabled": schema.BoolAttribute{
 				Optional:            true,

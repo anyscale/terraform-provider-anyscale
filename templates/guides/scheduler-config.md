@@ -211,6 +211,20 @@ resource "anyscale_scheduler_config" "this" {
 }
 ```
 
+## Leaving a section unset
+
+Omit a section's attribute to leave it unset, rather than writing an empty value. `resource_flavors`,
+`resource_queues` and `scheduling_rules` reject an empty list at plan time, so if you declare one it needs at
+least one entry. An empty `recycle_policy = {}` is accepted, but it is sent to Anyscale as an empty policy.
+
+## Comparing `advanced_instance_config`
+
+`advanced_instance_config` on a resource flavor is a JSON string, compared by value rather than by text, so
+key order and whitespace never produce a diff: `{"a":1,"b":2}` and `{ "b":2, "a":1 }` are the same value.
+Numbers are compared as written, so `1` and `1.0` are *not* the same value; `jsonencode()` avoids the
+question. A mismatch never resolves itself: the same plan reappears on every apply, and because Anyscale has
+no delete route and does not dedupe content, each apply creates another permanent config version.
+
 ## Out-of-band changes show up as a plan diff, not a silent drop
 
 `anyscale_scheduler_config` writes the whole document on every apply - there is no per-section
