@@ -58,7 +58,7 @@ output "registry_image_digest" {
 ### Optional
 
 - `name` (String) The name for the cluster environment that will be created to hold this image. If not specified, Anyscale generates a name (it embeds a timestamp, so you cannot write it in your configuration) and Terraform records it here after create or import.
-- `ray_version` (String) The Ray version the image contains (e.g. `2.9.0`); it must be one Anyscale supports, or the API returns an error. Anyscale uses it for cluster configuration, such as Ray resource isolation, and for service validation. If omitted, the build records no Ray version, which Anyscale treats as unknown, so those features are off. Changing it registers a new build in place, incrementing `revision`; removing it keeps the current value until another change registers a build, which then sends none.
+- `ray_version` (String) The Ray version the image contains, such as `2.9.0`; Anyscale must support it. Anyscale uses it for Ray resource isolation and service validation, which are off for a build registered without it. Removing it from your configuration leaves the current build as is. Changing it registers a new build in place and increments `revision`. See [If you don't set `ray_version`](../guides/container-images.md#if-you-dont-set-ray_version).
 - `registry_login_secret` (String, Sensitive) The name or identifier of a secret containing credentials to authenticate to the Docker registry hosting the image. Required for private registries. Changing it registers a new build in place, incrementing `revision`; removing it registers a new build without registry credentials. Not recovered by `terraform import`.
 
 ### Read-Only
@@ -66,7 +66,7 @@ output "registry_image_digest" {
 - `build_id` (String) The unique identifier of the latest build for this image.
 - `build_status` (String) The status of the build (typically `succeeded` for registered images).
 - `created_at` (String) Timestamp when the build was created.
-- `digest` (String) The content digest of this image's current latest successful build (e.g. `sha256:...`). May occasionally be briefly empty immediately after creation if the build is still settling. Like `build_id`, `revision`, and `name_version`, it reflects whichever build is currently latest for the underlying cluster environment, and can change the next time Terraform reads the resource if a new build supersedes this one outside this resource's own apply.
+- `digest` (String) The content digest of this image's latest successful build (for example `sha256:...`). It can be briefly empty right after creation while the build settles. Like `build_id`, `revision` and `name_version`, it changes the next time Terraform reads the resource if a new build supersedes this one outside Terraform. See [Digest-based image pinning](../guides/container-images.md#digest-based-image-pinning).
 - `id` (String) The unique identifier of the cluster environment holding this image.
 - `is_byod` (Boolean) Whether this is a BYOD (Bring Your Own Docker) image. Always true for registered images.
 - `name_version` (String) The name and revision formatted as `name:revision` for use with Anyscale APIs.
