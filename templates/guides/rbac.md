@@ -335,6 +335,22 @@ The binding ID (`rb_...`) also works as the import ID.
 Which bindings conversion creates depends on the option chosen in the migration wizard, so expect to
 find some grants missing and create those normally.
 
+### When a grant or revoke is refused
+
+`anyscale_cloud_access` reports a write Anyscale refuses instead of failing the apply. `ungranted_members`
+lists the members it could not grant the declared role, and `unmanaged_grants` lists the grants it could not
+revoke, each with a reason. Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means
+someone lacks access your configuration declares, and a non-empty `unmanaged_grants` means someone has access
+Terraform intends them not to have.
+
+While `ungranted_members` is non-empty, the apply skips every revoke, so `unmanaged_grants` can also list
+grants that were skipped rather than refused. State for an affected member shows the planned values, not the
+granted ones, until the next plan retries.
+
+In a converted organization the API refuses these writes outright (see the table above), so the apply fails
+at the first refused write instead. At project scope only the projects your configuration names are covered, so
+an empty `unmanaged_grants` does not prove there is no access elsewhere.
+
 ## Inviting people: limits, single sign-on, directory sync
 
 `anyscale_iam_organization_user` and `anyscale_iam_organization_invitation` both send invitations, and both

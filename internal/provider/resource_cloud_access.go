@@ -250,7 +250,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 						"projects": schema.MapAttribute{
 							ElementType:         types.StringType,
 							Optional:            true,
-							MarkdownDescription: "This member's roles on projects under this cloud, keyed by project ID: `owner`, `write` or `readonly` (not the cloud spelling `writer`); anything else is rejected at plan time. Only the projects named here are managed: a role dropped from this map is revoked, roles on other projects are left alone. `null` after `terraform import`; declaring projects brings them into scope on the first apply.",
+							MarkdownDescription: "This member's roles on projects under this cloud, keyed by project ID: `owner`, `write` or `readonly` (not `writer`); other values are rejected at plan time. Only the projects named here are managed: a role dropped from this map is revoked, and other projects are left alone. `null` after import; declaring projects brings them into scope on the next apply.",
 						},
 					},
 				},
@@ -265,7 +265,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// revoke failed, which genuinely changes between applies.
-				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking after another grant failed in the same apply, with reasons. The apply still converges, except in a [converted organization](../guides/rbac.md#organization-access-mode), where it fails at the first refused write; alert on `length(...) > 0`, meaning someone has access Terraform intends them not to have. At project scope only the projects your configuration names are covered, so empty does not prove no access elsewhere.",
+				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [When a grant or revoke is refused](../guides/rbac.md#when-a-grant-or-revoke-is-refused).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{
@@ -306,7 +306,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// grant failed, which genuinely changes between applies.
-				MarkdownDescription: "Members this apply could not grant the declared role, with a reason for each. The apply still converges, except in a [converted organization](../guides/rbac.md#organization-access-mode), where it fails at the first refused write; alert on `length(...) > 0`, which means someone lacks access the configuration declares. While non-empty, the apply skips all revokes (see `unmanaged_grants`) and state for the affected member shows planned rather than granted values until the next plan retries.",
+				MarkdownDescription: "Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [When a grant or revoke is refused](../guides/rbac.md#when-a-grant-or-revoke-is-refused).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{

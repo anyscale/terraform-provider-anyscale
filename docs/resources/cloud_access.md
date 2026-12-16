@@ -104,8 +104,8 @@ output "production_ungranted_members" {
 ### Read-Only
 
 - `id` (String) The ID of the cloud whose access this resource manages. Same value as `cloud_id`.
-- `ungranted_members` (Attributes List) Members this apply could not grant the declared role, with a reason for each. The apply still converges, except in a [converted organization](../guides/rbac.md#organization-access-mode), where it fails at the first refused write; alert on `length(...) > 0`, which means someone lacks access the configuration declares. While non-empty, the apply skips all revokes (see `unmanaged_grants`) and state for the affected member shows planned rather than granted values until the next plan retries. (see [below for nested schema](#nestedatt--ungranted_members))
-- `unmanaged_grants` (Attributes List) Grants this resource could not revoke, or skipped revoking after another grant failed in the same apply, with reasons. The apply still converges, except in a [converted organization](../guides/rbac.md#organization-access-mode), where it fails at the first refused write; alert on `length(...) > 0`, meaning someone has access Terraform intends them not to have. At project scope only the projects your configuration names are covered, so empty does not prove no access elsewhere. (see [below for nested schema](#nestedatt--unmanaged_grants))
+- `ungranted_members` (Attributes List) Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [When a grant or revoke is refused](../guides/rbac.md#when-a-grant-or-revoke-is-refused). (see [below for nested schema](#nestedatt--ungranted_members))
+- `unmanaged_grants` (Attributes List) Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [When a grant or revoke is refused](../guides/rbac.md#when-a-grant-or-revoke-is-refused). (see [below for nested schema](#nestedatt--unmanaged_grants))
 
 <a id="nestedatt--member"></a>
 ### Nested Schema for `member`
@@ -117,7 +117,7 @@ Required:
 Optional:
 
 - `deny_roles` (List of String) Restrictions layered on top of `base_role`, never extra capability. The only accepted value is `cloud_read_only`, which a cloud `owner` cannot have; either mistake is rejected at plan time. Unlike the organization-scope equivalent, it does not restrict organization or project owners. A member with `cloud_read_only` may only hold `readonly` on this cloud's projects, and anything else is rejected at plan time.
-- `projects` (Map of String) This member's roles on projects under this cloud, keyed by project ID: `owner`, `write` or `readonly` (not the cloud spelling `writer`); anything else is rejected at plan time. Only the projects named here are managed: a role dropped from this map is revoked, roles on other projects are left alone. `null` after `terraform import`; declaring projects brings them into scope on the first apply.
+- `projects` (Map of String) This member's roles on projects under this cloud, keyed by project ID: `owner`, `write` or `readonly` (not `writer`); other values are rejected at plan time. Only the projects named here are managed: a role dropped from this map is revoked, and other projects are left alone. `null` after import; declaring projects brings them into scope on the next apply.
 
 
 <a id="nestedblock--timeouts"></a>

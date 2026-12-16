@@ -323,8 +323,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				Description:         "Defaults to false. If set to true, worker node groups are chosen at cluster launch time from an organization-level pool that Anyscale manages outside this compute config, instead of from worker_nodes. This pool is not tailored to a specific workload, is empty by default for organizations that have not configured one (in which case the cluster still launches with no worker nodes even though this is true), and its chosen node groups are never written back into worker_nodes in Terraform state.",
-				MarkdownDescription: "Defaults to `false`. If set to true, worker node groups are chosen at cluster launch time from an organization-level pool that Anyscale manages outside this compute config, instead of from `worker_nodes`. This pool is not tailored to a specific workload, is empty by default for organizations that have not configured one (in which case the cluster still launches with no worker nodes even though this is true), and its chosen node groups are never written back into `worker_nodes` in Terraform state.",
+				Description:         "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, not from `worker_nodes`. The pool is not tailored to this workload and is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
+				MarkdownDescription: "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, not from `worker_nodes`. The pool is not tailored to this workload and is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
 			},
 			"flags": schema.DynamicAttribute{
 				Optional:            true,
@@ -362,8 +362,8 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"additional_resources": schema.ListNestedAttribute{
 				Optional:            true,
-				Description:         "Additional cloud resources this compute config should also be able to launch clusters on, beyond the primary one described by the top-level attributes. Each entry is a full, independent deployment configuration keyed by cloud_resource. Omit this entirely for the common single-resource case - the top-level attributes are unaffected either way.",
-				MarkdownDescription: "Additional cloud resources this compute config should also be able to launch clusters on, beyond the primary one described by the top-level attributes (`zones`, `min_resources`, `max_resources`, `enable_cross_zone_scaling`, `advanced_instance_config`, `flags`, `auto_select_worker_config`, `head_node`, `worker_nodes`). Each entry is a full, independent deployment configuration keyed by `cloud_resource`. Omit this entirely for the common single-resource case - the top-level attributes are unaffected either way, and existing single-resource configs remain byte-identical.",
+				Description:         "Extra cloud resources this compute config can also launch clusters on, beyond the primary one the top-level attributes describe. Each entry is a full, independent configuration keyed by `cloud_resource`. Omit it for the usual single-resource case. See the compute config guide, section Targeting more than one cloud resource.",
+				MarkdownDescription: "Extra cloud resources this compute config can also launch clusters on, beyond the primary one the top-level attributes describe. Each entry is a full, independent configuration keyed by `cloud_resource`. Omit it for the usual single-resource case. See [Targeting more than one cloud resource](../guides/compute-config.md#targeting-more-than-one-cloud-resource-additional_resources).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: additionalResourceAttributes(),
 				},
