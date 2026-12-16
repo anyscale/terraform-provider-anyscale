@@ -116,7 +116,7 @@ func containerImageRegistryAttributes() map[string]schema.Attribute {
 		"ray_version": schema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
-			MarkdownDescription: "The Ray version the image contains (for example `2.9.0`); it must be one Anyscale supports. Anyscale uses it for features such as Ray resource isolation and service validation, which are off when it is omitted. Changing it registers a new build in place and increments `revision`. See [If you don't set `ray_version`](../guides/container-images.md#if-you-dont-set-ray_version).",
+			MarkdownDescription: "The Ray version the image contains, such as `2.9.0`; Anyscale must support it. Anyscale uses it for Ray resource isolation and service validation, which are off for a build registered without it. Removing it from your configuration leaves the current build as is. Changing it registers a new build in place and increments `revision`. See [If you don't set `ray_version`](../guides/container-images.md#if-you-dont-set-ray_version).",
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},

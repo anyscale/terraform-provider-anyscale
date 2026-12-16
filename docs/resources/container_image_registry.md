@@ -58,7 +58,7 @@ output "registry_image_digest" {
 ### Optional
 
 - `name` (String) The name for the cluster environment that will be created to hold this image. If not specified, Anyscale generates a name (it embeds a timestamp, so you cannot write it in your configuration) and Terraform records it here after create or import.
-- `ray_version` (String) The Ray version the image contains (for example `2.9.0`); it must be one Anyscale supports. Anyscale uses it for features such as Ray resource isolation and service validation, which are off when it is omitted. Changing it registers a new build in place and increments `revision`. See [If you don't set `ray_version`](../guides/container-images.md#if-you-dont-set-ray_version).
+- `ray_version` (String) The Ray version the image contains, such as `2.9.0`; Anyscale must support it. Anyscale uses it for Ray resource isolation and service validation, which are off for a build registered without it. Removing it from your configuration leaves the current build as is. Changing it registers a new build in place and increments `revision`. See [If you don't set `ray_version`](../guides/container-images.md#if-you-dont-set-ray_version).
 - `registry_login_secret` (String, Sensitive) The name or identifier of a secret containing credentials to authenticate to the Docker registry hosting the image. Required for private registries. Changing it registers a new build in place, incrementing `revision`; removing it registers a new build without registry credentials. Not recovered by `terraform import`.
 
 ### Read-Only
