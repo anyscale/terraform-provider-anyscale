@@ -171,11 +171,11 @@ func (r *ServiceResource) Metadata(ctx context.Context, req resource.MetadataReq
 func (r *ServiceResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Version: 1,
-		MarkdownDescription: `Deploys an Anyscale Service. With the default ` + "`ROLLOUT`" + ` strategy, changing an input that defines the deployed version rolls out a new version, and ` + "`terraform apply`" + ` waits until it serves all traffic. If Anyscale rolls the new version back, the apply fails and the change stays in the plan. See the [services guide](../guides/services.md) for rollouts, rolling back, stopping, query auth, and import.
+		MarkdownDescription: `Deploys an Anyscale Service. With the default ` + "`ROLLOUT`" + ` strategy, changing an input that defines the deployed version rolls out a new version, and ` + "`terraform apply`" + ` waits until it serves all traffic; if Anyscale rolls it back, the apply fails and the change stays in the plan. See the [services guide](../guides/services.md) for rollouts, stopping, query auth and import.
 
-~> **Note:** Every rollout sends the service's whole config, and Anyscale resets any setting it omits. Before managing a service deployed with the Anyscale CLI, read [Owning config for imported services](../guides/services.md#owning-config-for-imported-services).
+~> **Every rollout sends the service's whole config**, and Anyscale resets any setting it omits. Before managing a service deployed with the Anyscale CLI, read [Owning config for imported services](../guides/services.md#owning-config-for-imported-services).
 
-~> **Note:** ` + "`terraform destroy`" + ` deletes the service permanently. To turn it off but keep its id and hostname, set ` + "`stopped = true`" + ` instead.`,
+~> **` + "`terraform destroy`" + ` deletes the service permanently.** To turn it off but keep its id and hostname, set ` + "`stopped = true`" + ` instead.`,
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

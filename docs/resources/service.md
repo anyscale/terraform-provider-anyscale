@@ -3,18 +3,18 @@
 page_title: "anyscale_service Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Deploys an Anyscale Service. With the default ROLLOUT strategy, changing an input that defines the deployed version rolls out a new version, and terraform apply waits until it serves all traffic. If Anyscale rolls the new version back, the apply fails and the change stays in the plan. See the services guide ../guides/services.md for rollouts, rolling back, stopping, query auth, and import.
-  ~> Note: Every rollout sends the service's whole config, and Anyscale resets any setting it omits. Before managing a service deployed with the Anyscale CLI, read Owning config for imported services ../guides/services.md#owning-config-for-imported-services.
-  ~> Note: terraform destroy deletes the service permanently. To turn it off but keep its id and hostname, set stopped = true instead.
+  Deploys an Anyscale Service. With the default ROLLOUT strategy, changing an input that defines the deployed version rolls out a new version, and terraform apply waits until it serves all traffic; if Anyscale rolls it back, the apply fails and the change stays in the plan. See the services guide ../guides/services.md for rollouts, stopping, query auth and import.
+  ~> Every rollout sends the service's whole config, and Anyscale resets any setting it omits. Before managing a service deployed with the Anyscale CLI, read Owning config for imported services ../guides/services.md#owning-config-for-imported-services.
+  ~> terraform destroy deletes the service permanently. To turn it off but keep its id and hostname, set stopped = true instead.
 ---
 
 # anyscale_service (Resource)
 
-Deploys an Anyscale Service. With the default `ROLLOUT` strategy, changing an input that defines the deployed version rolls out a new version, and `terraform apply` waits until it serves all traffic. If Anyscale rolls the new version back, the apply fails and the change stays in the plan. See the [services guide](../guides/services.md) for rollouts, rolling back, stopping, query auth, and import.
+Deploys an Anyscale Service. With the default `ROLLOUT` strategy, changing an input that defines the deployed version rolls out a new version, and `terraform apply` waits until it serves all traffic; if Anyscale rolls it back, the apply fails and the change stays in the plan. See the [services guide](../guides/services.md) for rollouts, stopping, query auth and import.
 
-~> **Note:** Every rollout sends the service's whole config, and Anyscale resets any setting it omits. Before managing a service deployed with the Anyscale CLI, read [Owning config for imported services](../guides/services.md#owning-config-for-imported-services).
+~> **Every rollout sends the service's whole config**, and Anyscale resets any setting it omits. Before managing a service deployed with the Anyscale CLI, read [Owning config for imported services](../guides/services.md#owning-config-for-imported-services).
 
-~> **Note:** `terraform destroy` deletes the service permanently. To turn it off but keep its id and hostname, set `stopped = true` instead.
+~> **`terraform destroy` deletes the service permanently.** To turn it off but keep its id and hostname, set `stopped = true` instead.
 
 ## Example Usage
 

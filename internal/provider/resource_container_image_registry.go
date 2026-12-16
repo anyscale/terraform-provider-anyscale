@@ -74,9 +74,9 @@ func (r *ContainerImageRegistryResource) Schema(ctx context.Context, req resourc
 	resp.Schema = schema.Schema{
 		Version: 1,
 
-		MarkdownDescription: `Registers an existing Docker container image with Anyscale. Use this resource to make external container images (from ECR, Docker Hub, or other registries) available for use in Anyscale workloads. Changing ` + "`image_uri`" + `, ` + "`ray_version`" + `, or ` + "`registry_login_secret`" + ` registers a new build in place; changing ` + "`name`" + ` replaces the resource.
+		MarkdownDescription: `Registers an existing container image (from ECR, Docker Hub or another registry) with Anyscale. Changing ` + "`image_uri`" + `, ` + "`ray_version`" + ` or ` + "`registry_login_secret`" + ` registers a new build in place; changing ` + "`name`" + ` replaces the resource.
 
-~> **Note:** When this resource is destroyed, it archives the underlying cluster environment. However, the Anyscale API does not currently support permanent deletion of container images. Archived images can be viewed by setting ` + "`include_archived = true`" + ` on the ` + "`anyscale_container_images`" + ` data source.`,
+~> **Destroy archives the image; it does not delete it.** The API has no permanent deletion. Set ` + "`include_archived = true`" + ` on the ` + "`anyscale_container_images`" + ` data source to see archived images.`,
 
 		Attributes: containerImageRegistryAttributes(),
 	}

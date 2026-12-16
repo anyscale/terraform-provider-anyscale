@@ -66,13 +66,7 @@ func (r *WarmPoolResource) Metadata(ctx context.Context, req resource.MetadataRe
 func (r *WarmPoolResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a warm pool: VM hosts of one instance type that a cloud keeps for reuse. " +
-			"Nothing pre-warms a pool. A host stays after its node ends, up to `idle_timeout_seconds`, and is retired past `max_host_age_seconds`, so a later node whose node group names the pool can start on it. " +
-			"A compute config refers to a pool by its name. " +
-			"Only `idle_timeout_seconds` and `max_host_age_seconds` change in place; changing any other argument replaces the pool. " +
-			"Deleting a pool terminates its idle hosts, and each busy host once its node ends. " +
-			"The API rejects pools on Anyscale-hosted clouds, on clouds that do not run on VMs or are not AWS or GCP, and for instance types that use an old GCP GPU name. " +
-			"This resource wraps an Anyscale feature in beta; it may change.",
+		MarkdownDescription: "Manages a warm pool: VM hosts of one instance type that a cloud keeps for reuse. Nothing pre-warms a pool: a host stays after its node ends, up to `idle_timeout_seconds`, and is retired past `max_host_age_seconds`, so a later node whose node group names the pool can start on it. Only those two arguments change in place; changing any other replaces the pool. Deleting a pool terminates its idle hosts, and each busy host once its node ends. The API rejects pools on Anyscale-hosted clouds, on clouds that are not AWS or GCP VM clouds, and for instance types that use an old GCP GPU name. This resource wraps a beta Anyscale feature and may change.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
