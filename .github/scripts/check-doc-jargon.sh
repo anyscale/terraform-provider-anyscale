@@ -154,6 +154,17 @@ if [[ "${1:-}" == "--self-test" ]]; then
     cat "$tmp/report" >&2
     exit 2
   fi
+  # A warning must never fail either. No word rule sits at warning, so feed
+  # report() a synthetic warning row on an added line.
+  printf 'docs/resources/f.md\t5\twarning\tAnyscaleProvider.Test\tmsg\n' >>"$tmp/alerts"
+  printf 'docs/resources/f.md:5\n' >"$tmp/added"
+  rc=0
+  report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
+  if ((rc != 0)) || ! grep -q 'f.md:5: note' "$tmp/report"; then
+    printf 'doc-jargon self-test FAILED (a warning must not fail)\n' >&2
+    cat "$tmp/report" >&2
+    exit 2
+  fi
   echo "doc-jargon self-test: ok" >&2
   exit 0
 fi
