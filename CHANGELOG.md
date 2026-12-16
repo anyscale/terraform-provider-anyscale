@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.47.1] - 2026-12-16
+
+### Changed
+
+- provider: Shorten the descriptions of the anyscale_scheduler_config, anyscale_warm_pool, anyscale_service, anyscale_container_image_registry and anyscale_system_cluster resources to the consequences a reader acts on, with no change in behavior.
+- provider: Shortened the `anyscale_cloud_access`, `anyscale_organization_user_role`, `anyscale_cloud_iam_mapping` and `anyscale_organization_default_cloud` pages. The RBAC guide now covers what `anyscale_cloud_access` refuses and cannot see.
+- provider: The access-control resource pages (`anyscale_cloud_access`, `anyscale_iam_role_grant`, `anyscale_iam_role_binding`, `anyscale_iam_user_group_members`, `anyscale_organization_user_role`, `anyscale_cloud_iam_mapping`, `anyscale_organization_default_cloud`, `anyscale_iam_organization_user` and `anyscale_iam_organization_invitation`) now open with whether the resource is authoritative, and state each never-combine rule once as a note. `anyscale_cloud_access` warns of the revoke with a danger callout and says to import and declare every member before the first apply. The RBAC guide now opens with which resource manages what.
+
+### Fixed
+
+- provider: The `anyscale_iam_organization_invitation` page no longer says to destroy an `anyscale_iam_organization_user` to remove a member, which never removes one. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
+
 ## [0.47.0] - 2026-12-16
 
 ### Breaking Changes
@@ -1629,7 +1641,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.47.1...HEAD
+[0.47.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.1
 [0.47.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.0
 [0.46.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.46.0
 [0.45.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.45.0

@@ -1,3 +1,0 @@
-```release-note:changed
-provider: Shorten the descriptions of the anyscale_scheduler_config, anyscale_warm_pool, anyscale_service, anyscale_container_image_registry and anyscale_system_cluster resources to the consequences a reader acts on, with no change in behavior.
-```
