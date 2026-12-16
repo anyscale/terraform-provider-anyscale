@@ -1,3 +1,0 @@
-```release-note:changed
-provider: Remove notes about behavior before v0.20 from the cloud, container image registry and compute config documentation.
-```

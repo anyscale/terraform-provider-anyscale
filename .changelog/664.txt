@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: Reword attribute descriptions on the cloud and cloud resource resources and the cloud and clouds data sources to say what Anyscale does, with no change in behavior.
-```
