@@ -3,13 +3,13 @@
 page_title: "anyscale_cloud_iam_mapping Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when none match. The console calls it "IAM mapping"; the CLI reads and writes it with anyscale cloud config get and anyscale cloud config update --spec-file.
+  Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when none match. A cloud's settings in the console call it "IAM mapping"; the CLI reads and writes it with anyscale cloud config get and anyscale cloud config update --spec-file.
   This resource owns the whole mapping and every apply writes all of it, so two of them for the same cloud_id/cloud_resource_id overwrite each other and leave a permanent plan diff. Destroying it clears the cloud's mapping. anyscale_cloud and anyscale_cloud_resource own everything else on the cloud.
 ---
 
 # anyscale_cloud_iam_mapping (Resource)
 
-Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when none match. The console calls it "IAM mapping"; the CLI reads and writes it with `anyscale cloud config get` and `anyscale cloud config update --spec-file`.
+Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when none match. A cloud's settings in the console call it "IAM mapping"; the CLI reads and writes it with `anyscale cloud config get` and `anyscale cloud config update --spec-file`.
 
 This resource owns the whole mapping and every apply writes all of it, so two of them for the same `cloud_id`/`cloud_resource_id` overwrite each other and leave a permanent plan diff. Destroying it clears the cloud's mapping. `anyscale_cloud` and `anyscale_cloud_resource` own everything else on the cloud.
 
