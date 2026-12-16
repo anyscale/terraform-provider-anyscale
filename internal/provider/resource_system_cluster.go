@@ -99,7 +99,7 @@ This resource manages the System Cluster of the cloud's primary ` + "`anyscale_c
 			},
 			"state": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), which Terraform reads again on every plan and apply. If the cluster is terminated outside Terraform, including by Anyscale's idle auto-termination, this shows `Terminated` and Terraform does not restart it; run `terraform apply -replace` to start it again.",
+				MarkdownDescription: "The System Cluster's current status (e.g. `Running`, `StartingUp`, `Terminated`, `Terminating`, `StartupErrored`), which Terraform reads again on every plan and apply. If the cluster is terminated outside Terraform, from the console, the CLI, or an idle timeout Anyscale sets for the cloud, this shows `Terminated` and Terraform does not restart it; run `terraform apply -replace` to start it again.",
 			},
 			"is_enabled": schema.BoolAttribute{
 				Computed:            true,
