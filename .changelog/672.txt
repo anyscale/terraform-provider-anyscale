@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: Shorten attribute descriptions on the anyscale_scheduler_config, anyscale_container_image_registry, anyscale_service and anyscale_warm_pool resources and add two short sections to the scheduler config guide, with no change in behavior.
-```

@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: Shorten attribute descriptions on the anyscale_cloud and anyscale_cloud_resource resources and the anyscale_clouds data source, and link to the cloud resources guide for detail, with no change in behavior.
-```
