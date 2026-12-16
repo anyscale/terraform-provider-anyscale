@@ -3,18 +3,15 @@
 page_title: "anyscale_system_cluster Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches Running. Only creation does this: a later apply does not restart a cluster that has since terminated (use terraform apply -replace).
-  This resource manages the System Cluster of the cloud's primary anyscale_cloud_resource. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
-  ~> terraform destroy stops the System Cluster. It turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to timeouts.delete, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set terminate_on_destroy = false. To stop managing it in Terraform without stopping it, use a removed block with destroy = false.
+  Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster behind the task and actor observability dashboards - and waits until it reaches Running. Only creation does this: a later apply does not restart a cluster that has since terminated (use terraform apply -replace). It manages the System Cluster of the cloud's primary anyscale_cloud_resource; a secondary cloud resource has its own only if Anyscale enabled multi-resource support for the cloud, and Terraform cannot see that setting, so those clusters are not managed.
+  ~> terraform destroy stops the System Cluster for the whole cloud, and neither the dashboards nor Anyscale restart it afterward. Destroy waits until it has stopped (up to timeouts.delete, default 10 minutes). To leave it running, set terminate_on_destroy = false; to stop managing it without stopping it, use a removed block with destroy = false.
 ---
 
 # anyscale_system_cluster (Resource)
 
-Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster that backs the task and actor observability dashboards - and waits until it reaches `Running`. Only creation does this: a later apply does not restart a cluster that has since terminated (use `terraform apply -replace`).
+Enables and starts the System Cluster for an Anyscale Cloud - the always-on cluster behind the task and actor observability dashboards - and waits until it reaches `Running`. Only creation does this: a later apply does not restart a cluster that has since terminated (use `terraform apply -replace`). It manages the System Cluster of the cloud's primary `anyscale_cloud_resource`; a secondary cloud resource has its own only if Anyscale enabled multi-resource support for the cloud, and Terraform cannot see that setting, so those clusters are not managed.
 
-This resource manages the System Cluster of the cloud's primary `anyscale_cloud_resource`. A secondary cloud resource has its own System Cluster only if Anyscale has enabled multi-resource support for the cloud. Terraform cannot see that setting, so this resource does not manage those clusters.
-
-~> **`terraform destroy` stops the System Cluster.** It turns off the cloud's System Cluster and terminates it, then waits until it has stopped (up to `timeouts.delete`, default 10 minutes). Turning it off applies to the whole cloud, so neither the dashboards nor Anyscale restart it afterward. To leave it running, set `terminate_on_destroy = false`. To stop managing it in Terraform without stopping it, use a `removed` block with `destroy = false`.
+~> **`terraform destroy` stops the System Cluster for the whole cloud**, and neither the dashboards nor Anyscale restart it afterward. Destroy waits until it has stopped (up to `timeouts.delete`, default 10 minutes). To leave it running, set `terminate_on_destroy = false`; to stop managing it without stopping it, use a `removed` block with `destroy = false`.
 
 ## Example Usage
 
