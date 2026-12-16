@@ -450,7 +450,7 @@ does not revoke access that was derived from its membership.
 ### Cost of reading membership
 
 Reading membership fetches the whole organization's group memberships once per
-`anyscale_iam_user_group_members`, so refreshes scale with the number of groups you manage.
+`anyscale_iam_user_group_members`, so each plan scales with the number of groups you manage.
 
 See [`examples/resources/anyscale_iam_user_group_members`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/anyscale_iam_user_group_members)
 for a runnable configuration.

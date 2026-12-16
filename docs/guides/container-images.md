@@ -85,7 +85,7 @@ inconsistency:
 
 - **`anyscale_container_image_build`** rebuilds *in place* - changing `containerfile` /
   `containerfile_path` (the value, not the file's contents) triggers a new build revision, updating in place rather than replacing - so `digest`
-  legitimately changes on a rebuild. It has no plan modifiers: Terraform shows it as "known after apply"
+  legitimately changes on a rebuild. It is unknown until the rebuild finishes, so Terraform shows it as "known after apply"
   on any plan that changes the Containerfile, the same way `image_uri` and `build_id` do.
 - **`anyscale_container_image_registry`** registers a new build in place when `image_uri` changes, so
   `digest` changes with it (shown as "known after apply" on that plan). `digest` is a latest-build-derived
@@ -93,9 +93,8 @@ inconsistency:
   reflects whichever build is currently latest for the underlying cluster environment, and also moves if
   that build is superseded from outside this resource's own `apply`. Plans that don't change `image_uri`
   show `digest` unchanged; the next plan still picks up a newer build.
-- **The data source** has no plan-modifier concept at all - every `Read` is a fresh lookup, so `digest`
-  is a plain read-only value that simply reflects whatever the latest successful build's digest is right
-  now.
+- **The data source** looks `digest` up each time Terraform reads it, so it is a plain read-only value that
+  reflects whatever the latest successful build's digest is right now.
 
 `digest` can be null on the data source: specifically when the underlying build lookup fails, or when
 the image has no `latest_build` yet (a cluster environment that's never had a successful build). Don't
@@ -117,7 +116,7 @@ exposes.
 `build_id` is a different kind of handle: the ID of the *latest* build for this image. Unlike `id`, it
 can change without the resource itself being replaced. On `anyscale_container_image_build`, it changes
 every time `Update` creates a new revision. On `anyscale_container_image_registry`, it changes when a
-changed `image_uri` registers a new build, and can also advance between refreshes: a registry's
+changed `image_uri` registers a new build, and can also advance between plans: a registry's
 underlying build can be superseded by a newer one without the Terraform resource changing, which is
 exactly why `id` had to mean the cluster environment rather than "whichever build happened to be latest
 when the resource was created."
