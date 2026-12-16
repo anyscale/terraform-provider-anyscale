@@ -21,23 +21,23 @@ const cloudFileStorageDescription = "File storage settings (EFS, Filestore and s
 // attribute it covers. others lists the attributes it cannot be combined with; several means
 // "any of them".
 func cloudFileStorageCannotCombine(others string, several bool) string {
-	which := "both"
+	which := "either of them"
 	if several {
 		which = "any of them"
 	}
-	return "Cannot be combined with " + others + "; a configuration that sets " + which +
+	return "Cannot be combined with " + others + "; a configuration that sets this attribute with " + which +
 		" is rejected at plan time, before anything is created or changed."
 }
 
 const cloudFileStorageKubernetesPair = "`persistent_volume_claim` or `csi_ephemeral_volume_driver`"
 
-var cloudFileStorageMountPathDescription = "GCP Filestore and Azure or generic NFS only; AWS rejects it. " +
-	"On GCP with `mount_targets` unset, Anyscale uses the file share name. " +
+var cloudFileStorageMountPathDescription = "GCP Filestore and Azure/generic NFS only; AWS rejects it. " +
+	"On GCP with `mount_targets` unset, Anyscale fills in the share name. " +
 	"Terraform keeps the create or import value. " +
 	cloudFileStorageCannotCombine(cloudFileStorageKubernetesPair, false) + " See " + cloudSubnetsFileStorageGuideLink + "."
 
 var cloudFileStorageMountTargetsDescription = "NFS mount addresses, each with an optional zone. " +
-	"Derived from `file_storage_id` when unset and re-derived when it changes; set it only to pin an address. " +
+	"Follows `file_storage_id` when unset; set it only to pin an address. " +
 	"Terraform keeps the create or import value. " +
 	cloudFileStorageCannotCombine(cloudFileStorageKubernetesPair, false) + " See " + cloudSubnetsFileStorageGuideLink + "."
 
