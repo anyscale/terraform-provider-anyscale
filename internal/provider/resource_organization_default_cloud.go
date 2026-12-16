@@ -57,7 +57,7 @@ func (r *OrganizationDefaultCloudResource) Metadata(ctx context.Context, req res
 // Schema defines the schema for the resource.
 func (r *OrganizationDefaultCloudResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages which cloud is the calling organization's default cloud - the same org-wide pointer that the `anyscale_cloud` data source reports as `is_default`. Declare **at most one** of this resource per organization: there is exactly one org default, so two instances fight over the same pointer on every apply. Requires an organization-owner-level token; a non-owner token fails at apply with a 403 from the Anyscale API. Destroying this resource stops Terraform from managing the pointer - it does **not** unset or change which cloud is currently the org default, since the underlying API has no path to clear it. If someone changes the org default outside Terraform (console or CLI), the next plan detects the drift and re-asserts `cloud_id`.",
+		MarkdownDescription: "Manages which cloud is the organization's default, the pointer the `anyscale_cloud` data source reports as `is_default`. Declare **at most one** per organization, or the two fight over the pointer on every apply. It needs an organization-owner token; any other token fails at apply with a 403. If someone changes the default in the console or CLI, the next plan shows the drift and apply sets it back to `cloud_id`. Destroying it only stops Terraform managing the pointer: the current default stays, because Anyscale has no way to clear it.",
 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

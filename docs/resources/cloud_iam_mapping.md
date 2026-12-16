@@ -3,18 +3,15 @@
 page_title: "anyscale_cloud_iam_mapping Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus the fallback when none match. The console's cloud settings call it "IAM mapping"; the CLI reads and writes it with anyscale cloud config get and anyscale cloud config update --spec-file.
-  One value exists per cloud deployment, and this resource owns all of it: every apply writes the whole mapping. Declaring two of these with different rules for the same cloud_id/cloud_resource_id makes them overwrite each other and leaves a permanent plan diff.
-  It owns nothing else. anyscale_cloud and anyscale_cloud_resource own cloud_provider, compute_stack, and the rest. Destroying this resource clears the cloud's mapping rather than only forgetting it.
+  Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when none match. A cloud's settings in the console call it "IAM mapping"; the CLI reads and writes it with anyscale cloud config get and anyscale cloud config update --spec-file.
+  This resource owns the whole mapping and every apply writes all of it, so two of them for the same cloud_id/cloud_resource_id overwrite each other and leave a permanent plan diff. Destroying it clears the cloud's mapping. anyscale_cloud and anyscale_cloud_resource own everything else on the cloud.
 ---
 
 # anyscale_cloud_iam_mapping (Resource)
 
-Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus the fallback when none match. The console's cloud settings call it "IAM mapping"; the CLI reads and writes it with `anyscale cloud config get` and `anyscale cloud config update --spec-file`.
+Manages the IAM mapping of one Anyscale cloud deployment: ordered rules that give a launching workload a cloud IAM identity by user, project, or workload type, plus a fallback when none match. A cloud's settings in the console call it "IAM mapping"; the CLI reads and writes it with `anyscale cloud config get` and `anyscale cloud config update --spec-file`.
 
-One value exists per cloud deployment, and this resource owns all of it: every apply writes the whole mapping. Declaring two of these with different rules for the same `cloud_id`/`cloud_resource_id` makes them overwrite each other and leaves a permanent plan diff.
-
-It owns nothing else. `anyscale_cloud` and `anyscale_cloud_resource` own `cloud_provider`, `compute_stack`, and the rest. Destroying this resource clears the cloud's mapping rather than only forgetting it.
+This resource owns the whole mapping and every apply writes all of it, so two of them for the same `cloud_id`/`cloud_resource_id` overwrite each other and leave a permanent plan diff. Destroying it clears the cloud's mapping. `anyscale_cloud` and `anyscale_cloud_resource` own everything else on the cloud.
 
 ## Example Usage
 
