@@ -5,7 +5,7 @@ description: |-
   How anyscale_service deploys, what triggers a rollout, what happens when one fails, and how to stop, restart and import a service.
 ---
 
-# Services: Deploy, Roll Out, Stop
+# Services: deploy, roll out, stop
 
 [`anyscale_service`](../resources/service.md) deploys a Ray Serve application and rolls out a new
 version whenever the inputs that define it change. With the default `ROLLOUT` strategy,

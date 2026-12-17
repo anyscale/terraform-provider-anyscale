@@ -5,7 +5,7 @@ description: |-
   Build vs. register workflows, the name_version identifier, digest-based pinning, id semantics, and lifecycle behavior for the Container Image resources and data sources that aren't obvious from the schema tables alone.
 ---
 
-# Container Images: Build vs. Register, Identity, and Lifecycle
+# Container images: build vs. register, identity, and lifecycle
 
 The Container Image surface of the provider spans
 [`anyscale_container_image_build`](../resources/container_image_build.md) and

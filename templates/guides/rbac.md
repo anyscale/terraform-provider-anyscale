@@ -5,7 +5,7 @@ description: |-
   Managing access with this provider, for a first-time administrator and for reference: the grant model and prerequisites, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, deprecated access resources and attributes, and which resource manages what.
 ---
 
-# RBAC: Roles Across Organizations, Clouds, and Projects
+# RBAC: roles across organizations, clouds, and projects
 
 Anyscale access control spans three scopes: organization, cloud, and project. This guide opens
 with which resource manages what, then a progressive walkthrough - understand the model, give
@@ -386,7 +386,7 @@ are subject to the same constraints.
   `anyscale_iam_organization_invitation` revokes a pending invitation and has no effect on an accepted
   one. Neither resource can remove someone's access.
 
-## User groups (Beta)
+## User groups (beta)
 
 ~> **Beta.** User groups are a Beta feature. Beta resources may change incompatibly; every breaking
 change is listed in the changelog. Pin the provider version if you depend on these resources, and
@@ -532,7 +532,7 @@ attribute, Terraform 1.15 prints the provider's message and Terraform 1.10 a gen
 ... is deprecated". To move a converted organization off them, follow the steps in
 [Organization access mode](#organization-access-mode).
 
-## Role bindings (Beta)
+## Role bindings (beta)
 
 ~> **Beta, behind a feature flag.** Role bindings are a Beta feature. Beta resources can change
 incompatibly between provider versions, so pin the provider version, and read the changelog before
@@ -688,7 +688,7 @@ accepted and has no effect. Roles are referenced by ID, so renaming a role never
 | Binding disappears from state | It was revoked outside Terraform, or its group, cloud or project was deleted. The next plan recreates it; for a deleted cloud or project, remove the grant from configuration instead. |
 | "Role Grant Not Readable", "Role Binding Not Readable" | This identity does not manage IAM on the cloud or project, which still exists. State is kept: restore that access (or run the destroy as an identity that has it), or run `terraform state rm` for the binding. The `anyscale_iam_role_binding` data source fails on a deleted scope as well. |
 
-## `anyscale_organization_user_role`: authority and destroy
+## The `anyscale_organization_user_role` resource: authority and destroy
 
 `anyscale_organization_user_role` manages one member's `base_role` and `deny_roles` and no other
 member's. `base_role` is required, with no default. A `terraform destroy` of this resource does not

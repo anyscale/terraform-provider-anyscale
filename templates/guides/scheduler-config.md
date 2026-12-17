@@ -5,7 +5,7 @@ description: |-
   A worked example of per-identity priority tiers on one shared queue, and the deny-by-default consequence of omitting a catch-all scheduling rule from anyscale_scheduler_config.
 ---
 
-# Anyscale Scheduler: Per-Identity Rules and Deny-by-Default
+# Anyscale scheduler: per-identity rules and deny-by-default
 
 The [`anyscale_scheduler_config`](../resources/scheduler_config.md) resource's own schema
 documentation already states the rule that matters here: once `scheduling_rules` contains any

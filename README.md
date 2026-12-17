@@ -39,7 +39,7 @@ provider "anyscale" {
 }
 ```
 
-## Current Beta Capabilities
+## Current beta capabilities
 
 - Currently supported resources:
   - Anyscale Clouds with the all-in-one deployment pattern (embedded resource configuration)
@@ -78,7 +78,7 @@ provider "anyscale" {
 - **Automatic Detection**: Cloud provider is detected from configuration blocks; region is inferred only from AWS `subnet_ids_to_az`
 - **Flexible Authentication**: Environment variable, credentials file, or provider configuration
 
-## Current Limitations
+## Current limitations
 
 This provider is under active development. Not all Anyscale APIs and
 resources are currently supported.
@@ -124,7 +124,7 @@ provider_installation {
 
 ## Usage
 
-### Provider Configuration
+### Provider configuration
 
 ```hcl
 terraform {
