@@ -71,6 +71,19 @@ type mockOrgUserRoleServer struct {
 	// directory-synced organization's backend sends for a member its identity provider
 	// manages. A roles-endpoint 501 still takes precedence so the legacy fallback can be reached.
 	directoryManaged bool
+
+	// converted, when true, makes every collaborator read report the wire shape a converted
+	// organization returns - no base_role, additional_roles a hardcoded empty list, and
+	// permission_level the constant "collaborator" even for an owner - and every write answer
+	// the converted-organization 409. See setConverted.
+	converted bool
+}
+
+// setConverted flips the mock between the legacy and converted wire shapes.
+func (s *mockOrgUserRoleServer) setConverted(converted bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.converted = converted
 }
 
 // orgUserRoleMemberFixture is one organization member's backend state. Named with the
@@ -144,6 +157,11 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 		s.handleList(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(reqPath, collabBase+"/"):
 		s.handleSingular(w, strings.TrimPrefix(reqPath, collabBase+"/"))
+	case r.Method == http.MethodPut && s.converted && strings.HasPrefix(reqPath, collabBase+"/"):
+		// A converted organization refuses every legacy access write with this 409
+		// (LEGACY_PERMISSION_WRITE_REFUSED in converted_organizations.py).
+		w.WriteHeader(http.StatusConflict)
+		_, _ = fmt.Fprint(w, `{"error":{"detail":"This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."}}`)
 	case r.Method == http.MethodPut && strings.HasPrefix(reqPath, collabBase+"/") && strings.HasSuffix(reqPath, "/roles"):
 		s.handleSetRoles(w, r, strings.TrimSuffix(strings.TrimPrefix(reqPath, collabBase+"/"), "/roles"))
 	case r.Method == http.MethodPut && strings.HasPrefix(reqPath, collabBase+"/"):
@@ -195,25 +213,46 @@ func (s *mockOrgUserRoleServer) handleList(w http.ResponseWriter, r *http.Reques
 		if (m.serviceAccount && !wantServiceAccounts) || (!m.serviceAccount && !wantUsers) {
 			continue
 		}
-		userID := m.userID
-		results = append(results, OrganizationCollaboratorResult{
-			ID:              m.identityID,
-			UserID:          &userID,
-			Email:           m.email,
-			PermissionLevel: m.baseRole,
-			CreatedAt:       "2026-07-28T00:00:00.000000+00:00",
-			BaseRole:        m.baseRole,
-			// THE FALSE EMPTY. The real list formatter reports [] regardless of
-			// the member's actual deny roles; reading roles from here yields a
-			// false empty, not a missing value.
-			AdditionalRoles: []string{},
-		})
+		results = append(results, s.collaboratorLocked(m, false))
 	}
 
 	listResp := OrganizationCollaboratorsListResponse{Results: results}
 	listResp.Metadata.Total = len(results)
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(listResp)
+}
+
+// collaboratorLocked renders a member fixture in the wire shape the current mode
+// uses. Legacy reports the fixture's own base_role and permission_level;
+// converted reports what a converted organization returns for EVERY member,
+// whatever the fixture holds - no base_role at all, permission_level the constant
+// "collaborator", and additional_roles an empty list.
+//
+// withAdditionalRoles selects the singular GET's shape (the member's REAL deny
+// roles) over the list's, which the real formatter hardcodes to empty - a false
+// empty rather than a missing value.
+//
+// Caller must hold s.mu.
+func (s *mockOrgUserRoleServer) collaboratorLocked(m *orgUserRoleMemberFixture, withAdditionalRoles bool) OrganizationCollaboratorResult {
+	result := OrganizationCollaboratorResult{
+		ID:              m.identityID,
+		UserID:          &m.userID,
+		Email:           m.email,
+		PermissionLevel: m.baseRole,
+		CreatedAt:       "2026-07-28T00:00:00.000000+00:00",
+		BaseRole:        strPtr(m.baseRole),
+	}
+	if withAdditionalRoles {
+		result.AdditionalRoles = append([]string{}, m.additionalRoles...)
+	} else {
+		result.AdditionalRoles = []string{}
+	}
+	if s.converted {
+		result.PermissionLevel = "collaborator"
+		result.BaseRole = nil
+		result.AdditionalRoles = []string{}
+	}
+	return result
 }
 
 // handleSingular serves GET /api/v2/organization_collaborators/{user_id} - the
@@ -229,15 +268,7 @@ func (s *mockOrgUserRoleServer) handleSingular(w http.ResponseWriter, userID str
 
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(OrganizationCollaboratorSingularResponse{
-		Result: OrganizationCollaboratorResult{
-			ID:              m.identityID,
-			UserID:          &m.userID,
-			Email:           m.email,
-			PermissionLevel: m.baseRole,
-			CreatedAt:       "2026-07-28T00:00:00.000000+00:00",
-			BaseRole:        m.baseRole,
-			AdditionalRoles: append([]string{}, m.additionalRoles...),
-		},
+		Result: s.collaboratorLocked(m, true),
 	})
 }
 
@@ -1398,4 +1429,120 @@ func TestOrganizationUserRoleDelete_DirectoryManagedMemberPointsAtIdentityProvid
 
 	diags := r.deleteOrganizationRole(context.Background(), state, true)
 	assertDirectoryManagedDiagnostic(t, diags, "Could Not Clear Organization Deny Roles")
+}
+
+// A converted organization reports no base_role for anyone, with
+// additional_roles a hardcoded empty list. applyCollaboratorToModel must keep
+// what state already holds and warn, rather than writing "" and [] - which plan a
+// diff on every refresh and turn destroy into a write the API refuses.
+func TestApplyCollaboratorToModel_ConvertedOrganizationKeepsRecordedRoles(t *testing.T) {
+	ctx := context.Background()
+	model := OrganizationUserRoleResourceModel{
+		Email:     types.StringValue("member@example.com"),
+		ID:        types.StringValue("member@example.com"),
+		BaseRole:  types.StringValue("owner"),
+		DenyRoles: types.ListValueMust(types.StringType, []attr.Value{types.StringValue("image_reader")}),
+	}
+	// The converted wire shape, byte for byte what the formatter returns.
+	collaborator := &OrganizationCollaboratorResult{
+		ID:              "identity-1",
+		UserID:          strPtr("usr_1"),
+		Email:           "member@example.com",
+		PermissionLevel: "collaborator",
+		BaseRole:        nil,
+		AdditionalRoles: []string{},
+	}
+
+	diags := applyCollaboratorToModel(ctx, &model, collaborator)
+	if diags.HasError() {
+		t.Fatalf("unexpected error diagnostics: %v", diags)
+	}
+
+	if got := model.BaseRole.ValueString(); got != "owner" {
+		t.Errorf("base_role = %q, want owner kept: an absent base_role must not overwrite the recorded one", got)
+	}
+	denyRoles, listDiags := stringListToSlice(ctx, model.DenyRoles)
+	if listDiags.HasError() {
+		t.Fatalf("unexpected error reading deny_roles: %v", listDiags)
+	}
+	if len(denyRoles) != 1 || denyRoles[0] != "image_reader" {
+		t.Errorf("deny_roles = %v, want [image_reader] kept: the converted shape's empty additional_roles is not drift", denyRoles)
+	}
+
+	var warned bool
+	for _, d := range diags {
+		if d.Severity() != diag.SeverityWarning || d.Summary() != orgConvertedSummary {
+			continue
+		}
+		warned = true
+		if !strings.Contains(d.Detail(), "member@example.com") || !strings.Contains(d.Detail(), "owner") {
+			t.Errorf("warning should name the member and the kept base_role; got: %s", d.Detail())
+		}
+	}
+	if !warned {
+		t.Errorf("no %q warning; diagnostics: %v", orgConvertedSummary, diags)
+	}
+}
+
+// The other half of the same function, and the control that keeps the test above
+// honest: a real base_role and a real deny-role change still land, with no
+// warning. A fix that always kept prior state would pass the converted test and
+// fail here.
+func TestApplyCollaboratorToModel_LegacyOrganizationTakesReportedRoles(t *testing.T) {
+	ctx := context.Background()
+	model := OrganizationUserRoleResourceModel{
+		Email:     types.StringValue("member@example.com"),
+		BaseRole:  types.StringValue("owner"),
+		DenyRoles: types.ListValueMust(types.StringType, []attr.Value{types.StringValue("image_reader")}),
+	}
+	collaborator := &OrganizationCollaboratorResult{
+		ID:              "identity-1",
+		UserID:          strPtr("usr_1"),
+		Email:           "member@example.com",
+		PermissionLevel: "collaborator",
+		BaseRole:        strPtr("collaborator"),
+		AdditionalRoles: []string{},
+	}
+
+	diags := applyCollaboratorToModel(ctx, &model, collaborator)
+	if diags.HasError() {
+		t.Fatalf("unexpected error diagnostics: %v", diags)
+	}
+	if len(diags) != 0 {
+		t.Errorf("expected no diagnostics for an ordinary legacy read, got: %v", diags)
+	}
+
+	if got := model.BaseRole.ValueString(); got != "collaborator" {
+		t.Errorf("base_role = %q, want the reported collaborator (real drift must land)", got)
+	}
+	denyRoles, listDiags := stringListToSlice(ctx, model.DenyRoles)
+	if listDiags.HasError() {
+		t.Fatalf("unexpected error reading deny_roles: %v", listDiags)
+	}
+	if len(denyRoles) != 0 {
+		t.Errorf("deny_roles = %v, want [] (real drift must land)", denyRoles)
+	}
+}
+
+// ImportState cannot produce a usable resource when no base role is reported:
+// base_role is Required, so the alternative is a null in a Required attribute and
+// a plan that writes something the API refuses.
+func TestOrganizationUserRoleImportState_ConvertedOrganizationRefuses(t *testing.T) {
+	httpServer, mock := newMockOrgUserRoleServer(t)
+	mock.seedMember("import@example.com", "ide_import", "usr_import", "owner", []string{"image_reader"})
+	mock.setConverted(true)
+	r := &OrganizationUserRoleResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	resp := newImportStateResponse(t, r)
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: "import@example.com"}, resp)
+
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("import must fail when the organization reports no base role, got success")
+	}
+	if got := resp.Diagnostics[0].Summary(); got != orgConvertedSummary {
+		t.Errorf("diagnostic summary = %q, want %q", got, orgConvertedSummary)
+	}
+	if !strings.Contains(resp.Diagnostics[0].Detail(), "import@example.com") {
+		t.Errorf("diagnostic should name the member; got: %s", resp.Diagnostics[0].Detail())
+	}
 }

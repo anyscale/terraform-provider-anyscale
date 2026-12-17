@@ -72,7 +72,7 @@ func (d *OrganizationUserDataSource) Schema(ctx context.Context, req datasource.
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Use this data source to retrieve information about a specific member of your organization, a user or a service account. You can look it up by identity ID, user ID, or email address.\n\n" +
-			"The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated: in an organization converted to role bindings they report access from before conversion. See " + legacyRBACGuideLink + ".",
+			"The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated, and in an organization converted to role bindings they say nothing about access: `base_role` is null, `permission_level` is `collaborator` for every member, and `additional_roles` is empty. See " + legacyRBACGuideLink + ".",
 		Attributes: attributes,
 	}
 }
@@ -164,11 +164,13 @@ func (d *OrganizationUserDataSource) Read(ctx context.Context, req datasource.Re
 }
 
 // organizationCollaboratorToUserModel converts a shared API result into this
-// data source's model. name is genuinely nullable server-side (see
-// models.go's OrganizationCollaboratorResult.Name) and mapped via
-// StringPointerValue, matching the adjacent UserID field's existing handling
-// - a null name must never collapse to "". u is expected to already be
-// role-hydrated (see hydrateCollaboratorRoles) by the caller.
+// data source's model. name and base_role are genuinely nullable server-side
+// (see models.go's OrganizationCollaboratorResult) and mapped via
+// StringPointerValue, matching the adjacent UserID field's existing handling -
+// a null must never collapse to "". base_role is null for every member of a
+// converted organization, so that is the ordinary shape there, not an edge
+// case. u is expected to already be role-hydrated (see hydrateCollaboratorRoles)
+// by the caller.
 func organizationCollaboratorToUserModel(ctx context.Context, u OrganizationCollaboratorResult) (*OrganizationUserDataSourceModel, diag.Diagnostics) {
 	additionalRoles, diags := additionalRolesToList(ctx, u.AdditionalRoles)
 	if diags.HasError() {
@@ -182,7 +184,7 @@ func organizationCollaboratorToUserModel(ctx context.Context, u OrganizationColl
 		Email:           types.StringValue(u.Email),
 		PermissionLevel: types.StringValue(u.PermissionLevel),
 		CreatedAt:       types.StringValue(u.CreatedAt),
-		BaseRole:        types.StringValue(u.BaseRole),
+		BaseRole:        types.StringPointerValue(u.BaseRole),
 		AdditionalRoles: additionalRoles,
 	}, diags
 }

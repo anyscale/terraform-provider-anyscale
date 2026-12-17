@@ -4,14 +4,14 @@ page_title: "anyscale_iam_organization_user Data Source - terraform-provider-any
 subcategory: ""
 description: |-
   Use this data source to retrieve information about a specific member of your organization, a user or a service account. You can look it up by identity ID, user ID, or email address.
-  The role attributes (permission_level, base_role, additional_roles) are deprecated: in an organization converted to role bindings they report access from before conversion. See Deprecated access resources and attributes ../guides/rbac.md#deprecated-access-resources-and-attributes.
+  The role attributes (permission_level, base_role, additional_roles) are deprecated, and in an organization converted to role bindings they say nothing about access: base_role is null, permission_level is collaborator for every member, and additional_roles is empty. See Deprecated access resources and attributes ../guides/rbac.md#deprecated-access-resources-and-attributes.
 ---
 
 # anyscale_iam_organization_user (Data Source)
 
 Use this data source to retrieve information about a specific member of your organization, a user or a service account. You can look it up by identity ID, user ID, or email address.
 
-The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated: in an organization converted to role bindings they report access from before conversion. See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes).
+The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated, and in an organization converted to role bindings they say nothing about access: `base_role` is null, `permission_level` is `collaborator` for every member, and `additional_roles` is empty. See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes).
 
 ## Example Usage
 
@@ -41,14 +41,14 @@ output "user_email_by_user_id" {
 # "Deprecated access resources and attributes".
 output "user_base_role" {
   value       = data.anyscale_iam_organization_user.by_email.base_role
-  description = "Base role"
+  description = "Base role; null in a converted org"
 }
 
 output "user_additional_roles" {
   value = (
     data.anyscale_iam_organization_user.by_email.additional_roles
   )
-  description = "Extra restriction roles; empty if none"
+  description = "Deny roles; empty if none, always in a converted org"
 }
 ```
 
@@ -63,8 +63,8 @@ output "user_additional_roles" {
 
 ### Read-Only
 
-- `additional_roles` (List of String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). Deny roles applied on top of `base_role` (for example `image_reader`), never extra capability. `[]` means none, including in an organization where the roles feature is off. `null` only for a user with no `user_id`; a failed lookup is an error, not null. Use `coalesce(additional_roles, [])` before `length()`.
-- `base_role` (String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). The user's base role in the organization (`owner` or `collaborator`).
+- `additional_roles` (List of String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). Deny roles applied on top of `base_role` (for example `image_reader`), never extra capability. `[]` means none, and it is the only value a converted organization reports. `null` only for a user with no `user_id`; a failed lookup is an error, not null. Use `coalesce(additional_roles, [])` before `length()`.
+- `base_role` (String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). The user's base role in the organization (`owner` or `collaborator`). Null in a converted organization, where no member has one.
 - `created_at` (String) The timestamp when the user was added to the organization.
 - `name` (String) The name of the user. Null if the user has no name set.
-- `permission_level` (String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). The organization permission level (`owner` or `collaborator`); `base_role` carries the same value.
+- `permission_level` (String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). The organization permission level (`owner` or `collaborator`). In a converted organization every member reports `collaborator`, so it says nothing about who has access there.

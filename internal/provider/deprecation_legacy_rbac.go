@@ -33,6 +33,14 @@ const (
 	legacyRBACReadDeprecation = "Deprecated for organizations converted to role bindings, where it is a snapshot from " +
 		"before conversion and has no replacement yet. Unconverted organizations keep using it."
 
+	// legacyOrgRoleReadDeprecation is for the three organization role attributes on the
+	// organization user data sources. A converted organization fills them with fixed
+	// values that describe nobody's access, so they are not a stale snapshot - there is
+	// nothing in them to be stale. Reads are not blocked on Azure, so no Azure clause.
+	legacyOrgRoleReadDeprecation = "Deprecated for organizations converted to role bindings, where " +
+		"these attributes describe no one's access: base_role is null, permission_level is collaborator for " +
+		"every member, and additional_roles is empty. Unconverted organizations keep using them."
+
 	// legacyCollaboratorsDeprecation is for data.anyscale_project's collaborators, the one
 	// legacy read the API now refuses outright in a converted organization (null there,
 	// so the data source itself still works).

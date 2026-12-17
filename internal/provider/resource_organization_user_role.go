@@ -230,9 +230,9 @@ func (r *OrganizationUserRoleResource) Schema(ctx context.Context, req resource.
 	resp.Schema = schema.Schema{
 		DeprecationMessage: legacyRBACResourceDeprecation,
 		MarkdownDescription: legacyRBACResourceCallout() + "\n\n" +
-			"Authoritative for one member's organization role. Apply sets `base_role` back if it changes outside Terraform, and `deny_roles` too when you declare it, for a member who is **already** in the organization; `anyscale_iam_organization_user` invites and adopts members. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
+			"Authoritative for one member's organization role. Apply sets `base_role` back if it changes outside Terraform, and `deny_roles` too when you declare it, for a member who is **already** in the organization; `anyscale_iam_organization_user` invites and adopts members. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes, and reports no base role at all: a read there keeps the `base_role` and `deny_roles` Terraform last recorded and warns, so `plan` shows no change and the next apply is what fails. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
 			"~> Declare one per email: two for the same member fight over `base_role`.\n\n" +
-			"**Destroy does not revert `base_role`**: the member keeps the role they have, and the destroy warns naming them. A declared `deny_roles` is cleared, which widens that member's access. See [authority and destroy](../guides/rbac.md#anyscale_organization_user_role-authority-and-destroy). Changing `email`, even to fix a typo, replaces the resource, so **the person at the old address keeps the role Terraform gave them**; review the plan.\n\n" +
+			"**Destroy does not revert `base_role`**: the member keeps the role they have, and the destroy warns naming them. A declared `deny_roles` is cleared, which widens that member's access; a converted organization refuses that clear, so destroy only warns. See [authority and destroy](../guides/rbac.md#anyscale_organization_user_role-authority-and-destroy). Changing `email`, even to fix a typo, replaces the resource, so **the person at the old address keeps the role Terraform gave them**; review the plan.\n\n" +
 			"Organization roles are not cloud roles, so this never conflicts with `anyscale_cloud_access`: `collaborator` means different things at each scope. `deny_roles` needs a feature that is not enabled in every organization, while `base_role` alone works everywhere.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -639,7 +639,32 @@ func ambiguousOrgCollaboratorEmailError(email string, matches []OrganizationColl
 		"sharing the address: %s. It cannot be resolved to a single member", email, strings.Join(described, "; "))
 }
 
+// orgConvertedReadKeptDetail explains a collaborator read that reported no base
+// role. It is worded around what the practitioner sees next - an unchanged plan,
+// then a refused apply - because the read itself succeeds.
+func orgConvertedReadKeptDetail(email, keptBaseRole string) string {
+	return fmt.Sprintf("Anyscale reported no base_role for %s, which is what an organization converted to role "+
+		"bindings returns for every member. Terraform kept the base_role (%q) and deny_roles it last recorded, so "+
+		"this refresh shows no change; the next apply is refused with \"Organization Uses Role Bindings\". Manage "+
+		"that access with anyscale_iam_role_grant, on a user group (user_group_id) or a user (user_id). ",
+		email, keptBaseRole) + orgAccessModeGuide
+}
+
+// orgConvertedImportDetail explains why there is nothing to import when the
+// organization reports no base role for the member. It states the fact first and
+// the likely cause second, because the read itself cannot say which cause it is.
+func orgConvertedImportDetail(email string) string {
+	return fmt.Sprintf("Anyscale reported no base_role for %s, which is what an organization converted to role "+
+		"bindings returns for every member. Either way there is no organization role for this resource to manage, "+
+		"and base_role is required. In a converted organization, manage that access with anyscale_iam_role_grant, "+
+		"on a user group (user_group_id) or a user (user_id). ", email) + orgAccessModeGuide
+}
+
 // applyCollaboratorToModel copies a read API record onto the model.
+//
+// It returns the diagnostics a refresh must show the practitioner, so every
+// caller appends them rather than deciding for itself what an absent base role
+// means.
 func applyCollaboratorToModel(ctx context.Context, model *OrganizationUserRoleResourceModel, c *OrganizationCollaboratorResult) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -657,7 +682,25 @@ func applyCollaboratorToModel(ctx context.Context, model *OrganizationUserRoleRe
 	}
 	model.IdentityID = types.StringValue(c.ID)
 	model.UserID = stringPtrOrNull(c.UserID)
-	model.BaseRole = types.StringValue(c.BaseRole)
+
+	// No base role reported. In a converted organization every member reads that
+	// way, and the additional_roles it reports alongside are a hardcoded empty
+	// slice rather than the member's real roles - so neither field is evidence
+	// about this member's access.
+	//
+	// Keep what state already holds. Writing them would either invent values ("" and
+	// []) or mirror a shape that says nothing, and either one plans a diff on every
+	// refresh: base_role would show "" and deny_roles would show [] forever. Keeping
+	// them means the plan stays clean and the failure lands where it belongs, on the
+	// next write, which the API refuses with the converted-organization 409.
+	// Removing the resource from state instead was rejected: the next apply would
+	// create it again and hit that same 409.
+	if c.BaseRole == nil {
+		diags.AddWarning(orgConvertedSummary, orgConvertedReadKeptDetail(model.Email.ValueString(), model.BaseRole.ValueString()))
+		return diags
+	}
+
+	model.BaseRole = types.StringValue(*c.BaseRole)
 
 	// The backend stores deny roles as a set and returns them deduplicated in its own
 	// fixed order, so a list declared in another order would come back "different".
@@ -984,6 +1027,15 @@ func (r *OrganizationUserRoleResource) ImportState(ctx context.Context, req reso
 				"This resource manages the role of an existing member. Use the anyscale_iam_organization_users data "+
 				"source to list members and their emails.", email, err.Error()),
 		)
+		return
+	}
+
+	// No base role means no role to import: base_role is Required, and a converted
+	// organization reports none for every member. Importing anyway would leave a
+	// null in a Required attribute and plan a write the API refuses, so say so here
+	// where the operator can still act on it.
+	if collaborator.BaseRole == nil {
+		resp.Diagnostics.AddError(orgConvertedSummary, orgConvertedImportDetail(email))
 		return
 	}
 
