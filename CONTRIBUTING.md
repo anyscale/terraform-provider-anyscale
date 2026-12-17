@@ -43,9 +43,16 @@ workflow; for building, testing, and project layout see the [README](README.md#d
    | `product-citations` | all files | a product-repo commit or PR is cited |
    | `acctest-names` | `*_test.go` | a `TestAcc*` name matches no CI shard, so the test would never run |
    | `example-width` | registry `examples/` | a line is wider than 72 columns |
-   | `doc-jargon` | the README, guides, and generated `docs/` pages | a line you add uses a word the Vale style bans (needs Vale 3.32.0 from its release tarball, since `brew` cannot pin a version, and `jq`) |
+   | `doc-jargon` | the README, guides, and generated `docs/` pages | a line you add uses a word the Vale style bans (needs Vale 3.32.0 from its release tarball, since `brew` cannot pin a version, and `jq`; under GitHub Actions the hit is also posted inline as an `::error`/`::warning` annotation) |
    | `doc-paths` | contributor docs, `templates/`, `docs/decisions/`, `.github/` | a repo path or relative link does not exist |
    | `terraform_fmt`, `terraform_tflint` | `*.tf` | formatting or lint findings |
+
+   Vale is pinned in two places that must stay in step: `VALE_VERSION` in
+   `.github/scripts/check-doc-jargon.sh` and the `Install Vale` step in `.github/workflows/ci.yml` (which
+   also pins the tarball's SHA-256). The pre-commit hook uses whichever `vale` is on your PATH, so install
+   3.32.0 yourself; the script refuses any other version. It is not taken from `vale-cli/vale`'s own
+   golang hook because the binary pre-commit builds reports `vale version master`, which that check
+   rejects.
 7. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, `.pre-commit-config.yaml`, or a `*.md` file, CI's
    `ci (acctest-*)` checks skip the real-infra test run and report success
    immediately instead (see `.github/workflows/ci.yml`'s "Detect docs-only diff" step) — this is
