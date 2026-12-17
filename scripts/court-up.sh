@@ -6,6 +6,10 @@
 #   scripts/court-up.sh --down     # stop the court and close its shards
 #   scripts/court-up.sh --dry-run  # show the plan only
 #
+# Every mode but --dry-run stops first when a shard outside the court holds the
+# hand role: Crystl reports any anointed shard as the hand, and the
+# `crystl court end --force` below closes it.
+#
 # The hand starts officers when it needs them, with scripts/court-hero.sh.
 #
 # The crown is summoned by Crystl using the "small" size from
@@ -106,6 +110,54 @@ ensure_non_seat_shard() {
   crystl shard create --gem "${GEM}" --crystal-name "${KEEPALIVE}" --command ":"
 }
 
+# A shard this court never seated can hold the hand role: Crystl anoints a
+# shard that starts workers, and `crystl court status` then reports it as the
+# hand. `crystl court end --force` closes whichever shard holds the role, even
+# when no court seated it, so a foreign hand would be closed along with the
+# court -- and with two anointed shards it closes one and leaves the other as
+# the hand. Stop before touching anything unless the role is held by a seat,
+# which the status reports as the shard's crystal name (`tfp-hand`) or its
+# shard name (`tfp-hand-2`).
+HAND_PATTERN="^(court-)?${HAND}(-[0-9]+)?$"
+
+refuse_foreign_hand() {
+  local shard="$1"
+  cat >&2 <<EOF
+==> Warning: "${shard}" holds the hand role and is not a ${HAND} shard
+    Crystl reports any anointed shard as the hand, and \`crystl court end --force\`
+    closes whatever holds it, so this run would close "${shard}".
+    Close it first:
+        crystl shard close --gem "${GEM}" --shard "${shard}"
+    If it is this gem's last shard, open another shard first (Crystl refuses to
+    close the last one), then close it.
+EOF
+}
+
+# Warn unless the court's hand is a hand seat or there is no hand, and exit
+# non-zero when the run would change something. With dry_run=true nothing is
+# changed, so the warning (or error) is printed and the caller shows the plan.
+check_hand_role() {
+  local dry_run="$1" json hand
+  if ! json="$(crystl court status --gem "${GEM}" --json 2>&1)"; then
+    echo "==> Cannot read the court's hand:" >&2
+    printf '%s\n' "${json}" >&2
+  # A gem with no court reports no hand at all, rather than a null one.
+  elif ! hand="$(jq -r '.hand.shard // empty' <<< "${json}")"; then
+    echo "==> Cannot parse 'crystl court status --json':" >&2
+    printf '%s\n' "${json}" >&2
+  elif [[ -n "${hand}" && ! "${hand}" =~ ${HAND_PATTERN} ]]; then
+    refuse_foreign_hand "${hand}"
+  else
+    return 0
+  fi
+  if [[ "${dry_run}" == "true" ]]; then
+    echo "==> Showing the plan anyway (--dry-run); a run that changes something would stop here" >&2
+    return 0
+  fi
+  echo "==> Stopping without changing anything" >&2
+  exit 1
+}
+
 court_down() {
   ensure_non_seat_shard
 
@@ -135,10 +187,12 @@ court_down() {
 PROFILE="default"
 case "${1:-}" in
   --dry-run)
+    check_hand_role true
     crystl court --gem "${GEM}" --dry-run
     exit 0
     ;;
   --down)
+    check_hand_role false
     court_down
     exit 0
     ;;
@@ -153,6 +207,7 @@ case "${1:-}" in
     ;;
 esac
 
+check_hand_role false
 court_down
 
 echo "==> Summoning ${HAND}"
