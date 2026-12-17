@@ -4,7 +4,9 @@
 # .github/styles/AnyscaleProvider (see its README.md); this script only decides
 # which alerts count. Lines already on main are not checked, so existing hits
 # fall away as pages are touched. Warnings and suggestions on added lines are
-# printed but never fail.
+# printed but never fail. Under GitHub Actions (GITHUB_ACTIONS=true) each error
+# and warning on an added line is also emitted as an ::error / ::warning
+# workflow command, so it shows inline on the PR diff.
 #
 # A word qualifies as an error only if it cannot appear verbatim in a
 # legitimate instruction to a practitioner. A verbatim product string goes in a
@@ -67,9 +69,26 @@ run_vale() {
   }
 }
 
+# annotations ADDED_FILE ALERTS_FILE: prints GitHub Actions workflow commands
+# (::error / ::warning) for each error or warning on an added line, so the hit
+# shows inline on the PR. Suggestions are not annotated. Values are escaped per
+# GitHub's rules: % first, then CR/LF; a property also escapes ':' and ','.
+annotations() {
+  awk -F'\t' '
+    function esc(v) { gsub(/%/, "%25", v); gsub(/\r/, "%0D", v); gsub(/\n/, "%0A", v); return v }
+    function escprop(v) { v = esc(v); gsub(/:/, "%3A", v); gsub(/,/, "%2C", v); return v }
+    NR == FNR { added[$0] = 1; next }
+    ($1 ":" $2) in added && ($3 == "error" || $3 == "warning") {
+      kind = ($3 == "error") ? "error" : "warning"
+      printf "::%s file=%s,line=%s::%s [%s]\n", kind, escprop($1), $2, esc($5), $4
+    }
+  ' "$1" "$2"
+}
+
 # report ADDED_FILE ALERTS_FILE: prints the alerts that sit on added lines and
 # returns 1 if any is an error. Warnings and suggestions are printed with a
-# "note" prefix.
+# "note" prefix. Under GitHub Actions it also emits ::error / ::warning
+# annotations for the same lines.
 report() {
   local out rc=0
   out=$(awk -F'\t' '
@@ -82,6 +101,9 @@ report() {
     END { exit bad ? 1 : 0 }
   ' "$1" "$2") || rc=$?
   [[ -n "$out" ]] && printf '%s\n' "$out"
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    annotations "$1" "$2"
+  fi
   return "$rc"
 }
 
@@ -163,6 +185,16 @@ if [[ "${1:-}" == "--self-test" ]]; then
   if ((rc != 0)) || ! grep -q 'f.md:5: note' "$tmp/report"; then
     printf 'doc-jargon self-test FAILED (a warning must not fail)\n' >&2
     cat "$tmp/report" >&2
+    exit 2
+  fi
+  # 3. GitHub annotations: an error and a warning on added lines become
+  #    workflow commands; a suggestion does not.
+  printf 'docs/resources/f.md:2\ndocs/resources/f.md:3\ndocs/resources/f.md:5\n' >"$tmp/added"
+  got=$(annotations "$tmp/added" "$tmp/alerts")
+  if ! grep -q '^::error file=docs/resources/f.md,line=2::' <<<"$got" \
+     || ! grep -q '^::warning file=docs/resources/f.md,line=5::' <<<"$got" \
+     || grep -q 'line=3' <<<"$got"; then
+    printf 'doc-jargon self-test FAILED (GitHub annotations)\n%s\n' "$got" >&2
     exit 2
   fi
   echo "doc-jargon self-test: ok" >&2
