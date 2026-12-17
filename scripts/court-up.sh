@@ -122,12 +122,15 @@ HAND_PATTERN="^(court-)?${HAND}(-[0-9]+)?$"
 
 # The status is read from a file rather than from `$(...)`, because command
 # substitution drops NUL bytes and trailing newlines: a payload carrying either
-# would reach the checks looking like one that carried neither.
+# would reach the checks looking like one that carried neither. stderr goes to
+# its own file: Crystl prints advisory hints there, and merging them into the
+# payload would make a readable status unreadable.
 STATUS_FILE="$(mktemp "${TMPDIR:-/tmp}/court-status.XXXXXX")"
-trap 'rm -f "${STATUS_FILE}"' EXIT
+STATUS_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/court-status-err.XXXXXX")"
+trap 'rm -f "${STATUS_FILE}" "${STATUS_ERR_FILE}"' EXIT
 
-# Print the status as Crystl wrote it. `cat -v` keeps a NUL byte from
-# disappearing into the terminal.
+# Print the status, and anything Crystl wrote to stderr, as it came. `cat -v`
+# keeps a NUL byte from disappearing into the terminal.
 show_status() {
   if [[ ! -s "${STATUS_FILE}" ]]; then
     echo "(no output)" >&2
@@ -135,6 +138,9 @@ show_status() {
     cat -v "${STATUS_FILE}" >&2
   else
     cat "${STATUS_FILE}" >&2
+  fi
+  if [[ -s "${STATUS_ERR_FILE}" ]]; then
+    cat "${STATUS_ERR_FILE}" >&2
   fi
 }
 
@@ -209,7 +215,8 @@ stop_unless_dry_run() {
 # Warn unless the court's hand is a hand seat or there is no hand.
 check_hand_role() {
   local dry_run="${1}" hand
-  if ! crystl court status --gem "${GEM}" --json >"${STATUS_FILE}" 2>&1; then
+  if ! crystl court status --gem "${GEM}" --json \
+    >"${STATUS_FILE}" 2>"${STATUS_ERR_FILE}"; then
     echo "==> Cannot read the court's hand:" >&2
     show_status
     stop_unless_dry_run "${dry_run}"
