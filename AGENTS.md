@@ -44,7 +44,13 @@ Full reference: `crystl docs cli` · https://crystl.dev/docs/cli
 
 ## How this court works
 
-Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-assayer, tfp-scribe, tfp-shipwright), and the workers.
+Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-assayer, tfp-scribe, tfp-shipwright, tfp-crossreview), and the workers.
+
+### Who is running
+
+- Only the crown and the hand are standing seats. `scripts/court-up.sh` starts those two. `scripts/court-up.sh --full` also seats every officer, for a stretch that keeps them all busy.
+- The hand starts an officer when a workstream needs one, with `scripts/court-hero.sh <hero> <brief-file>`, and closes it when that workstream is done. Don't assume an officer is open; `crystl shards` shows who is.
+- An officer starts with no memory of earlier work. What the next one needs goes in the contract, the PR, the workbench or `.court/` before the shard closes.
 
 ### The crown
 
@@ -72,15 +78,15 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - Escalate in this order. Stop at the first step that works:
   1. Decide it yourself, if it's reversible.
-  2. Ask the officer who owns it: design → tfp-architect, tests → tfp-assayer, docs → tfp-scribe, release → tfp-shipwright.
-  3. Ask the hand.
+  2. Ask the officer who owns it, if one is open: design → tfp-architect, tests → tfp-assayer, docs → tfp-scribe, release → tfp-shipwright.
+  3. Ask the hand. It starts the officer if the question needs one.
   4. If the architect and the hand agree, the court settles it under the standing rule (see "Who talks to the maintainer"). Only what that rule reserves for the maintainer becomes a DECIDE.
 - While waiting on an answer, don't stop. Take the most likely answer, send it to the hand as
   `ASSUMPTION: <what> — would change if <what>`, and keep going on a path that's easy to undo.
   The hand records it in `.court/DECISIONS.md`.
   Only an irreversible action is worth waiting for.
 - Never end a turn silently. Before you stop, tell the hand what you finished, or exactly who or what you're blocked on.
-  Workers report with `crystl notify --done|--blocked --shard <hand> "<status>"`. Officers reply with `crystl send`.
+  Workers and officers report a finished or blocked workstream with `crystl notify --done|--blocked --shard <hand> "<status>"`. Officers answer questions with `crystl send`.
 - When you get `crystl send` exit code 3, your message is queued. Don't re-send it.
 
 ### Where the API truth lives
