@@ -1,7 +1,7 @@
 # Source concept: headings use sentence case, with product and resource names keeping their capitals.
 extends: capitalization
 message: "Use sentence case in the heading: '%s'."
-level: warning
+level: error
 scope: heading
 match: $sentence
 indicators:

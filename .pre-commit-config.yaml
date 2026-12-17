@@ -46,7 +46,7 @@ repos:
         # docs/deferred are hand-written, so they do not trigger it.
         files: '(\.go$|^templates/|^examples/(resources|data-sources|provider|ephemeral-resources)/|^docs/(?!decisions/|deferred/))'
       - id: doc-jargon
-        name: added published prose avoids banned words (Vale)
+        name: published prose avoids banned words (Vale)
         entry: .github/scripts/check-doc-jargon.sh
         language: system
         pass_filenames: false

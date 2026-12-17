@@ -1,8 +1,9 @@
 # AnyscaleProvider style: rule ledger
 
 Vale rules for the prose this repository publishes (the scope is the `.vale.ini`
-section). `.github/scripts/check-doc-jargon.sh` runs them and fails only on
-lines a change adds, so existing hits do not block anyone.
+section). `.github/scripts/check-doc-jargon.sh` runs them over that whole scope
+on every run and fails on an error-level alert; a warning or a suggestion is
+printed and annotated, never fatal.
 
 A word is an error only if it cannot appear verbatim in a legitimate
 instruction to a practitioner. Put a verbatim product string in a code span,
@@ -25,8 +26,8 @@ existing hits, goes in its own pull request.
 | InState | error | Say what Terraform records or shows. |
 | Refresh | error | Mostly the internal sense, but `terraform refresh` is a real command (a code span is ignored). Promoted from warning after a whole-tree run of the published set on main at 1687b69d reported 0 hits. |
 | Computed | suggestion | Sometimes the exact attribute behavior a reader must act on, and a sentence-initial English "Computed" is a false positive. Revisit after a release with no exceptions added. |
-| UnicodeChars | error | Straight quotes and plain hyphens only (no em or en dashes, no curly quotes). Promoted from warning after a whole-tree run of the published set on main at 1687b69d reported 0 hits. Only lines a change adds can fail. |
-| Headings | warning | Sentence case. Anyscale, Ray, Kubernetes, AWS, GCP, GKE, EKS, AKS, Helm, Terraform, Azure, Google, IAM, VPC, RBAC, API, CLI, gRPC and `anyscale_*` names keep their capitals, as do the headings the docs generator writes on every page. Whole-tree measurement: 16 hits, all Title Case or "(Beta)" headings in the README, `docs/index.md` and the guides, plus one heading that opens with a code span, which the check cannot read. It stays at warning until those are rewritten and a fresh run is clean. |
+| UnicodeChars | error | Straight quotes and plain hyphens only (no em or en dashes, no curly quotes). Promoted from warning after a whole-tree run of the published set on main at 1687b69d reported 0 hits. |
+| Headings | error | Sentence case. Anyscale, Ray, Kubernetes, AWS, GCP, GKE, EKS, AKS, Helm, Terraform, Azure, Google, IAM, VPC, RBAC, API, CLI, gRPC and `anyscale_*` names keep their capitals, as do the headings the docs generator writes on every page; the other exceptions are listed below. Promoted from warning after a whole-tree run of the published set on main at a1bede38 reported 0 hits (56 files). |
 
 Headings exceptions beyond the maintainer's list (Anyscale, Ray, Kubernetes,
 AWS, GCP, GKE, EKS, AKS, Helm), one line each:
@@ -51,8 +52,8 @@ forms included, such as "refreshed" and "plan modifiers"): 0 hits on main at
 1687b69d. Every word rule is at zero (backend, in state, plan modifier,
 modelled, legacy, flatten, unmarshal, nil, refresh), and Computed is zero too.
 The pre-Phase-2 baseline was 100 hits (backend 47, in state 12, plan modifier 2,
-refresh 34, Computed 5), which the content PRs cleared. Only lines a change adds
-can fail.
+refresh 34, Computed 5), which the content PRs cleared. Every level is checked
+over the whole scope, so a new hit fails wherever it appears.
 
 Most rules are existence checks (Headings is a capitalization check) with no
 vocabulary file. Each rule file is one word list or pattern, one message and one
