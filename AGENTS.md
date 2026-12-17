@@ -114,6 +114,9 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 - Workers run in isolated worktrees. Read any worktree; never edit another shard's.
 - The hand integrates on a feature branch per change set (`tfp/<topic>`) and opens draft PRs.
+- **`git checkout` and `git switch` are blocked inside a worktree** (including `-b`/`-c`): the Crystl hook answers "would destroy the isolated shard's own worktree". Use these instead, never force-push:
+- **Follow-up commit on an existing PR branch:** `git fetch origin <branch>`, then `git merge --ff-only FETCH_HEAD` into your worktree's branch, commit, and `git push origin HEAD:<branch>`. If the merge refuses, your branch has commits the PR branch lacks — use the scratch worktree below.
+- **A second branch:** `git branch <name> origin/<ref>`, `git worktree add <scratch path> <name>`, commit there, then `git push origin HEAD:<name>` (the new branch tracks `origin/main`, so name the refspec). Remove the scratch worktree when done; the branch stays for the PR.
 
 ### Messages vs. data
 
