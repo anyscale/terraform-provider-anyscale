@@ -23,12 +23,12 @@ output "user_email_by_user_id" {
 # "Deprecated access resources and attributes".
 output "user_base_role" {
   value       = data.anyscale_iam_organization_user.by_email.base_role
-  description = "Base role"
+  description = "Base role; null in a converted org"
 }
 
 output "user_additional_roles" {
   value = (
     data.anyscale_iam_organization_user.by_email.additional_roles
   )
-  description = "Extra restriction roles; empty if none"
+  description = "Deny roles; empty if none, always in a converted org"
 }

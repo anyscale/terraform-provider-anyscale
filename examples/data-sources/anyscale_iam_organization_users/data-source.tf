@@ -44,7 +44,7 @@ output "users_by_base_role" {
     for u in data.anyscale_iam_organization_users.humans.users :
     u.email => u.base_role
   }
-  description = "Base role per human user, keyed by email"
+  description = "Base role per human user; null in a converted org"
 }
 
 output "users_with_additional_roles" {
