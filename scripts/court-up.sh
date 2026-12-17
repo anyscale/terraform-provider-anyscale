@@ -141,11 +141,23 @@ check_hand_role() {
   if ! json="$(crystl court status --gem "${GEM}" --json 2>&1)"; then
     echo "==> Cannot read the court's hand:" >&2
     printf '%s\n' "${json}" >&2
-  # A gem with no court reports no hand at all, rather than a null one.
-  elif ! hand="$(jq -r '.hand.shard // empty' <<< "${json}")"; then
-    echo "==> Cannot parse 'crystl court status --json':" >&2
+  # A readable status is an object that always carries "gem", "officers" and
+  # "workerCount" (the last two are not optional in Crystl's response): a gem
+  # with no court answers {"gem": ..., "officers": [], "workerCount": 0}. Empty
+  # output, `{}`, `null`, an array or non-JSON carry none of the three, so they
+  # are unreadable -- not "no hand". A status no one can read must stop the run.
+  elif ! jq -e 'type == "object" and has("gem") and has("officers") and has("workerCount")' >/dev/null 2>&1 <<< "${json}"; then
+    echo "==> Cannot read the court's hand; unrecognized 'crystl court status --json' output:" >&2
+    printf '%s\n' "${json:-"(no output)"}" >&2
+  # No court: the status omits "hand" entirely, rather than reporting a null one.
+  elif ! jq -e 'has("hand")' >/dev/null 2>&1 <<< "${json}"; then
+    return 0
+  # A hand is reported as {"hand": {"shard": "<name>"}}. Anything else under
+  # "hand" is unrecognized too, so it stops the run rather than passing.
+  elif ! hand="$(jq -er '.hand.shard | select(type == "string" and length > 0)' <<< "${json}" 2>/dev/null)"; then
+    echo "==> Cannot read the court's hand; unrecognized 'hand' in 'crystl court status --json':" >&2
     printf '%s\n' "${json}" >&2
-  elif [[ -n "${hand}" && ! "${hand}" =~ ${HAND_PATTERN} ]]; then
+  elif [[ ! "${hand}" =~ ${HAND_PATTERN} ]]; then
     refuse_foreign_hand "${hand}"
   else
     return 0
