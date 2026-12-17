@@ -28,7 +28,7 @@ set -euo pipefail
 
 # Keep in step with the Install Vale step in .github/workflows/ci.yml, which
 # also pins the SHA-256 of the release tarball.
-VALE_VERSION=3.31.0
+VALE_VERSION=3.32.0
 
 SCOPE=(README.md 'templates/guides/*.md' docs/index.md docs/resources docs/data-sources docs/ephemeral-resources)
 

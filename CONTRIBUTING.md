@@ -43,7 +43,7 @@ workflow; for building, testing, and project layout see the [README](README.md#d
    | `product-citations` | all files | a product-repo commit or PR is cited |
    | `acctest-names` | `*_test.go` | a `TestAcc*` name matches no CI shard, so the test would never run |
    | `example-width` | registry `examples/` | a line is wider than 72 columns |
-   | `doc-jargon` | the README, guides, and generated `docs/` pages | a line you add uses a word the Vale style bans (needs Vale 3.31.0 from its release tarball, since `brew` cannot pin a version, and `jq`) |
+   | `doc-jargon` | the README, guides, and generated `docs/` pages | a line you add uses a word the Vale style bans (needs Vale 3.32.0 from its release tarball, since `brew` cannot pin a version, and `jq`) |
    | `doc-paths` | contributor docs, `templates/`, `docs/decisions/`, `.github/` | a repo path or relative link does not exist |
    | `terraform_fmt`, `terraform_tflint` | `*.tf` | formatting or lint findings |
 7. If your PR only touches `docs/`, `examples/`, `templates/`, `.changelog/`, `.pre-commit-config.yaml`, or a `*.md` file, CI's

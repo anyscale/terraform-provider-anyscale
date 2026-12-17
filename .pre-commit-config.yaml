@@ -50,7 +50,7 @@ repos:
         entry: .github/scripts/check-doc-jargon.sh
         language: system
         pass_filenames: false
-        # Needs Vale 3.31.0 (the script says so if it is missing or another
+        # Needs Vale 3.32.0 (the script says so if it is missing or another
         # version); CI is the backstop.
         files: '(^README\.md$|^templates/guides/|^docs/(index\.md|resources/|data-sources/|ephemeral-resources/)|^\.vale\.ini$|^\.github/(styles/|scripts/check-doc-jargon\.sh$))'
       - id: agent-names
