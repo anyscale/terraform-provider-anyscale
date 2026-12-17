@@ -2,8 +2,8 @@
 
 Vale rules for the prose this repository publishes (the scope is the `.vale.ini`
 section). `.github/scripts/check-doc-jargon.sh` runs them over that whole scope
-on every run and fails on an error-level alert; a warning or a suggestion is
-printed and annotated, never fatal.
+on every run and fails on an error-level alert. A warning is printed and
+annotated on the PR, a suggestion is printed only, and neither is fatal.
 
 A word is an error only if it cannot appear verbatim in a legitimate
 instruction to a practitioner. Put a verbatim product string in a code span,
@@ -53,7 +53,8 @@ forms included, such as "refreshed" and "plan modifiers"): 0 hits on main at
 modelled, legacy, flatten, unmarshal, nil, refresh), and Computed is zero too.
 The pre-Phase-2 baseline was 100 hits (backend 47, in state 12, plan modifier 2,
 refresh 34, Computed 5), which the content PRs cleared. Every level is checked
-over the whole scope, so a new hit fails wherever it appears.
+over the whole scope, so a new error fails wherever it appears; a warning or a
+suggestion is only reported.
 
 Most rules are existence checks (Headings is a capitalization check) with no
 vocabulary file. Each rule file is one word list or pattern, one message and one
