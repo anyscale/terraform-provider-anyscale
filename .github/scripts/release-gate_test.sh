@@ -10,6 +10,9 @@
 #
 # The second form runs the same table against another copy of the hook, which is
 # how the FAIL proof in the PR is produced.
+# Test vectors are single-quoted on purpose: they name commands that must never
+# run and must reach the hook verbatim, so shell expansions are not wanted.
+# shellcheck disable=SC2016
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

@@ -63,6 +63,14 @@ repos:
         language: system
         stages: [commit-msg]
         always_run: true
+      - id: release-gate-test
+        name: release-gate hook table
+        entry: .github/scripts/release-gate_test.sh
+        language: system
+        pass_filenames: false
+        # The table names commands that must never run, so it is single-quoted
+        # throughout; CI's ShellCheck step covers this file too.
+        files: '(^\.claude/hooks/release-gate\.sh$|^\.github/scripts/release-gate_test\.sh$)'
       - id: product-citations
         name: no product commit or PR citations
         entry: .github/scripts/check-product-citations.sh
