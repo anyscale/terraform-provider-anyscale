@@ -40,7 +40,7 @@ The first one found wins; later methods are only checked if earlier ones are uns
 a token and the API host it belongs to, and sets both; a host setting (`api_url`, `ANYSCALE_API_URL`,
 `ANYSCALE_API_HOST` or `ANYSCALE_HOST`) that disagrees with the profile's host is an error, so the
 token is never sent to another host. `profile` cannot be combined with `token` or
-`ANYSCALE_CLI_TOKEN`.
+`ANYSCALE_CLI_TOKEN`, and `ANYSCALE_CLI_TOKEN` cannot be combined with a default profile.
 
 See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to
 generate a token.

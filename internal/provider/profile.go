@@ -130,11 +130,15 @@ func profileTokenEnvVar(name string) string {
 // then credentials.json) should be used instead.
 //
 // explicitName is the provider block's `profile` argument and explicitSource
-// names that argument in errors. Precedence, matching the CLI:
+// names that argument in errors. Precedence:
 //
 //  1. an explicit profile (the argument, else ANYSCALE_PROFILE), which is an
 //     error when ANYSCALE_CLI_TOKEN is also set;
-//  2. ANYSCALE_CLI_TOKEN, which wins silently over an implicit default profile;
+//  2. ANYSCALE_CLI_TOKEN. It is an error too when config.yaml defines a
+//     default_profile, since that names a second identity; the CLI's open
+//     change lets the environment token win, but that ordering is unsettled,
+//     and an error can be relaxed later while a silent choice cannot be
+//     changed without surprising someone;
 //  3. an implicit profile, only when config.yaml defines at least one: a
 //     `.anyscale/profile` pin is an error in this version, so the default
 //     profile is next;
@@ -161,19 +165,34 @@ func resolveProfile(ctx context.Context, explicitName, explicitSource string) (*
 		return selectProfile(ctx, name, selectedBy, config)
 	}
 
-	// A token in the environment wins silently over the default profile, as in
-	// the CLI. Nothing is read from disk first, so a broken config.yaml does not
-	// block a run that does not need it.
-	if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
-		return nil, nil
-	}
-
 	config, err := loadProfileConfig()
 	if err != nil {
 		return nil, err
 	}
+	// No file, or no profiles, means nothing selects a profile, so the legacy
+	// sources apply. An unreadable or malformed file is an error even when the
+	// environment token could be used: a file the provider cannot understand
+	// may be holding a selection someone expects to be honored.
 	if !config.exists || len(config.profiles) == 0 {
 		return nil, nil
+	}
+
+	// ANYSCALE_CLI_TOKEN and a default_profile name two identities. The CLI's
+	// open profile-selection change lets the environment token win silently;
+	// that ordering is one of the least settled, so this errors instead. An
+	// error can be relaxed to match the CLI later without changing any working
+	// configuration; a silent choice cannot be changed without surprising
+	// someone. With no default_profile there is nothing to choose between, so
+	// the environment token applies silently.
+	if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
+		if config.defaultProfile == "" {
+			return nil, nil
+		}
+		return nil, newProfileError(
+			"ANYSCALE_CLI_TOKEN is set, and the default_profile in %s selects a profile, so the token to use is ambiguous. "+
+				"Unset ANYSCALE_CLI_TOKEN to use the default profile, remove default_profile from that file to use the environment token, "+
+				"or set `token` in the provider configuration.",
+			config.path)
 	}
 
 	pin, err := findProfilePin()
