@@ -197,7 +197,7 @@ type mockCloudAccessServer struct {
 // containing "collaborator" will happily serve a resource that calls a route
 // the real API does not expose, so the test would go green against code that
 // 404s in production - the same shape as the mount_targets mock omission that
-// let a real bug ship (see CLAUDE.md, Testing guidance), and the same shape
+// let a real bug ship (see .agents/skills/acceptance-tests/SKILL.md), and the same shape
 // this very comment fell into before the live check above corrected it.
 // Routing is therefore matched on the real shapes, not a "collaborator"
 // substring, and anything else 404s loudly.

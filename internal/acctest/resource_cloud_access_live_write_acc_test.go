@@ -263,7 +263,7 @@ func TestAccCloudAccessResource_LiveColdImportAndDelete(t *testing.T) {
 				//
 				// No ImportStateVerify: this is a COLD import (no preceding
 				// Create in this test), so there is no prior state to verify
-				// against - CLAUDE.md's own documented guidance on this
+				// against - .agents/skills/acceptance-tests/SKILL.md's documented guidance on this
 				// exact shape. Config is required by terraform-plugin-testing
 				// even for an import-only step, to know which provider
 				// configuration to import through.
@@ -294,7 +294,8 @@ func TestAccCloudAccessResource_LiveColdImportAndDelete(t *testing.T) {
 				// the step that verifies import).
 				//
 				// This step itself is a real apply (Create runs again since
-				// import's state didn't persist into this step - CLAUDE.md's
+				// import's state didn't persist into this step -
+				// .agents/skills/acceptance-tests/SKILL.md's
 				// own documented gotcha), not a no-op - it does NOT prove
 				// the no-op property on its own. The no-op proof is step 3, below.
 				Config: config,
@@ -305,7 +306,8 @@ func TestAccCloudAccessResource_LiveColdImportAndDelete(t *testing.T) {
 			},
 			{
 				// A config declaring exactly the recovered members
-				// plans EMPTY. This is the "Test B" shape CLAUDE.md
+				// plans EMPTY. This is the "Test B" shape
+				// .agents/skills/acceptance-tests/SKILL.md
 				// prescribes for import-recovery coverage - two sequential
 				// Config-only steps, no import involved, so state actually
 				// carries forward between them (unlike the discarded

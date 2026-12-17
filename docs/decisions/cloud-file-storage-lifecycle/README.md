@@ -278,7 +278,8 @@ fails on both halves:
   a config that omits it produces a diff on the next plan — which is exactly the C12 regression the
   C3-v2 design exists to prevent. Making it `Computed`-capable means converting the block to a
   `SingleNestedAttribute`, i.e. `file_storage { … }` → `file_storage = { … }`: a breaking HCL change
-  for every existing user. There is no in-between (CLAUDE.md, "Import round-trip safety").
+  for every existing user. There is no in-between (`.agents/skills/import-round-trip/SKILL.md`,
+  "Import round-trip safety").
 
 ### What is available, and it is cheap
 
@@ -978,8 +979,8 @@ Exercisable without reference to implementation details.
    `/mnt/shared`.
 5. **Clearing works.** Remove the `file_storage` block from a config that had one; `plan` reports an
    update; after apply an independent `GET` shows the shared storage gone.
-6. **Import still round-trips.** Two tests, per CLAUDE.md — a three-step
-   Create→Import→re-apply sequence cannot prove import recovery, because an `ImportState` step
+6. **Import still round-trips.** Two tests, per `.agents/skills/acceptance-tests/SKILL.md` — a
+   three-step Create→Import→re-apply sequence cannot prove import recovery, because an `ImportState` step
    without `ImportStatePersist` runs in a throwaway directory:
    - **6a** — `ImportStateCheck` inside the import step asserting what import actually recovered:
      `mount_path` null where the API has none, the live value where it has one.
