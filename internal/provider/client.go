@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -206,7 +207,7 @@ func (c *Client) DoRequest(ctx context.Context, method, path string, body io.Rea
 		}
 		tflog.Warn(ctx, "Retrying Anyscale API read request", map[string]any{
 			"method":  method,
-			"path":    path,
+			"path":    sanitizeRequestPath(path),
 			"attempt": attempt,
 			"reason":  reason,
 			"wait":    wait.String(),
@@ -216,7 +217,7 @@ func (c *Client) DoRequest(ctx context.Context, method, path string, body io.Rea
 			sleep = sleepCtx
 		}
 		if err := sleep(ctx, wait); err != nil {
-			return nil, fmt.Errorf("%s %s: stopped retrying after %d attempts: %w", method, path, attempt, err)
+			return nil, fmt.Errorf("%s %s: stopped retrying after %d attempts: %w", method, sanitizeRequestPath(path), attempt, err)
 		}
 	}
 }
@@ -231,7 +232,7 @@ func (c *Client) SetRetrySleep(sleep func(ctx context.Context, d time.Duration) 
 // retry says how many attempts were made; a status response is returned as is.
 func finalAttempt(method, path string, attempt int, resp *http.Response, err error) (*http.Response, error) {
 	if err != nil && attempt > 1 {
-		return nil, fmt.Errorf("%s %s failed after %d attempts (last error: %w). This is usually a transient Anyscale API or network problem; re-run the command", method, path, attempt, err)
+		return nil, fmt.Errorf("%s %s failed after %d attempts (last error: %w). This is usually a transient Anyscale API or network problem; re-run the command", method, sanitizeRequestPath(path), attempt, err)
 	}
 	return resp, err
 }
@@ -239,7 +240,7 @@ func finalAttempt(method, path string, attempt int, resp *http.Response, err err
 // doAttempt sends one request. When ctx has no deadline the attempt gets its
 // own timeout, released when the response body is closed.
 func (c *Client) doAttempt(ctx context.Context, method, path string, body io.Reader, attempt int) (*http.Response, error) {
-	url := c.BaseURL + path
+	requestURL := c.BaseURL + path
 
 	var cancel context.CancelFunc
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
@@ -252,12 +253,12 @@ func (c *Client) doAttempt(ctx context.Context, method, path string, body io.Rea
 	ctx = context.WithValue(ctx, attemptsKey{}, attempt)
 
 	// Use NewRequestWithContext to support context cancellation
-	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	req, err := http.NewRequestWithContext(ctx, method, requestURL, body)
 	if err != nil {
 		if cancel != nil {
 			cancel()
 		}
-		return nil, fmt.Errorf("failed to create request: %w", err)
+		return nil, fmt.Errorf("failed to create request: %w", sanitizeTransportError(err))
 	}
 
 	// Add authentication header
@@ -269,7 +270,7 @@ func (c *Client) doAttempt(ctx context.Context, method, path string, body io.Rea
 		if cancel != nil {
 			cancel()
 		}
-		return nil, fmt.Errorf("failed to execute request: %w", err)
+		return nil, fmt.Errorf("failed to execute request: %w", sanitizeTransportError(err))
 	}
 
 	// Tie the timeout's cancel to the body close, not this function's return:
@@ -280,6 +281,52 @@ func (c *Client) doAttempt(ctx context.Context, method, path string, body io.Rea
 	}
 
 	return resp, nil
+}
+
+// sanitizeTransportError replaces the URL inside a *url.Error with a form that
+// cannot carry a credential. A *url.Error embeds the whole request URL in its
+// message, so a base URL with userinfo or a query string would otherwise reach
+// the user's Terraform output with the error.
+//
+// The error is rebuilt rather than flattened to a string, so errors.Is and
+// errors.As still reach the same cause (context.Canceled, a net.Error, ...) and
+// retryReason classifies the failure exactly as it would have otherwise.
+func sanitizeTransportError(err error) error {
+	urlErr, ok := err.(*url.Error)
+	if !ok {
+		return err
+	}
+	sanitized := *urlErr
+	sanitized.URL = sanitizeErrorURL(urlErr.URL)
+	sanitized.Err = sanitizeTransportError(urlErr.Err)
+	return &sanitized
+}
+
+// sanitizeRequestPath drops a request path's query and fragment, which callers
+// build from values (a filter, a pagination token) that must not reach the user
+// through a retry message.
+func sanitizeRequestPath(path string) string {
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		return path[:i]
+	}
+	return path
+}
+
+// sanitizeErrorURL keeps a request URL's scheme, host and path, and drops the
+// userinfo, query and fragment, each of which can hold a credential. A URL that
+// cannot be parsed is replaced rather than echoed, for the same reason.
+func sanitizeErrorURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "<unparseable URL>"
+	}
+	u.User = nil
+	u.Opaque = ""
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	u.RawFragment = ""
+	return u.String()
 }
 
 // attemptsKey carries the attempt number on each request's context, so
