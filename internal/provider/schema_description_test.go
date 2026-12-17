@@ -176,6 +176,155 @@ func checkBlankLineRatchet(t testing.TB, offenders, allowlist map[string]bool) {
 	}
 }
 
+// topLevelLinkAllowlist is the set of schema top-level MarkdownDescriptions that still contain a
+// markdown link. tfplugindocs copies the top-level description into the page frontmatter, which
+// flattens a link to "Label path". Bare URLs are fine: the generator keeps them. The list only
+// shrinks: TestSchemaTopLevelDescriptionsHaveNoLinks fails on a new offender and on an entry that no
+// longer has a link, so clean a description by deleting its entry here.
+//
+// Keys are "<kind> <type name>", as providerSchemaDescriptions builds them.
+var topLevelLinkAllowlist = map[string]bool{
+	"data source anyscale_cloud_iam_mapping":        true,
+	"data source anyscale_compute_config":           true,
+	"data source anyscale_iam_organization_user":    true,
+	"data source anyscale_iam_organization_users":   true,
+	"data source anyscale_iam_role":                 true,
+	"data source anyscale_iam_role_binding":         true,
+	"data source anyscale_iam_user_group":           true,
+	"data source anyscale_iam_user_groups":          true,
+	"data source anyscale_scheduler_config":         true,
+	"resource anyscale_cloud":                       true,
+	"resource anyscale_cloud_access":                true,
+	"resource anyscale_cloud_iam_mapping":           true,
+	"resource anyscale_cloud_resource":              true,
+	"resource anyscale_compute_config":              true,
+	"resource anyscale_iam_organization_invitation": true,
+	"resource anyscale_iam_organization_user":       true,
+	"resource anyscale_iam_role_binding":            true,
+	"resource anyscale_iam_role_grant":              true,
+	"resource anyscale_iam_user_group":              true,
+	"resource anyscale_iam_user_group_members":      true,
+	"resource anyscale_organization_default_cloud":  true,
+	"resource anyscale_organization_user_role":      true,
+	"resource anyscale_runtime_env_package":         true,
+	"resource anyscale_scheduler_config":            true,
+	"resource anyscale_service":                     true,
+}
+
+// inlineLink matches "[label](target)"; referenceLink matches "[label][ref]" and "[label][]".
+var (
+	inlineLink    = regexp.MustCompile(`\[[^\]]+\]\([^)\s]+\)`)
+	referenceLink = regexp.MustCompile(`\[[^\]]+\]\[[^\]]*\]`)
+)
+
+// hasMarkdownLink reports whether text contains an inline or reference link. A bare URL is not a
+// link here: it survives the frontmatter unchanged.
+func hasMarkdownLink(text string) bool {
+	return inlineLink.MatchString(text) || referenceLink.MatchString(text)
+}
+
+// topLevelLinkOffenders returns the "<kind> <type>" keys of schema top-level descriptions that
+// contain a markdown link. Attribute descriptions are skipped: they never reach the frontmatter. The
+// provider's own schema is skipped too: the index page comes from templates/index.md.tmpl.
+func topLevelLinkOffenders(descs []schemaDescription) map[string]bool {
+	offenders := map[string]bool{}
+	for _, d := range descs {
+		if strings.Contains(d.path, ".") {
+			continue
+		}
+		if strings.HasPrefix(d.path, "provider ") {
+			continue
+		}
+		if hasMarkdownLink(d.text) {
+			offenders[d.path] = true
+		}
+	}
+	return offenders
+}
+
+// TestSchemaTopLevelDescriptionsHaveNoLinks: a markdown link in a schema's top-level description is
+// flattened in the page frontmatter, so the reader sees "Label path" instead of a link. Existing
+// offenders are listed in topLevelLinkAllowlist and may only be removed from it.
+func TestSchemaTopLevelDescriptionsHaveNoLinks(t *testing.T) {
+	checkTopLevelLinkRatchet(t, topLevelLinkOffenders(providerSchemaDescriptions(t)), topLevelLinkAllowlist)
+}
+
+func checkTopLevelLinkRatchet(t testing.TB, offenders, allowlist map[string]bool) {
+	t.Helper()
+	var added, stale []string
+	for path := range offenders {
+		if !allowlist[path] {
+			added = append(added, path)
+		}
+	}
+	for path := range allowlist {
+		if !offenders[path] {
+			stale = append(stale, path)
+		}
+	}
+	sort.Strings(added)
+	sort.Strings(stale)
+	for _, p := range added {
+		t.Errorf("%s: top-level MarkdownDescription has a markdown link, which the page frontmatter flattens to \"Label path\". Move the link to an attribute description or a guide, and name the target in plain text.", p)
+	}
+	for _, p := range stale {
+		t.Errorf("%s: listed in topLevelLinkAllowlist but has no link; delete the entry", p)
+	}
+}
+
+func TestTopLevelLinkRatchetLogic(t *testing.T) {
+	texts := []struct {
+		name string
+		text string
+		want bool
+	}{
+		{"inline link", "[see the guide](https://example.com/a)", true},
+		{"reference link", "[see the guide][g]", true},
+		{"collapsed reference", "[g][]", true},
+		{"bare URL is allowed", "see https://example.com/a for details", false},
+		{"plain text", "plain text", false},
+		{"link text without a target", "[not a link]", false},
+	}
+	for _, c := range texts {
+		if got := hasMarkdownLink(c.text); got != c.want {
+			t.Errorf("%s: hasMarkdownLink(%q) = %t, want %t", c.name, c.text, got, c.want)
+		}
+	}
+
+	descs := []schemaDescription{
+		{path: "resource a", text: "[link](https://example.com)"},
+		{path: "resource a.attr", text: "[link](https://example.com)"},
+		{path: "provider anyscale", text: "[link](https://example.com)"},
+		{path: "data source b", text: "no link here"},
+	}
+	offenders := topLevelLinkOffenders(descs)
+	if len(offenders) != 1 || !offenders["resource a"] {
+		t.Fatalf("offenders = %v, want only the schema's top-level resource description", offenders)
+	}
+
+	cases := map[string]struct {
+		allow    map[string]bool
+		wantErrs int
+		wantText string
+	}{
+		"allowlisted offender passes": {allow: map[string]bool{"resource a": true}},
+		"new offender fails":          {allow: map[string]bool{}, wantErrs: 1, wantText: "resource a: top-level MarkdownDescription has a markdown link"},
+		"stale allowlist entry fails": {allow: map[string]bool{"resource a": true, "data source b": true}, wantErrs: 1, wantText: "data source b: listed in topLevelLinkAllowlist"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			rec := &recordingTB{TB: t}
+			checkTopLevelLinkRatchet(rec, offenders, c.allow)
+			if len(rec.errs) != c.wantErrs {
+				t.Fatalf("got %d errors %v, want %d", len(rec.errs), rec.errs, c.wantErrs)
+			}
+			if c.wantText != "" && !strings.Contains(strings.Join(rec.errs, "\n"), c.wantText) {
+				t.Fatalf("errors %v do not contain %q", rec.errs, c.wantText)
+			}
+		})
+	}
+}
+
 // TestSchemaDescriptionsLongReport logs every description over descriptionWordLimit words, longest
 // first within sorted paths. It never fails: it is the worklist for moving shared explanation into
 // the guides.
