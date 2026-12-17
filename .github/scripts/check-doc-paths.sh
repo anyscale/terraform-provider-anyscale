@@ -3,7 +3,8 @@
 # that tell contributors and agents where things live.
 #
 # Scope: CLAUDE.md, AGENTS.md, CONTRIBUTING.md, RELEASING.md, templates/,
-# docs/decisions/, docs/deferred/, .github/ and .claude/ (text files only).
+# docs/decisions/, docs/deferred/, .github/, .claude/ and the repo's own skills
+# under .agents/skills/ (text files only).
 #
 # Checked:
 #   - relative markdown links, resolved against the file's
@@ -27,7 +28,10 @@
 # repo is fine and not flagged.
 #
 # Vendored skills under .claude/skills/ are skipped: they are third-party text
-# (see skills-lock.json) whose paths refer to their own bundles.
+# (see skills-lock.json) whose paths refer to their own bundles. The repo's own
+# skills live under .agents/skills/ and are checked, selected by the .claude/
+# skills symlinks that point at them. The buildkite-* skills under .agents/ are
+# vendored too (not tracked in skills-lock.json), so they are skipped by prefix.
 # Links in templates/ are resolved from where the page renders (templates/guides/x.md
 # becomes docs/guides/x.md, templates/index.md.tmpl becomes docs/index.md).
 # Deliberate exceptions go in doc-paths-allow.txt next to this script.
@@ -45,9 +49,22 @@ SCOPE_FILES = {"CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "RELEASING.md"}
 SCOPE_DIRS = ("templates/", "docs/decisions/", "docs/deferred/", ".github/", ".claude/")
 TEXT_EXT = (".md", ".tmpl", ".yml", ".yaml", ".sh", ".txt", ".json", ".hcl")
 
+# Repo-authored skills: the .agents/skills/ directories .claude/skills symlinks.
+OWN_SKILLS = tuple(
+    os.path.normpath(os.path.join(".claude/skills", target)) + "/"
+    for target in (os.readlink(os.path.join(".claude/skills", name))
+                   for name in os.listdir(".claude/skills")
+                   if os.path.islink(os.path.join(".claude/skills", name)))
+)
+VENDORED_SKILL_PREFIXES = (".agents/skills/buildkite-",)
+
 def in_scope(p):
     if p.startswith(".claude/skills/"):
         return False
+    if p.startswith(".agents/skills/"):
+        if p.startswith(VENDORED_SKILL_PREFIXES):
+            return False
+        return any(p.startswith(r) for r in OWN_SKILLS)
     return (p in SCOPE_FILES or p.startswith(SCOPE_DIRS)) and p.endswith(TEXT_EXT)
 
 args = [a for a in sys.argv[1:]]
@@ -130,7 +147,9 @@ LINE_CITES = [
     re.compile(r"`:\d+(?:-\d+)?`"),
 ]
 for f in sorted(files):
-    if f not in LINE_CITE_FILES or not os.path.isfile(f):
+    if f not in LINE_CITE_FILES and not f.startswith(".agents/skills/"):
+        continue
+    if not os.path.isfile(f):
         continue
     for n, line in enumerate(open(f, encoding="utf-8", errors="replace"), 1):
         seen = set()

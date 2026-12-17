@@ -1,6 +1,6 @@
 # terraform-provider-anyscale
 
-<!-- crystl-cli:begin v2.322.0 -->
+<!-- crystl-cli:begin v2.324.0 -->
 ## Crystl CLI (agent-callable)
 
 This section is auto-maintained by Crystl. If `CRYSTL_SHARD` is set in your environment, you're running inside Crystl and can use the `crystl` CLI below to inspect and control other gems and shards. If it is not set, you are not in a Crystl shard: skip this section and do not run `crystl` commands.
@@ -139,7 +139,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 ### Working rules
 
-- Never delete or terminate a resource you did not create in this session, in any org or cloud; leaked tfacc-* records are the sweeper's (CLAUDE.md, "Naming and sweepers").
+- Never delete or terminate a resource you did not create in this session, in any org or cloud; leaked tfacc-* records are the sweeper's (`.agents/skills/acceptance-tests/SKILL.md`, "Naming and sweepers").
 - The test officer fans out CI watching and long test runs; it never sits watching CI or runs a long suite itself. It starts one worker per PR head commit, with a worktree only when files are touched. The worker reads the job logs and reports in one line: `CI #<pr> @<sha>: PASSED | FAILED | NOT RUN - run <id>; per shard: RAN <n>, SKIP <n>, FAIL <n>, <duration>; named tests: <name> RAN|SKIP|FAIL; failures: <first error line>`. A new head commit needs a new worker run; results never carry over. Before a third worker, check `crystl status` and `crystl usage`, and queue rather than overload. The test officer gives verdicts and mutation proofs from those reports; it is evidence, not a signatory.
 
 ### Scope

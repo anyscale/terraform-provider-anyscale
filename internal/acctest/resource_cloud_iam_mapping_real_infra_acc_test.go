@@ -34,10 +34,9 @@ import (
 //
 // A plain "empty cloud" (createEphemeralTestCloud) is not sufficient - the
 // config endpoint requires a resolvable cloud_resource, which an empty cloud
-// does not have. Provisioning one requires real, assumable cloud IAM roles
-// (see CLAUDE.md's SkipIfNoRealInfra placeholder-config note), which is why
-// this suite cannot spin its own cloud up automatically the way the
-// bare-cloud ephemeral helpers elsewhere do.
+// does not have. Provisioning one requires real, assumable cloud IAM roles,
+// which is why this suite cannot spin its own cloud up automatically the way
+// the bare-cloud ephemeral helpers elsewhere do.
 //
 // requireRealIAMMappingTestCloud returns the cloud_id/cloud_resource_id pair
 // under test, or skips with a clear reason.
