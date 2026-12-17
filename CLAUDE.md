@@ -245,8 +245,8 @@ Buildkite run creates for itself is still cleaned up by that run.
 
 ### User fixtures and approvals
 
-The other gate variables are in skill `acceptance-tests`; these fixtures change a real account,
-so they are listed here.
+The other gate variables are in skill `acceptance-tests`; these change a real account or org, so
+they are listed here.
 
 - `ANYSCALE_TEST_AZURE_APPROVED=1` — required by `make test-azure-aks-basic`, which otherwise
   refuses to start. Real AKS infrastructure is not pre-authorized; set it only once the user
@@ -256,9 +256,14 @@ so they are listed here.
   cloud_access real-infra tests, which change that member's real org and cloud roles.
 - `ANYSCALE_TEST_ORG_NAME` — mandatory whenever `ANYSCALE_TEST_USER_EMAIL` is set: the org the token
   must authenticate against, so a role-changing test never runs in an inherited org.
+- `ANYSCALE_TEST_ORG_MUTATION=1` — gates real-API tests that change org-wide state (default cloud,
+  scheduler config, organization_user); requires `ANYSCALE_TEST_ORG_NAME`. Each snapshots the value
+  and restores it in cleanup (`skipUnlessOrgMutation`).
 
-Same reasoning as `ANYSCALE_TEST_CLOUD_NAME`: the literal address is never committed. Use a real
-disposable plus-alias in an inbox you control (`you+tfprovidertest@yourdomain.com`). Never a
+Never commit the AWS account ID or the default cloud's ID to this repo: the account's 12 digits stay
+out of it, and tests resolve the default cloud by name deliberately — do not "simplify" that by
+hardcoding the ID. The user fixture's literal address is never committed either: use a real
+disposable plus-alias in an inbox you control (`you+tfprovidertest@yourdomain.com`), never a
 colleague's account or any identity whose role you can't afford to have changed.
 
 ### Deleting and sweeping

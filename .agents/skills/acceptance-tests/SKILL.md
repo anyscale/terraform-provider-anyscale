@@ -77,12 +77,8 @@ comment gives the exact command). They skip cleanly when unset.
   `converted`. Tests that need one mode skip in the other; a test that hits the other mode's 409
   fails with the value to set. CI reads the repository variable of the same name. Set it to match
   the org you run against, or real-API runs fail loudly by design.
-- `ANYSCALE_TEST_ORG_MUTATION=1` — gates real-API tests that change org-wide state (default cloud,
-  scheduler config, organization_user); requires `ANYSCALE_TEST_ORG_NAME`. Each snapshots the value
-  and restores it in cleanup (`skipUnlessOrgMutation`).
-
-`ANYSCALE_TEST_AZURE_APPROVED`, `ANYSCALE_TEST_USER_EMAIL` and the user-fixture account rules are
-safety controls kept in CLAUDE.md, "Live-test safety".
+`ANYSCALE_TEST_AZURE_APPROVED`, `ANYSCALE_TEST_USER_EMAIL`, `ANYSCALE_TEST_ORG_MUTATION` and the
+user-fixture account rules are safety controls kept in CLAUDE.md, "Live-test safety".
 
 ## Test cloud selection
 
