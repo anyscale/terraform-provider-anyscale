@@ -1,4 +1,4 @@
-# AWS VM Basic Resource Example
+# AWS VM basic resource example
 
 Creates a new AWS VPC and registers it with Anyscale as a `VM` cloud, using the **multi-resource
 cloud pattern**: an empty `anyscale_cloud` resource created first, with a separate
@@ -132,8 +132,8 @@ if the module's current release has genuinely diverged from what this example ex
 
 **`terraform apply` fails on `anyscale_cloud_resource.primary` with a `409` ("A cloud deployment
 with the name ... already exists")** - this means a resource with that name is already attached to
-the cloud, most often because Terraform's state for `anyscale_cloud_resource.primary` was lost
-while the backend resource itself is still alive (for example, state was deleted, or you're
+the cloud, most often because Terraform lost track of `anyscale_cloud_resource.primary` while
+the resource is still attached (for example, its Terraform record was deleted, or you're
 re-running this configuration against a cloud that already has a resource attached from a previous
 apply). Re-running `apply` sends the same name again and hits the same collision rather than
 adopting it - recover with `terraform import` instead; see the [Cloud Resources

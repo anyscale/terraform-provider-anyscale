@@ -1,4 +1,4 @@
-# AWS VM Example
+# AWS VM example
 
 Creates a new AWS VPC and registers it with Anyscale as a `VM` cloud, using the **multi-resource
 cloud pattern**: an empty `anyscale_cloud` shell resource (`anyscale_cloud.primary`), then a

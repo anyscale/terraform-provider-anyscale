@@ -1,4 +1,4 @@
-# Kitchen Sink Example
+# Kitchen sink example
 
 A representative subset of this provider's resources and data sources, wired together into one
 comprehensive, multi-cloud configuration. [What it covers and what it leaves out](#what-is-included-gated-and-excluded)
@@ -15,18 +15,18 @@ examples in this directory for a focused look at any one piece.
 ## What this creates
 
 **Shared infrastructure (built once, fed into everything below):** one AWS VPC, one S3 bucket, and
-one EKS cluster, built via the same module pattern as [aws-eks-basic](../aws-eks-basic/) — in
+one EKS cluster, built via the same module pattern as [aws-eks-basic](../aws-eks-basic/) - in
 `infra_aws.tf` and `infra_eks.tf`. Both Anyscale Clouds and all three cloud resources point at this
 one set of infrastructure; nothing here provisions a second VPC, bucket, or cluster.
 
 IAM roles are the one exception: Cloud A's VM leg and Cloud B each get their own IAM role module
-call rather than sharing one. Not a missed optimization — the backend enforces a real unique index
-on a cloud's `external_id`, scoped per org, so two clouds can't present the identical value. Both role sets
+call rather than sharing one. Not a missed optimization - Anyscale requires each cloud's
+`external_id` to be unique within your organization, so two clouds can't present the identical value. Both role sets
 derive their `external_id` from the same `var.anyscale_external_id` you set once (it must start with your
 Organization ID, e.g. `org_abc123xyz-kitchen-sink`; the AWS IAM module rejects anything else at plan time), suffixed `-a`
 and `-b` internally, so you still only supply one value. These are cheap, fast IAM resources
 (seconds, not the VPC/EKS/S3 layer's minutes), so splitting them doesn't undercut "one shared VPC."
-Cloud A's EKS leg is unaffected either way — `kubernetes_config` has no `external_id` field at all;
+Cloud A's EKS leg is unaffected either way - `kubernetes_config` has no `external_id` field at all;
 that path authenticates via in-cluster pod identity, not a cross-account assume-role.
 
 **Two Anyscale Clouds, three resource deployments:**
@@ -34,23 +34,23 @@ that path authenticates via in-cluster pod identity, not a cross-account assume-
 | Resource | What it does here |
 | --- | --- |
 | `anyscale_cloud` (Cloud A) | Empty cloud, BYOC/multi-resource cloud pattern, `compute_stack` omitted on the parent |
-| `anyscale_cloud_resource` (`a_vm`) | A VM compute stack attached to Cloud A, on the shared VPC. Created first, which is what makes it the primary/default deployment — the backend assigns "primary" to whichever resource lands first, it isn't a settable field. |
-| `anyscale_cloud_resource` (`a_eks`) | A K8S (EKS) compute stack attached to the *same* Cloud A, on the *same* shared VPC — this is the multiple-resources-on-one-cloud and mixed-compute-stack coverage in one place. `depends_on` the VM resource so it's created second and never mistaken for the primary. |
-| `anyscale_cloud` (Cloud B) | A second, independent cloud — all-in-one VM pattern (`aws_config` embedded directly), also on the shared VPC |
+| `anyscale_cloud_resource` (`a_vm`) | A VM compute stack attached to Cloud A, on the shared VPC. Created first, which is what makes it the primary/default deployment - Anyscale makes whichever resource lands first the primary, and you can't set it directly. |
+| `anyscale_cloud_resource` (`a_eks`) | A K8S (EKS) compute stack attached to the *same* Cloud A, on the *same* shared VPC - this is the multiple-resources-on-one-cloud and mixed-compute-stack coverage in one place. `depends_on` the VM resource so it's created second and never mistaken for the primary. |
+| `anyscale_cloud` (Cloud B) | A second, independent cloud - all-in-one VM pattern (`aws_config` embedded directly), also on the shared VPC |
 
 See the [Cloud Resources guide](../../docs/guides/cloud-resources.md#multiple-resource-deployments-on-one-cloud)
 for the cardinality rules Cloud A's two resources rely on (BYOC-only, per-cloud-unique `name`,
 no "adopt" on a collision).
 
-**Three compute configs — `anyscale_compute_config`, one per targeting style:**
+**Three compute configs - `anyscale_compute_config`, one per targeting style:**
 
 | Compute config | Targets | Demonstrates |
 | --- | --- | --- |
 | `cc_a_default` | Cloud A, no `cloud_resource` set | The default: lands on Cloud A's primary (VM) deployment |
-| `cc_a_eks` | Cloud A, `cloud_resource = anyscale_cloud_resource.a_eks.name` | Targeting a *specific*, non-primary deployment by name — the hook that makes multiple resource deployments actually usable |
+| `cc_a_eks` | Cloud A, `cloud_resource = anyscale_cloud_resource.a_eks.name` | Targeting a *specific*, non-primary deployment by name - the hook that makes multiple resource deployments actually usable |
 | `cc_b` | Cloud B | An ordinary single-resource cloud, for contrast |
 
-Every one of these lists `worker_nodes` explicitly — omitting it launches zero workers rather than
+Every one of these lists `worker_nodes` explicitly - omitting it launches zero workers rather than
 falling back to a sane default; see the [Compute Config guide](../../docs/guides/compute-config.md).
 
 **Container images, projects, and org resources:**
@@ -75,13 +75,13 @@ invite -> wait -> adopt -> manage lifecycle.
 `anyscale_compute_config`, `anyscale_container_image`, `anyscale_container_images`,
 `anyscale_project`, `anyscale_projects`, `anyscale_user`, `anyscale_organization`,
 `anyscale_iam_organization_user`, `anyscale_iam_organization_users`, `anyscale_services`,
-`anyscale_service` — see `data_sources.tf`. Most read back the resources created above;
+`anyscale_service` - see `data_sources.tf`. Most read back the resources created above;
 `anyscale_user` and `anyscale_organization` are zero-argument connection-level singletons (see the
 [`anyscale_organization` data source docs](../../docs/data-sources/organization.md) for why those
 two attributes live there and not on every resource).
 
-`anyscale_projects` filtered to Cloud A will show **2** projects, not 1 — every new cloud gets an
-auto-created `default` project from the backend in addition to `project.a`. Not a bug and not
+`anyscale_projects` filtered to Cloud A will show **2** projects, not 1 - Anyscale creates a
+`default` project for every new cloud, in addition to `project.a`. Not a bug and not
 something this data source got wrong; if you're counting projects per cloud elsewhere, expect that
 implicit extra one.
 
@@ -121,7 +121,7 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 ## Before you apply
 
 1. **Real AWS cost and apply time.** Like every scenario example in this directory, this one builds
-   its own infrastructure from scratch rather than assuming you already have some to point at — but
+   its own infrastructure from scratch rather than assuming you already have some to point at - but
    it does more of it than any single "-basic" example: a shared VPC plus both a VM leg and an EKS
    cluster for Cloud A, and a second VM leg for Cloud B, all via the same modules
    [aws-eks-basic](../aws-eks-basic/) uses. Budget real time (EKS cluster creation alone is commonly
@@ -135,12 +135,12 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
    running Ray Serve service** in your Anyscale org, plus the AWS infrastructure above.
 3. **The real invitation email is opt-in, not automatic.** Leave `invite_email` unset (the
    default) and `anyscale_iam_organization_invitation` applies zero instances. Set it to an address you
-   own or control if you want to exercise that resource — it will receive a real invitation.
+   own or control if you want to exercise that resource - it will receive a real invitation.
 4. **Org-wide pieces are opt-in.** `org_user_email`, `enable_user_groups`, `user_group_member_emails`
    and `enable_role_binding` (see [the gated table](#what-is-included-gated-and-excluded)) default to
    off. User groups and role bindings are org-wide objects; set them only in an org you can change.
 5. **Re-applying against the same org**: every name is derived from `var.name_prefix` (default
-   `kitchen-sink`) and is stable across reapplies — nothing timestamp-based. Either
+   `kitchen-sink`) and is stable across reapplies - nothing timestamp-based. Either
    `terraform destroy` between runs or change `name_prefix` to avoid the `409` collision the
    [Cloud Resources guide](../../docs/guides/cloud-resources.md#multiple-resource-deployments-on-one-cloud)
    describes for a duplicate `anyscale_cloud_resource` name on the same cloud.
@@ -148,7 +148,7 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
    `infra_aws.tf` and `infra_eks.tf`, feeding the `anyscale_*` resources through a small number of
    outputs (VPC/subnet/security-group IDs, IAM role ARNs, the EKS operator identity and zones).
    Swap those two files for variables holding your existing infrastructure's IDs and the rest of
-   the configuration is unaffected — though no example in this repo demonstrates that swap today
+   the configuration is unaffected - though no example in this repo demonstrates that swap today
    (every example here, including [aws-vm-basic](../aws-vm-basic/) and
    [gcp-gke-basic](../gcp-gke-basic/), builds its infrastructure fresh via modules). This is a
    structural note, not a second maintained code path.
@@ -158,33 +158,33 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 - **A first apply may need one retry for Cloud A's project and default compute config.**
   `anyscale_project.a` and `anyscale_compute_config.cc_a_default` are both scoped to Cloud A, and
   if Terraform schedules their creation only moments after Cloud A itself, they can fail with a
-  bare `403 Permission denied` — a backend permission-propagation lag on a freshly-created cloud,
+  bare `403 Permission denied` - a permission-propagation lag in Anyscale right after a cloud is created,
   not anything wrong with your configuration. Re-running `terraform apply` with no changes
   resolves it; a second `terraform plan` afterward shows no diff. This isn't specific to
-  `cc_a_default` or `project.a` by name — it's a timing race tied to *how soon* a cloud-scoped
+  `cc_a_default` or `project.a` by name - it's a timing race tied to *how soon* a cloud-scoped
   resource is created after its parent cloud, so it can in principle land on any resource attached
   to a just-created cloud, not only the ones named here. If a retry doesn't resolve it, that's a
   different, more persistent case worth reporting rather than retrying indefinitely.
-- **Replacing the EKS resource can hit a backend `500`.** A destroy-then-recreate of `a_eks` (any
-  change to a `RequiresReplace` attribute) can fail on the re-attach step — a known backend issue
-  specific to the AWS + multi-resource + K8S combination this example uses. Initial creation is unaffected,
+- **Replacing the EKS resource can return an `HTTP 500` error.** A destroy-then-recreate of `a_eks`
+  (any change to a `RequiresReplace` attribute) can fail on the re-attach step - a known issue in
+  Anyscale, specific to the AWS + multi-resource + K8S combination this example uses. Initial creation is unaffected,
   and it's under investigation upstream; it is not a bug in this provider. See the
   [Cloud Resources guide](../../docs/guides/cloud-resources.md) for the full note.
 - **This proves attachment and configuration, not a running workload.** `infra_eks.tf`'s node
   group is sized for cluster system components, not Ray workloads, and confirming that the
   Anyscale Operator is installed and actually running one is a distinct validation step, still in
   progress upstream. `cc_a_eks` demonstrates a `cloud_resource`-scoped compute config resolving and
-  applying cleanly against the EKS deployment — treat that as the extent of what's verified here,
+  applying cleanly against the EKS deployment - treat that as the extent of what's verified here,
   not already a known-good story, if you extend this example to submit real workloads.
 
 ## The one Terraform gotcha this example exists to show
 
 Every singular data source below (`anyscale_cloud.lookup_a`, `anyscale_compute_config.lookup`, etc.)
 looks up the resource created earlier in this same configuration **by referencing that resource's
-own attribute** — e.g. `name = anyscale_cloud.a.name` — not by repeating the same literal string in
+own attribute** - e.g. `name = anyscale_cloud.a.name` - not by repeating the same literal string in
 both places. That attribute reference is what gives Terraform a dependency edge: it defers the data
 source read until after the resource exists. Hardcode the same name in both blocks instead and
-there's no such edge — on a first apply, Terraform is free to read the data source before the
+there's no such edge - on a first apply, Terraform is free to read the data source before the
 resource is created, and the lookup 404s. The same rule is why `cc_a_eks` references
 `anyscale_cloud_resource.a_eks.name` instead of a literal string for `cloud_resource`: without that
 reference, Terraform has no reason to wait for `a_eks` to exist first. See the comment at the top
@@ -203,13 +203,13 @@ terraform apply
 
 ## See also
 
-- [Kitchen Sink tour guide](../../docs/guides/kitchen-sink-tour.md) — a curated tour of this example, condensed from this README
+- [Kitchen Sink tour guide](../../docs/guides/kitchen-sink-tour.md) - a curated tour of this example, condensed from this README
 - [Cloud Resources guide](../../docs/guides/cloud-resources.md)
 - [Compute Config guide](../../docs/guides/compute-config.md)
 - [Container Images guide](../../docs/guides/container-images.md)
-- [aws-eks-basic](../aws-eks-basic/) — the module wiring this example's shared VPC/EKS cluster is
+- [aws-eks-basic](../aws-eks-basic/) - the module wiring this example's shared VPC/EKS cluster is
   based on, in isolation
-- [`organization_user_workflow`](../resources/organization_user_workflow/main.tf) — the invite/
+- [`organization_user_workflow`](../resources/organization_user_workflow/main.tf) - the invite/
   import lifecycle for `anyscale_iam_organization_user`
 - Any `examples/resources/anyscale_*` or `examples/data-sources/anyscale_*` directory for a
   minimal, single-resource look at one schema in isolation

@@ -14,7 +14,8 @@
 # generated page's frontmatter.
 #
 # Scope: README.md, templates/guides/*.md, docs/index.md, docs/resources,
-# docs/data-sources, docs/ephemeral-resources. Keep it in step with the section
+# docs/data-sources, docs/ephemeral-resources, examples (the example READMEs).
+# Keep it in step with the section
 # headers in .vale.ini: the self-test plants a banned word in one file per entry
 # and fails unless every one of them raises an error.
 #
@@ -26,7 +27,7 @@ set -euo pipefail
 # also pins the SHA-256 of the release tarball.
 VALE_VERSION=3.32.0
 
-SCOPE=(README.md 'templates/guides/*.md' docs/index.md docs/resources docs/data-sources docs/ephemeral-resources)
+SCOPE=(README.md 'templates/guides/*.md' docs/index.md docs/resources docs/data-sources docs/ephemeral-resources examples)
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -173,7 +174,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   #    covering a scope entry raises nothing at all, so without this check the
   #    uncovered pages would pass silently. Keep this list one file per SCOPE
   #    entry, in the same order.
-  planted=(README.md templates/guides/planted.md docs/index.md docs/resources/planted.md docs/data-sources/planted.md docs/ephemeral-resources/planted.md)
+  planted=(README.md templates/guides/planted.md docs/index.md docs/resources/planted.md docs/data-sources/planted.md docs/ephemeral-resources/planted.md examples/planted.md)
   ((${#planted[@]} == ${#SCOPE[@]})) || {
     echo "doc-jargon self-test FAILED (add a planted file for every SCOPE entry)" >&2
     exit 2

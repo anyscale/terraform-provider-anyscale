@@ -1,4 +1,4 @@
-# GCP GKE Basic Example
+# GCP GKE basic example
 
 Creates a new GKE cluster and registers it with Anyscale as a `K8S` cloud, using the
 **multi-resource cloud pattern**: an empty `anyscale_cloud` plus a separate `anyscale_cloud_resource` with
