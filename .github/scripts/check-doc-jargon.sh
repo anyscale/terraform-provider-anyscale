@@ -55,6 +55,10 @@ added_lines() {
 # run_vale CONFIG_DIR FILE...: prints "file<TAB>line<TAB>severity<TAB>check<TAB>message"
 # for every alert. Vale exits 1 when it finds an error-level alert and 2 on a
 # real failure, so only 2 and above stop the run.
+# The raw JSON is kept for annotations(), which must escape real CR/LF: jq's
+# @tsv turns them into the literal text "\r"/"\n", which GitHub would render
+# verbatim instead of as a line break.
+VALE_JSON=""
 run_vale() {
   local dir=$1 out rc=0
   shift
@@ -63,26 +67,34 @@ run_vale() {
     echo "doc-jargon: vale failed (exit $rc)" >&2
     return 2
   fi
+  VALE_JSON=$out
   jq -r 'to_entries[] | .key as $f | .value[] | [$f, .Line, .Severity, .Check, .Message] | @tsv' <<<"$out" || {
     echo "doc-jargon: could not read vale's JSON output" >&2
     return 2
   }
 }
 
-# annotations ADDED_FILE ALERTS_FILE: prints GitHub Actions workflow commands
-# (::error / ::warning) for each error or warning on an added line, so the hit
-# shows inline on the PR. Suggestions are not annotated. Values are escaped per
-# GitHub's rules: % first, then CR/LF; a property also escapes ':' and ','.
+# annotations ADDED_FILE: prints GitHub Actions workflow commands (::error /
+# ::warning) for each error or warning on an added line, so the hit shows inline
+# on the PR. Built from the raw Vale JSON, not the TSV, so a real CR/LF in the
+# message escapes to %0D/%0A (jq's @tsv would hand through the literal "\r"/"\n"
+# text instead). Suggestions are not annotated. Values escape % first, then
+# CR/LF; a property also escapes ':' and ','.
 annotations() {
-  awk -F'\t' '
-    function esc(v) { gsub(/%/, "%25", v); gsub(/\r/, "%0D", v); gsub(/\n/, "%0A", v); return v }
-    function escprop(v) { v = esc(v); gsub(/:/, "%3A", v); gsub(/,/, "%2C", v); return v }
-    NR == FNR { added[$0] = 1; next }
-    ($1 ":" $2) in added && ($3 == "error" || $3 == "warning") {
-      kind = ($3 == "error") ? "error" : "warning"
-      printf "::%s file=%s,line=%s::%s [%s]\n", kind, escprop($1), $2, esc($5), $4
-    }
-  ' "$1" "$2"
+  [[ -n "${VALE_JSON:-}" ]] || return 0
+  jq -r --rawfile added "$1" '
+    def esc:     gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+    def escprop: esc | gsub(":"; "%3A") | gsub(","; "%2C");
+    ($added | split("\n") | map(select(length > 0))
+      | map({(.): true}) | add // {}) as $set
+    | to_entries[]
+    | .key as $f
+    | .value[]
+    | select(.Severity == "error" or .Severity == "warning")
+    | select($set[$f + ":" + (.Line | tostring)])
+    | "::\(if .Severity == "error" then "error" else "warning" end)"
+      + " file=\($f | escprop),line=\(.Line)::\(.Message | esc) [\(.Check)]"
+  ' <<<"${VALE_JSON}"
 }
 
 # report ADDED_FILE ALERTS_FILE: prints the alerts that sit on added lines and
@@ -102,7 +114,7 @@ report() {
   ' "$1" "$2") || rc=$?
   [[ -n "$out" ]] && printf '%s\n' "$out"
   if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-    annotations "$1" "$2"
+    annotations "$1"
   fi
   return "$rc"
 }
@@ -162,7 +174,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   run_vale "$tmp" docs/resources/f.md >"$tmp/alerts" || exit 2
   printf 'docs/resources/f.md:2\ndocs/resources/f.md:3\ndocs/resources/f.md:4\n' >"$tmp/added"
   rc=0
-  report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
+  GITHUB_ACTIONS= report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
   if ((rc != 1)) || ! grep -q 'f.md:2: error' "$tmp/report" || grep -q 'f.md:1:' "$tmp/report" || grep -q 'f.md:4:' "$tmp/report"; then
     printf 'doc-jargon self-test FAILED (added-line error)\n' >&2
     cat "$tmp/report" >&2
@@ -170,7 +182,7 @@ if [[ "${1:-}" == "--self-test" ]]; then
   fi
   printf 'docs/resources/f.md:3\n' >"$tmp/added"
   rc=0
-  report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
+  GITHUB_ACTIONS= report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
   if ((rc != 0)) || ! grep -q 'f.md:3: note' "$tmp/report"; then
     printf 'doc-jargon self-test FAILED (a suggestion must not fail)\n' >&2
     cat "$tmp/report" >&2
@@ -181,18 +193,20 @@ if [[ "${1:-}" == "--self-test" ]]; then
   printf 'docs/resources/f.md\t5\twarning\tAnyscaleProvider.Test\tmsg\n' >>"$tmp/alerts"
   printf 'docs/resources/f.md:5\n' >"$tmp/added"
   rc=0
-  report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
+  GITHUB_ACTIONS= report "$tmp/added" "$tmp/alerts" >"$tmp/report" || rc=$?
   if ((rc != 0)) || ! grep -q 'f.md:5: note' "$tmp/report"; then
     printf 'doc-jargon self-test FAILED (a warning must not fail)\n' >&2
     cat "$tmp/report" >&2
     exit 2
   fi
-  # 3. GitHub annotations: an error and a warning on added lines become
-  #    workflow commands; a suggestion does not.
-  printf 'docs/resources/f.md:2\ndocs/resources/f.md:3\ndocs/resources/f.md:5\n' >"$tmp/added"
-  got=$(annotations "$tmp/added" "$tmp/alerts")
-  if ! grep -q '^::error file=docs/resources/f.md,line=2::' <<<"$got" \
-     || ! grep -q '^::warning file=docs/resources/f.md,line=5::' <<<"$got" \
+  # 3. GitHub annotations read the raw JSON, so a real CR/LF escapes to
+  #    %0D/%0A (the TSV path would hand through the literal "\r"/"\n" text),
+  #    file properties escape ':' and ',', and a suggestion is not annotated.
+  VALE_JSON='{"docs/a:b,c.md":[{"Line":2,"Severity":"error","Check":"Test.One","Message":"first\nsecond\r\nthird%"}],"docs/resources/f.md":[{"Line":5,"Severity":"warning","Check":"AnyscaleProvider.Test","Message":"warn"},{"Line":3,"Severity":"suggestion","Check":"AnyscaleProvider.Computed","Message":"skip"}]}'
+  printf 'docs/a:b,c.md:2\ndocs/resources/f.md:3\ndocs/resources/f.md:5\n' >"$tmp/added"
+  got=$(annotations "$tmp/added")
+  if ! grep -q '^::error file=docs/a%3Ab%2Cc.md,line=2::first%0Asecond%0D%0Athird%25 \[Test.One\]$' <<<"$got" \
+     || ! grep -q '^::warning file=docs/resources/f.md,line=5::warn \[AnyscaleProvider.Test\]$' <<<"$got" \
      || grep -q 'line=3' <<<"$got"; then
     printf 'doc-jargon self-test FAILED (GitHub annotations)\n%s\n' "$got" >&2
     exit 2
