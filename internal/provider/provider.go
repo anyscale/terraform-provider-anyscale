@@ -213,9 +213,17 @@ func (p *AnyscaleProvider) Configure(ctx context.Context, req provider.Configure
 
 	// Log which source won, never the token itself: a run that authenticates as
 	// an unexpected identity is otherwise impossible to explain from TF_LOG=debug.
+	// The host is logged only when it is a fixed string in this package — the
+	// default. Anything else is a configured value, a URL can even carry a
+	// password (`https://user:password@host`), and a debug log outlives its
+	// source. api_url_source names the setting either way.
+	apiURLLog := "<configured host>"
+	if resolution.APIURLSource == "default" {
+		apiURLLog = resolution.APIURL
+	}
 	tflog.Debug(ctx, "resolved Anyscale API credentials", map[string]any{
 		"token_source":   resolution.TokenSource,
-		"api_url":        resolution.APIURL,
+		"api_url":        apiURLLog,
 		"api_url_source": resolution.APIURLSource,
 	})
 

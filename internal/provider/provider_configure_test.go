@@ -213,6 +213,130 @@ func TestConfigure_LogsSourceNotSecret(t *testing.T) {
 	}
 }
 
+// A debug log is another place a configuration value escapes to: TF_LOG=debug
+// output is pasted into issues and kept in CI logs. Two values can reach it — a
+// custom environment's token-file host, and an `api_url` carrying userinfo — so
+// each is planted as a sentinel and required to stay out, on the success path and
+// on a resolution that fails part-way through.
+func TestConfigure_LogsNeverCarryConfigValues(t *testing.T) {
+	const (
+		hostSecret     = "sk_live_token_file_host"
+		passwordSecret = "sk_live_url_password"
+	)
+
+	cases := []struct {
+		name        string
+		setup       func(t *testing.T, home string)
+		apiURL      any
+		profile     any
+		secret      string
+		wantErr     string
+		wantLog     string
+		wantLogAlso string
+		wantBaseURL string
+	}{
+		{
+			// The host is used (the client is built with it) but never written.
+			name: "custom token-file host on success",
+			setup: func(t *testing.T, home string) {
+				writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("local", "staging", false))
+				writeProfileFileUnder(t, home, ".anyscale/tokens/local.json",
+					prodTokenFileJSON("local-token", "https://"+hostSecret+".example.invalid"))
+			},
+			profile:     "local",
+			secret:      hostSecret,
+			wantLog:     "resolved Anyscale profile",
+			wantBaseURL: "https://" + hostSecret + ".example.invalid",
+		},
+		{
+			// The profile log is written before the conflict is detected, which is
+			// why this path needed its own row.
+			name: "custom token-file host on host conflict",
+			setup: func(t *testing.T, home string) {
+				writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("local", "staging", false))
+				writeProfileFileUnder(t, home, ".anyscale/tokens/local.json",
+					prodTokenFileJSON("local-token", "https://"+hostSecret+".example.invalid"))
+			},
+			apiURL:  "https://other.example.invalid",
+			profile: "local",
+			secret:  hostSecret,
+			wantErr: "Invalid Anyscale Profile",
+			wantLog: "resolved Anyscale profile",
+		},
+		{
+			// ANYSCALE_API_URL is the documented way to point the provider at a
+			// proxy, and a proxy URL can carry a password.
+			name: "api_url userinfo on success",
+			setup: func(t *testing.T, home string) {
+				t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
+				t.Setenv("ANYSCALE_API_URL", "https://user:"+passwordSecret+"@api.example.invalid")
+			},
+			secret:      passwordSecret,
+			wantLog:     "resolved Anyscale API credentials",
+			wantLogAlso: "configured host",
+			wantBaseURL: "https://user:" + passwordSecret + "@api.example.invalid",
+		},
+		{
+			// The counterpart of the row above: the default host is a constant in
+			// this package, so it is still written and the fix did not just drop
+			// the field.
+			name: "built-in default host is logged",
+			setup: func(t *testing.T, home string) {
+				t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
+			},
+			wantLog:     "resolved Anyscale API credentials",
+			wantLogAlso: "https://console.anyscale.com",
+			wantBaseURL: "https://console.anyscale.com",
+		},
+		{
+			name: "api_url userinfo on host conflict",
+			setup: func(t *testing.T, home string) {
+				writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", false))
+				writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json",
+					prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
+			},
+			apiURL:  "https://user:" + passwordSecret + "@other.example.invalid",
+			profile: "prod",
+			secret:  passwordSecret,
+			wantErr: "Invalid Anyscale Profile",
+			wantLog: "resolved Anyscale profile",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolateProfileEnv(t)
+			if tc.setup != nil {
+				tc.setup(t, home)
+			}
+
+			res := runConfigureWith(t, nil, tc.apiURL, tc.profile)
+
+			// Positive controls: the run reached the path that plants the value,
+			// and a log line was captured, so the absence check below is not
+			// passing against an empty capture.
+			if tc.wantErr != "" {
+				requireOneError(t, res, tc.wantErr)
+			} else if res.resp.Diagnostics.HasError() {
+				t.Fatalf("unexpected diagnostics: %v", res.resp.Diagnostics)
+			}
+			requireContainsAll(t, res.logs, tc.wantLog)
+			if tc.wantLogAlso != "" {
+				requireContainsAll(t, res.logs, tc.wantLogAlso)
+			}
+			if tc.wantBaseURL != "" {
+				if res.client == nil || res.client.BaseURL != tc.wantBaseURL {
+					t.Fatalf("client = %+v, want BaseURL %q: the value under test never reached the client", res.client, tc.wantBaseURL)
+				}
+			}
+
+			if tc.secret != "" && strings.Contains(res.logs, tc.secret) {
+				t.Errorf("the log repeated the configured value %q:\n%s", tc.secret, res.logs)
+			}
+		})
+	}
+}
+
 // A profile and `token` name two identities, so Configure refuses the pair
 // instead of silently picking one.
 func TestConfigure_ProfileAndTokenConflict(t *testing.T) {

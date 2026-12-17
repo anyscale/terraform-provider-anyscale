@@ -303,14 +303,24 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 		return nil, err
 	}
 
-	tflog.Debug(ctx, "resolved Anyscale profile", map[string]any{
+	_, hostIsBuiltin := builtinEnvironmentHosts[definition.environment]
+
+	// A custom environment's host is a value read from the token file, and a
+	// debug log outlives that file: it is kept in CI logs and pasted into
+	// tickets. So the host is written only when it is a built-in environment's
+	// fixed string; otherwise only its source is named.
+	profileLog := map[string]any{
 		"profile":      name,
 		"selected_by":  selectedBy,
 		"token_source": tokenSource,
-		"host":         host,
-	})
+	}
+	if hostIsBuiltin {
+		profileLog["host"] = host
+	} else {
+		profileLog["host_source"] = "token file"
+	}
+	tflog.Debug(ctx, "resolved Anyscale profile", profileLog)
 
-	_, hostIsBuiltin := builtinEnvironmentHosts[definition.environment]
 	return &profileSelection{Name: name, Token: token, Host: host, TokenSource: tokenSource, HostIsBuiltin: hostIsBuiltin}, nil
 }
 
