@@ -6,6 +6,10 @@
 #   scripts/court-up.sh --down     # stop the court and close its shards
 #   scripts/court-up.sh --dry-run  # show the plan only
 #
+# Every mode but --dry-run stops first when a shard outside the court holds the
+# hand role, or when the court's status cannot be read: Crystl reports any
+# anointed shard as the hand, and the `crystl court end --force` below closes it.
+#
 # The hand starts officers when it needs them, with scripts/court-hero.sh.
 #
 # The crown is summoned by Crystl using the "small" size from
@@ -106,6 +110,144 @@ ensure_non_seat_shard() {
   crystl shard create --gem "${GEM}" --crystal-name "${KEEPALIVE}" --command ":"
 }
 
+# A shard this court never seated can hold the hand role: Crystl anoints a
+# shard that starts workers, and `crystl court status` then reports it as the
+# hand. `crystl court end --force` closes whichever shard holds the role, even
+# when no court seated it, so a foreign hand would be closed along with the
+# court -- and with two anointed shards it closes one and leaves the other as
+# the hand. Stop before touching anything unless the role is held by a seat,
+# which the status reports as the shard's crystal name (`tfp-hand`) or its
+# shard name (`tfp-hand-2`).
+HAND_PATTERN="^(court-)?${HAND}(-[0-9]+)?$"
+
+# The status is read from a file rather than from `$(...)`, because command
+# substitution drops NUL bytes and trailing newlines: a payload carrying either
+# would reach the checks looking like one that carried neither. stderr goes to
+# its own file: Crystl prints advisory hints there, and merging them into the
+# payload would make a readable status unreadable.
+STATUS_FILE="$(mktemp "${TMPDIR:-/tmp}/court-status.XXXXXX")"
+STATUS_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/court-status-err.XXXXXX")"
+trap 'rm -f "${STATUS_FILE}" "${STATUS_ERR_FILE}"' EXIT
+
+# Print the status, and anything Crystl wrote to stderr, as it came. `cat -v`
+# keeps a NUL byte from disappearing into the terminal.
+show_status() {
+  if [[ ! -s "${STATUS_FILE}" ]]; then
+    echo "(no output)" >&2
+  elif jq -R -s -e 'test("\u0000")' "${STATUS_FILE}" >/dev/null 2>&1; then
+    cat -v "${STATUS_FILE}" >&2
+  else
+    cat "${STATUS_FILE}" >&2
+  fi
+  if [[ -s "${STATUS_ERR_FILE}" ]]; then
+    cat "${STATUS_ERR_FILE}" >&2
+  fi
+}
+
+# Print each key that appears more than once in the status. jq silently keeps
+# the last one, so only the raw paths show that the others were there.
+#
+# A leaf event [path, value] is one occurrence of path. A closing event [path]
+# is one occurrence of path[:-1], because it ends the value under that key:
+# without those, a duplicate whose two values are shaped differently -- say
+# {"hand": null, "hand": {"shard": ...}} -- shows only one leaf path for
+# "hand" and goes unnoticed.
+duplicate_keys() {
+  jq --stream -r 'if length == 2 then .[0] else .[0][:-1] end | @json' "${1}" 2>/dev/null | sort | uniq -d
+}
+
+# True when the status is not something this script can read.
+#
+# A readable status is one JSON object carrying "gem" (this gem), "officers"
+# (an array) and "workerCount" (a whole number, never negative); a gem with no
+# court answers {"gem": ..., "officers": [], "workerCount": 0}. Nothing is left
+# to jq's own leniency: jq judges the last of several values and keeps the last
+# of a repeated key, so both are rejected here instead. The hand's shard name
+# must be plain ASCII so that no byte of it can be lost before the bash match.
+status_unreadable() {
+  local file="${1}"
+  if jq -R -s -e 'test("\u0000")' "${file}" >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! jq -e -s 'length == 1' "${file}" >/dev/null 2>&1; then
+    return 0
+  fi
+  if [[ -n "$(duplicate_keys "${file}")" ]]; then
+    return 0
+  fi
+  if ! jq -e --arg gem "${GEM}" '
+      if type != "object" then false
+      elif (has("gem") and has("officers") and has("workerCount")) | not then false
+      elif (.gem | type) != "string" then false
+      elif .gem != $gem then false
+      elif (.officers | type) != "array" then false
+      elif (.workerCount | type) != "number" then false
+      elif .workerCount < 0 or .workerCount != (.workerCount | floor) then false
+      elif has("hand") | not then true
+      elif (.hand | type) != "object" then false
+      elif (.hand.shard | type) != "string" then false
+      elif .hand.shard | test("\\A[A-Za-z0-9-]+\\z") then true
+      else false
+      end' "${file}" >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+refuse_foreign_hand() {
+  local shard="$1"
+  cat >&2 <<EOF
+==> Warning: "${shard}" holds the hand role and is not a ${HAND} shard
+    Crystl reports any anointed shard as the hand, and \`crystl court end --force\`
+    closes whatever holds it, so this run would close "${shard}".
+    Close it first:
+        crystl shard close --gem "${GEM}" --shard "${shard}"
+    If it is this gem's last shard, open another shard first (Crystl refuses to
+    close the last one), then close it.
+EOF
+}
+
+# Warn that the run stops here, and stop -- except with dry_run=true, where
+# nothing is changed and the caller goes on to show the plan.
+stop_unless_dry_run() {
+  if [[ "${1}" == "true" ]]; then
+    echo "==> Showing the plan anyway (--dry-run); a run that changes something would stop here" >&2
+    return 0
+  fi
+  echo "==> Stopping without changing anything" >&2
+  exit 1
+}
+
+# Warn unless the court's hand is a hand seat or there is no hand.
+check_hand_role() {
+  local dry_run="${1}" hand
+  if ! crystl court status --gem "${GEM}" --json \
+    >"${STATUS_FILE}" 2>"${STATUS_ERR_FILE}"; then
+    echo "==> Cannot read the court's hand:" >&2
+    show_status
+    stop_unless_dry_run "${dry_run}"
+    return 0
+  fi
+  if status_unreadable "${STATUS_FILE}"; then
+    echo "==> Cannot read the court's hand; unrecognized 'crystl court status --json' output:" >&2
+    show_status
+    stop_unless_dry_run "${dry_run}"
+    return 0
+  fi
+  # No court: the status omits "hand" entirely, rather than reporting a null one.
+  if jq -e 'has("hand") | not' "${STATUS_FILE}" >/dev/null; then
+    return 0
+  fi
+  # status_unreadable has already required a plain ASCII shard name, so the
+  # match below sees every byte Crystl printed.
+  hand="$(jq -r '.hand.shard' "${STATUS_FILE}")"
+  if [[ "${hand}" =~ ${HAND_PATTERN} ]]; then
+    return 0
+  fi
+  refuse_foreign_hand "${hand}"
+  stop_unless_dry_run "${dry_run}"
+}
+
 court_down() {
   ensure_non_seat_shard
 
@@ -135,10 +277,12 @@ court_down() {
 PROFILE="default"
 case "${1:-}" in
   --dry-run)
+    check_hand_role true
     crystl court --gem "${GEM}" --dry-run
     exit 0
     ;;
   --down)
+    check_hand_role false
     court_down
     exit 0
     ;;
@@ -153,6 +297,7 @@ case "${1:-}" in
     ;;
 esac
 
+check_hand_role false
 court_down
 
 echo "==> Summoning ${HAND}"
