@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.0] - 2026-12-17
+
+### Added
+
+- provider: Add a `profile` argument, and the ANYSCALE_PROFILE environment variable, to authenticate with a named Anyscale CLI profile, which supplies both the API token and the API host it belongs to; `profile` cannot be combined with `token` or `ANYSCALE_CLI_TOKEN`, and a host setting that disagrees with the profile is an error.
+
+### Changed
+
+- provider: Published guide and Registry landing-page headings now use sentence case.
+
+### Fixed
+
+- resource/anyscale_organization_user_role: Keep the recorded `base_role` and `deny_roles` and warn when a converted organization reports no base role, instead of planning a diff and failing the next write or destroy.
+- data-source/anyscale_iam_organization_user: Report `base_role` as null rather than an empty string for a member of an organization converted to role bindings.
+- data-source/anyscale_iam_organization_users: Report each member's `base_role` as null rather than an empty string in an organization converted to role bindings.
+- provider: Keep credentials out of API connection errors: a request URL's user name, password, query string and fragment no longer appear in the error shown when a request fails before Anyscale responds (it cannot connect, times out or is canceled).
+
 ## [0.47.1] - 2026-12-16
 
 ### Changed
@@ -1641,7 +1658,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.47.1...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.0
 [0.47.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.1
 [0.47.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.0
 [0.46.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.46.0

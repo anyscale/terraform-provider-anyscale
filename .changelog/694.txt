@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: Published guide and Registry landing-page headings now use sentence case, and the `anyscale_organization_user_role` page's link to the RBAC guide follows that guide section's new heading, so it still opens it.
-```
