@@ -208,7 +208,8 @@ report "$tmp/added" "$tmp/alerts" || rc=$?
 if ((rc != 0)); then
   cat >&2 <<'MSG'
 doc-jargon: a line this change adds uses a word the style bans in published prose.
-Say what the reader sees instead (CLAUDE.md, "Write for a practitioner"); the rule's message
+Say what the reader sees instead (.agents/skills/provider-conventions/SKILL.md, "Write for a
+practitioner"); the rule's message
 and .github/styles/AnyscaleProvider/README.md give the reason.
 A hit on a generated page (docs/resources, docs/data-sources) is fixed in the attribute's
 MarkdownDescription under internal/provider/, then `make docs`; a guide hit is fixed in

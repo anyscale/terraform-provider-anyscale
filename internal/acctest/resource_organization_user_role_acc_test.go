@@ -645,7 +645,8 @@ resource "anyscale_organization_user_role" "mock" {
 				ImportStateId:     mock.email,
 				ImportStateVerify: true,
 				// ImportStateCheck runs in the same throwaway import directory as the
-				// import itself (see TF_IMPORTSTATEPERSIST notes in CLAUDE.md), so it
+				// import itself (see the ImportStatePersist notes in
+				// .agents/skills/acceptance-tests/SKILL.md), so it
 				// sees what ImportState actually recovered rather than what Create left
 				// behind - the PLACEBO guard this test needs, since ImportStateVerify
 				// alone would still pass if ImportState silently returned Create's own
@@ -700,7 +701,7 @@ resource "anyscale_organization_user_role" "mock" {
 				// Cold import as the FIRST step, against a resource pre-seeded on the
 				// mock backend out of band (never created through this Terraform run) -
 				// the only way to observe what ImportState alone leaves in private
-				// state, per CLAUDE.md's note that ImportStatePersist is required for
+				// state, per .agents/skills/acceptance-tests/SKILL.md's note that ImportStatePersist is required for
 				// this and refuses an address already managed in the working directory.
 				ResourceName:       addr,
 				ImportState:        true,

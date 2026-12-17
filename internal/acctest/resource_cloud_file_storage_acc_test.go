@@ -260,7 +260,7 @@ resource "anyscale_cloud" "test" {
 // provider fails to echo back is cleared by the API, not merely left stale in
 // state. The check reads the mock's stored deployment directly over raw HTTP,
 // bypassing Terraform state entirely: config blocks are deliberately not
-// Read-refreshed (see CLAUDE.md's Import Round-trip safety section), so a
+// Read-refreshed (see .agents/skills/import-round-trip/SKILL.md), so a
 // state-only assertion could pass even if the PUT body itself had dropped a
 // field the mock happened not to overwrite.
 func TestAccCloudResource_FileStorageUpdateDoesNotWipeSiblings(t *testing.T) {
@@ -470,7 +470,8 @@ resource "anyscale_cloud" "test" {
 // TestAccCloudResource_FileStorageImportRecoversValue proves that
 // importing a cloud that already has file_storage set recovers it, via
 // requiredImportConfigBlocks' flattenFileStorage call. This
-// is a COLD import (no preceding Create in this test) - per CLAUDE.md's own
+// is a COLD import (no preceding Create in this test) - per
+// .agents/skills/acceptance-tests/SKILL.md's own
 // documented ImportStatePersist gotcha, an ImportState step's recovered state
 // is discarded at the end of the step verifying it, so the only place that
 // can see what import actually recovered is ImportStateCheck run inside that

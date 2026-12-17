@@ -12,7 +12,7 @@ GOLANGCI_LINT := golangci-lint
 TFPLUGINDOCS := go tool -modfile=tools/docsgen/go.mod tfplugindocs
 
 # Column limit for Registry-rendered examples; enforced by docs-validate.
-# See "Registry example width" in CLAUDE.md.
+# See "Registry example width" in .agents/skills/provider-conventions/SKILL.md.
 EXAMPLE_WIDTH ?= 72
 
 # Per-run suffix used by example apply/destroy targets to isolate state and

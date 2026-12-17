@@ -35,9 +35,10 @@ Terraform models with `Computed`.
 
 ## Why `ImportState`-only recovery is the wrong fix here
 
-`CLAUDE.md` offers three remedies for this bug class. Recovering in `ImportState` while leaving
+`.agents/skills/import-round-trip/SKILL.md` offers three remedies for this bug class. Recovering
+in `ImportState` while leaving
 `name` `Optional`-only is **actively worse than the current bug**, and the reasoning is the same
-sentence `CLAUDE.md` already uses: config-absent versus state-present is a diff, and the attribute
+sentence that skill already uses: config-absent versus state-present is a diff, and the attribute
 forces replace.
 
 - Today: users who **set** `name` are broken on cold import.
@@ -46,7 +47,8 @@ forces replace.
 
 It trades a smaller broken population for a larger one. Rejected.
 
-The block-versus-attribute check that `CLAUDE.md` requires first: `name` is a `schema.StringAttribute`,
+The block-versus-attribute check that `.agents/skills/import-round-trip/SKILL.md` requires first:
+`name` is a `schema.StringAttribute`,
 not a framework Block, so `Computed` is available with no HCL-breaking conversion.
 
 ## The design: mirror `ray_version`, which is already this exact shape on this exact resource
@@ -131,7 +133,8 @@ described above therefore has **no reachable trigger**: Create's `templateName` 
 `state.Name` cannot hold different values.
 
 This is the same shape-without-mechanism pattern recorded for `kubernetes_config.zones` in
-`CLAUDE.md`, and consistency requires the same answer. The two code paths genuinely do read from
+`.agents/skills/import-round-trip/SKILL.md`, and consistency requires the same answer. The two code
+paths genuinely do read from
 different sources, which is why it looked like a defect — but a change with no observable effect,
 riding along in a PR that already carries three changes and two tests, is a change bought for
 nothing.
