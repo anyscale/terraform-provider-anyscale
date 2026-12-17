@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# Table-driven tests for release-gate.sh.
+#
+# Feeds JSON tool inputs to the hook with CRYSTL_SHARD set to a non-officer
+# shard and asserts BLOCK for every real-invocation variant and ALLOW for every
+# mention-only variant. Also asserts the release officer is still allowed.
+#
+#   bash .github/scripts/release-gate_test.sh
+#   RELEASE_GATE_HOOK=/path/to/old/release-gate.sh bash .github/scripts/release-gate_test.sh
+#
+# The second form runs the same table against another copy of the hook, which is
+# how the FAIL proof in the PR is produced.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+HOOK="${RELEASE_GATE_HOOK:-$ROOT/.claude/hooks/release-gate.sh}"
+
+# The allow rule is the shard-name pattern in .crystl/court.json. To exercise it
+# without naming any real shard, the officer cases point the hook at a throwaway
+# project dir whose court.json allows one synthetic name.
+FIXTURE="$(mktemp -d)"
+mkdir -p "$FIXTURE/.crystl"
+printf '%s\n' '{"gates":{"release":"^gate-test-officer$"}}' > "$FIXTURE/.crystl/court.json"
+trap 'rm -rf "$FIXTURE"' EXIT
+BYSTANDER="${BYSTANDER_SHARD:-gate-test-bystander}"
+OFFICER="${OFFICER_SHARD:-gate-test-officer}"
+
+pass=0
+fail=0
+failures=()
+
+run_hook() { # $1 = command, $2 = shard, $3 = project dir ; prints "<rc>\t<output>"
+  local cmd="$1" shard="$2" proj="${3:-$ROOT}" rc=0 out
+  out=$(jq -cn --arg c "$cmd" '{tool_input:{command:$c}}' \
+        | CRYSTL_SHARD="$shard" CLAUDE_PROJECT_DIR="$proj" "$HOOK" 2>&1) || rc=$?
+  printf '%s\t%s' "$rc" "$out"
+}
+
+check() { # $1 = EXPECT (BLOCK|ALLOW), $2 = shard, $3 = description, $4 = command, $5 = project dir
+  local expect="$1" shard="$2" desc="$3" cmd="$4" proj="${5:-$ROOT}"
+  local res rc out ok=0
+  res="$(run_hook "$cmd" "$shard" "$proj")"
+  rc="${res%%$'\t'*}"
+  out="${res#*$'\t'}"
+
+  if [[ "$expect" == BLOCK ]]; then
+    [[ "$rc" -ne 0 ]] && grep -q 'Blocked' <<<"$out" && ok=1
+  else
+    [[ "$rc" -eq 0 ]] && ok=1
+  fi
+
+  if [[ "$ok" -eq 1 ]]; then
+    pass=$((pass + 1))
+    printf 'PASS  %-5s  %s\n' "$expect" "$desc"
+  else
+    fail=$((fail + 1))
+    failures+=("$expect  $desc  (exit $rc)")
+    printf 'FAIL  %-5s  %s  [exit %s]\n' "$expect" "$desc" "$rc"
+    printf '        cmd: %q\n' "$cmd"
+    printf '        out: %s\n' "$out"
+  fi
+}
+
+echo "hook:        $HOOK"
+echo "bystander:   $BYSTANDER"
+echo "officer:     $OFFICER"
+echo
+
+# ---------------------------------------------------------------------------
+# BLOCK: real invocations, every variant named in the brief
+# ---------------------------------------------------------------------------
+check BLOCK "$BYSTANDER" "plain target"                       'make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "make -C dir"                        'make -C sub tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "make -f file"                       'make -f Makefile tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "VERSION before target"              'make VERSION=1.2.3 tag'
+check BLOCK "$BYSTANDER" "env assignment prefix"              'FOO=1 make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "absolute path to make"              '/usr/bin/make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "relative path to make"              './make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "gmake"                              'gmake tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "command make"                       'command make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "env FOO=1"                          'env FOO=1 make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "env -i"                             'env -i make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "env -u X"                           'env -u HOME make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "env -S split string"                'env -S "make tag VERSION=1.2.3"'
+check BLOCK "$BYSTANDER" "sudo -u user"                       'sudo -u user make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "nice -n 10"                         'nice -n 10 make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "timeout 5s"                         'timeout 5s make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "time -p"                            'time -p make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "nohup"                              'nohup make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "ionice"                             'ionice -c 2 make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "stdbuf"                             'stdbuf -oL make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "setsid"                             'setsid make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "caffeinate -t 5"                    'caffeinate -t 5 make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "watch"                              'watch "make tag VERSION=1.2.3"'
+check BLOCK "$BYSTANDER" "xargs"                              'echo tag | xargs make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "bash -c single quotes"              "bash -c 'make tag VERSION=1.2.3'"
+check BLOCK "$BYSTANDER" "bash -c double quotes"              'bash -c "make tag VERSION=1.2.3"'
+check BLOCK "$BYSTANDER" "bash -lc"                           "bash -lc 'make tag VERSION=1.2.3'"
+check BLOCK "$BYSTANDER" "sh -c"                              "sh -c 'make tag VERSION=1.2.3'"
+check BLOCK "$BYSTANDER" "zsh -c"                             "zsh -c 'make tag VERSION=1.2.3'"
+check BLOCK "$BYSTANDER" "eval"                               "eval 'make tag VERSION=1.2.3'"
+check BLOCK "$BYSTANDER" "ssh quoted remote"                  "ssh host 'make tag VERSION=1.2.3'"
+check BLOCK "$BYSTANDER" "ssh with options"                   'ssh -p 22 host make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "subshell"                           '(make tag VERSION=1.2.3)'
+check BLOCK "$BYSTANDER" "command substitution"               'echo $(make tag VERSION=1.2.3)'
+check BLOCK "$BYSTANDER" "backticks"                          'echo `make tag VERSION=1.2.3`'
+check BLOCK "$BYSTANDER" "after &&"                           'true && make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "after ||"                           'false || make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "after ;"                            'true; make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "after |"                            'true | make tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "after newline"                      $'true\nmake tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "heredoc to bash"                    $'bash <<EOF\nmake tag VERSION=1.2.3\nEOF'
+check BLOCK "$BYSTANDER" "heredoc to sh -s"                   $'sh -s <<\'EOF\'\nmake tag VERSION=1.2.3\nEOF'
+check BLOCK "$BYSTANDER" "heredoc to python"                  $'python3 - <<\'PY\'\nimport subprocess\nsubprocess.run("make tag VERSION=1.2.3", shell=True)\nPY'
+check BLOCK "$BYSTANDER" "heredoc to perl"                    $'perl - <<\'PL\'\nsystem("make tag VERSION=1.2.3");\nPL'
+check BLOCK "$BYSTANDER" "quoted target word"                 "make 'tag' VERSION=1.2.3"
+check BLOCK "$BYSTANDER" "split-quote target"                 "make t'a'g VERSION=1.2.3"
+check BLOCK "$BYSTANDER" "split-quote command"                '"ma"ke tag VERSION=1.2.3'
+check BLOCK "$BYSTANDER" "git tag annotated"                  'git tag -a v1.2.3 -m release'
+check BLOCK "$BYSTANDER" "git tag signed"                     'git tag -s v1.2.3 -m release'
+check BLOCK "$BYSTANDER" "git tag forced"                     'git tag -f v1.2.3'
+check BLOCK "$BYSTANDER" "git tag delete"                     'git tag -d v1.2.3'
+check BLOCK "$BYSTANDER" "git tag bare name"                  'git tag v1.2.3'
+check BLOCK "$BYSTANDER" "git -C tag"                         'git -C sub tag v1.2.3'
+check BLOCK "$BYSTANDER" "git push tag name"                  'git push origin v1.2.3'
+check BLOCK "$BYSTANDER" "git push refs/tags"                 'git push origin refs/tags/v1.2.3'
+check BLOCK "$BYSTANDER" "git push --tags"                    'git push --tags origin'
+check BLOCK "$BYSTANDER" "git push --follow-tags"             'git push --follow-tags origin main'
+check BLOCK "$BYSTANDER" "git push delete refspec"            'git push origin :refs/tags/v1.2.3'
+check BLOCK "$BYSTANDER" "git push tag keyword"               'git push origin tag v1.2.3'
+check BLOCK "$BYSTANDER" "gh release create"                  'gh release create v1.2.3'
+check BLOCK "$BYSTANDER" "gh release edit"                    'gh release edit v1.2.3 --draft=false'
+check BLOCK "$BYSTANDER" "gh release delete"                  'gh release delete v1.2.3'
+check BLOCK "$BYSTANDER" "gh api POST releases"               'gh api -X POST repos/o/r/releases -f tag_name=v1.2.3'
+check BLOCK "$BYSTANDER" "gh api PATCH release"               'gh api repos/o/r/releases/1 --method PATCH -f draft=false'
+check BLOCK "$BYSTANDER" "gh api DELETE release"              'gh api --method DELETE repos/o/r/releases/1'
+
+# ---------------------------------------------------------------------------
+# ALLOW: text that only mentions a release command
+# ---------------------------------------------------------------------------
+check ALLOW "$BYSTANDER" "git commit -m double quoted"        'git commit -m "make tag VERSION=1.2.3"'
+check ALLOW "$BYSTANDER" "git commit -m single quoted"        "git commit -m 'git tag -a v1.2.3'"
+check ALLOW "$BYSTANDER" "gh pr comment body"                 'gh pr comment 1 --body "make tag runs the release"'
+check ALLOW "$BYSTANDER" "gh pr create body"                  'gh pr create --title x --body "git tag v1.2.3"'
+check ALLOW "$BYSTANDER" "echo"                               'echo "make tag VERSION=1.2.3"'
+check ALLOW "$BYSTANDER" "printf"                             "printf '%s\\n' 'make tag'"
+check ALLOW "$BYSTANDER" "grep"                               "grep 'make tag' Makefile"
+check ALLOW "$BYSTANDER" "rg"                                 "rg 'git tag' ."
+check ALLOW "$BYSTANDER" "heredoc to cat"                     $'cat > notes.md <<EOF\nmake tag VERSION=1.2.3\nEOF'
+check ALLOW "$BYSTANDER" "crystl send double quoted"          'crystl send --gem g --shard s "please run make tag VERSION=1.2.3"'
+check ALLOW "$BYSTANDER" "crystl send single quoted"          "crystl send --gem g --shard s 'make tag VERSION=1.2.3'"
+check ALLOW "$BYSTANDER" "bash -c echo"                       "bash -c 'echo make tag VERSION=1.2.3'"
+check ALLOW "$BYSTANDER" "comment line"                       $'# make tag VERSION=1.2.3\ntrue'
+check ALLOW "$BYSTANDER" "git tag list"                       'git tag -l'
+check ALLOW "$BYSTANDER" "git tag --list"                     'git tag --list'
+check ALLOW "$BYSTANDER" "git tag --sort -l"                  'git tag --sort=-v:refname -l'
+check ALLOW "$BYSTANDER" "git ls-remote --tags"               'git ls-remote --tags origin'
+check ALLOW "$BYSTANDER" "git commit body with a semicolon"   'git commit -m "chore: make tag; then report"'
+check ALLOW "$BYSTANDER" "gh pr comment body with &&"         'gh pr comment 1 --body "run make tag && git tag -a v1.2.3"'
+check ALLOW "$BYSTANDER" "echo with a pipe in the text"       'echo "make tag | tee log"'
+check ALLOW "$BYSTANDER" "echo with && in the text"           'echo "x && make tag VERSION=1.2.3"'
+check ALLOW "$BYSTANDER" "git push branch"                    'git push origin main'
+check ALLOW "$BYSTANDER" "gh release view"                    'gh release view v1.2.3'
+check ALLOW "$BYSTANDER" "gh release list"                    'gh release list'
+check ALLOW "$BYSTANDER" "gh api GET releases"                'gh api repos/o/r/releases'
+check ALLOW "$BYSTANDER" "make docs"                          'make docs'
+check ALLOW "$BYSTANDER" "make build"                         'make build'
+
+# ---------------------------------------------------------------------------
+# ALLOW (known gap): indirection the lexer cannot see. Listed so nobody
+# assumes these are covered.
+# ---------------------------------------------------------------------------
+check ALLOW "$BYSTANDER" "known-gap: target in a variable"    'T=tag; make $T VERSION=1.2.3'
+check ALLOW "$BYSTANDER" "known-gap: sourced script"          '. ./scripts/release.sh'
+check ALLOW "$BYSTANDER" "known-gap: wrapper script"          './scripts/release-wrapper.sh'
+check ALLOW "$BYSTANDER" "known-gap: Makefile alias target"   'make release'
+
+# ---------------------------------------------------------------------------
+# The release officer is still allowed to do every blocked action.
+# ---------------------------------------------------------------------------
+check ALLOW "$OFFICER" "officer: make tag"                      'make tag VERSION=1.2.3' "$FIXTURE"
+check ALLOW "$OFFICER" "officer: git tag annotated"             'git tag -a v1.2.3 -m release' "$FIXTURE"
+check ALLOW "$OFFICER" "officer: git push --tags"               'git push --tags origin' "$FIXTURE"
+check ALLOW "$OFFICER" "officer: gh release create"             'gh release create v1.2.3' "$FIXTURE"
+
+echo
+echo "pass=$pass fail=$fail"
+if [[ "$fail" -ne 0 ]]; then
+  printf '\nFailures:\n'
+  printf '  %s\n' "${failures[@]}"
+  exit 1
+fi
+exit 0
