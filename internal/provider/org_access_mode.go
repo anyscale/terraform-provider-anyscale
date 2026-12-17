@@ -82,8 +82,10 @@ func orgConvertedDetail(err error) string {
 		"Manage access with anyscale_iam_role_grant, on a user group (user_group_id) or on a user (user_id). " + orgAccessModeGuide
 }
 
-// orgConvertedSummary is the summary of every diagnostic for a legacy write
-// refused in a converted organization, error or warning.
+// orgConvertedSummary is the summary of every diagnostic that says the
+// organization is converted to role bindings: an error for a refused write, a
+// warning where a read reports converted values instead or a destroy removes
+// the resource unchanged.
 const orgConvertedSummary = "Organization Uses Role Bindings"
 
 // addOrgConvertedError reports a legacy write refused in a converted

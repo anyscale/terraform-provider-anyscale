@@ -375,5 +375,16 @@ func cloudAccessLikelyOrgAdmin(ctx context.Context, client *Client, email string
 	if err != nil {
 		return false, err
 	}
-	return singular.Result.BaseRole == "owner", nil
+	// A null base_role is not an owner: a converted organization reports none for
+	// anyone, and the field is documented as empty for a member in neither base role
+	// group. Either way there is no legacy owner role to refuse declaring.
+	//
+	// Consequence in a converted organization, accepted: this best-effort hint can no
+	// longer spot an owner, so it stops refusing the plan. It is a plan-time courtesy
+	// either way (see refuseDeclaringOrgAdmins), and cloud access writes are refused
+	// outright there.
+	if singular.Result.BaseRole == nil {
+		return false, nil
+	}
+	return *singular.Result.BaseRole == "owner", nil
 }

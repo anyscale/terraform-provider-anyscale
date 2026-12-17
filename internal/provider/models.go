@@ -381,11 +381,20 @@ type OrganizationCollaboratorResult struct {
 	PermissionLevel string  `json:"permission_level"` // "owner" or "collaborator"
 	CreatedAt       string  `json:"created_at"`
 
-	// permission_level above is deprecated backend-side in favor of these
-	// two - base_role is a required enum (never null); additional_roles is a
-	// required list (can be empty, never null). Both traced against
-	// product backend/server/api/product/models/organization_collaborators.py.
-	BaseRole        string   `json:"base_role"`
+	// permission_level above is deprecated backend-side in favor of these two.
+	// additional_roles is a required list (can be empty, never null).
+	//
+	// base_role is OPTIONAL, and null has a meaning:
+	//   - in an organization converted to role bindings no member has one - every
+	//     collaborator read formats members through format_organization_members,
+	//     which omits it;
+	//   - the field's own contract leaves it empty for a member in neither base
+	//     role group.
+	// Parsed as a pointer so null survives the trip to Terraform as null instead
+	// of collapsing to "". Traced against product
+	// backend/server/api/product/models/organization_collaborators.py and
+	// formatters/organizations_formatter.py.
+	BaseRole        *string  `json:"base_role"`
 	AdditionalRoles []string `json:"additional_roles"`
 }
 

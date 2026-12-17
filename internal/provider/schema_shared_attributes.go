@@ -156,19 +156,19 @@ func organizationUserSharedAttributes() map[string]schema.Attribute {
 		},
 		"permission_level": schema.StringAttribute{
 			Computed:            true,
-			DeprecationMessage:  legacyRBACReadDeprecation,
-			MarkdownDescription: legacyRBACAttributeNote + "The organization permission level (`owner` or `collaborator`); `base_role` carries the same value.",
+			DeprecationMessage:  legacyOrgRoleReadDeprecation,
+			MarkdownDescription: legacyRBACAttributeNote + "The organization permission level (`owner` or `collaborator`). In a converted organization every member reports `collaborator`, so it says nothing about who has access there.",
 		},
 		"base_role": schema.StringAttribute{
 			Computed:            true,
-			DeprecationMessage:  legacyRBACReadDeprecation,
-			MarkdownDescription: legacyRBACAttributeNote + "The user's base role in the organization (`owner` or `collaborator`).",
+			DeprecationMessage:  legacyOrgRoleReadDeprecation,
+			MarkdownDescription: legacyRBACAttributeNote + "The user's base role in the organization (`owner` or `collaborator`). Null in a converted organization, where no member has one.",
 		},
 		"additional_roles": schema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			DeprecationMessage:  legacyRBACReadDeprecation,
-			MarkdownDescription: legacyRBACAttributeNote + "Deny roles applied on top of `base_role` (for example `image_reader`), never extra capability. `[]` means none, including in an organization where the roles feature is off. `null` only for a user with no `user_id`; a failed lookup is an error, not null. Use `coalesce(additional_roles, [])` before `length()`.",
+			DeprecationMessage:  legacyOrgRoleReadDeprecation,
+			MarkdownDescription: legacyRBACAttributeNote + "Deny roles applied on top of `base_role` (for example `image_reader`), never extra capability. `[]` means none, and it is the only value a converted organization reports. `null` only for a user with no `user_id`; a failed lookup is an error, not null. Use `coalesce(additional_roles, [])` before `length()`.",
 		},
 		"created_at": schema.StringAttribute{
 			Computed:            true,

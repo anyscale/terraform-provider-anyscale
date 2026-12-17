@@ -289,11 +289,13 @@ detected.
 | "Organization Not Converted to Role Bindings" | Unconverted | Convert the organization in Users & IAM, or manage organization roles with `anyscale_organization_user_role`. |
 | "Organization Uses Role Bindings" | Converted | Stop managing that access with this resource; use `anyscale_iam_role_grant` on a user group or a user. |
 
-In a converted organization, destroying `anyscale_organization_user_role` warns "Organization Role Left In
-Place" and removes it from state; nothing is reverted, and the existing role is left in place.
+In a converted organization, destroying `anyscale_organization_user_role` changes nothing: the existing
+role is left in place, a declared `deny_roles` cannot be cleared because the API refuses, and the
+resource leaves state with a warning.
 
-Terraform **cannot detect** a conversion. After it, a read of `anyscale_organization_user_role` still
-returns the record from before conversion, so `plan` shows no changes while the access that matters now
+Terraform **cannot detect** a conversion in advance, and does not have to. Once it has happened every
+member reads with no base role, so a read of `anyscale_organization_user_role` keeps the `base_role`
+and `deny_roles` it last recorded and warns: `plan` shows no changes, while the access that matters now
 lives in role bindings. The next write is what fails.
 
 Role-binding writes are refused until the organization converts, so the move happens in this order:
@@ -521,7 +523,8 @@ None is available on an Azure control plane (see [Organization access mode](#org
 | `anyscale_cloud.auto_add_user` | Setting it fails | An `anyscale_iam_role_grant` of the `Cloud collaborator` role on the cloud for the All Users group - in a converted organization a joining member gets this from nowhere |
 | `auto_add_user` on the `anyscale_cloud` and `anyscale_clouds` data sources | No longer applies | Same |
 | `collaborators` on the `anyscale_project` data source | Null | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `project_id`; reading needs IAM management on the project |
-| `permission_level`, `base_role` and `additional_roles` on the `anyscale_iam_organization_user(s)` data sources; `organization_permission_level` on the `anyscale_user` data source | A snapshot from before conversion | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `organization_id`; reading needs IAM management on the organization |
+| `permission_level`, `base_role` and `additional_roles` on the `anyscale_iam_organization_user(s)` data sources | `base_role` null, `permission_level` `collaborator`, `additional_roles` empty - for every member, describing nobody's access | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `organization_id`; reading needs IAM management on the organization |
+| `organization_permission_level` on the `anyscale_user` data source | A snapshot from before conversion | Same |
 
 Terraform warns when a configuration uses one: setting a deprecated resource or attribute, or
 referencing a deprecated read-only attribute, for example in an output. For a referenced read-only
@@ -696,6 +699,9 @@ revert the role:
   that member's access. An undeclared `deny_roles` is left untouched.
 - Clearing a declared `deny_roles` uses the same gated endpoint an apply to it uses, so the destroy
   can fail the same way the apply can.
+- In a converted organization nothing changes: a declared `deny_roles` cannot be cleared because the API
+  refuses the write, so destroy only warns and removes the resource from state. Reading the resource there
+  keeps the base role Terraform last recorded.
 - You cannot destroy your own role resource: self-modification is refused with an error.
 - Changing `email` - including fixing a typo - replaces the resource; the person at the old address
   keeps the role Terraform last gave them, with no automatic cleanup.

@@ -41,6 +41,72 @@ type mockOrgUserRoleServer struct {
 	legacyWrites    int  // count of PUTs to the legacy permission_level path specifically
 	rolesWrites     int  // count of PUTs to the gated roles path specifically
 	failSingular    bool // the per-user GET answers 500
+
+	// converted makes every collaborator read report the wire shape a converted
+	// organization returns (see collaboratorLocked) and every write answer the
+	// converted-organization 409, which is what the real API does there.
+	converted bool
+
+	// convertOnWrite, when set, converts the organization on the first successful
+	// write: that write lands against the legacy store, and every read after it
+	// reports the converted shape. See setConvertOnWrite.
+	convertOnWrite bool
+}
+
+// strPtr returns a pointer to s, for the Optional base_role field.
+func strPtr(s string) *string { return &s }
+
+// collaboratorLocked builds the wire record for the mocks. In converted mode it
+// is what format_organization_members returns for every member: no base_role at
+// all, additional_roles a hardcoded empty list, and permission_level the
+// constant "collaborator" even for an owner. In legacy mode base_role and
+// permission_level both track the stored baseRole.
+//
+// withAdditionalRoles selects the singular GET's shape (the member's real deny
+// roles) over the list's (which the real formatter hardcodes to empty).
+//
+// Caller must hold s.mu.
+func (s *mockOrgUserRoleServer) collaboratorLocked(withAdditionalRoles bool) provider.OrganizationCollaboratorResult {
+	c := provider.OrganizationCollaboratorResult{
+		ID:     s.identityID,
+		Email:  s.email,
+		UserID: &s.userID,
+	}
+	if s.converted {
+		c.PermissionLevel = "collaborator"
+		c.AdditionalRoles = []string{}
+		return c
+	}
+	c.PermissionLevel = s.baseRole
+	c.BaseRole = strPtr(s.baseRole)
+	if withAdditionalRoles {
+		c.AdditionalRoles = s.additionalRoles
+	}
+	return c
+}
+
+// setConverted flips the mock between the legacy and converted wire shapes.
+func (s *mockOrgUserRoleServer) setConverted(converted bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.converted = converted
+}
+
+// setConvertOnWrite makes the first successful write convert the organization:
+// every read after it reports the converted shape. That is the race the provider
+// cannot avoid - the write lands against the legacy store and the read back that
+// follows sees the new one - and it is the only way to exercise it.
+func (s *mockOrgUserRoleServer) setConvertOnWrite(convert bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.convertOnWrite = convert
+}
+
+// markWriteDoneLocked applies setConvertOnWrite. Caller must hold s.mu.
+func (s *mockOrgUserRoleServer) markWriteDoneLocked() {
+	if s.convertOnWrite {
+		s.converted = true
+	}
 }
 
 func newMockOrgUserRoleServer(t *testing.T) (*httptest.Server, *mockOrgUserRoleServer) {
@@ -67,20 +133,42 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 	legacyPath := "/api/v2/organization_collaborators/" + s.identityID
 
 	switch {
+	case r.Method == http.MethodPut && s.converted:
+		// A converted organization refuses every legacy access write with this 409
+		// (LEGACY_PERMISSION_WRITE_REFUSED). Modelling it means a test cannot pass
+		// while a write it should never make is actually made. Counted as a write
+		// attempted, not as one of the two paths: the refusal lands before a path.
+		s.writes++
+		// Both write paths validate their role on the wire before the mode check, so
+		// an empty one is a 422 rather than this 409. Modelling that keeps a test
+		// honest about what state still holds: a destroy that sends base_role "" -
+		// which is what a converted-org read used to leave there - errors instead of
+		// reaching the converted-organization warning.
+		var body struct {
+			BaseRole        string `json:"base_role"`
+			PermissionLevel string `json:"permission_level"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.BaseRole == "" && body.PermissionLevel == "" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = fmt.Fprint(w, `{"error":{"detail":"base_role: value is not a valid enumeration member"}}`)
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+		_, _ = fmt.Fprint(w, `{"error":{"detail":"This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."}}`)
 	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators":
 		w.WriteHeader(http.StatusOK)
-		// base_role IS reliable on the list endpoint (live-verified against the
-		// real API: 107/107 real records populated) - only additional_roles is
-		// the known false-empty hazard here, which is why hydrateCollaboratorRoles
-		// only ever overwrites AdditionalRoles and never BaseRole. An earlier
-		// draft of this mock omitted base_role from the list response entirely
-		// and produced a spurious "provider produced inconsistent result"
-		// failure that had nothing to do with what this test is proving - fixed
-		// by matching the real endpoint's actual shape.
+		// In an unconverted organization base_role IS reliable on the list endpoint
+		// (live-verified against the real API: 107/107 real records populated) -
+		// only additional_roles is the known false-empty hazard here, which is why
+		// hydrateCollaboratorRoles only ever overwrites AdditionalRoles and never
+		// BaseRole. An earlier draft of this mock omitted base_role from the list
+		// response entirely and produced a spurious "provider produced inconsistent
+		// result" failure that had nothing to do with what this test is proving.
+		// A converted organization is the one case where base_role is genuinely
+		// absent from every record, and collaboratorLocked models that.
 		_ = json.NewEncoder(w).Encode(provider.OrganizationCollaboratorsListResponse{
-			Results: []provider.OrganizationCollaboratorResult{
-				{ID: s.identityID, Email: s.email, UserID: &s.userID, PermissionLevel: s.baseRole, BaseRole: s.baseRole},
-			},
+			Results: []provider.OrganizationCollaboratorResult{s.collaboratorLocked(false)},
 		})
 	case r.Method == http.MethodGet && path == singularPath && s.failSingular:
 		w.WriteHeader(http.StatusInternalServerError)
@@ -88,12 +176,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == singularPath:
 		w.WriteHeader(http.StatusOK)
 		_ = json.NewEncoder(w).Encode(provider.OrganizationCollaboratorSingularResponse{
-			Result: provider.OrganizationCollaboratorResult{
-				ID: s.identityID, Email: s.email, UserID: &s.userID,
-				PermissionLevel: s.baseRole,
-				BaseRole:        s.baseRole,
-				AdditionalRoles: s.additionalRoles,
-			},
+			Result: s.collaboratorLocked(true),
 		})
 	case r.Method == http.MethodPut && path == legacyPath:
 		var body provider.UpdateOrganizationCollaboratorRequest
@@ -101,6 +184,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 		s.baseRole = body.PermissionLevel
 		s.writes++
 		s.legacyWrites++
+		s.markWriteDoneLocked()
 		// Legacy path is single-field on the wire; additionalRoles must not move.
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPut && path == singularPath+"/roles":
@@ -113,6 +197,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 		s.additionalRoles = canonicalOrgAdditionalRoles(body.AdditionalRoles)
 		s.writes++
 		s.rolesWrites++
+		s.markWriteDoneLocked()
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusNotFound)

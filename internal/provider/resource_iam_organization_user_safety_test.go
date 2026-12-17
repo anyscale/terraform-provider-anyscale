@@ -129,7 +129,7 @@ func (s *mockOrgUserServer) handleCollaboratorList(w http.ResponseWriter, r *htt
 			_ = json.NewEncoder(w).Encode(OrganizationCollaboratorSingularResponse{Result: OrganizationCollaboratorResult{
 				ID: m.identityID, UserID: &uid, Email: strings.ToLower(m.email),
 				CreatedAt: "2026-01-01T00:00:00.000000+00:00",
-				BaseRole:  "collaborator", AdditionalRoles: []string{},
+				BaseRole:  strPtr("collaborator"), AdditionalRoles: []string{},
 			}})
 			return
 		}
@@ -153,7 +153,7 @@ func (s *mockOrgUserServer) handleCollaboratorList(w http.ResponseWriter, r *htt
 			// depends on this being the lowercased form, not the seeded one.
 			Email:     strings.ToLower(m.email),
 			CreatedAt: "2026-01-01T00:00:00.000000+00:00",
-			BaseRole:  "collaborator", AdditionalRoles: []string{},
+			BaseRole:  strPtr("collaborator"), AdditionalRoles: []string{},
 		})
 	}
 	resp := OrganizationCollaboratorsListResponse{Results: results}

@@ -76,7 +76,7 @@ func (d *OrganizationUsersDataSource) Schema(ctx context.Context, req datasource
 
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Lists all users in your organization, including service accounts: use it to audit membership, resolve emails before importing `anyscale_iam_organization_user` resources, or filter by email or account type.\n\n" +
-			"The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated: in an organization converted to role bindings they report access from before conversion. See " + legacyRBACGuideLink + ".",
+			"The role attributes (`permission_level`, `base_role`, `additional_roles`) are deprecated, and in an organization converted to role bindings they say nothing about access: `base_role` is null, `permission_level` is `collaborator` for every member, and `additional_roles` is empty. See " + legacyRBACGuideLink + ".",
 
 		Attributes: map[string]schema.Attribute{
 			"email": schema.StringAttribute{
@@ -138,9 +138,10 @@ func (d *OrganizationUsersDataSource) Read(ctx context.Context, req datasource.R
 		return
 	}
 
-	// Convert to Terraform model. name is genuinely nullable server-side,
-	// mapped via StringPointerValue matching the adjacent UserID field - a null
-	// name must never collapse to "".
+	// Convert to Terraform model. name and base_role are genuinely nullable
+	// server-side, mapped via StringPointerValue matching the adjacent UserID
+	// field - a null must never collapse to "". base_role is null for every
+	// member of a converted organization.
 	//
 	// additional_roles is backfilled per result via a supplementary singular GET
 	// (hydrateCollaboratorRoles) - the list endpoint this data source's primary
