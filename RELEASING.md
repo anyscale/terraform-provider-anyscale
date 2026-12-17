@@ -46,7 +46,9 @@ already in `.changelog/`; the release just consolidates them.
 ## Cutting a release
 
 ### 0. Preconditions
-- You are on `main`, up to date, with a clean working tree.
+- A checkout of `main`, up to date, with a clean working tree. Step 1 needs that checkout; step 2 can
+  run from it too, or from a throwaway worktree detached at the `origin/main` tip (see
+  [step 2](#2-tag-the-release)).
 - Everything you intend to ship has merged, and each user-facing PR left a `.changelog/<PR#>.txt`
   fragment (enforced by `changelog-gate` — see below).
 - Optional local confidence check of the release machinery (CI also does this on every PR, see
@@ -74,14 +76,27 @@ completed main runs - one still running or cancelled by a newer push fails
 at tag time.
 
 ### 2. Tag the release
-Once the changelog PR is merged into `main`:
+Once the changelog PR is merged into `main`, tag it from a throwaway worktree, so whatever else is
+open in your checkout is left untouched:
 ```bash
-git checkout main && git pull
+git fetch origin main
+git worktree add --detach ../tfp-release origin/main
+cd ../tfp-release
+make tag VERSION=x.y.z
+cd - && git worktree remove ../tfp-release
+```
+From your own checkout instead:
+```bash
+git checkout main && git pull --ff-only origin main
 make tag VERSION=x.y.z
 ```
-`make tag` refuses unless you are on `main`, the tree is clean, **and `CHANGELOG.md` already has a
-`## [x.y.z]` section** (i.e. step 1 was merged). It then creates an annotated `vx.y.z` tag and pushes
-it. Pushing the tag is what triggers the automated release.
+
+`make tag` runs `git fetch origin main` itself, then refuses unless HEAD is exactly that fetched
+`origin/main` tip — whether HEAD is on branch `main` or detached. It also refuses when the tree has
+uncommitted changes to tracked files (staged or not), when `CHANGELOG.md` has no `## [x.y.z]` section
+(i.e. step 1 was merged), or when `.changelog/` still holds a fragment. Untracked files are allowed:
+they are not part of the tagged commit. It then creates an annotated `vx.y.z` tag and pushes it.
+Pushing the tag is what triggers the automated release.
 
 ### 3. Verify
 - Watch the **Release** workflow run to completion in the Actions tab.

@@ -741,33 +741,62 @@ changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage
 	@echo "==> Get that PR reviewed and merged, THEN run: make tag VERSION=$(VERSION)"
 
 .PHONY: tag
+# Runs from a checkout of `main` OR from a clean worktree at a detached HEAD
+# (a release should not need the maintainer's working tree emptied first). Both
+# shapes are accepted only when HEAD is the freshly fetched `origin/main` tip:
+# on branch main that is what catches a stale local main, and on a detached
+# HEAD it is what makes the checkout provably the release commit. The fetch uses
+# an explicit refspec because `git fetch origin main` with a narrow
+# remote.origin.fetch only updates FETCH_HEAD, leaving a stale origin/main that
+# would pass the check. The verified SHA is the one tagged, so a checkout cannot
+# move between the check and `git tag`. Untracked files are deliberately allowed
+# -- they are not part of the tagged commit.
 tag: ## Create and push a release tag once CHANGELOG.md is finalized on main (usage: make tag VERSION=0.1.0)
 	$(call require_semver_version,tag)
-	@branch="$$(git rev-parse --abbrev-ref HEAD)"; \
-	if [ "$$branch" != "main" ]; then \
-		echo "ERROR: run 'make tag' from main (currently on $$branch)"; \
+	@set -e; \
+	git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' || { \
+		echo "ERROR: 'git fetch origin main' failed, so HEAD cannot be confirmed as the origin/main tip."; \
+		echo "Nothing was tagged. Check network and credentials, then retry."; \
 		exit 1; \
-	fi
-	@if ! git diff --quiet || ! git diff --quiet --cached; then \
-		echo "ERROR: working tree has uncommitted changes; commit or stash first"; \
+	}; \
+	branch="$$(git rev-parse --abbrev-ref HEAD)"; \
+	head="$$(git rev-parse HEAD)"; \
+	tip="$$(git rev-parse refs/remotes/origin/main)"; \
+	if [ "$$branch" != "main" ] && [ "$$branch" != "HEAD" ]; then \
+		echo "ERROR: run 'make tag' from main or from a detached HEAD at origin/main (currently on '$$branch')."; \
+		echo "Release worktree: git fetch origin main && git worktree add --detach <dir> origin/main && cd <dir> && make tag VERSION=$(VERSION)"; \
 		exit 1; \
-	fi
-	@if ! grep "^## \[" CHANGELOG.md | grep -qF "[$(VERSION)]"; then \
-		echo "ERROR: CHANGELOG.md has no '## [$(VERSION)]' section on this branch."; \
+	fi; \
+	if [ "$$head" != "$$tip" ]; then \
+		echo "ERROR: HEAD ($$head) is not the origin/main tip ($$tip)."; \
+		if [ "$$branch" = "main" ]; then \
+			echo "Update main first: git pull --ff-only origin main"; \
+		else \
+			echo "Recreate the worktree at the current tip: git fetch origin main && git worktree add --detach <dir> origin/main"; \
+		fi; \
+		exit 1; \
+	fi; \
+	if ! git diff --quiet || ! git diff --quiet --cached; then \
+		echo "ERROR: working tree has uncommitted changes; commit or stash first."; \
+		echo "To tag without touching this checkout: git fetch origin main && git worktree add --detach <dir> origin/main && cd <dir> && make tag VERSION=$(VERSION)"; \
+		exit 1; \
+	fi; \
+	if ! grep "^## \[" CHANGELOG.md | grep -qF "[$(VERSION)]"; then \
+		echo "ERROR: CHANGELOG.md has no '## [$(VERSION)]' section at HEAD."; \
 		echo "Run 'make changelog-release VERSION=$(VERSION)' and merge that PR first."; \
 		exit 1; \
-	fi
-	@leftover="$$(find .changelog -maxdepth 1 -name '*.txt' 2>/dev/null | head -1)"; \
+	fi; \
+	leftover="$$(find .changelog -maxdepth 1 -name '*.txt' 2>/dev/null | head -1)"; \
 	if [ -n "$$leftover" ]; then \
 		echo "ERROR: .changelog/ still has an unconsumed fragment (e.g. $$leftover)."; \
 		echo "It would silently roll into the NEXT release. Run 'make changelog-release VERSION=$(VERSION)' and merge that PR so all fragments are folded into CHANGELOG.md before tagging."; \
 		exit 1; \
-	fi
-	@echo "==> Creating tag v$(VERSION)..."
-	git tag -a "v$(VERSION)" -m "Release v$(VERSION)"
-	@echo "==> Pushing tag v$(VERSION)..."
-	git push origin "v$(VERSION)"
-	@echo "==> Tag v$(VERSION) created and pushed"
+	fi; \
+	echo "==> Creating tag v$(VERSION) at $$head..."; \
+	git tag -a "v$(VERSION)" -m "Release v$(VERSION)" "$$head"; \
+	echo "==> Pushing tag v$(VERSION)..."; \
+	git push origin "v$(VERSION)"; \
+	echo "==> Tag v$(VERSION) created and pushed"
 
 .PHONY: tag-delete
 tag-delete: ## Delete a release tag locally and remotely (usage: make tag-delete VERSION=0.1.0)
