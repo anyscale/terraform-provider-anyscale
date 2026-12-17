@@ -624,6 +624,6 @@ breaking change alone doesn't imply one — the `cloud_deployment_id` → `cloud
   differing defaults too — `api/v2` compute-config search defaults to latest-version-only where
   `ext/v0` effectively returned all. Migrate related call sites together, not piecemeal.
 
-<!-- crystl-cli:begin v2.321.5 -->
+<!-- crystl-cli:begin v2.322.0 -->
 @AGENTS.md
 <!-- crystl-cli:end -->
