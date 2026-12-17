@@ -107,6 +107,14 @@ jobs:
         if: matrix.shard == 'lint-and-unit'
         run: .github/scripts/release-acctest-gate.sh --self-test
 
+      - name: Pre-commit hook table test
+        if: matrix.shard == 'lint-and-unit'
+        # The table test drives the hooks with fixture tool input and asserts
+        # every block/allow case, so a change to a hook's matching has to keep
+        # it green. Needs jq only, which the ubuntu image ships; no
+        # credentials and no network.
+        run: bash .github/scripts/release-gate_test.sh
+
       - name: Mechanical checks
         if: matrix.shard == 'lint-and-unit'
         # The same scripts the pre-commit hooks run, so a contributor without
@@ -138,6 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files -z -- '.github/scripts/*.sh' 'scripts/*.sh' \
+            '.claude/hooks/*.sh' \
             | xargs -0 pipx run --spec 'shellcheck-py==0.11.0.1' shellcheck
 
       - name: Setup Terraform
