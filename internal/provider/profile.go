@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -46,6 +47,17 @@ var builtinEnvironmentHosts = map[string]string{
 	"azure-production": "https://console.azure.anyscale.com",
 }
 
+// builtinEnvironmentNames lists the built-in environments for a message, which
+// may name them because they are fixed strings here.
+func builtinEnvironmentNames() string {
+	names := make([]string, 0, len(builtinEnvironmentHosts))
+	for name := range builtinEnvironmentHosts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 // profileNameRE is the CLI's profile name rule (_PROFILE_NAME). Lowercase only,
 // because a profile name is also a file name and macOS and Windows file systems
 // ignore case.
@@ -60,6 +72,11 @@ type profileSelection struct {
 	Token       string
 	Host        string
 	TokenSource string
+
+	// HostIsBuiltin reports that Host is a built-in environment's host, a fixed
+	// string in this package, rather than the token file's own. Diagnostics may
+	// repeat the former and never the latter.
+	HostIsBuiltin bool
 }
 
 // profileError is an error whose message is written for the practitioner: it
@@ -293,7 +310,8 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 		"host":         host,
 	})
 
-	return &profileSelection{Name: name, Token: token, Host: host, TokenSource: tokenSource}, nil
+	_, hostIsBuiltin := builtinEnvironmentHosts[definition.environment]
+	return &profileSelection{Name: name, Token: token, Host: host, TokenSource: tokenSource, HostIsBuiltin: hostIsBuiltin}, nil
 }
 
 // profileToken returns the profile's token: ANYSCALE_TOKEN__<NAME> when set,
@@ -346,10 +364,13 @@ func profileHost(name, environment string, file profileTokenFile) (string, error
 					file.Path, name)
 			}
 			if !sameHost(file.Host, builtin) {
+				// The environment name and the host are fixed strings here: the
+				// environment matched a built-in one. The file's host is not
+				// repeated, like every other value read from a file.
 				return "", newProfileError(
-					"The profile %q uses environment %q, whose API host is %s, but %s records the host %s. "+
+					"The profile %q uses environment %q, whose API host is %s, but %s records a different host. "+
 						"Change the profile's environment, or fix that file.",
-					name, environment, builtin, file.Path, file.Host)
+					name, environment, builtin, file.Path)
 			}
 		}
 		return builtin, nil
@@ -358,10 +379,13 @@ func profileHost(name, environment string, file profileTokenFile) (string, error
 	// Any other environment's host comes from the token file, so the file must
 	// exist even when the token itself came from the environment.
 	if !file.Exists {
+		// The environment's own value is not repeated: it is free text from
+		// config.yaml, and a pasted token lands in that slot too. The built-in
+		// names are fixed strings, so they stand in for it.
 		return "", newProfileError(
-			"The profile %q uses environment %q, which is not a built-in Anyscale environment, so its host must come from %s, and that file does not exist. "+
+			"The profile %q sets an environment that is not one of Anyscale's built-in environments (%s), so its API host must come from %s, and that file does not exist. "+
 				"Create it holding a \"cli_token\" and the \"host\" it belongs to, or set an ANYSCALE_TOKEN__ variable for that profile.",
-			name, environment, file.Path)
+			name, builtinEnvironmentNames(), file.Path)
 	}
 	if !isProfileOrigin(file.Host) {
 		return "", newProfileError(
@@ -384,22 +408,20 @@ func profileAPIURL(selection *profileSelection, apiURL, apiURLSource string) (st
 	if sameHost(apiURL, selection.Host) {
 		return apiURL, apiURLSource, nil
 	}
-	return "", "", newProfileError(
-		"The profile %q uses the API host %s, but %s sets %s. "+
-			"Remove that setting to use the profile's host, or set it to %s.",
-		selection.Name, selection.Host, apiURLSettingName(apiURLSource), hostSettingForError(apiURL), selection.Host)
-}
-
-// hostSettingForError describes a host setting's value for an error message. A
-// bare origin is repeated as it stands; anything else is described instead of
-// quoted, because an api_url or host variable can carry a password, a query
-// string or a secret in its path, and a diagnostic outlives the configuration
-// it came from.
-func hostSettingForError(raw string) string {
-	if isBareOrigin(raw) {
-		return raw
+	// Neither address is repeated. The setting's value comes from the provider
+	// block or an environment variable, and a token file's host is a value read
+	// from a file; a diagnostic outlives both, and lands in CI logs. Only a
+	// built-in environment's host is a fixed string here.
+	if selection.HostIsBuiltin {
+		return "", "", newProfileError(
+			"The profile %q uses the API host %s, but %s sets a different address. "+
+				"Remove that setting to use the profile's host, or set it to %s.",
+			selection.Name, selection.Host, apiURLSettingName(apiURLSource), selection.Host)
 	}
-	return "a different address"
+	return "", "", newProfileError(
+		"The profile %q takes its API host from its token file, but %s sets a different address. "+
+			"Remove that setting to use the profile's host, or set it to the host that file records.",
+		selection.Name, apiURLSettingName(apiURLSource))
 }
 
 // isBareOrigin reports whether raw is an http(s) origin with no credentials,

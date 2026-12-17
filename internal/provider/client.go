@@ -275,7 +275,9 @@ func resolveLegacyAuthToken(ctx context.Context) (token, source string, err erro
 
 	var creds Credentials
 	if err := json.Unmarshal(data, &creds); err != nil {
-		return "", "", fmt.Errorf("failed to parse credentials file: %w", err)
+		// No parser detail: encoding/json quotes a character from the file, and
+		// this file holds a token. The same rule as the profile token files.
+		return "", "", fmt.Errorf("the file is not valid JSON")
 	}
 
 	// Try cli_token first, then fall back to token

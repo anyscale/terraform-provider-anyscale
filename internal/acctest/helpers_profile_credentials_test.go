@@ -115,9 +115,16 @@ func TestGetTestClientRefusesDisagreeingHostSetting(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error when ANYSCALE_API_URL disagrees with the profile's host")
 	}
-	for _, want := range []string{"ANYSCALE_API_URL", "http://127.0.0.1:9", "http://127.0.0.1:10"} {
+	for _, want := range []string{"ANYSCALE_API_URL", "token file", "a different address"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+	// Neither address is repeated: one is a value read from the token file, the
+	// other from an environment variable.
+	for _, unwanted := range []string{"http://127.0.0.1:9", "http://127.0.0.1:10"} {
+		if strings.Contains(err.Error(), unwanted) {
+			t.Errorf("error must not echo %q, got: %s", unwanted, err)
 		}
 	}
 }

@@ -234,11 +234,14 @@ func TestResolveProfile(t *testing.T) {
 			wantName: "local", wantToken: "local-token", wantHost: "http://localhost:8080",
 		},
 		{
+			// The file's host is a value read from a file, so it is not repeated;
+			// the built-in environment's name and host are fixed strings.
 			name:       "built-in environment with a different host in the token file is an error",
 			configYAML: strPtr(profileConfigYAML("prod", "aws-production", false)),
 			tokenFiles: map[string]string{"prod": prodTokenFileJSON("prod-token", "https://console.azure.anyscale.com")},
 			explicit:   "prod", explicitSource: "the `profile` argument",
-			wantErr: []string{"aws-production", "https://console.anyscale.com", "https://console.azure.anyscale.com"},
+			wantErr:    []string{"aws-production", "https://console.anyscale.com", ".anyscale/tokens/prod.json"},
+			notWantErr: []string{"console.azure.anyscale.com"},
 		},
 		{
 			name:       "a host with a path is not an origin, and is not echoed",
@@ -560,20 +563,49 @@ func TestProfileAPIURL(t *testing.T) {
 		}
 	}
 
-	// A different host is an error naming the setting and both hosts.
-	_, _, err = profileAPIURL(selection, "https://console.azure.anyscale.com", "ANYSCALE_HOST")
+	// A different host is an error naming the setting and, for a built-in
+	// environment, the profile's host — both fixed strings. The setting's own
+	// value is never repeated: it comes from the provider block or an
+	// environment variable, and a diagnostic outlives both.
+	builtin := &profileSelection{Name: "prod", Token: "prod-token", Host: "https://console.anyscale.com", HostIsBuiltin: true}
+
+	_, _, err = profileAPIURL(builtin, "https://console.azure.anyscale.com", "ANYSCALE_HOST")
 	if err == nil {
 		t.Fatal("want an error for a host setting that disagrees with the profile")
 	}
-	for _, want := range []string{"ANYSCALE_HOST", "https://console.azure.anyscale.com", "https://console.anyscale.com"} {
+	for _, want := range []string{"ANYSCALE_HOST", "https://console.anyscale.com", "a different address"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error should mention %q, got: %s", want, err)
 		}
 	}
+	if strings.Contains(err.Error(), "console.azure.anyscale.com") {
+		t.Errorf("error must not repeat the setting's value, got: %s", err)
+	}
 
-	_, _, err = profileAPIURL(selection, "https://console.azure.anyscale.com", "provider configuration")
+	_, _, err = profileAPIURL(builtin, "https://console.azure.anyscale.com", "provider configuration")
 	if err == nil || !strings.Contains(err.Error(), "`api_url` argument") {
 		t.Errorf("api_url conflict should name the argument, got: %v", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "console.azure.anyscale.com") {
+		t.Errorf("api_url conflict must not repeat the argument's value, got: %s", err)
+	}
+
+	// A profile whose host came from its token file: neither address is
+	// repeated, because both are values read from configuration.
+	fromFile := &profileSelection{Name: "local", Host: "https://sk_live_file_host.example.invalid"}
+	_, _, err = profileAPIURL(fromFile, "https://other.example.invalid", "ANYSCALE_API_URL")
+	if err == nil {
+		t.Fatal("want an error for a host setting that disagrees with a profile's token-file host")
+	}
+	for _, want := range []string{"ANYSCALE_API_URL", "token file", "a different address"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+	for _, unwanted := range []string{"sk_live_file_host", "other.example.invalid"} {
+		if strings.Contains(err.Error(), unwanted) {
+			t.Errorf("error must not echo %q, got: %s", unwanted, err)
+		}
 	}
 
 	// A setting that carries credentials, a query string or a path is described
@@ -583,7 +615,7 @@ func TestProfileAPIURL(t *testing.T) {
 		{"https://example.invalid/sk_live_secret", "sk_live_secret"},
 		{"https://example.invalid?token=sk_live_secret", "sk_live_secret"},
 	} {
-		_, _, err := profileAPIURL(selection, secret.setting, "ANYSCALE_API_URL")
+		_, _, err := profileAPIURL(builtin, secret.setting, "ANYSCALE_API_URL")
 		if err == nil {
 			t.Fatalf("%q: want a conflict error", secret.setting)
 		}

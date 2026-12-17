@@ -280,7 +280,12 @@ func TestConfigure_ProfileHostConflict(t *testing.T) {
 
 	res := runConfigureWith(t, nil, "https://console.azure.anyscale.com", "prod")
 	detail := requireOneError(t, res, "Invalid Anyscale Profile")
-	requireContainsAll(t, detail, "`api_url` argument", "https://console.azure.anyscale.com", "https://console.anyscale.com")
+	// The profile's built-in host is a fixed string, so it may be named; the
+	// api_url value is configuration, so it may not.
+	requireContainsAll(t, detail, "`api_url` argument", "https://console.anyscale.com", "a different address")
+	if strings.Contains(detail, "console.azure.anyscale.com") {
+		t.Errorf("diagnostic echoed the api_url value: %s", detail)
+	}
 	if res.client != nil {
 		t.Error("no client should be built from a conflicting host")
 	}
@@ -316,6 +321,158 @@ func TestConfigure_ProfileFileParseDetailNotEchoed(t *testing.T) {
 	requireContainsAll(t, detail, "duplicate key", ".anyscale/config.yaml")
 	if strings.Contains(detail, "sk_live_secret") {
 		t.Fatalf("diagnostic echoed a key from the file: %s", detail)
+	}
+}
+
+// A diagnostic outlives the configuration it came from: it is printed to the
+// terminal, pasted into a ticket and kept in CI logs. So no diagnostic in the
+// credential path may repeat a value read from config.yaml, a token file or an
+// environment variable. Only the profile NAME after it passes the name rule,
+// the built-in environment names and hosts, the fixed setting names and file
+// paths may appear. Each row plants a secret-looking value in one input and
+// requires that no diagnostic repeat it.
+func TestConfigure_DiagnosticsNeverEchoConfigValues(t *testing.T) {
+	cases := []struct {
+		name          string
+		configYAML    *string
+		tokenFiles    map[string]string
+		credentials   *string
+		env           map[string]string
+		profile       any
+		apiURL        any
+		secret        string
+		wantSummary   string
+		wantDetail    []string
+		notWantDetail []string
+	}{
+		{
+			// The environment's value is free text from config.yaml, and a token
+			// pasted into that slot is the case this guards.
+			name:        "environment value",
+			configYAML:  strPtr("profiles:\n  prod:\n    environment: sk_live_env_value\n"),
+			env:         map[string]string{"ANYSCALE_TOKEN__PROD": "env-token"},
+			profile:     "prod",
+			secret:      "sk_live_env_value",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"not one of Anyscale's built-in environments", "aws-production", ".anyscale/tokens/prod.json"},
+		},
+		{
+			name:        "token-file host behind a built-in environment",
+			configYAML:  strPtr(profileConfigYAML("prod", "aws-production", false)),
+			tokenFiles:  map[string]string{"prod": prodTokenFileJSON("prod-token", "https://sk_live_host_value.example.invalid")},
+			profile:     "prod",
+			secret:      "sk_live_host_value",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"aws-production", "records a different host"},
+		},
+		{
+			name:          "token-file host in a host conflict",
+			configYAML:    strPtr(profileConfigYAML("local", "staging", false)),
+			tokenFiles:    map[string]string{"local": prodTokenFileJSON("local-token", "https://sk_live_file_host.example.invalid")},
+			apiURL:        "https://other.example.invalid",
+			profile:       "local",
+			secret:        "sk_live_file_host",
+			wantSummary:   "Invalid Anyscale Profile",
+			wantDetail:    []string{"`api_url` argument", "token file", "a different address"},
+			notWantDetail: []string{"other.example.invalid"},
+		},
+		{
+			// The setting's value is an environment variable's, so it is never
+			// repeated even when it is a bare origin.
+			name:        "host setting from an environment variable",
+			configYAML:  strPtr(profileConfigYAML("prod", "aws-production", false)),
+			tokenFiles:  map[string]string{"prod": prodTokenFileJSON("prod-token", "https://console.anyscale.com")},
+			env:         map[string]string{"ANYSCALE_HOST": "https://sk_live_api_host.example.invalid"},
+			profile:     "prod",
+			secret:      "sk_live_api_host",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"ANYSCALE_HOST", "a different address"},
+		},
+		{
+			name:        "token-file cli_token",
+			configYAML:  strPtr(profileConfigYAML("local", "staging", false)),
+			tokenFiles:  map[string]string{"local": prodTokenFileJSON("sk_live_token_value", "http://localhost:8080")},
+			apiURL:      "https://other.example.invalid",
+			profile:     "local",
+			secret:      "sk_live_token_value",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"a different address"},
+		},
+		{
+			name:        "malformed token file",
+			configYAML:  strPtr(profileConfigYAML("prod", "aws-production", false)),
+			tokenFiles:  map[string]string{"prod": `{"cli_token": "sk_live_token_json"`},
+			profile:     "prod",
+			secret:      "sk_live_token_json",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"not valid JSON", ".anyscale/tokens/prod.json"},
+		},
+		{
+			// An invalid name fails the rule, so it is never echoed; the planted
+			// value carries a dot so that it fails.
+			name:        "default_profile value",
+			configYAML:  strPtr("profiles:\n  prod:\n    environment: aws-production\ndefault_profile: sk_live.default_profile\n"),
+			secret:      "sk_live.default_profile",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"default_profile", "not a valid profile name"},
+		},
+		{
+			name:        "profile argument value",
+			profile:     "sk_live.profile_argument",
+			secret:      "sk_live.profile_argument",
+			wantSummary: "Invalid Anyscale Profile",
+			wantDetail:  []string{"the `profile` argument", "not a valid profile name"},
+		},
+		{
+			// A credentials file is a token file too: encoding/json quotes a
+			// character out of it, so its parser detail is left out.
+			name:          "credentials file",
+			credentials:   strPtr(`{"cli_token": sk_live_credentials_value}`),
+			secret:        "sk_live_credentials_value",
+			wantSummary:   "Invalid Anyscale Credentials File",
+			wantDetail:    []string{"could not be used", "not valid JSON"},
+			notWantDetail: []string{"invalid character"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolateProfileEnv(t)
+			for key, value := range tc.env {
+				t.Setenv(key, value)
+			}
+			if tc.configYAML != nil {
+				writeProfileFileUnder(t, home, ".anyscale/config.yaml", *tc.configYAML)
+			}
+			if tc.credentials != nil {
+				writeProfileFileUnder(t, home, ".anyscale/credentials.json", *tc.credentials)
+			}
+			for name, content := range tc.tokenFiles {
+				writeProfileFileUnder(t, home, ".anyscale/tokens/"+name+".json", content)
+			}
+
+			res := runConfigureWith(t, nil, tc.apiURL, tc.profile)
+			// The positive control: the intended path is the one that failed, so
+			// a silently different error cannot pass this row.
+			detail := requireOneError(t, res, tc.wantSummary)
+			requireContainsAll(t, detail, tc.wantDetail...)
+
+			var all strings.Builder
+			for _, d := range res.resp.Diagnostics {
+				all.WriteString(d.Summary())
+				all.WriteString("\n")
+				all.WriteString(d.Detail())
+				all.WriteString("\n")
+			}
+			if strings.Contains(all.String(), tc.secret) {
+				t.Errorf("a diagnostic repeated the value %q:\n%s", tc.secret, all.String())
+			}
+			for _, unwanted := range tc.notWantDetail {
+				if strings.Contains(all.String(), unwanted) {
+					t.Errorf("a diagnostic repeated %q:\n%s", unwanted, all.String())
+				}
+			}
+		})
 	}
 }
 
