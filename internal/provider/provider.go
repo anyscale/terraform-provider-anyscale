@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -35,8 +36,9 @@ type AnyscaleProvider struct {
 
 // AnyscaleProviderModel describes the provider data model.
 type AnyscaleProviderModel struct {
-	ApiUrl types.String `tfsdk:"api_url"`
-	Token  types.String `tfsdk:"token"`
+	ApiUrl  types.String `tfsdk:"api_url"`
+	Token   types.String `tfsdk:"token"`
+	Profile types.String `tfsdk:"profile"`
 }
 
 // NewFramework returns a new Framework provider instance.
@@ -75,7 +77,11 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 			"token": schema.StringAttribute{
 				Optional:            true,
 				Sensitive:           true,
-				MarkdownDescription: "The Anyscale API token. Falls back to the ANYSCALE_CLI_TOKEN environment variable, then ~/.anyscale/credentials.json; an empty value counts as unset. Must be known at plan time. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate one.",
+				MarkdownDescription: "The Anyscale API token. When unset, the provider resolves a token as described in [Authentication](#authentication); an empty value counts as unset. Must be known at plan time. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate one.",
+			},
+			"profile": schema.StringAttribute{
+				Optional:            true,
+				MarkdownDescription: "The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. A profile supplies both the token and the API host, so a host setting (`api_url` or an `ANYSCALE_*` variable) that disagrees with it is an error. Falls back to the `ANYSCALE_PROFILE` environment variable; an empty value counts as unset. Cannot be combined with `token` or `ANYSCALE_CLI_TOKEN`. Must be known at plan time.",
 			},
 		},
 	}
@@ -87,14 +93,17 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 // different problem and gets its own summary.
 func addMissingCredentialsError(diags *diag.Diagnostics, err error) {
 	credentialsPath, _ := credentialsFilePath()
+	profilePath, _ := profileConfigPath()
 	if errors.Is(err, errCredentialsFileNotFound) {
 		diags.AddAttributeError(
 			path.Root("token"),
 			"No Anyscale API Token Found",
 			"The provider looked for an API token in these places, in order, and found none:\n"+
 				"  1. the `token` argument of the provider block (unset or empty)\n"+
-				"  2. the ANYSCALE_CLI_TOKEN environment variable (unset or empty)\n"+
-				"  3. the credentials file "+credentialsPath+" (does not exist)\n"+
+				"  2. the `profile` argument or the ANYSCALE_PROFILE environment variable (unset or empty)\n"+
+				"  3. the ANYSCALE_CLI_TOKEN environment variable (unset or empty)\n"+
+				"  4. the default profile in "+profilePath+" (no such file, or it defines no profile)\n"+
+				"  5. the credentials file "+credentialsPath+" (does not exist)\n"+
 				"Set one of them, or run `anyscale login` to create the credentials file. "+
 				"See https://docs.anyscale.com/auth/api-keys to generate an API key.",
 		)
@@ -106,6 +115,37 @@ func addMissingCredentialsError(diags *diag.Diagnostics, err error) {
 		"No token was given in the `token` argument or ANYSCALE_CLI_TOKEN, and the credentials file "+credentialsPath+
 			" could not be used: "+err.Error()+". Fix or remove the file, set ANYSCALE_CLI_TOKEN, or run `anyscale login` again.",
 	)
+}
+
+// explicitProfileSources names the sources, other than `token`, that selected a
+// profile explicitly, for the conflict error. Values are never included: an
+// invalid profile value is often a pasted token.
+func explicitProfileSources(configured string) []string {
+	var sources []string
+	if configured != "" {
+		sources = append(sources, "the `profile` argument")
+	}
+	if os.Getenv(profileEnvVar) != "" {
+		sources = append(sources, profileEnvVar)
+	}
+	return sources
+}
+
+// profileErrorPath is where a profile resolution failure belongs: on `profile`
+// when a profile was selected explicitly, else on `token`, where a reader looks
+// when no token was given.
+func profileErrorPath(explicit bool) path.Path {
+	if explicit {
+		return path.Root("profile")
+	}
+	return path.Root("token")
+}
+
+// addProfileError reports a profile that could not be used. The detail names
+// the file and the fix; the profile package never puts a token or an invalid
+// profile value into an error.
+func addProfileError(diags *diag.Diagnostics, at path.Path, err error) {
+	diags.AddAttributeError(at, "Invalid Anyscale Profile", err.Error())
 }
 
 // Configure prepares a Anyscale API client for data sources and resources.
@@ -138,25 +178,64 @@ func (p *AnyscaleProvider) Configure(ctx context.Context, req provider.Configure
 				"(or run `anyscale login`) instead.",
 		)
 	}
+	if config.Profile.IsUnknown() {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("profile"),
+			"Unknown Anyscale Profile",
+			"The provider cannot be configured because `profile` is not known until apply. "+
+				"Set it to a profile name known at plan time, or leave it out and set the ANYSCALE_PROFILE environment variable instead.",
+		)
+	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	apiURL, apiURLSource := resolveAPIURL(config.ApiUrl.ValueString())
 
-	// Get token from config, environment, or credentials file. An empty
-	// `token = ""` counts as unset, like api_url, so a module that passes
-	// through an empty variable falls back to the other sources.
+	// An explicit profile selection was made by the `profile` argument or the
+	// ANYSCALE_PROFILE variable. Failures of such a selection belong on
+	// `profile`; failures of the implicit default profile belong on `token`,
+	// which is where a reader looks when no token was given.
+	explicitProfile := config.Profile.ValueString() != "" || os.Getenv(profileEnvVar) != ""
+
+	// Get the token from the `token` argument, a profile, or the legacy sources
+	// (ANYSCALE_CLI_TOKEN, then credentials.json). An empty `token = ""` counts
+	// as unset, like api_url, so a module that passes through an empty variable
+	// falls back to the other sources. Only a profile also supplies the host.
 	var token, tokenSource string
 	if config.Token.ValueString() != "" {
+		// A profile would name a second identity, so this is an error rather
+		// than a silent precedence rule.
+		if sources := explicitProfileSources(config.Profile.ValueString()); len(sources) > 0 {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("token"),
+				"Conflicting Anyscale Credentials",
+				"The `token` argument is set, and so is "+strings.Join(sources, " and ")+". "+
+					"The provider takes its token from `token` or from a profile, not both: remove one of them.",
+			)
+			return
+		}
 		token = config.Token.ValueString()
 		tokenSource = "provider configuration"
 	} else {
-		var err error
-		token, tokenSource, err = resolveAuthToken(ctx)
+		selection, err := resolveProfile(ctx, config.Profile.ValueString(), "the `profile` argument")
 		if err != nil {
-			addMissingCredentialsError(&resp.Diagnostics, err)
+			addProfileError(&resp.Diagnostics, profileErrorPath(explicitProfile), err)
 			return
+		}
+		if selection != nil {
+			token, tokenSource = selection.Token, selection.TokenSource
+			apiURL, apiURLSource, err = profileAPIURL(selection, apiURL, apiURLSource)
+			if err != nil {
+				addProfileError(&resp.Diagnostics, path.Root("profile"), err)
+				return
+			}
+		} else {
+			token, tokenSource, err = resolveLegacyAuthToken(ctx)
+			if err != nil {
+				addMissingCredentialsError(&resp.Diagnostics, err)
+				return
+			}
 		}
 	}
 

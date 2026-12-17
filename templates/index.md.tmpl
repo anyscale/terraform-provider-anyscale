@@ -31,11 +31,19 @@ and provider versions and the relevant logs.
 The provider resolves an API token in the following order:
 
 1. The `token` argument in the `provider` block above.
-2. The `ANYSCALE_CLI_TOKEN` environment variable.
-3. `~/.anyscale/credentials.json` (the same file the Anyscale CLI writes on `anyscale login`).
+2. The `profile` argument, or the `ANYSCALE_PROFILE` environment variable.
+3. The `ANYSCALE_CLI_TOKEN` environment variable.
+4. The default profile in `~/.anyscale/config.yaml`.
+5. `~/.anyscale/credentials.json` (the same file the Anyscale CLI writes on `anyscale login`).
 
-The first one found wins; later methods are only checked if earlier ones are unset. See the
-[Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate a token.
+The first one found wins; later methods are only checked if earlier ones are unset. A profile holds
+a token and the API host it belongs to, and sets both; a host setting (`api_url`, `ANYSCALE_API_URL`,
+`ANYSCALE_API_HOST` or `ANYSCALE_HOST`) that disagrees with the profile's host is an error, so the
+token is never sent to another host. `profile` cannot be combined with `token` or
+`ANYSCALE_CLI_TOKEN`.
+
+See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to
+generate a token.
 
 ## Quick Start
 

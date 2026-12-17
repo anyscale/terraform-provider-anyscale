@@ -1,0 +1,571 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"gopkg.in/yaml.v3"
+)
+
+// Named Anyscale CLI profiles: a profile in ~/.anyscale/config.yaml names an
+// environment, and its token lives in ~/.anyscale/tokens/<name>.json (or in
+// ANYSCALE_TOKEN__<NAME>). Selecting a profile supplies both the token and the
+// API host it belongs to, so a token never travels to a host it was not issued
+// for.
+//
+// This mirrors the Anyscale CLI's profile resolution (profile_resolver.resolve,
+// _select and _profile_host in the CLI's _private/profile_resolver.py, and the
+// store in _private/profiles.py) so the provider authenticates exactly as the
+// CLI does. Where the CLI's behavior is not released yet, this provider errs
+// instead of guessing: an error can be relaxed later, a silent wrong choice
+// cannot be taken back.
+
+const (
+	// profileEnvVar names a profile explicitly, like the CLI's PROFILE_ENV_VAR.
+	profileEnvVar = "ANYSCALE_PROFILE"
+
+	// profileTokenEnvVarPrefix prefixes the per-profile token variable,
+	// ANYSCALE_TOKEN__<NAME>.
+	profileTokenEnvVarPrefix = "ANYSCALE_TOKEN__"
+)
+
+// builtinEnvironmentHosts mirrors the CLI's BUILTIN_ENVIRONMENT_HOSTS: the
+// environments whose API host is known without reading a token file.
+var builtinEnvironmentHosts = map[string]string{
+	"aws-production":   "https://console.anyscale.com",
+	"azure-production": "https://console.azure.anyscale.com",
+}
+
+// profileNameRE is the CLI's profile name rule (_PROFILE_NAME). Lowercase only,
+// because a profile name is also a file name and macOS and Windows file systems
+// ignore case.
+var profileNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+const profileNameRule = "1 to 64 lowercase letters, digits, '-' or '_', starting with a letter or a digit"
+
+// profileSelection is a resolved profile: the token to authenticate with and
+// the host that token belongs to.
+type profileSelection struct {
+	Name        string
+	Token       string
+	Host        string
+	TokenSource string
+}
+
+// profileError is an error whose message is written for the practitioner: it
+// names the file and the fix, so Configure shows it in the diagnostic unchanged.
+// It is a type rather than fmt.Errorf because these messages are sentences.
+type profileError struct {
+	message string
+}
+
+func (e *profileError) Error() string { return e.message }
+
+func newProfileError(format string, args ...any) error {
+	return &profileError{message: fmt.Sprintf(format, args...)}
+}
+
+// profileDefinition is one profile of config.yaml. Only environment is read;
+// org, cloud and project do not affect authentication.
+type profileDefinition struct {
+	environment string
+}
+
+// profileConfig is a parsed ~/.anyscale/config.yaml.
+type profileConfig struct {
+	path           string
+	exists         bool
+	profiles       map[string]profileDefinition
+	defaultProfile string
+}
+
+// profileTokenFile is one profile's ~/.anyscale/tokens/<name>.json.
+type profileTokenFile struct {
+	Path   string
+	Exists bool
+	Token  string
+	Host   string
+}
+
+// anyscaleHomePath returns a path under ~/.anyscale.
+func anyscaleHomePath(elem ...string) (string, error) {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("failed to get user home directory: %w", err)
+	}
+	return filepath.Join(append([]string{homeDir, ".anyscale"}, elem...)...), nil
+}
+
+func profileConfigPath() (string, error) {
+	return anyscaleHomePath("config.yaml")
+}
+
+func profileTokenPath(name string) (string, error) {
+	return anyscaleHomePath("tokens", name+".json")
+}
+
+// validProfileName reports whether name is a valid profile name.
+func validProfileName(name string) bool {
+	return profileNameRE.MatchString(name)
+}
+
+// profileTokenEnvVar is the environment variable that can hold a profile's
+// token: the profile name upper-cased, with '-' replaced by '_'.
+func profileTokenEnvVar(name string) string {
+	return profileTokenEnvVarPrefix + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+}
+
+// resolveProfile resolves the profile selected for this provider configuration,
+// or nil when no profile applies and the legacy sources (ANYSCALE_CLI_TOKEN,
+// then credentials.json) should be used instead.
+//
+// explicitName is the provider block's `profile` argument and explicitSource
+// names that argument in errors. Precedence, matching the CLI:
+//
+//  1. an explicit profile (the argument, else ANYSCALE_PROFILE), which is an
+//     error when ANYSCALE_CLI_TOKEN is also set;
+//  2. ANYSCALE_CLI_TOKEN, which wins silently over an implicit default profile;
+//  3. an implicit profile, only when config.yaml defines at least one: a
+//     `.anyscale/profile` pin is an error in this version, so the default
+//     profile is next;
+//  4. no profile.
+func resolveProfile(ctx context.Context, explicitName, explicitSource string) (*profileSelection, error) {
+	name, selectedBy, err := selectProfileName(explicitName, explicitSource)
+	if err != nil {
+		return nil, err
+	}
+
+	if name != "" {
+		// Mirror the CLI: an explicit profile plus a token in the environment is
+		// ambiguous about which identity to use, so it is an error.
+		if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
+			return nil, newProfileError(
+				"A profile is selected by %s, and ANYSCALE_CLI_TOKEN is also set. "+
+					"Use one or the other: unset ANYSCALE_CLI_TOKEN to use the profile, or remove the profile selection to use the environment token.",
+				selectedBy)
+		}
+		config, err := loadProfileConfig()
+		if err != nil {
+			return nil, err
+		}
+		return selectProfile(ctx, name, selectedBy, config)
+	}
+
+	// A token in the environment wins silently over the default profile, as in
+	// the CLI. Nothing is read from disk first, so a broken config.yaml does not
+	// block a run that does not need it.
+	if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
+		return nil, nil
+	}
+
+	config, err := loadProfileConfig()
+	if err != nil {
+		return nil, err
+	}
+	if !config.exists || len(config.profiles) == 0 {
+		return nil, nil
+	}
+
+	pin, err := findProfilePin()
+	if err != nil {
+		return nil, err
+	}
+	if pin != "" {
+		return nil, newProfileError(
+			"A profile pin exists at %s, and this version of the provider does not read profile pins yet. "+
+				"Set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want, or delete the pin file.",
+			pin)
+	}
+
+	if config.defaultProfile == "" {
+		return nil, nil
+	}
+	if !validProfileName(config.defaultProfile) {
+		// Never echo it: a name that does not follow the rule is often a pasted
+		// token.
+		return nil, newProfileError(
+			"The default_profile in %s is not a valid profile name. Profile names are %s. "+
+				"Fix that entry, or set `profile` or the ANYSCALE_PROFILE environment variable.",
+			config.path, profileNameRule)
+	}
+	selectedBy = "the default_profile in " + config.path
+	if _, ok := config.profiles[config.defaultProfile]; !ok {
+		return nil, profileNotDefinedError(config.defaultProfile, selectedBy, config)
+	}
+	return selectProfile(ctx, config.defaultProfile, selectedBy, config)
+}
+
+// selectProfileName returns the explicitly selected profile and a description
+// of what selected it, or an empty name when nothing was selected explicitly.
+func selectProfileName(explicitName, explicitSource string) (name, selectedBy string, err error) {
+	if explicitName != "" {
+		if !validProfileName(explicitName) {
+			// Never echo the value: an invalid name is often a pasted token.
+			return "", "", newProfileError(
+				"The value of %s is not a valid profile name. Profile names are %s. "+
+					"Set it to the name of a profile in ~/.anyscale/config.yaml, or remove it and set `token` instead.",
+				explicitSource, profileNameRule)
+		}
+		return explicitName, explicitSource, nil
+	}
+	if envName := os.Getenv(profileEnvVar); envName != "" {
+		if !validProfileName(envName) {
+			return "", "", newProfileError(
+				"The value of %s is not a valid profile name. Profile names are %s. "+
+					"Set it to the name of a profile in ~/.anyscale/config.yaml, or unset it and use `token` instead.",
+				profileEnvVar, profileNameRule)
+		}
+		return envName, profileEnvVar, nil
+	}
+	return "", "", nil
+}
+
+// profileNotDefinedError reports a selected profile that config.yaml does not
+// define, naming the file and what to do about it.
+func profileNotDefinedError(name, selectedBy string, config *profileConfig) error {
+	if !config.exists {
+		return newProfileError(
+			"The profile %q is selected by %s, but %s does not exist. "+
+				"Create it with that profile, choose a defined profile, or set `token` or ANYSCALE_CLI_TOKEN instead.",
+			name, selectedBy, config.path)
+	}
+	return newProfileError(
+		"The profile %q is selected by %s, but %s does not define it. "+
+			"Add it to that file, choose a defined profile, or set `token` or ANYSCALE_CLI_TOKEN instead.",
+		name, selectedBy, config.path)
+}
+
+// selectProfile resolves a defined profile's token and host.
+func selectProfile(ctx context.Context, name, selectedBy string, config *profileConfig) (*profileSelection, error) {
+	definition, ok := config.profiles[name]
+	if !ok {
+		return nil, profileNotDefinedError(name, selectedBy, config)
+	}
+
+	tokenFile, err := readProfileTokenFile(name)
+	if err != nil {
+		return nil, err
+	}
+
+	token, tokenSource, err := profileToken(name, config, tokenFile)
+	if err != nil {
+		return nil, err
+	}
+
+	host, err := profileHost(name, definition.environment, tokenFile)
+	if err != nil {
+		return nil, err
+	}
+
+	tflog.Debug(ctx, "resolved Anyscale profile", map[string]any{
+		"profile":      name,
+		"selected_by":  selectedBy,
+		"token_source": tokenSource,
+		"host":         host,
+	})
+
+	return &profileSelection{Name: name, Token: token, Host: host, TokenSource: tokenSource}, nil
+}
+
+// profileToken returns the profile's token: ANYSCALE_TOKEN__<NAME> when set,
+// else the token file.
+func profileToken(name string, config *profileConfig, file profileTokenFile) (token, source string, err error) {
+	envVar := profileTokenEnvVar(name)
+	if env := os.Getenv(envVar); env != "" {
+		// Two profile names can map to one variable ("my-prof" and "my_prof"
+		// both map to ANYSCALE_TOKEN__MY_PROF). While it is set, that is
+		// ambiguous, so refuse rather than pick one.
+		for other := range config.profiles {
+			if other != name && profileTokenEnvVar(other) == envVar {
+				return "", "", newProfileError(
+					"Two profiles in %s, %q and %q, both map to %s, which is set. "+
+						"Rename one of them, or unset %s.",
+					config.path, name, other, envVar, envVar)
+			}
+		}
+		return env, fmt.Sprintf("profile %q (%s)", name, envVar), nil
+	}
+
+	if file.Exists {
+		return file.Token, fmt.Sprintf("profile %q (%s)", name, file.Path), nil
+	}
+
+	return "", "", newProfileError(
+		"The profile %q has no token: %s is not set and %s does not exist. "+
+			"Set %s, or create %s holding a \"cli_token\" and the \"host\" it belongs to.",
+		name, envVar, file.Path, envVar, file.Path)
+}
+
+// profileHost returns the API host a profile's token belongs to: the known host
+// of a built-in environment, else the token file's host.
+func profileHost(name, environment string, file profileTokenFile) (string, error) {
+	if builtin, ok := builtinEnvironmentHosts[environment]; ok {
+		if file.Exists {
+			if !isProfileOrigin(file.Host) {
+				return "", newProfileError(
+					"The host in %s is not a valid API host. It must be an https:// address with no path, query or credentials. "+
+						"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q instead.",
+					file.Path, name)
+			}
+			if !sameHost(file.Host, builtin) {
+				return "", newProfileError(
+					"The profile %q uses environment %q, whose API host is %s, but %s records the host %s. "+
+						"Change the profile's environment, or fix that file.",
+					name, environment, builtin, file.Path, file.Host)
+			}
+		}
+		return builtin, nil
+	}
+
+	// Any other environment's host comes from the token file, so the file must
+	// exist even when the token itself came from the environment.
+	if !file.Exists {
+		return "", newProfileError(
+			"The profile %q uses environment %q, which is not a built-in Anyscale environment, so its host must come from %s, and that file does not exist. "+
+				"Create it holding a \"cli_token\" and the \"host\" it belongs to, or set an ANYSCALE_TOKEN__ variable for that profile.",
+			name, environment, file.Path)
+	}
+	if !isProfileOrigin(file.Host) {
+		return "", newProfileError(
+			"The host in %s is not a valid API host. It must be an https:// address with no path, query or credentials. "+
+				"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q instead.",
+			file.Path, name)
+	}
+	return file.Host, nil
+}
+
+// profileAPIURL returns the API URL to use when a profile supplies the token.
+// apiURLSource is resolveAPIURL's source: "default" means no host setting is
+// set, so the profile's host wins. A setting that names a different host is an
+// error, because sending the profile's token there is the failure profiles
+// exist to prevent.
+func profileAPIURL(selection *profileSelection, apiURL, apiURLSource string) (string, string, error) {
+	if apiURLSource == "default" {
+		return selection.Host, "profile " + selection.Name, nil
+	}
+	if sameHost(apiURL, selection.Host) {
+		return apiURL, apiURLSource, nil
+	}
+	return "", "", newProfileError(
+		"The profile %q uses the API host %s, but %s sets it to %s. "+
+			"Remove that setting to use the profile's host, or set it to %s.",
+		selection.Name, selection.Host, apiURLSettingName(apiURLSource), apiURL, selection.Host)
+}
+
+// apiURLSettingName names the host setting that resolveAPIURL found.
+func apiURLSettingName(source string) string {
+	if source == "provider configuration" {
+		return "the `api_url` argument"
+	}
+	return source
+}
+
+// sameHost compares two API hosts the way the CLI's same_host does: case
+// insensitive, ignoring trailing slashes.
+func sameHost(a, b string) bool {
+	return strings.EqualFold(strings.TrimRight(a, "/"), strings.TrimRight(b, "/"))
+}
+
+// isProfileOrigin reports whether raw is a bare API origin: https, or http for
+// a loopback host, with no path, query, fragment or userinfo.
+func isProfileOrigin(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if u.Path != "" && u.Path != "/" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return true
+	case "http":
+		host := u.Hostname()
+		if host == "localhost" {
+			return true
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+			return true
+		}
+	}
+	return false
+}
+
+// loadProfileConfig reads and validates ~/.anyscale/config.yaml. A missing file
+// is not an error; exists reports whether there was one.
+func loadProfileConfig() (*profileConfig, error) {
+	path, err := profileConfigPath()
+	if err != nil {
+		return nil, err
+	}
+	config := &profileConfig{path: path, profiles: map[string]profileDefinition{}}
+
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return config, nil
+	}
+	if err != nil {
+		return nil, newProfileError("The profile file %s could not be read: %v. Fix its permissions, or remove it.", path, err)
+	}
+	config.exists = true
+
+	profiles, defaultProfile, err := parseProfileConfig(data)
+	if err != nil {
+		return nil, newProfileError("%s is not valid: %v. Fix or remove the file.", path, err)
+	}
+	config.profiles = profiles
+	config.defaultProfile = defaultProfile
+	return config, nil
+}
+
+// parseProfileConfig validates a parsed config.yaml the way the CLI's
+// _config_problem does. Problems never quote a profile name that failed the
+// name rule, because such a value is often a pasted token.
+func parseProfileConfig(data []byte) (profiles map[string]profileDefinition, defaultProfile string, err error) {
+	var raw any
+	if unmarshalErr := yaml.Unmarshal(data, &raw); unmarshalErr != nil {
+		return nil, "", newProfileError("it is not valid YAML: %v", unmarshalErr)
+	}
+	if raw == nil {
+		return map[string]profileDefinition{}, "", nil
+	}
+	root, ok := raw.(map[string]any)
+	if !ok {
+		return nil, "", errors.New("the file must be a mapping")
+	}
+
+	if value, present := root["default_profile"]; present && value != nil {
+		name, ok := value.(string)
+		if !ok {
+			return nil, "", errors.New("'default_profile' must be a string")
+		}
+		defaultProfile = name
+	}
+
+	profiles = map[string]profileDefinition{}
+	value, present := root["profiles"]
+	if !present {
+		return profiles, defaultProfile, nil
+	}
+	entries, ok := value.(map[string]any)
+	if !ok {
+		return nil, "", errors.New("'profiles' must be a mapping")
+	}
+	for name, rawProfile := range entries {
+		if !validProfileName(name) {
+			return nil, "", newProfileError("a profile name is not valid; profile names are %s", profileNameRule)
+		}
+		profile, ok := rawProfile.(map[string]any)
+		if !ok {
+			return nil, "", newProfileError("profile %q must be a mapping", name)
+		}
+		environment, present := profile["environment"]
+		if !present {
+			return nil, "", newProfileError("profile %q has no 'environment'", name)
+		}
+		environmentName, ok := environment.(string)
+		if !ok {
+			return nil, "", newProfileError("'environment' of profile %q must be a string", name)
+		}
+		for _, field := range []string{"org", "cloud", "project"} {
+			if value, present := profile[field]; present {
+				if _, ok := value.(string); !ok {
+					return nil, "", newProfileError("%q of profile %q must be a string", field, name)
+				}
+			}
+		}
+		profiles[name] = profileDefinition{environment: environmentName}
+	}
+	return profiles, defaultProfile, nil
+}
+
+// readProfileTokenFile reads and validates ~/.anyscale/tokens/<name>.json. A
+// missing file is not an error; exists reports whether there was one. Neither
+// error message quotes a value from the file.
+func readProfileTokenFile(name string) (profileTokenFile, error) {
+	path, err := profileTokenPath(name)
+	if err != nil {
+		return profileTokenFile{}, err
+	}
+	file := profileTokenFile{Path: path}
+
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return file, nil
+	}
+	if err != nil {
+		return file, newProfileError("The token file %s could not be read: %v. Fix its permissions, or set %s.", path, err, profileTokenEnvVar(name))
+	}
+	file.Exists = true
+
+	var raw any
+	if unmarshalErr := json.Unmarshal(data, &raw); unmarshalErr != nil {
+		return file, newProfileError("%s is not valid JSON: %v. Fix or remove the file, or set %s.", path, unmarshalErr, profileTokenEnvVar(name))
+	}
+	fields, ok := raw.(map[string]any)
+	if !ok {
+		return file, newProfileError("%s must hold the strings 'cli_token' and 'host'. Fix or remove the file, or set %s.", path, profileTokenEnvVar(name))
+	}
+	token, tokenOK := fields["cli_token"].(string)
+	host, hostOK := fields["host"].(string)
+	if !tokenOK || !hostOK {
+		return file, newProfileError("%s must hold the strings 'cli_token' and 'host'. Fix or remove the file, or set %s.", path, profileTokenEnvVar(name))
+	}
+	file.Token = token
+	file.Host = host
+	return file, nil
+}
+
+// findProfilePin returns the path of the `.anyscale/profile` pin that the CLI
+// would honor walking up from the working directory, or "" when there is none.
+// $HOME itself is skipped, as the CLI skips it.
+func findProfilePin() (string, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", newProfileError("The working directory could not be determined, so the provider could not check for an .anyscale/profile pin: %v", err)
+	}
+	home, _ := os.UserHomeDir()
+
+	for {
+		if home == "" || filepath.Clean(dir) != filepath.Clean(home) {
+			candidate := filepath.Join(dir, ".anyscale", "profile")
+			isPin, err := readProfilePin(candidate)
+			if err != nil {
+				return "", err
+			}
+			if isPin {
+				return candidate, nil
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", nil
+		}
+		dir = parent
+	}
+}
+
+// readProfilePin reports whether path is a pin the CLI would honor: a regular
+// file that is not a symlink, at most 256 bytes, holding one valid profile
+// name. Anything else is not a pin and is left alone.
+func readProfilePin(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 256 {
+		return false, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, newProfileError("A profile pin exists at %s but could not be read: %v. Delete it, or set `profile` or ANYSCALE_PROFILE.", path, err)
+	}
+	return validProfileName(strings.TrimSpace(string(data))), nil
+}

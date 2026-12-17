@@ -117,10 +117,25 @@ func GetAuthToken() (string, error) {
 	return token, err
 }
 
-// resolveAuthToken is GetAuthToken plus the source the token came from. A
-// missing credentials file wraps errCredentialsFileNotFound; any other error
-// means a file was found but could not be used.
+// resolveAuthToken is GetAuthToken plus the source the token came from. It
+// resolves a named profile first, so acceptance tests authenticate exactly as
+// the provider does. A missing credentials file wraps
+// errCredentialsFileNotFound; any other error means a file was found but could
+// not be used.
 func resolveAuthToken(ctx context.Context) (token, source string, err error) {
+	selection, err := resolveProfile(ctx, "", "")
+	if err != nil {
+		return "", "", err
+	}
+	if selection != nil {
+		return selection.Token, selection.TokenSource, nil
+	}
+	return resolveLegacyAuthToken(ctx)
+}
+
+// resolveLegacyAuthToken resolves the token sources that predate profiles:
+// ANYSCALE_CLI_TOKEN, then ~/.anyscale/credentials.json.
+func resolveLegacyAuthToken(ctx context.Context) (token, source string, err error) {
 	// First, try to get token from environment variable
 	if token := os.Getenv("ANYSCALE_CLI_TOKEN"); token != "" {
 		return token, tokenSourceEnv, nil

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -27,6 +29,13 @@ type configureResult struct {
 
 func runConfigure(t *testing.T, token, apiURL any) configureResult {
 	t.Helper()
+	return runConfigureWith(t, token, apiURL, nil)
+}
+
+// runConfigureWith is runConfigure plus the profile argument. profile is a
+// tftypes value so a test can pass null, a string, or tftypes.UnknownValue.
+func runConfigureWith(t *testing.T, token, apiURL, profile any) configureResult {
+	t.Helper()
 
 	p := &AnyscaleProvider{version: "test"}
 	schemaResp := &provider.SchemaResponse{}
@@ -36,10 +45,12 @@ func runConfigure(t *testing.T, token, apiURL any) configureResult {
 		tftypes.Object{AttributeTypes: map[string]tftypes.Type{
 			"api_url": tftypes.String,
 			"token":   tftypes.String,
+			"profile": tftypes.String,
 		}},
 		map[string]tftypes.Value{
 			"api_url": tftypes.NewValue(tftypes.String, apiURL),
 			"token":   tftypes.NewValue(tftypes.String, token),
+			"profile": tftypes.NewValue(tftypes.String, profile),
 		},
 	)
 
@@ -200,6 +211,99 @@ func TestConfigure_LogsSourceNotSecret(t *testing.T) {
 	if strings.Contains(res.logs, secret) {
 		t.Fatalf("token value leaked into the log: %s", res.logs)
 	}
+}
+
+// A profile and `token` name two identities, so Configure refuses the pair
+// instead of silently picking one.
+func TestConfigure_ProfileAndTokenConflict(t *testing.T) {
+	t.Run("block profile", func(t *testing.T) {
+		isolateProfileEnv(t)
+		res := runConfigureWith(t, "cfg-token", nil, "prod")
+		detail := requireOneError(t, res, "Conflicting Anyscale Credentials")
+		requireContainsAll(t, detail, "`token`", "`profile` argument")
+	})
+
+	t.Run("environment profile", func(t *testing.T) {
+		isolateProfileEnv(t)
+		// An invalid value must not be echoed, even in the conflict message.
+		t.Setenv(profileEnvVar, "tkn_from_the_environment")
+		res := runConfigureWith(t, "cfg-token", nil, nil)
+		detail := requireOneError(t, res, "Conflicting Anyscale Credentials")
+		requireContainsAll(t, detail, "`token`", profileEnvVar)
+		if strings.Contains(detail, "tkn_from_the_environment") {
+			t.Errorf("conflict detail echoed the profile value: %s", detail)
+		}
+	})
+}
+
+// A profile value that is not known until apply must not fall through to
+// another source; it is reported the way token and api_url are.
+func TestConfigure_UnknownProfile(t *testing.T) {
+	isolateProfileEnv(t)
+	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
+	res := runConfigureWith(t, nil, nil, tftypes.UnknownValue)
+	detail := requireOneError(t, res, "Unknown Anyscale Profile")
+	requireContainsAll(t, detail, profileEnvVar)
+	if res.client != nil {
+		t.Error("no client should be built from an unknown profile")
+	}
+}
+
+// A profile supplies the token and, when no host setting is set, the API URL.
+func TestConfigure_ProfileSuppliesTokenAndHost(t *testing.T) {
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", false))
+	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
+
+	res := runConfigureWith(t, nil, nil, "prod")
+	if res.resp.Diagnostics.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", res.resp.Diagnostics)
+	}
+	if res.client == nil || res.client.Token != "prod-token" {
+		t.Fatalf("client = %+v, want the profile's token", res.client)
+	}
+	if res.client.BaseURL != "https://console.anyscale.com" {
+		t.Fatalf("BaseURL = %q, want the profile's host", res.client.BaseURL)
+	}
+	requireContainsAll(t, res.logs, "resolved Anyscale profile", "profile prod")
+	if strings.Contains(res.logs, "prod-token") {
+		t.Fatalf("token value leaked into the log: %s", res.logs)
+	}
+}
+
+// A host setting that disagrees with the profile's host is an error, so a
+// profile's token is never sent to another control plane.
+func TestConfigure_ProfileHostConflict(t *testing.T) {
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", false))
+	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
+
+	res := runConfigureWith(t, nil, "https://console.azure.anyscale.com", "prod")
+	detail := requireOneError(t, res, "Invalid Anyscale Profile")
+	requireContainsAll(t, detail, "`api_url` argument", "https://console.azure.anyscale.com", "https://console.anyscale.com")
+	if res.client != nil {
+		t.Error("no client should be built from a conflicting host")
+	}
+}
+
+// A failure of the implicit default profile belongs on `token`: that is where a
+// reader looks when no token was given.
+func TestConfigure_ImplicitProfileErrorOnToken(t *testing.T) {
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", true))
+
+	res := runConfigureWith(t, nil, nil, nil)
+	if len(res.resp.Diagnostics) != 1 || !res.resp.Diagnostics.HasError() {
+		t.Fatalf("want exactly one error diagnostic, got %v", res.resp.Diagnostics)
+	}
+	withPath, ok := res.resp.Diagnostics[0].(diag.DiagnosticWithPath)
+	if !ok {
+		t.Fatalf("diagnostic carries no path: %v", res.resp.Diagnostics[0])
+	}
+	if got := withPath.Path(); !got.Equal(path.Root("token")) {
+		t.Errorf("diagnostic path = %v, want token", got)
+	}
+	requireContainsAll(t, res.resp.Diagnostics[0].Detail(), `profile "prod" has no token`)
 }
 
 // A trailing slash on api_url must not produce `//api/v2/...` request paths.
