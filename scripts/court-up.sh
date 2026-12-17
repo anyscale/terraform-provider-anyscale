@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Start, restart, or stop the terraform-provider-anyscale Crystl Court from any terminal.
 #
-#   scripts/court-up.sh            # stop any running court, close its shards, start a fresh one
+#   scripts/court-up.sh            # stop any running court, close its shards, start a crown and a hand
+#   scripts/court-up.sh --full     # the same, and seat every officer too
 #   scripts/court-up.sh --down     # stop the court and close its shards
 #   scripts/court-up.sh --dry-run  # show the plan only
+#
+# The hand starts officers when it needs them, with scripts/court-hero.sh.
 #
 # The crown is summoned by Crystl using the "small" size from
 # Settings -> agents -> defaults, so set that slot to the model you want
@@ -13,10 +16,12 @@ set -euo pipefail
 command -v jq >/dev/null || { echo "jq is required (brew install jq)" >&2; exit 1; }
 
 # The goal and officer seats come from .crystl/court.json so they live in one place.
+# The "default" profile seats no officers; "full" seats all of them.
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COURT_JSON="${REPO_ROOT}/.crystl/court.json"
 
-GEM="${CRYSTL_GEM:-$(basename "${REPO_ROOT}")}"
+# Inside a shard CRYSTL_GEM is the gem's path, but the CLI wants its name.
+GEM="$(basename "${CRYSTL_GEM:-${REPO_ROOT}}")"
 HAND="tfp-hand"
 
 GOAL="$(jq -r '.profiles.default.goal // empty' "${COURT_JSON}")"
@@ -25,12 +30,13 @@ if [[ -z "${GOAL}" ]]; then
   exit 1
 fi
 
-# Court seats this script owns. Only these are closed; your own shards and any
-# workers the hand spawned are left alone (workers may hold unmerged branches).
+# Court seats this script owns, including officers the hand started on demand.
+# Only these are closed; your own shards and any workers the hand spawned are
+# left alone (workers may hold unmerged branches).
 OFFICERS=()
 while IFS= read -r officer; do
   OFFICERS+=("${officer}")
-done < <(jq -r '.profiles.default.officers[].hero' "${COURT_JSON}")
+done < <(jq -r '.profiles.full.officers[].hero' "${COURT_JSON}")
 if [[ "${#OFFICERS[@]}" -eq 0 ]]; then
   echo "No officers found in ${COURT_JSON}" >&2
   exit 1
@@ -43,15 +49,15 @@ unset CRYSTL_SHARD
 
 # Print the real shard names for a seat. `crystl shards` lists each shard as
 # "label (shard-name) ...", or just "label ..." when the two match. A seat can
-# be open under the hero's name (<hero>), with a suffix if an old shard was
-# still around (<hero>-2), or with a court- prefix (court-<hero>).
+# be open under the hero's name (<hero>), with a number if that name was taken
+# (<hero>-2), or with a court- prefix (court-<hero>).
 shard_names_for() {
   local want="$1"
   NO_COLOR=1 crystl shards --gem "${GEM}" 2>/dev/null | awk -v want="${want}" '
     /^  [^ ]/ {
       label = $1; name = $1
       if ($2 ~ /^\(.*\)$/) { name = $2; gsub(/[()]/, "", name) }
-      if (label == want || name == want || name == "court-" want) print name
+      if (label == want || name ~ "^(court-)?" want "(-[0-9]+)?$") print name
     }' || true
 }
 
@@ -104,7 +110,7 @@ court_down() {
   ensure_non_seat_shard
 
   echo "==> Ending any running court"
-  crystl court end --force || true
+  crystl court end --gem "${GEM}" --force || true
 
   echo "==> Closing court seats"
   for seat in "${SEATS[@]}"; do
@@ -126,19 +132,23 @@ court_down() {
   crystl shards --gem "${GEM}" || true
 }
 
+PROFILE="default"
 case "${1:-}" in
   --dry-run)
-    crystl court --dry-run
+    crystl court --gem "${GEM}" --dry-run
     exit 0
     ;;
   --down)
     court_down
     exit 0
     ;;
+  --full)
+    PROFILE="full"
+    ;;
   "")
     ;;
   *)
-    echo "usage: $(basename "$0") [--down | --dry-run]" >&2
+    echo "usage: $(basename "$0") [--full | --down | --dry-run]" >&2
     exit 1
     ;;
 esac
@@ -185,7 +195,7 @@ for attempt in $(seq 1 20); do
 done
 
 echo "==> Convening the court"
-crystl court convene "${GOAL}"
+crystl court convene "${GOAL}" --gem "${GEM}" --profile "${PROFILE}"
 
 echo "==> Court status"
-crystl court status
+crystl court status --gem "${GEM}"

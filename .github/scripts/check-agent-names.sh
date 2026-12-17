@@ -11,8 +11,7 @@
 #   check-agent-names.sh FILE...        scan files (pre-commit, CI)
 #
 # Paths under .crystl/, .claude/, .agents/, the two agent instruction files and
-# scripts/court-up.sh (which launches the court) are skipped: they name the
-# agents on purpose.
+# the scripts/court-*.sh launchers are skipped: they name the agents on purpose.
 set -euo pipefail
 
 p="tfp"
@@ -23,7 +22,7 @@ pattern="${p}-(${roles})([^A-Za-z0-9]|$)|(^|[^.A-Za-z])crystl/[A-Za-z0-9]"
 
 skip() {
   case "$1" in
-    .crystl/* | .claude/* | .agents/* | AGENTS.md | CLAUDE.md | scripts/court-up.sh | .github/scripts/check-agent-names.sh) return 0 ;;
+    .crystl/* | .claude/* | .agents/* | AGENTS.md | CLAUDE.md | scripts/court-*.sh | .github/scripts/check-agent-names.sh) return 0 ;;
   esac
   return 1
 }

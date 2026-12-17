@@ -2,6 +2,10 @@
   "profiles": {
     "default": {
       "goal": "Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix what breaks, and ship new features as draft PRs for the maintainer",
+      "officers": []
+    },
+    "full": {
+      "goal": "Keep the Anyscale Terraform provider compatible with the /api/v2 API, fix what breaks, and ship new features as draft PRs for the maintainer",
       "officers": [
         {
           "hero": "tfp-architect",
