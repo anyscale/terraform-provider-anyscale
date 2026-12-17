@@ -108,26 +108,15 @@ func CreateEphemeralTestProjectForCloud(t *testing.T, parentCloudID string) (pro
 	return createdID, projectName, nil
 }
 
-// GetTestClient returns an authenticated client for testing
+// GetTestClient returns an authenticated client for testing. It resolves the
+// token and the API URL through provider.ResolveCredentials, the same
+// resolution the provider's Configure uses, so a test that selects a profile
+// talks to that profile's host with that profile's token, and every conflict
+// Configure refuses is a failure here too (CLAUDE.md, Authentication).
 func GetTestClient() (*provider.Client, error) {
-	// Get API URL from environment or use default
-	apiURL := os.Getenv("ANYSCALE_API_URL")
-	if apiURL == "" {
-		apiURL = "https://console.anyscale.com"
-	}
-
-	// Get token from environment or credentials file
-	token := os.Getenv("ANYSCALE_CLI_TOKEN")
-	if token == "" {
-		var err error
-		token, err = provider.GetAuthToken()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get auth token: %w", err)
-		}
-	}
-
-	if token == "" {
-		return nil, fmt.Errorf("no authentication token available")
+	token, apiURL, err := provider.ResolveCredentials(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve Anyscale credentials: %w", err)
 	}
 
 	client := provider.NewClientWithToken(apiURL, token)
@@ -153,13 +142,11 @@ type skipT interface {
 	Skipf(format string, args ...any)
 }
 
-// credentialsAvailable reports whether a token resolves from
-// ANYSCALE_CLI_TOKEN or ~/.anyscale/credentials.json.
+// credentialsAvailable reports whether credentials resolve, through the same
+// resolution the provider uses, so a configuration the provider would refuse is
+// not treated as usable here.
 func credentialsAvailable() bool {
-	if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
-		return true
-	}
-	token, err := provider.GetAuthToken()
+	token, _, err := provider.ResolveCredentials(context.Background())
 	return err == nil && token != ""
 }
 
@@ -188,13 +175,10 @@ func skipIfCredentialsWithheldWith(t skipT, available func() bool) {
 func PreCheck(t *testing.T) {
 	skipIfCredentialsWithheld(t)
 
-	// Check for authentication
-	token := os.Getenv("ANYSCALE_CLI_TOKEN")
-	if token == "" {
-		// Try credentials file
-		if _, err := provider.GetAuthToken(); err != nil {
-			t.Fatalf("ANYSCALE_CLI_TOKEN must be set or ~/.anyscale/credentials.json must exist for acceptance tests")
-		}
+	// Credentials must resolve the way the provider resolves them, so a test
+	// never runs against an identity or host the provider would refuse.
+	if _, _, err := provider.ResolveCredentials(context.Background()); err != nil {
+		t.Fatalf("Anyscale credentials must resolve for acceptance tests (set ANYSCALE_CLI_TOKEN, select a profile, or run `anyscale login`): %v", err)
 	}
 
 	ValidateAuth(t)

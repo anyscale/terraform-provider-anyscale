@@ -42,6 +42,10 @@ provider "anyscale" {
   # Can also be set via ANYSCALE_CLI_TOKEN environment variable
   # or read from ~/.anyscale/credentials.json
   # token = "your-token-here"
+
+  # Optional: Anyscale CLI profile (token and API host)
+  # Can also be set via ANYSCALE_PROFILE environment variable
+  # profile = "my-profile"
 }
 ```
 
@@ -50,11 +54,19 @@ provider "anyscale" {
 The provider resolves an API token in the following order:
 
 1. The `token` argument in the `provider` block above.
-2. The `ANYSCALE_CLI_TOKEN` environment variable.
-3. `~/.anyscale/credentials.json` (the same file the Anyscale CLI writes on `anyscale login`).
+2. The `profile` argument, or the `ANYSCALE_PROFILE` environment variable.
+3. The `ANYSCALE_CLI_TOKEN` environment variable.
+4. The default profile in `~/.anyscale/config.yaml`.
+5. `~/.anyscale/credentials.json` (the same file the Anyscale CLI writes on `anyscale login`).
 
-The first one found wins; later methods are only checked if earlier ones are unset. See the
-[Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate a token.
+The first one found wins; later methods are only checked if earlier ones are unset. A profile holds
+a token and the API host it belongs to, and sets both; a host setting (`api_url`, `ANYSCALE_API_URL`,
+`ANYSCALE_API_HOST` or `ANYSCALE_HOST`) that disagrees with the profile's host is an error, so the
+token is never sent to another host. `profile` cannot be combined with `token` or
+`ANYSCALE_CLI_TOKEN`, and `ANYSCALE_CLI_TOKEN` cannot be combined with a default profile.
+
+See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to
+generate a token.
 
 ## Quick start
 
@@ -120,4 +132,5 @@ Concepts & Reference:
 ### Optional
 
 - `api_url` (String) The Anyscale API URL. Can also be set via ANYSCALE_API_URL, ANYSCALE_API_HOST, or ANYSCALE_HOST environment variables (checked in that order). Defaults to https://console.anyscale.com. Must be known at plan time.
-- `token` (String, Sensitive) The Anyscale API token. Falls back to the ANYSCALE_CLI_TOKEN environment variable, then ~/.anyscale/credentials.json; an empty value counts as unset. Must be known at plan time. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate one.
+- `profile` (String) The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. A profile supplies both the token and the API host, so a host setting (`api_url` or an `ANYSCALE_*` variable) that disagrees with it is an error. Falls back to the `ANYSCALE_PROFILE` environment variable; an empty value counts as unset. Cannot be combined with `token` or `ANYSCALE_CLI_TOKEN`. Must be known at plan time.
+- `token` (String, Sensitive) The Anyscale API token. When unset, the provider resolves a token as described in [Authentication](#authentication); an empty value counts as unset. Must be known at plan time. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate one.
