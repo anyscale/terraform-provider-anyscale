@@ -540,8 +540,10 @@ sub scan {
         if ($c eq ' ' || $c eq "\t" || $c eq "\r") { $finish_word->(); $i++; next; }
 
         if ($c eq "\n") {
-            # A newline right after |, && or || continues the command.
-            if (!@inputs && ($last_sep eq '|' || $last_sep eq '&&' || $last_sep eq '||')) {
+            # A newline continues the command only when |, && or || was the
+            # last token on the line; otherwise the right-hand side is done.
+            if (!@inputs && !@words && !$in_word
+                && ($last_sep eq '|' || $last_sep eq '&&' || $last_sep eq '||')) {
                 $i++; next;
             }
             $finish_word->();

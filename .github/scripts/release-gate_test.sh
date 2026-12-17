@@ -221,6 +221,12 @@ check BLOCK "$BYSTANDER" "tag-shaped v1.2.3.1"                  'git push origin
 check BLOCK "$BYSTANDER" "pipeline continued on next line"      $'printf \'%s\\n\' \'git push origin --tags\' |\n  bash'
 check BLOCK "$BYSTANDER" "gh api -iX clustered"                 'gh api -iX DELETE repos/owner/repo/releases/123'
 
+# --- r6: a completed &&, || or pipeline does not swallow the next line ---
+check BLOCK "$BYSTANDER" "completed && then tag push"           $'git status && git diff\ngit push origin --tags'
+check BLOCK "$BYSTANDER" "completed pipeline then tag push"     $'git status | cat\ngit push origin --tags'
+check BLOCK "$BYSTANDER" "completed || then release create"     $'git diff --quiet || echo changed\ngh release create v1.2.3'
+check ALLOW "$BYSTANDER" "completed pipeline then benign line"  $'git status | cat\ngit push origin feature'
+
 # ---------------------------------------------------------------------------
 # ALLOW: text that only mentions a release command
 # ---------------------------------------------------------------------------
