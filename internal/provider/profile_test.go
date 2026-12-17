@@ -216,6 +216,17 @@ func TestResolveProfile(t *testing.T) {
 			wantErr: []string{`profile "prod" has no token`, "ANYSCALE_TOKEN__PROD", ".anyscale/tokens/prod.json"},
 		},
 		{
+			// An empty cli_token is not a token: it must not authenticate as a
+			// blank string, and must not fall through to another identity.
+			name:            "an empty cli_token counts as no token",
+			configYAML:      strPtr(profileConfigYAML("prod", "aws-production", false)),
+			credentialsJSON: strPtr(`{"cli_token": "file-token"}`),
+			tokenFiles:      map[string]string{"prod": prodTokenFileJSON("", "https://console.anyscale.com")},
+			explicit:        "prod", explicitSource: "the `profile` argument",
+			wantErr:    []string{`profile "prod" has no token`, `"cli_token"`, ".anyscale/tokens/prod.json"},
+			notWantErr: []string{"file-token"},
+		},
+		{
 			name:       "custom environment takes the host from the token file",
 			configYAML: strPtr(profileConfigYAML("local", "staging", false)),
 			tokenFiles: map[string]string{"local": prodTokenFileJSON("local-token", "http://localhost:8080")},
@@ -246,10 +257,30 @@ func TestResolveProfile(t *testing.T) {
 			notWantErr: []string{"example.invalid"},
 		},
 		{
+			name:       "a host carrying credentials is not an origin, and is not echoed",
+			configYAML: strPtr(profileConfigYAML("local", "staging", false)),
+			tokenFiles: map[string]string{"local": prodTokenFileJSON("local-token", "https://user:sk_live_secret@example.invalid")},
+			explicit:   "local", explicitSource: "the `profile` argument",
+			wantErr:    []string{"is not a valid API host", ".anyscale/tokens/local.json"},
+			notWantErr: []string{"sk_live_secret", "user:"},
+		},
+		{
 			name:       "malformed YAML",
 			configYAML: strPtr("profiles: [}\n"),
 			explicit:   "prod", explicitSource: "the `profile` argument",
 			wantErr: []string{"not valid", ".anyscale/config.yaml"},
+		},
+		{
+			// yaml.v3 quotes the duplicated key in its error, and a key pasted
+			// into this file can be a token, so only the problem is named.
+			name: "duplicate key is named but not echoed",
+			configYAML: strPtr("profiles:\n" +
+				"  prod:\n    environment: aws-production\n" +
+				"  sk_live_secret_key:\n    environment: aws-production\n" +
+				"  sk_live_secret_key:\n    environment: aws-production\n"),
+			explicit: "prod", explicitSource: "the `profile` argument",
+			wantErr:    []string{"duplicate key", ".anyscale/config.yaml"},
+			notWantErr: []string{"sk_live_secret_key"},
 		},
 		{
 			name:       "config that is not a mapping",
@@ -454,6 +485,14 @@ func TestResolveAuthToken_Profiles(t *testing.T) {
 			wantErr:         []string{"has no token"},
 			notWantErr:      []string{"file-token"},
 		},
+		{
+			name:            "an empty cli_token does not fall through to credentials.json",
+			configYAML:      strPtr(profileConfigYAML("prod", "aws-production", true)),
+			credentialsJSON: strPtr(`{"cli_token": "file-token"}`),
+			tokenFiles:      map[string]string{"prod": prodTokenFileJSON("", "https://console.anyscale.com")},
+			wantErr:         []string{"has no token", ".anyscale/tokens/prod.json"},
+			notWantErr:      []string{"file-token"},
+		},
 	}
 
 	for _, tc := range cases {
@@ -535,5 +574,24 @@ func TestProfileAPIURL(t *testing.T) {
 	_, _, err = profileAPIURL(selection, "https://console.azure.anyscale.com", "provider configuration")
 	if err == nil || !strings.Contains(err.Error(), "`api_url` argument") {
 		t.Errorf("api_url conflict should name the argument, got: %v", err)
+	}
+
+	// A setting that carries credentials, a query string or a path is described
+	// rather than quoted: a diagnostic outlives the configuration it came from.
+	for _, secret := range []struct{ setting, marker string }{
+		{"https://user:sk_live_secret@example.invalid", "sk_live_secret"},
+		{"https://example.invalid/sk_live_secret", "sk_live_secret"},
+		{"https://example.invalid?token=sk_live_secret", "sk_live_secret"},
+	} {
+		_, _, err := profileAPIURL(selection, secret.setting, "ANYSCALE_API_URL")
+		if err == nil {
+			t.Fatalf("%q: want a conflict error", secret.setting)
+		}
+		if !strings.Contains(err.Error(), "a different address") {
+			t.Errorf("%q: want the setting described, not quoted, got: %s", secret.setting, err)
+		}
+		if strings.Contains(err.Error(), secret.marker) {
+			t.Errorf("%q: error echoed the setting's secret: %s", secret.setting, err)
+		}
 	}
 }

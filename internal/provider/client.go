@@ -67,7 +67,10 @@ type Credentials struct {
 	CLIToken string `json:"cli_token"`
 }
 
-// NewClient creates a new Anyscale API client with authentication
+// NewClient creates a new Anyscale API client for baseURL with the resolved
+// token. It trusts baseURL as the host: a caller that does not already know the
+// host should resolve credentials instead (ResolveCredentials), so a profile's
+// token travels to the profile's host and nowhere else.
 func NewClient(baseURL string) (*Client, error) {
 	token, err := GetAuthToken()
 	if err != nil {
@@ -90,10 +93,11 @@ func NewClientWithToken(baseURL, token string) *Client {
 	}
 }
 
-// Credential sources reported by resolveAuthToken, for diagnostics and logs.
+// Credential sources reported by resolveCredentials, for diagnostics and logs.
 const (
-	tokenSourceEnv  = "ANYSCALE_CLI_TOKEN environment variable"
-	tokenSourceFile = "credentials file"
+	tokenSourceEnv           = "ANYSCALE_CLI_TOKEN environment variable"
+	tokenSourceFile          = "credentials file"
+	tokenSourceConfiguration = "provider configuration"
 )
 
 // errCredentialsFileNotFound means there is no credentials file at all, as
@@ -110,27 +114,130 @@ func credentialsFilePath() (string, error) {
 	return filepath.Join(homeDir, ".anyscale", "credentials.json"), nil
 }
 
-// GetAuthToken retrieves the authentication token from either
-// ANYSCALE_CLI_TOKEN environment variable or ~/.anyscale/credentials.json
+// credentialResolution is one resolved set of credentials: the token, the API
+// URL, and where each came from. They travel together because a profile
+// supplies the host its token belongs to, and pairing that token with any other
+// host is the failure profiles exist to prevent.
+type credentialResolution struct {
+	Token        string
+	TokenSource  string
+	APIURL       string
+	APIURLSource string
+}
+
+// tokenProfileConflictError reports the `token` argument set together with an
+// explicit profile: that names two identities, so the caller must choose one.
+type tokenProfileConflictError struct {
+	sources []string
+}
+
+func (e *tokenProfileConflictError) Error() string {
+	return "The `token` argument is set, and so is " + strings.Join(e.sources, " and ") +
+		". The provider takes its token from `token` or from a profile, not both: remove one of them."
+}
+
+// profileResolutionError reports a profile that could not be used. explicit
+// says whether `profile` or ANYSCALE_PROFILE selected it, which decides whether
+// the diagnostic belongs on `profile` or on `token`.
+type profileResolutionError struct {
+	explicit bool
+	err      error
+}
+
+func (e *profileResolutionError) Error() string { return e.err.Error() }
+func (e *profileResolutionError) Unwrap() error { return e.err }
+
+// resolveCredentials is the one credential resolution: the provider's Configure
+// and the acceptance-test helpers both use it, so a test authenticates exactly
+// as the provider does (CLAUDE.md, Authentication). The arguments are the
+// provider block's values. An empty argument counts as unset, as does an empty
+// environment variable, so a module that passes an empty variable through falls
+// back to the other sources.
+//
+// A token comes from `token`, a profile, ANYSCALE_CLI_TOKEN or the credentials
+// file, and a profile also supplies the API host, which must agree with any
+// host setting. Every failure is an error rather than a fallback, so no caller
+// authenticates as an identity it did not ask for.
+func resolveCredentials(ctx context.Context, configuredToken, configuredProfile, configuredAPIURL string) (*credentialResolution, error) {
+	apiURL, apiURLSource := resolveAPIURL(configuredAPIURL)
+	explicitProfile := configuredProfile != "" || os.Getenv(profileEnvVar) != ""
+
+	if configuredToken != "" {
+		// A profile would name a second identity, so this is an error rather
+		// than a silent precedence rule.
+		if sources := explicitProfileSources(configuredProfile); len(sources) > 0 {
+			return nil, &tokenProfileConflictError{sources: sources}
+		}
+		return &credentialResolution{
+			Token:        configuredToken,
+			TokenSource:  tokenSourceConfiguration,
+			APIURL:       apiURL,
+			APIURLSource: apiURLSource,
+		}, nil
+	}
+
+	selection, err := resolveProfile(ctx, configuredProfile, "the `profile` argument")
+	if err != nil {
+		return nil, &profileResolutionError{explicit: explicitProfile, err: err}
+	}
+	if selection == nil {
+		token, tokenSource, err := resolveLegacyAuthToken(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &credentialResolution{
+			Token:        token,
+			TokenSource:  tokenSource,
+			APIURL:       apiURL,
+			APIURLSource: apiURLSource,
+		}, nil
+	}
+
+	apiURL, apiURLSource, err = profileAPIURL(selection, apiURL, apiURLSource)
+	if err != nil {
+		// A profile supplied the host, so a disagreement is reported on `profile`.
+		return nil, &profileResolutionError{explicit: true, err: err}
+	}
+	return &credentialResolution{
+		Token:        selection.Token,
+		TokenSource:  selection.TokenSource,
+		APIURL:       apiURL,
+		APIURLSource: apiURLSource,
+	}, nil
+}
+
+// ResolveCredentials returns the token and API URL the acceptance tests
+// authenticate with. A test has no provider block, so this resolves exactly as
+// a provider configuration with no `token`, `profile` or `api_url` would,
+// including the conflict errors: a profile's token never reaches a host the
+// profile does not name.
+func ResolveCredentials(ctx context.Context) (token, apiURL string, err error) {
+	resolution, err := resolveCredentials(ctx, "", "", "")
+	if err != nil {
+		return "", "", err
+	}
+	return resolution.Token, resolution.APIURL, nil
+}
+
+// GetAuthToken retrieves the authentication token from a profile,
+// ANYSCALE_CLI_TOKEN or ~/.anyscale/credentials.json.
 func GetAuthToken() (string, error) {
 	token, _, err := resolveAuthToken(context.Background())
 	return token, err
 }
 
-// resolveAuthToken is GetAuthToken plus the source the token came from. It
-// resolves a named profile first, so acceptance tests authenticate exactly as
-// the provider does. A missing credentials file wraps
-// errCredentialsFileNotFound; any other error means a file was found but could
-// not be used.
+// resolveAuthToken is GetAuthToken plus the source the token came from, for
+// callers that need only the token. The host is resolved too, so a profile
+// whose host disagrees with a host setting fails here instead of in whoever
+// pairs the token with a host. A missing credentials file wraps
+// errCredentialsFileNotFound; any other error means a source was found but
+// could not be used.
 func resolveAuthToken(ctx context.Context) (token, source string, err error) {
-	selection, err := resolveProfile(ctx, "", "")
+	resolution, err := resolveCredentials(ctx, "", "", "")
 	if err != nil {
 		return "", "", err
 	}
-	if selection != nil {
-		return selection.Token, selection.TokenSource, nil
-	}
-	return resolveLegacyAuthToken(ctx)
+	return resolution.Token, resolution.TokenSource, nil
 }
 
 // resolveLegacyAuthToken resolves the token sources that predate profiles:

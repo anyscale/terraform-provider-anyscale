@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -190,69 +189,42 @@ func (p *AnyscaleProvider) Configure(ctx context.Context, req provider.Configure
 		return
 	}
 
-	apiURL, apiURLSource := resolveAPIURL(config.ApiUrl.ValueString())
-
-	// An explicit profile selection was made by the `profile` argument or the
-	// ANYSCALE_PROFILE variable. Failures of such a selection belong on
-	// `profile`; failures of the implicit default profile belong on `token`,
-	// which is where a reader looks when no token was given.
-	explicitProfile := config.Profile.ValueString() != "" || os.Getenv(profileEnvVar) != ""
-
-	// Get the token from the `token` argument, a profile, or the legacy sources
-	// (ANYSCALE_CLI_TOKEN, then credentials.json). An empty `token = ""` counts
-	// as unset, like api_url, so a module that passes through an empty variable
-	// falls back to the other sources. Only a profile also supplies the host.
-	var token, tokenSource string
-	if config.Token.ValueString() != "" {
-		// A profile would name a second identity, so this is an error rather
-		// than a silent precedence rule.
-		if sources := explicitProfileSources(config.Profile.ValueString()); len(sources) > 0 {
-			resp.Diagnostics.AddAttributeError(
-				path.Root("token"),
-				"Conflicting Anyscale Credentials",
-				"The `token` argument is set, and so is "+strings.Join(sources, " and ")+". "+
-					"The provider takes its token from `token` or from a profile, not both: remove one of them.",
-			)
-			return
+	// One resolution supplies the token and the host: `token`, a profile, or the
+	// legacy sources (ANYSCALE_CLI_TOKEN, then credentials.json). A profile
+	// supplies the host too, so a host setting that disagrees with it is an
+	// error, not a token sent to another control plane.
+	resolution, err := resolveCredentials(ctx, config.Token.ValueString(), config.Profile.ValueString(), config.ApiUrl.ValueString())
+	if err != nil {
+		var conflict *tokenProfileConflictError
+		var profileErr *profileResolutionError
+		switch {
+		case errors.As(err, &conflict):
+			resp.Diagnostics.AddAttributeError(path.Root("token"), "Conflicting Anyscale Credentials", err.Error())
+		case errors.As(err, &profileErr):
+			// An explicit selection's failure belongs on `profile`; the implicit
+			// default profile's belongs on `token`, where a reader looks when no
+			// token was given.
+			addProfileError(&resp.Diagnostics, profileErrorPath(profileErr.explicit), err)
+		default:
+			addMissingCredentialsError(&resp.Diagnostics, err)
 		}
-		token = config.Token.ValueString()
-		tokenSource = "provider configuration"
-	} else {
-		selection, err := resolveProfile(ctx, config.Profile.ValueString(), "the `profile` argument")
-		if err != nil {
-			addProfileError(&resp.Diagnostics, profileErrorPath(explicitProfile), err)
-			return
-		}
-		if selection != nil {
-			token, tokenSource = selection.Token, selection.TokenSource
-			apiURL, apiURLSource, err = profileAPIURL(selection, apiURL, apiURLSource)
-			if err != nil {
-				addProfileError(&resp.Diagnostics, path.Root("profile"), err)
-				return
-			}
-		} else {
-			token, tokenSource, err = resolveLegacyAuthToken(ctx)
-			if err != nil {
-				addMissingCredentialsError(&resp.Diagnostics, err)
-				return
-			}
-		}
+		return
 	}
 
 	// Log which source won, never the token itself: a run that authenticates as
 	// an unexpected identity is otherwise impossible to explain from TF_LOG=debug.
 	tflog.Debug(ctx, "resolved Anyscale API credentials", map[string]any{
-		"token_source":   tokenSource,
-		"api_url":        apiURL,
-		"api_url_source": apiURLSource,
+		"token_source":   resolution.TokenSource,
+		"api_url":        resolution.APIURL,
+		"api_url_source": resolution.APIURLSource,
 	})
 
 	// Delegate to NewClientWithToken rather than a third hand-rolled Client
 	// literal, so its HTTPClient construction (no blanket Timeout - DoRequest
 	// applies a default per-call deadline via context instead) has one
 	// definition, not three.
-	client := NewClientWithToken(apiURL, token)
-	client.azureControlPlaneHost = azureControlPlaneHost(apiURL)
+	client := NewClientWithToken(resolution.APIURL, resolution.Token)
+	client.azureControlPlaneHost = azureControlPlaneHost(resolution.APIURL)
 	if p.azureOverride != nil {
 		client.azureControlPlaneHost = ""
 		if *p.azureOverride {

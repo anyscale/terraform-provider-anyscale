@@ -286,6 +286,39 @@ func TestConfigure_ProfileHostConflict(t *testing.T) {
 	}
 }
 
+// A host setting that carries credentials is described, never quoted: a
+// diagnostic outlives the configuration it came from.
+func TestConfigure_ProfileHostConflictDoesNotEchoSecret(t *testing.T) {
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", false))
+	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
+
+	res := runConfigureWith(t, nil, "https://user:sk_live_secret@example.invalid", "prod")
+	detail := requireOneError(t, res, "Invalid Anyscale Profile")
+	requireContainsAll(t, detail, "`api_url` argument", "a different address", "https://console.anyscale.com")
+	if strings.Contains(detail, "sk_live_secret") {
+		t.Fatalf("diagnostic echoed the api_url credentials: %s", detail)
+	}
+}
+
+// A malformed profile file is named and its problem described, without the
+// parser detail that quotes the offending key: a config.yaml key can be a
+// pasted token.
+func TestConfigure_ProfileFileParseDetailNotEchoed(t *testing.T) {
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", "profiles:\n"+
+		"  prod:\n    environment: aws-production\n"+
+		"  sk_live_secret_key:\n    environment: aws-production\n"+
+		"  sk_live_secret_key:\n    environment: aws-production\n")
+
+	res := runConfigureWith(t, nil, nil, "prod")
+	detail := requireOneError(t, res, "Invalid Anyscale Profile")
+	requireContainsAll(t, detail, "duplicate key", ".anyscale/config.yaml")
+	if strings.Contains(detail, "sk_live_secret") {
+		t.Fatalf("diagnostic echoed a key from the file: %s", detail)
+	}
+}
+
 // A failure of the implicit default profile belongs on `token`: that is where a
 // reader looks when no token was given.
 func TestConfigure_ImplicitProfileErrorOnToken(t *testing.T) {

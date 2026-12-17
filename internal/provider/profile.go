@@ -316,6 +316,15 @@ func profileToken(name string, config *profileConfig, file profileTokenFile) (to
 	}
 
 	if file.Exists {
+		// An empty value is not a token: treat it as missing rather than
+		// authenticating with a blank string, and never fall through to another
+		// source, which would silently use a different identity.
+		if file.Token == "" {
+			return "", "", newProfileError(
+				"The profile %q has no token: the \"cli_token\" in %s is empty. "+
+					"Put a token in that file, or set %s.",
+				name, file.Path, envVar)
+		}
 		return file.Token, fmt.Sprintf("profile %q (%s)", name, file.Path), nil
 	}
 
@@ -376,9 +385,34 @@ func profileAPIURL(selection *profileSelection, apiURL, apiURLSource string) (st
 		return apiURL, apiURLSource, nil
 	}
 	return "", "", newProfileError(
-		"The profile %q uses the API host %s, but %s sets it to %s. "+
+		"The profile %q uses the API host %s, but %s sets %s. "+
 			"Remove that setting to use the profile's host, or set it to %s.",
-		selection.Name, selection.Host, apiURLSettingName(apiURLSource), apiURL, selection.Host)
+		selection.Name, selection.Host, apiURLSettingName(apiURLSource), hostSettingForError(apiURL), selection.Host)
+}
+
+// hostSettingForError describes a host setting's value for an error message. A
+// bare origin is repeated as it stands; anything else is described instead of
+// quoted, because an api_url or host variable can carry a password, a query
+// string or a secret in its path, and a diagnostic outlives the configuration
+// it came from.
+func hostSettingForError(raw string) string {
+	if isBareOrigin(raw) {
+		return raw
+	}
+	return "a different address"
+}
+
+// isBareOrigin reports whether raw is an http(s) origin with no credentials,
+// path, query or fragment, so repeating it in a message cannot disclose one.
+func isBareOrigin(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	if u.Path != "" && u.Path != "/" {
+		return false
+	}
+	return u.Scheme == "https" || u.Scheme == "http"
 }
 
 // apiURLSettingName names the host setting that resolveAPIURL found.
@@ -398,11 +432,11 @@ func sameHost(a, b string) bool {
 // isProfileOrigin reports whether raw is a bare API origin: https, or http for
 // a loopback host, with no path, query, fragment or userinfo.
 func isProfileOrigin(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if !isBareOrigin(raw) {
 		return false
 	}
-	if u.Path != "" && u.Path != "/" {
+	u, err := url.Parse(raw)
+	if err != nil {
 		return false
 	}
 	switch u.Scheme {
@@ -418,6 +452,22 @@ func isProfileOrigin(raw string) bool {
 		}
 	}
 	return false
+}
+
+// yamlProblem describes a YAML parse failure without the parser's detail, which
+// quotes the offending key. A duplicate key is worth naming because the rest of
+// the file is well-formed and the fix is precise; anything else is just "could
+// not be parsed".
+func yamlProblem(err error) string {
+	var typeErr *yaml.TypeError
+	if errors.As(err, &typeErr) {
+		for _, detail := range typeErr.Errors {
+			if strings.Contains(detail, "already defined") {
+				return "it contains a duplicate key"
+			}
+		}
+	}
+	return "the YAML could not be parsed"
 }
 
 // loadProfileConfig reads and validates ~/.anyscale/config.yaml. A missing file
@@ -453,7 +503,9 @@ func loadProfileConfig() (*profileConfig, error) {
 func parseProfileConfig(data []byte) (profiles map[string]profileDefinition, defaultProfile string, err error) {
 	var raw any
 	if unmarshalErr := yaml.Unmarshal(data, &raw); unmarshalErr != nil {
-		return nil, "", newProfileError("it is not valid YAML: %v", unmarshalErr)
+		// The parser's own message is not included: yaml.v3 quotes the offending
+		// key, and a key pasted into this file can be a token.
+		return nil, "", newProfileError("%s", yamlProblem(unmarshalErr))
 	}
 	if raw == nil {
 		return map[string]profileDefinition{}, "", nil
@@ -529,7 +581,9 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 
 	var raw any
 	if unmarshalErr := json.Unmarshal(data, &raw); unmarshalErr != nil {
-		return file, newProfileError("%s is not valid JSON: %v. Fix or remove the file, or set %s.", path, unmarshalErr, profileTokenEnvVar(name))
+		// No parser detail: the message is written for the reader, and a parse
+		// error is not worth risking a fragment of the file's content for.
+		return file, newProfileError("%s is not valid JSON. Fix or remove the file, or set %s.", path, profileTokenEnvVar(name))
 	}
 	fields, ok := raw.(map[string]any)
 	if !ok {
