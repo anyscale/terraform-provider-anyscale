@@ -146,8 +146,14 @@ show_status() {
 
 # Print each key that appears more than once in the status. jq silently keeps
 # the last one, so only the raw paths show that the others were there.
+#
+# A leaf event [path, value] is one occurrence of path. A closing event [path]
+# is one occurrence of path[:-1], because it ends the value under that key:
+# without those, a duplicate whose two values are shaped differently -- say
+# {"hand": null, "hand": {"shard": ...}} -- shows only one leaf path for
+# "hand" and goes unnoticed.
 duplicate_keys() {
-  jq --stream -r 'select(length == 2) | .[0] | @json' "${1}" 2>/dev/null | sort | uniq -d
+  jq --stream -r 'if length == 2 then .[0] else .[0][:-1] end | @json' "${1}" 2>/dev/null | sort | uniq -d
 }
 
 # True when the status is not something this script can read.
