@@ -5,7 +5,7 @@ description: |-
   Versioning model, identity attributes, and write-only fields for the Compute Config resource and data source that aren't obvious from the schema table alone.
 ---
 
-# Compute Config: Versioning, Identity, and Write-Only Fields
+# Compute config: versioning, identity, and write-only fields
 
 How [`anyscale_compute_config`](../resources/compute_config.md) (resource) and [`anyscale_compute_config`](../data-sources/compute_config.md) (data source) behave beyond the schema table: versioning, renaming and changing the cloud, `resources` versus `required_resources`, write-only fields, and what import and the data source recover.
 

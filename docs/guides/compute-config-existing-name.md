@@ -5,7 +5,7 @@ description: |-
   What to do when creating a compute config under a name already in use is refused: import it, edit it, apply.
 ---
 
-# Compute Config: Creating Under an Existing Name
+# Compute config: creating under an existing name
 
 `anyscale_compute_config` no longer adopts an existing config when you create one under a name already
 in use in the cloud. Before v0.45.0, create added a new version to the existing config and Terraform

@@ -5,7 +5,7 @@ description: |-
   How anyscale_runtime_env_package decides when code changed, what it uploads, where the object lives, and why it is never deleted.
 ---
 
-# Runtime Environment Packages: Deploying Local Code
+# Runtime environment packages: deploying local code
 
 [`anyscale_runtime_env_package`](../resources/runtime_env_package.md) zips a local directory,
 uploads it to the cloud's storage bucket, and outputs a `uri`. Put that `uri` in a service's

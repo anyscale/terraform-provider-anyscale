@@ -5,7 +5,7 @@ description: |-
   Cloud provider support, naming differences between the Cloud resources and data sources, and known limitations.
 ---
 
-# Cloud Resources: Provider Support, Naming, and Known Limitations
+# Cloud resources: provider support, naming, and known limitations
 
 How the Cloud resources ([`anyscale_cloud`](../resources/cloud.md), [`anyscale_cloud_resource`](../resources/cloud_resource.md)) and data sources ([`anyscale_cloud`](../data-sources/cloud.md), [`anyscale_clouds`](../data-sources/clouds.md)) behave in practice: supported providers and compute stacks, renaming, deleting, importing, multiple resources per cloud, deprecated attributes and known gaps.
 
