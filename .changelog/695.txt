@@ -1,0 +1,4 @@
+```
+release-note:fixed
+provider: Keep credentials out of API connection errors: a request URL's user name, password, query string and fragment no longer appear in the error shown when a request fails before Anyscale responds (it cannot connect, times out or is canceled).
+```
