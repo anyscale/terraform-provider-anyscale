@@ -64,6 +64,25 @@ check() { # $1 = EXPECT (BLOCK|ALLOW), $2 = shard, $3 = description, $4 = comman
   fi
 }
 
+check_msg() { # $1 = action text the block message must name, $2 = description, $3 = command
+  local action="$1" desc="$2" cmd="$3"
+  local res rc out ok=0
+  res="$(run_hook "$cmd" "$BYSTANDER")"
+  rc="${res%%$'\t'*}"
+  out="${res#*$'\t'}"
+  [[ "$rc" -ne 0 ]] && grep -qF "Blocked ($action)" <<<"$out" && ok=1
+  if [[ "$ok" -eq 1 ]]; then
+    pass=$((pass + 1))
+    printf 'PASS  %-5s  %s\n' "MSG" "$desc"
+  else
+    fail=$((fail + 1))
+    failures+=("MSG  $desc  (exit $rc)")
+    printf 'FAIL  %-5s  %s  [exit %s]\n' "MSG" "$desc" "$rc"
+    printf '        cmd: %q\n' "$cmd"
+    printf '        out: %s\n' "$out"
+  fi
+}
+
 echo "hook:        $HOOK"
 echo "bystander:   $BYSTANDER"
 echo "officer:     $OFFICER"
@@ -138,6 +157,26 @@ check BLOCK "$BYSTANDER" "gh api POST releases"               'gh api -X POST re
 check BLOCK "$BYSTANDER" "gh api PATCH release"               'gh api repos/o/r/releases/1 --method PATCH -f draft=false'
 check BLOCK "$BYSTANDER" "gh api DELETE release"              'gh api --method DELETE repos/o/r/releases/1'
 
+# --- crossreview reproductions: operand-taking git/gh flags, expansions,
+# --- pipelines into a shell ---
+check BLOCK "$BYSTANDER" "git --git-dir operand push"           'git --git-dir .git push origin --tags'
+check BLOCK "$BYSTANDER" "git -C operand push"                  'git -C sub push origin --tags'
+check BLOCK "$BYSTANDER" "git -Cattached push"                  'git -Csub push origin --tags'
+check BLOCK "$BYSTANDER" "git --work-tree operand push"         'git --work-tree . push origin v1.2.3'
+check BLOCK "$BYSTANDER" "git ANSI-C quoted subcommand"         "git \$'push' origin --tags"
+check BLOCK "$BYSTANDER" "gh --repo before release"             'gh --repo owner/repo release create v1.2.3'
+check BLOCK "$BYSTANDER" "gh -R before release"                 'gh -R owner/repo release create v1.2.3'
+check BLOCK "$BYSTANDER" "gh api attached -XPOST"               'gh api -XPOST repos/owner/repo/releases --input release.json'
+check BLOCK "$BYSTANDER" "gh api --method=POST"                 'gh api --method=POST repos/owner/repo/releases'
+check BLOCK "$BYSTANDER" "unquoted heredoc runs \$( )"          $'cat <<EOF\n$(git push origin --tags)\nEOF'
+check BLOCK "$BYSTANDER" "unquoted heredoc runs backticks"      $'cat <<EOF\n`git push origin --tags`\nEOF'
+check BLOCK "$BYSTANDER" "heredoc with no terminator"           $'cat <<EOF\ntext'
+check BLOCK "$BYSTANDER" "printf literal piped into sh"         "printf '%s' 'git push origin --tags' | sh"
+check BLOCK "$BYSTANDER" "echo literal piped into bash"         'echo make tag | bash'
+check BLOCK "$BYSTANDER" "file piped into sh (unresolvable)"    'cat release.sh | sh'
+check BLOCK "$BYSTANDER" "pipe into python"                     'echo pass | python3'
+check BLOCK "$BYSTANDER" "watch with -n interval"               "watch -n 10 'git push origin --tags'"
+
 # ---------------------------------------------------------------------------
 # ALLOW: text that only mentions a release command
 # ---------------------------------------------------------------------------
@@ -169,6 +208,13 @@ check ALLOW "$BYSTANDER" "gh api GET releases"                'gh api repos/o/r/
 check ALLOW "$BYSTANDER" "make docs"                          'make docs'
 check ALLOW "$BYSTANDER" "make build"                         'make build'
 
+check ALLOW "$BYSTANDER" "quoted heredoc stays data"            $'cat <<\'EOF\'\ngit push origin --tags\nEOF'
+check ALLOW "$BYSTANDER" "unquoted heredoc without expansion"   $'cat <<EOF\nmake tag VERSION=1.2.3\nEOF'
+check ALLOW "$BYSTANDER" "pipe into grep"                       "printf '%s' 'make tag' | grep tag"
+check ALLOW "$BYSTANDER" "git --git-dir tag -l"                 'git --git-dir .git tag -l'
+check ALLOW "$BYSTANDER" "gh --repo release view"               'gh --repo owner/repo release view v1.2.3'
+check ALLOW "$BYSTANDER" "gh api GET releases"                  'gh api -X GET repos/owner/repo/releases'
+
 # ---------------------------------------------------------------------------
 # ALLOW (known gap): indirection the lexer cannot see. Listed so nobody
 # assumes these are covered.
@@ -185,6 +231,16 @@ check ALLOW "$OFFICER" "officer: make tag"                      'make tag VERSIO
 check ALLOW "$OFFICER" "officer: git tag annotated"             'git tag -a v1.2.3 -m release' "$FIXTURE"
 check ALLOW "$OFFICER" "officer: git push --tags"               'git push --tags origin' "$FIXTURE"
 check ALLOW "$OFFICER" "officer: gh release create"             'gh release create v1.2.3' "$FIXTURE"
+
+# ---------------------------------------------------------------------------
+# The block message still names the action it blocked.
+# ---------------------------------------------------------------------------
+check_msg 'make tag'             'message names make tag'      'make tag VERSION=1.2.3'
+check_msg 'git tag -a'           'message names git tag -a'    'git tag -a v1.2.3 -m x'
+check_msg 'tag push'             'message names tag push'      'git push --tags origin'
+check_msg 'gh release change'    'message names gh release'    'gh release create v1.2.3'
+check_msg 'gh api release change' 'message names gh api'       'gh api -X POST repos/o/r/releases -f tag_name=v1'
+check_msg 'pipe into shell'      'message names pipe into sh'  'echo hi | sh'
 
 echo
 echo "pass=$pass fail=$fail"
