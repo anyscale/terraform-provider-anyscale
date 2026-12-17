@@ -124,7 +124,7 @@ resource "anyscale_cloud" "primary" {
 
 `anyscale_operator_iam_identity` is the role from Step 3, **not** the node group's role. The `depends_on` keeps the role's policy in place until the cloud is destroyed, so teardown happens in order. After apply, the cloud's `cloud_resource_id` attribute holds the ID you give the Operator in the next step.
 
-## Step 5: Install the Gateway and the Anyscale Operator
+## Step 5: Install the gateway and the Anyscale Operator
 
 The cloud does nothing until the Operator runs in the cluster and is reachable from outside it.
 
