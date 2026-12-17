@@ -164,6 +164,56 @@ sub scan_foreign {
     $WRITE ||= 'gh api release change' if $body =~ /(?<![\w.-])gh(?![\w-])[^\n;]*?api(?![\w-])[^\n]*?releases[^\n]*(?:POST|PATCH|PUT|DELETE|-f|--field|--raw-field)/;
 }
 
+# Parse a shell's own options: clusters (-es), -o NAME / +o NAME, --, -s, -c.
+# Returns (reads_stdin, code_operand).
+sub shell_options {
+    my @a = @_;
+    my ($stdin, $code, $script) = (0, undef, 0);
+    my $i = 0;
+    while ($i < @a) {
+        my $x = $a[$i];
+        if ($x eq '--') { $i++; last; }
+        if ($x eq '-o' || $x eq '+o' || $x eq '-O' || $x eq '+O') { $i += 2; next; }
+        if ($x eq '-') { $stdin = 1; $i++; next; }
+        if ($x =~ /^-[A-Za-z]*[cs][A-Za-z]*$/) {
+            $stdin = 1 if $x =~ /s/;
+            if ($x =~ /c/) { return (0, $a[$i + 1] // ''); }
+            $i++; next;
+        }
+        if ($x =~ /^[+-][A-Za-z]/) { $i++; next; }
+        $script = 1; $i++;
+    }
+    while ($i < @a) { if ($a[$i] eq '-') { $stdin = 1; } else { $script = 1; } $i++; }
+    return ((!defined $code && ($stdin || !$script)) ? 1 : 0, $code);
+}
+
+# Parse an interpreter's options; -c (python) or -e (perl/ruby/node) is code.
+sub interp_options {
+    my @a = @_;
+    my ($stdin, $code, $script) = (0, undef, 0);
+    my $end = 0;
+    for (my $i = 0; $i < @a; $i++) {
+        my $x = $a[$i];
+        if (!$end && $x eq '--') { $end = 1; next; }
+        if (!$end && $x =~ /^-c(.+)$/s) { $code = $1; last; }
+        if (!$end && $x eq '-c') { $code = $a[$i + 1] // ''; last; }
+        if (!$end && $x =~ /^-e(.+)$/s) { $code = $1; last; }
+        if (!$end && ($x eq '-e' || $x eq '--eval')) { $code = $a[$i + 1] // ''; last; }
+        if (!$end && $x eq '-') { $stdin = 1; next; }
+        if (!$end && $x =~ /^-[A-Za-z]/) { next; }
+        $script = 1;
+    }
+    return ((!defined $code && ($stdin || !$script)) ? 1 : 0, $code);
+}
+
+# A git config override on the command line that makes push reach tags.
+sub cfg_is_push {
+    my $v = shift;
+    my ($key) = split /=/, $v, 2;
+    return 1 if defined $key && ($key =~ /^push\./ || $key =~ /^remote\.[^.]+\.(?:push|mirror|tagOpt)$/);
+    return 0;
+}
+
 # push_is_write: fail safe. Any refspec that could name a tag, any wildcard, or
 # any option this does not recognize blocks; plain branch pushes pass.
 sub push_is_write {
@@ -179,7 +229,10 @@ sub push_is_write {
         return 1 if $x eq 'tag';
         return 1 if $x =~ m{refs/tags/};
         return 1 if $x =~ /\*/;
-        return 1 if $x =~ /(?:\A|[+:])(?:refs\/heads\/)?v?\d+\.\d+\.\d+/;
+        # An explicit refs/heads source is a branch; only a bare short refspec
+        # that looks like a version can be a tag.
+        my $src = $x; $src =~ s/^\+//; $src =~ s/:.*//s;
+        return 1 if $src !~ m{\Arefs/heads/} && $src =~ /^v?\d+\.\d+\.\d+(?:\z|[-.])/;
         if ($x =~ /^--/) {
             (my $o = $x) =~ s/=.*//;
             next if $safe{$o} || $o =~ /^--force-with-lease/ || $o =~ /^--recurse-submodules/ || $o =~ /^--signed/ || $o =~ /^--push-option/;
@@ -208,13 +261,6 @@ sub run_command {
         if ($h->{herestring}) { $has_stdin_text = 1; $stdin_text = $h->{body}; }
     }
 
-    # Reads code from stdin: no -c, and either -s or no script argument named.
-    my $reads_stdin = sub {
-        my @a = @_;
-        return 1 if grep { $_ eq '-s' || $_ eq '--stdin' } @a;
-        for my $x (@a) { next if $x =~ /^-/; return 0; }
-        return 1;
-    };
     my $stdin_code = sub {        # $1 = shell|interp, reads stdin, scans its input
         my ($kind) = @_;
         if ($PIPED_IN) { $WRITE ||= 'pipe into shell'; return 1; }
@@ -239,8 +285,12 @@ sub run_command {
             shift @w;
             while (@w) {
                 my $x = $w[0];
-                if ($x eq '-S' || $x eq '--split-string') { shift @w; my $arg = shift @w; scan($arg) if defined $arg; next; }
-                if ($x =~ /^--split-string=(.*)$/s) { shift @w; scan($1); next; }
+                if ($x eq '-S' || $x eq '--split-string') {
+                    shift @w; my $arg = shift @w // '';
+                    scan(join(' ', $arg, @w));      # split string plus trailing argv
+                    return;
+                }
+                if ($x =~ /^--split-string=(.*)$/s) { shift @w; scan(join(' ', $1, @w)); return; }
                 last if ($x !~ /^-/ || $x eq '-');
                 shift @w;
                 last if $x eq '--';
@@ -280,17 +330,15 @@ sub run_command {
     my @args = @w[1 .. $#w];
 
     if ($SHELL{$cmd}) {
-        my $ci;
-        for my $k (1 .. $#w) { if ($w[$k] eq '-c' || $w[$k] =~ /^-[A-Za-z]*c[A-Za-z]*$/) { $ci = $k; last; } }
-        if (defined $ci && $ci < $#w) { scan($w[$ci + 1]); return; }
-        $stdin_code->('shell') if $reads_stdin->(@args);
+        my ($reads, $code) = shell_options(@args);
+        if (defined $code) { scan($code); return; }
+        $stdin_code->('shell') if $reads;
         return;
     }
     if ($INTERP{$cmd}) {
-        my $ci;
-        for my $k (1 .. $#w) { if ($w[$k] eq '-c' || $w[$k] eq '-e' || $w[$k] =~ /^-[A-Za-z]*[ce][A-Za-z]*$/) { $ci = $k; last; } }
-        if (defined $ci && $ci < $#w) { scan($w[$ci + 1]); return; }
-        $stdin_code->('interp') if $reads_stdin->(@args);
+        my ($reads, $code) = interp_options(@args);
+        if (defined $code) { scan($code); return; }
+        $stdin_code->('interp') if $reads;
         return;
     }
     if ($cmd eq 'eval') {
@@ -326,12 +374,19 @@ sub run_command {
         return;
     }
     if ($cmd eq 'git') {
+        my $cfg_push = 0;
         my $k = 0;
         while ($k < @args) {
             my $x = $args[$k];
-            if ($x eq '-C' || $x eq '-c' || $x eq '--git-dir' || $x eq '--work-tree'
+            if ($x eq '-c' || $x eq '--config-env') {
+                $cfg_push = 1 if cfg_is_push($args[$k + 1] // '');
+                $k += 2; next;
+            }
+            if ($x =~ /^-c(.+)$/s) { $cfg_push = 1 if cfg_is_push($1); $k++; next; }
+            if ($x =~ /^--config-env=(.*)$/s) { $cfg_push = 1 if cfg_is_push($1); $k++; next; }
+            if ($x eq '-C' || $x eq '--git-dir' || $x eq '--work-tree'
                 || $x eq '--namespace' || $x eq '--exec-path' || $x eq '--attr-source') { $k += 2; next; }
-            if ($x =~ /^-[Cc]./) { $k++; next; }
+            if ($x =~ /^-C./) { $k++; next; }
             if ($x =~ /^--(?:git-dir|work-tree|namespace|exec-path|attr-source)=/) { $k++; next; }
             if ($x =~ /^--/) { $k++; next; }
             if ($x eq '-p' || $x eq '-P') { $k++; next; }
@@ -348,7 +403,7 @@ sub run_command {
             return;
         }
         if ($sub eq 'push') {
-            $WRITE ||= 'tag push' if push_is_write(@rest);
+            $WRITE ||= 'tag push' if $cfg_push || push_is_write(@rest);
             return;
         }
         return;
@@ -365,7 +420,7 @@ sub run_command {
                 my $opt = "--$name";
                 if (defined $val) {
                     $method = uc $val if $opt eq '--method';
-                    $fields = 1 if $opt eq '--input';
+                    $fields = 1 if $opt eq '--input' || $opt eq '--field' || $opt eq '--raw-field';
                 } elsif ($GH_VAL{$opt}) {
                     my $v = $args[++$j];
                     $method = uc($v // '') if $opt eq '--method';
@@ -407,7 +462,9 @@ sub run_command {
         }
         if ($sub eq 'api') {
             my $releases = grep { m{/releases(?:/|\z|\?)} } @pos;
-            if ($releases && ($method =~ /^(?:POST|PATCH|PUT|DELETE)$/ || $fields)) {
+            my $write_method = ($method =~ /^(?:POST|PATCH|PUT|DELETE)$/) ? 1 : 0;
+            my $explicit_get = ($method eq 'GET') ? 1 : 0;
+            if ($releases && ($write_method || ($fields && !$explicit_get))) {
                 $WRITE ||= 'gh api release change';
             }
         }

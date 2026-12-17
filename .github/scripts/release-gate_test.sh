@@ -194,7 +194,15 @@ check BLOCK "$BYSTANDER" "git -C . push --tags"                 'git -C . push o
 check BLOCK "$BYSTANDER" "git push --tags with redirect"        'git push origin --tags 2>&1'
 check BLOCK "$BYSTANDER" "git -c global tag"                    'git -c user.name=Tester tag v1.2.3'
 check BLOCK "$BYSTANDER" "git push --tags piped"                'git push origin --tags | cat'
-check BLOCK "$BYSTANDER" "gh api GET with field flag"           'gh api -X GET repos/owner/repo/releases -f per_page=10'
+check BLOCK "$BYSTANDER" "git -c push config enables tags"      'git -c push.followTags=true push origin main'
+check BLOCK "$BYSTANDER" "git -c remote push config"            'git -c remote.origin.push=+refs/*:refs/* push origin main'
+check BLOCK "$BYSTANDER" "--config-env push config"             'git --config-env=push.followTags=ENV push origin main'
+check BLOCK "$BYSTANDER" "gh api --raw-field attached"          'gh api repos/owner/repo/releases --raw-field=tag_name=v1.2.3'
+check BLOCK "$BYSTANDER" "gh api --field attached"              'gh api repos/owner/repo/releases --field=tag_name=v1.2.3'
+check BLOCK "$BYSTANDER" "bash -o pipefail heredoc"             $'bash -o pipefail <<\'EOF\'\ngit push origin --tags\nEOF'
+check BLOCK "$BYSTANDER" "piped into bash -es -- arg"           "printf '%s' 'git push origin --tags' | bash -es -- arg"
+check BLOCK "$BYSTANDER" "bash -s -- -c foo here-string"        "bash -s -- -c foo <<< 'git push origin --tags'"
+check BLOCK "$BYSTANDER" "env -S split string"                  'env -S git push origin --tags'
 
 # ---------------------------------------------------------------------------
 # ALLOW: text that only mentions a release command
@@ -238,6 +246,17 @@ check ALLOW "$BYSTANDER" "grep here-string mention"             "grep -F 'git pu
 check ALLOW "$BYSTANDER" "shell heredoc that only echoes"       $'sh <<\'EOF\'\necho \'git push origin --tags\'\nEOF'
 check ALLOW "$BYSTANDER" "exec -a for a non-release command"    'exec -a deploy make docs'
 check ALLOW "$BYSTANDER" "bash -s with no piped input"          'bash -s -- arg'
+check ALLOW "$BYSTANDER" "explicit refs/heads refspec"          'git push origin HEAD:refs/heads/v1.2.3-fix'
+check ALLOW "$BYSTANDER" "explicit refs/heads branch"           'git push origin refs/heads/v1.2.3-fix'
+check ALLOW "$BYSTANDER" "git push -u HEAD"                     'git push -u origin HEAD'
+check ALLOW "$BYSTANDER" "git push slash branch"                'git push origin feature/test'
+check ALLOW "$BYSTANDER" "git push force-with-lease"            'git push --force-with-lease origin feature'
+check ALLOW "$BYSTANDER" "gh pr create title release"           'gh pr create --title release --body "make tag"'
+check ALLOW "$BYSTANDER" "gh pr comment body tag push"          'gh pr comment 691 --body "git push origin --tags"'
+check ALLOW "$BYSTANDER" "grep here-string same text"           "grep -F 'git tag' <<< 'git tag'"
+check ALLOW "$BYSTANDER" "tee heredoc mention"                  $'tee notes <<\'EOF\'\ngit push origin --tags\nEOF'
+check ALLOW "$BYSTANDER" "gh pr create draft"                   'gh pr create --draft --title release --body create'
+check ALLOW "$BYSTANDER" "gh api -X GET with field"             'gh api -X GET repos/owner/repo/releases -f per_page=10'
 
 # ---------------------------------------------------------------------------
 # ALLOW (known gap): indirection the lexer cannot see. Listed so nobody
