@@ -204,6 +204,17 @@ check BLOCK "$BYSTANDER" "piped into bash -es -- arg"           "printf '%s' 'gi
 check BLOCK "$BYSTANDER" "bash -s -- -c foo here-string"        "bash -s -- -c foo <<< 'git push origin --tags'"
 check BLOCK "$BYSTANDER" "env -S split string"                  'env -S git push origin --tags'
 
+# --- final pass: semver suffixes, deletions, -X=, config case ---
+check BLOCK "$BYSTANDER" "short tags/ refspec"                  'git push origin tags/v1.2.3'
+check BLOCK "$BYSTANDER" "semver with build suffix"             'git push origin v1.2.3+build.4'
+check BLOCK "$BYSTANDER" "semver with prerelease suffix"        'git push origin v1.2.3-rc.1'
+check BLOCK "$BYSTANDER" "deletion refspec of a tag"            'git push origin :v1.2.3'
+check BLOCK "$BYSTANDER" "--delete of a tag"                    'git push --delete origin v1.2.3'
+check BLOCK "$BYSTANDER" "-d of a short tag ref"                'git push -d origin tags/v1.2.3'
+check BLOCK "$BYSTANDER" "config key different case"            'git -c Push.followTags=true push origin main'
+check BLOCK "$BYSTANDER" "gh api -X=DELETE"                     'gh api -X=DELETE repos/owner/repo/releases/123'
+check BLOCK "$BYSTANDER" "gh api -XDELETE"                      'gh api -XDELETE repos/owner/repo/releases/123'
+
 # ---------------------------------------------------------------------------
 # ALLOW: text that only mentions a release command
 # ---------------------------------------------------------------------------
@@ -250,6 +261,7 @@ check ALLOW "$BYSTANDER" "explicit refs/heads refspec"          'git push origin
 check ALLOW "$BYSTANDER" "explicit refs/heads branch"           'git push origin refs/heads/v1.2.3-fix'
 check ALLOW "$BYSTANDER" "git push -u HEAD"                     'git push -u origin HEAD'
 check ALLOW "$BYSTANDER" "git push slash branch"                'git push origin feature/test'
+check ALLOW "$BYSTANDER" "git push simple branch"               'git push origin feature'
 check ALLOW "$BYSTANDER" "git push force-with-lease"            'git push --force-with-lease origin feature'
 check ALLOW "$BYSTANDER" "gh pr create title release"           'gh pr create --title release --body "make tag"'
 check ALLOW "$BYSTANDER" "gh pr comment body tag push"          'gh pr comment 691 --body "git push origin --tags"'

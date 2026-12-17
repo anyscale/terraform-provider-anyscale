@@ -164,6 +164,13 @@ sub scan_foreign {
     $WRITE ||= 'gh api release change' if $body =~ /(?<![\w.-])gh(?![\w-])[^\n;]*?api(?![\w-])[^\n]*?releases[^\n]*(?:POST|PATCH|PUT|DELETE|-f|--field|--raw-field)/;
 }
 
+# Normalize a gh method: -X=DELETE, -XDELETE and --method=DELETE all yield DELETE.
+sub norm_method {
+    my $m = uc(shift // '');
+    $m =~ s/^=//;
+    return $m;
+}
+
 # Parse a shell's own options: clusters (-es), -o NAME / +o NAME, --, -s, -c.
 # Returns (reads_stdin, code_operand).
 sub shell_options {
@@ -210,7 +217,8 @@ sub interp_options {
 sub cfg_is_push {
     my $v = shift;
     my ($key) = split /=/, $v, 2;
-    return 1 if defined $key && ($key =~ /^push\./ || $key =~ /^remote\.[^.]+\.(?:push|mirror|tagOpt)$/);
+    $key = lc($key // '');                      # git config keys are case-insensitive
+    return 1 if $key =~ /^push\./ || $key =~ /^remote\.[^.]+\.(?:push|mirror|tagopt)$/;
     return 0;
 }
 
@@ -229,10 +237,19 @@ sub push_is_write {
         return 1 if $x eq 'tag';
         return 1 if $x =~ m{refs/tags/};
         return 1 if $x =~ /\*/;
-        # An explicit refs/heads source is a branch; only a bare short refspec
-        # that looks like a version can be a tag.
-        my $src = $x; $src =~ s/^\+//; $src =~ s/:.*//s;
-        return 1 if $src !~ m{\Arefs/heads/} && $src =~ /^v?\d+\.\d+\.\d+(?:\z|[-.])/;
+        # Check both sides of a src:dst refspec. An explicit refs/heads side is
+        # a branch; a tags/ side, or a side shaped like a full semver (with
+        # optional pre-release and build suffixes), is a tag. An empty source
+        # is a deletion of the destination.
+        {
+            my $r = $x; $r =~ s/^\+//;
+            for my $side (split /:/, $r, 2) {
+                next if $side eq '';
+                next if $side =~ m{\Arefs/heads/};
+                return 1 if $side =~ m{\A(?:refs/)?tags/};
+                return 1 if $side =~ /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z/;
+            }
+        }
         if ($x =~ /^--/) {
             (my $o = $x) =~ s/=.*//;
             next if $safe{$o} || $o =~ /^--force-with-lease/ || $o =~ /^--recurse-submodules/ || $o =~ /^--signed/ || $o =~ /^--push-option/;
@@ -419,11 +436,11 @@ sub run_command {
                 my ($name, $val) = ($1, $2);
                 my $opt = "--$name";
                 if (defined $val) {
-                    $method = uc $val if $opt eq '--method';
+                    $method = norm_method($val) if $opt eq '--method';
                     $fields = 1 if $opt eq '--input' || $opt eq '--field' || $opt eq '--raw-field';
                 } elsif ($GH_VAL{$opt}) {
                     my $v = $args[++$j];
-                    $method = uc($v // '') if $opt eq '--method';
+                    $method = norm_method($v) if $opt eq '--method';
                     $fields = 1 if $opt eq '--input' || $opt eq '--field' || $opt eq '--raw-field';
                 } elsif (!$GH_NOARG{$opt}) {
                     $unknown = 1;
@@ -434,11 +451,11 @@ sub run_command {
                 my ($c, $attached) = ($1, $2);
                 my $opt = "-$c";
                 if (length $attached) {
-                    $method = uc $attached if $opt eq '-X';
+                    $method = norm_method($attached) if $opt eq '-X';
                     $fields = 1 if $opt eq '-f' || $opt eq '-F';
                 } elsif ($GH_VAL{$opt}) {
                     my $v = $args[++$j];
-                    $method = uc($v // '') if $opt eq '-X';
+                    $method = norm_method($v) if $opt eq '-X';
                     $fields = 1 if $opt eq '-f' || $opt eq '-F';
                 } elsif (!$GH_NOARG{$opt}) {
                     $unknown = 1;
