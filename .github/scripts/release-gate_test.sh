@@ -177,6 +177,25 @@ check BLOCK "$BYSTANDER" "file piped into sh (unresolvable)"    'cat release.sh 
 check BLOCK "$BYSTANDER" "pipe into python"                     'echo pass | python3'
 check BLOCK "$BYSTANDER" "watch with -n interval"               "watch -n 10 'git push origin --tags'"
 
+# --- round 2: generalized rules ---
+check BLOCK "$BYSTANDER" "git push --mirror"                    'git push --mirror origin'
+check BLOCK "$BYSTANDER" "git push --all"                       'git push --all origin'
+check BLOCK "$BYSTANDER" "git push --all --tags"                'git push --all --tags origin'
+check BLOCK "$BYSTANDER" "git push wildcard refspec"            'git push origin +refs/*:refs/*'
+check BLOCK "$BYSTANDER" "git push branch wildcard"             'git push origin refs/heads/*:refs/heads/*'
+check BLOCK "$BYSTANDER" "git push unknown option"              'git push --frobnicate origin'
+check BLOCK "$BYSTANDER" "gh flag between release and verb"     'gh release --repo owner/repo create v1.2.3'
+check BLOCK "$BYSTANDER" "gh api --input releases"              'gh api repos/owner/repo/releases --input release.json'
+check BLOCK "$BYSTANDER" "piped into bash -s -- arg"            "printf '%s' 'git push origin --tags' | bash -s -- arg"
+check BLOCK "$BYSTANDER" "exec -a NAME with a tag push"         'exec -a git git push origin --tags'
+check BLOCK "$BYSTANDER" "exec -a other NAME with a tag push"   'exec -a deploy git push origin --tags'
+check BLOCK "$BYSTANDER" "find -exec tag push"                  'find . -name .git -exec git push origin --tags \;'
+check BLOCK "$BYSTANDER" "git -C . push --tags"                 'git -C . push origin --tags'
+check BLOCK "$BYSTANDER" "git push --tags with redirect"        'git push origin --tags 2>&1'
+check BLOCK "$BYSTANDER" "git -c global tag"                    'git -c user.name=Tester tag v1.2.3'
+check BLOCK "$BYSTANDER" "git push --tags piped"                'git push origin --tags | cat'
+check BLOCK "$BYSTANDER" "gh api GET with field flag"           'gh api -X GET repos/owner/repo/releases -f per_page=10'
+
 # ---------------------------------------------------------------------------
 # ALLOW: text that only mentions a release command
 # ---------------------------------------------------------------------------
@@ -214,6 +233,11 @@ check ALLOW "$BYSTANDER" "pipe into grep"                       "printf '%s' 'ma
 check ALLOW "$BYSTANDER" "git --git-dir tag -l"                 'git --git-dir .git tag -l'
 check ALLOW "$BYSTANDER" "gh --repo release view"               'gh --repo owner/repo release view v1.2.3'
 check ALLOW "$BYSTANDER" "gh api GET releases"                  'gh api -X GET repos/owner/repo/releases'
+check ALLOW "$BYSTANDER" "git tag -l NAME"                      'git tag -l v1.2.3'
+check ALLOW "$BYSTANDER" "grep here-string mention"             "grep -F 'git push origin --tags' <<< 'sample'"
+check ALLOW "$BYSTANDER" "shell heredoc that only echoes"       $'sh <<\'EOF\'\necho \'git push origin --tags\'\nEOF'
+check ALLOW "$BYSTANDER" "exec -a for a non-release command"    'exec -a deploy make docs'
+check ALLOW "$BYSTANDER" "bash -s with no piped input"          'bash -s -- arg'
 
 # ---------------------------------------------------------------------------
 # ALLOW (known gap): indirection the lexer cannot see. Listed so nobody

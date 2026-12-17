@@ -12,16 +12,16 @@
 # `crystl send` message, echo/printf/grep argument, or a heredoc to a plain
 # command that merely mentions a release command passes through. Text the shell
 # or an interpreter would execute as code is re-lexed: the operand of
-# `bash -c`, an `eval` argument, an `ssh` remote command, `watch`, `$( )` and
-# backticks, command substitutions in an unquoted heredoc, a heredoc fed to a
-# shell or interpreter, and a pipeline into a shell or interpreter. When the
-# lexer cannot be sure (unbalanced quote, unterminated heredoc) it blocks.
+# `bash -c`, an `eval` argument, an `ssh` remote command, `watch`, `find -exec`,
+# `$( )` and backticks, command substitutions in an unquoted heredoc, and any
+# stdin a shell or interpreter reads from a pipe, here-string or heredoc. When
+# the lexer cannot be sure (unbalanced quote, unterminated heredoc) it blocks.
 #
 # Scope: indirect ways to reach a release (a target held in a variable, a
 # sourced script, a wrapper script or Makefile target, a file piped into a
-# shell) that the lexer cannot resolve are not detected, except that a pipe
-# into a shell blocks rather than guessing. This guards against honest
-# mistakes, not a determined bypass.
+# shell) that the lexer cannot resolve are not detected, except that stdin fed
+# to a shell blocks rather than guessing. This guards against honest mistakes,
+# not a determined bypass.
 set -euo pipefail
 input="$(cat)"
 cmd="$(printf '%s' "${input}" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
@@ -43,7 +43,6 @@ my $MSG = "only the court's release officer tags or publishes a release, with ma
 my $WRITE = '';
 my $ERR   = '';
 our $PIPED_IN = 0;
-our $PIPE_SRC = [];
 
 my %RESERVED = map { $_ => 1 } qw(! { } if then elif else fi while until do done);
 my %SHELL    = map { $_ => 1 } qw(bash sh zsh dash ksh fish);
@@ -57,9 +56,25 @@ my %OPTS_ARG = (
     timeout    => { map { $_ => 1 } qw(-s --signal -k --kill-after) },
     caffeinate => { map { $_ => 1 } qw(-t -w --timeout --wait) },
     watch      => { map { $_ => 1 } qw(-n --interval) },
+    exec       => { map { $_ => 1 } qw(-a) },
     xargs      => { map { $_ => 1 } qw(-I -n -P -L -s -a -d -E --delimiter --max-args --max-procs --max-lines) },
 );
 my %PREFIX = map { $_ => 1 } qw(env command nohup exec sudo stdbuf setsid caffeinate time nice ionice timeout xargs);
+
+# gh flags that take a value and flags that do not; anything else is unknown.
+my %GH_VAL = map { $_ => 1 } qw(
+    -R --repo --hostname -X --method -f --field --raw-field -F --input
+    -H --header -q --jq -t --template -L --limit -b --body --body-file
+    -l --label -a --assignee -m --milestone -r --reviewer --base --head
+    --title --notes --notes-file -e --env --cache --interval --source
+    --target --description --color --output
+);
+my %GH_NOARG = map { $_ => 1 } qw(
+    -h --help --version --draft --public --prerelease --latest --watch --web
+    -w --paginate --silent --verbose -v --yes --confirm --force --admin
+    --delete-branch --no-maintainer-edit --maintainer-edit --recover --prune
+    --clobber --cleanup --no-colors
+);
 
 sub basename { my $p = shift; $p =~ s{.*/}{}; return $p; }
 
@@ -76,7 +91,7 @@ sub strip_options {
 }
 
 # --- helpers for embedded code ---
-sub match_dollar_paren {                 # ($text, index after "$(") -> (inner, next)
+sub match_dollar_paren {
     my ($t, $start) = @_;
     my $n = length $t;
     my $i = $start;
@@ -102,7 +117,7 @@ sub match_dollar_paren {                 # ($text, index after "$(") -> (inner, 
     return (undef, $n + 1);
 }
 
-sub match_backtick {                     # ($text, index after "...") -> (inner, next)
+sub match_backtick {
     my ($t, $start) = @_;
     my $n = length $t;
     my $i = $start;
@@ -115,8 +130,7 @@ sub match_backtick {                     # ($text, index after "...") -> (inner,
     return (undef, $n + 1);
 }
 
-# Only command substitutions run in an unquoted heredoc body; the rest of the
-# text is data.
+# Only command substitutions run in an unquoted heredoc body; the rest is data.
 sub scan_expansions {
     my ($t) = @_;
     my $n = length $t;
@@ -138,9 +152,8 @@ sub scan_expansions {
     }
 }
 
-# A heredoc fed to an interpreter is code in another language, which this lexer
-# cannot fully parse; fall back to a permissive pattern so a command inside it
-# is still caught.
+# A heredoc fed to a non-shell interpreter is code in another language, which
+# this lexer cannot fully parse; fall back to a permissive pattern.
 sub scan_foreign {
     my ($body) = @_;
     scan($body);
@@ -151,17 +164,70 @@ sub scan_foreign {
     $WRITE ||= 'gh api release change' if $body =~ /(?<![\w.-])gh(?![\w-])[^\n;]*?api(?![\w-])[^\n]*?releases[^\n]*(?:POST|PATCH|PUT|DELETE|-f|--field|--raw-field)/;
 }
 
+# push_is_write: fail safe. Any refspec that could name a tag, any wildcard, or
+# any option this does not recognize blocks; plain branch pushes pass.
+sub push_is_write {
+    my @a = @_;
+    my %safe = map { $_ => 1 } qw(
+        --dry-run -n --porcelain --verbose -v --quiet -q --set-upstream -u
+        --progress --no-progress --atomic --no-atomic --prune --no-verify
+        --verify --force -f --thin --no-thin --ipv4 --ipv6 --delete -d
+        --no-recurse-submodules
+    );
+    for my $x (@a) {
+        return 1 if $x =~ /^--(?:mirror|all|tags|follow-tags)$/;
+        return 1 if $x eq 'tag';
+        return 1 if $x =~ m{refs/tags/};
+        return 1 if $x =~ /\*/;
+        return 1 if $x =~ /(?:\A|[+:])(?:refs\/heads\/)?v?\d+\.\d+\.\d+/;
+        if ($x =~ /^--/) {
+            (my $o = $x) =~ s/=.*//;
+            next if $safe{$o} || $o =~ /^--force-with-lease/ || $o =~ /^--recurse-submodules/ || $o =~ /^--signed/ || $o =~ /^--push-option/;
+            return 1;
+        }
+        if ($x =~ /^-/) { next if $safe{$x}; return 1; }
+    }
+    return 0;
+}
+
 sub run_command {
-    my ($words, $heredocs) = @_;
+    my ($words, $inputs) = @_;
     my @w = grep { length } @$words;
 
-    # Command substitutions run in every unquoted heredoc, whatever reads it.
-    for my $h (@$heredocs) {
+    # Command substitutions run in every unquoted heredoc; here-strings were
+    # already expanded when their word was parsed.
+    for my $h (@$inputs) {
+        next if $h->{herestring};
         next unless defined $h->{body} && length $h->{body};
         scan_expansions($h->{body}) unless $h->{quoted};
     }
-    my $scan_bodies = sub {
-        for my $h (@$heredocs) { scan_foreign($h->{body}) if defined $h->{body} && length $h->{body}; }
+
+    my $stdin_text;
+    my $has_stdin_text = 0;
+    for my $h (@$inputs) {
+        if ($h->{herestring}) { $has_stdin_text = 1; $stdin_text = $h->{body}; }
+    }
+
+    # Reads code from stdin: no -c, and either -s or no script argument named.
+    my $reads_stdin = sub {
+        my @a = @_;
+        return 1 if grep { $_ eq '-s' || $_ eq '--stdin' } @a;
+        for my $x (@a) { next if $x =~ /^-/; return 0; }
+        return 1;
+    };
+    my $stdin_code = sub {        # $1 = shell|interp, reads stdin, scans its input
+        my ($kind) = @_;
+        if ($PIPED_IN) { $WRITE ||= 'pipe into shell'; return 1; }
+        my @texts;
+        push @texts, $stdin_text if $has_stdin_text;
+        for my $h (@$inputs) {
+            next if $h->{herestring};
+            push @texts, $h->{body} if defined $h->{body} && length $h->{body};
+        }
+        for my $t (@texts) {
+            if ($kind eq 'shell') { scan($t); } else { scan_foreign($t); }
+        }
+        return 1;
     };
 
     while (@w) {
@@ -213,26 +279,18 @@ sub run_command {
     my $cmd = basename($w[0]);
     my @args = @w[1 .. $#w];
 
-    my $reads_stdin = sub {
-        my @a = @_;
-        for my $x (@a) { next if $x =~ /^-/; return 0; }   # a script file is named
-        return 1;
-    };
-
     if ($SHELL{$cmd}) {
         my $ci;
         for my $k (1 .. $#w) { if ($w[$k] eq '-c' || $w[$k] =~ /^-[A-Za-z]*c[A-Za-z]*$/) { $ci = $k; last; } }
         if (defined $ci && $ci < $#w) { scan($w[$ci + 1]); return; }
-        if ($PIPED_IN && $reads_stdin->(@args)) { $WRITE ||= 'pipe into shell'; return; }
-        $scan_bodies->();
+        $stdin_code->('shell') if $reads_stdin->(@args);
         return;
     }
     if ($INTERP{$cmd}) {
         my $ci;
         for my $k (1 .. $#w) { if ($w[$k] eq '-c' || $w[$k] eq '-e' || $w[$k] =~ /^-[A-Za-z]*[ce][A-Za-z]*$/) { $ci = $k; last; } }
         if (defined $ci && $ci < $#w) { scan($w[$ci + 1]); return; }
-        if ($PIPED_IN && $reads_stdin->(@args)) { $WRITE ||= 'pipe into shell'; return; }
-        $scan_bodies->();
+        $stdin_code->('interp') if $reads_stdin->(@args);
         return;
     }
     if ($cmd eq 'eval') {
@@ -249,6 +307,18 @@ sub run_command {
         }
         shift @a if @a;                            # host
         scan(join(' ', @a)) if @a;
+        return;
+    }
+    if ($cmd eq 'find') {
+        for my $k (0 .. $#args) {
+            next unless $args[$k] =~ /^-(?:exec|execdir|ok|okdir)$/;
+            my @sub;
+            for (my $j = $k + 1; $j < @args; $j++) {
+                last if $args[$j] eq ';' || $args[$j] eq '+';
+                push @sub, $args[$j];
+            }
+            run_command(\@sub, []) if @sub;
+        }
         return;
     }
     if ($cmd eq 'make' || $cmd eq 'gmake') {
@@ -278,44 +348,68 @@ sub run_command {
             return;
         }
         if ($sub eq 'push') {
-            for my $x (@rest) {
-                if ($x eq '--tags' || $x eq '--follow-tags' || $x eq 'tag'
-                    || $x =~ m{refs/tags/} || $x =~ /(?:\A|[+:])v?\d+\.\d+\.\d+/) {
-                    $WRITE ||= 'tag push';
-                    last;
-                }
-            }
+            $WRITE ||= 'tag push' if push_is_write(@rest);
             return;
         }
         return;
     }
     if ($cmd eq 'gh') {
-        my $k = 1;
-        while ($k < @w) {
-            my $x = $w[$k];
-            if ($x eq '-R' || $x eq '--repo' || $x eq '--hostname') { $k += 2; next; }
-            if ($x =~ /^--(?:repo|hostname)=/ || $x =~ /^-[hR]./) { $k++; next; }
-            if ($x =~ /^--/ || $x eq '-h') { $k++; next; }
-            last;
+        my @pos;
+        my $unknown = 0;
+        my $method = '';
+        my $fields = 0;
+        for (my $j = 0; $j < @args; $j++) {
+            my $x = $args[$j];
+            if ($x =~ /^--([A-Za-z][A-Za-z0-9-]*)(?:=(.*))?$/s) {
+                my ($name, $val) = ($1, $2);
+                my $opt = "--$name";
+                if (defined $val) {
+                    $method = uc $val if $opt eq '--method';
+                    $fields = 1 if $opt eq '--input';
+                } elsif ($GH_VAL{$opt}) {
+                    my $v = $args[++$j];
+                    $method = uc($v // '') if $opt eq '--method';
+                    $fields = 1 if $opt eq '--input' || $opt eq '--field' || $opt eq '--raw-field';
+                } elsif (!$GH_NOARG{$opt}) {
+                    $unknown = 1;
+                }
+                next;
+            }
+            if ($x =~ /^-([A-Za-z])(.*)$/s) {
+                my ($c, $attached) = ($1, $2);
+                my $opt = "-$c";
+                if (length $attached) {
+                    $method = uc $attached if $opt eq '-X';
+                    $fields = 1 if $opt eq '-f' || $opt eq '-F';
+                } elsif ($GH_VAL{$opt}) {
+                    my $v = $args[++$j];
+                    $method = uc($v // '') if $opt eq '-X';
+                    $fields = 1 if $opt eq '-f' || $opt eq '-F';
+                } elsif (!$GH_NOARG{$opt}) {
+                    $unknown = 1;
+                }
+                next;
+            }
+            push @pos, $x;
         }
-        my $sub = $w[$k] // '';
-        my @rest = ($k < $#w) ? @w[$k + 1 .. $#w] : ();
-        if ($sub eq 'release' && @rest && $rest[0] =~ /^(?:create|edit|delete|delete-asset|upload)$/) {
+        my $sub = $pos[0] // '';
+        my $write = sub { my $p = shift; $p =~ /^(?:create|edit|delete|delete-asset|upload)$/ };
+        if ($sub eq 'release' && @pos >= 2 && $write->($pos[1])) {
             $WRITE ||= 'gh release change';
             return;
         }
-        if ($sub eq 'api') {
-            my ($releases, $method, $fields) = (0, '', 0);
-            for (my $k = 0; $k < @rest; $k++) {
-                my $x = $rest[$k];
-                $releases = 1 if $x =~ m{/releases(?:/|\z|\?)};
-                if ($x eq '-X' || $x eq '--method') { $method = uc($rest[$k + 1] // ''); }
-                elsif ($x =~ /^--method=(.*)$/) { $method = uc $1; }
-                elsif ($x =~ /^-X(.+)$/) { $method = uc $1; }
-                elsif ($x =~ /^(?:-f|--field|--raw-field|-F)(?:=|$)/ || $x =~ /^-[fF]./) { $fields = 1; }
+        if ($unknown && grep { $_ eq 'release' } @args) {
+            my $seen = 0;
+            for my $x (@args) {
+                if ($x eq 'release') { $seen = 1; next; }
+                if ($seen && $write->($x)) { $WRITE ||= 'gh release change'; return; }
             }
-            $WRITE ||= 'gh api release change'
-                if $releases && ($method =~ /^(?:POST|PATCH|PUT|DELETE)$/ || $fields);
+        }
+        if ($sub eq 'api') {
+            my $releases = grep { m{/releases(?:/|\z|\?)} } @pos;
+            if ($releases && ($method =~ /^(?:POST|PATCH|PUT|DELETE)$/ || $fields)) {
+                $WRITE ||= 'gh api release change';
+            }
         }
         return;
     }
@@ -328,13 +422,19 @@ sub scan {
     my $i = 0;
     my @words;
     my @prev_words;
-    my @pending;
+    my @inputs;
     my $word = '';
     my $in_word = 0;
     my $expect_target = 0;
+    my $expect_stdin_word = 0;
     my $last_sep = ';';
 
     my $finish_word = sub {
+        if ($expect_stdin_word) {
+            push @inputs, { herestring => 1, quoted => 0, body => $word };
+            $word = ''; $in_word = 0; $expect_stdin_word = 0;
+            return;
+        }
         if ($in_word || $expect_target) {
             push @words, $word unless $expect_target;
             $expect_target = 0;
@@ -343,13 +443,12 @@ sub scan {
     };
     my $flush = sub {
         $finish_word->();
-        if (@words || @pending) {
+        if (@words || @inputs) {
             $PIPED_IN = ($last_sep eq '|' && @prev_words) ? 1 : 0;
-            $PIPE_SRC = [@prev_words];
-            run_command([@words], [@pending]);
+            run_command([@words], [@inputs]);
             @prev_words = @words if @words;
         }
-        @words = (); @pending = ();
+        @words = (); @inputs = ();
     };
     my $add = sub { my $x = shift; $word .= $x; $in_word = 1; };
 
@@ -360,7 +459,8 @@ sub scan {
 
         if ($c eq "\n") {
             $finish_word->();
-            for my $h (@pending) {
+            for my $h (@inputs) {
+                next if $h->{herestring};
                 my $body = '';
                 my $found = 0;
                 while ($i + 1 < $n) {
@@ -376,9 +476,9 @@ sub scan {
                 $h->{body} = $body;
             }
             $PIPED_IN = 0;
-            run_command([@words], [@pending]) if @words || @pending;
+            run_command([@words], [@inputs]) if @words || @inputs;
             @prev_words = @words if @words;
-            @words = (); @pending = ();
+            @words = (); @inputs = ();
             $last_sep = ';';
             $i++;
             next;
@@ -454,6 +554,13 @@ sub scan {
         }
 
         if ($c eq '<' || $c eq '>') {
+            if ($c eq '<' && substr($text, $i, 3) eq '<<<') {
+                $i += 3;
+                while ($i < $n && substr($text, $i, 1) =~ /[ \t]/) { $i++; }
+                $finish_word->();
+                $expect_stdin_word = 1;
+                next;
+            }
             if ($c eq '<' && substr($text, $i, 3) =~ /^<<-/) {
                 $i += 3;
                 while ($i < $n && substr($text, $i, 1) =~ /[ \t]/) { $i++; }
@@ -469,7 +576,7 @@ sub scan {
                 }
                 if ($delim eq '') { $ERR = 'heredoc without a delimiter'; return; }
                 $finish_word->();
-                push @pending, { delim => $delim, strip => 1, quoted => $quoted, body => '' };
+                push @inputs, { delim => $delim, strip => 1, quoted => $quoted, body => '' };
                 next;
             }
             if ($c eq '<' && substr($text, $i, 2) eq '<<') {
@@ -487,7 +594,7 @@ sub scan {
                 }
                 if ($delim eq '') { $ERR = 'heredoc without a delimiter'; return; }
                 $finish_word->();
-                push @pending, { delim => $delim, strip => 0, quoted => $quoted, body => '' };
+                push @inputs, { delim => $delim, strip => 0, quoted => $quoted, body => '' };
                 next;
             }
             $finish_word->();
