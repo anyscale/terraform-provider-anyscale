@@ -82,7 +82,7 @@ repos:
         name: doc file paths and links resolve
         entry: .github/scripts/check-doc-paths.sh
         language: system
-        files: '^(CLAUDE\.md|AGENTS\.md|CONTRIBUTING\.md|RELEASING\.md|templates/|docs/decisions/|docs/deferred/|\.github/|\.claude/)'
+        files: '^(CLAUDE\.md|AGENTS\.md|CONTRIBUTING\.md|RELEASING\.md|templates/|docs/decisions/|docs/deferred/|\.github/|\.claude/|\.agents/skills/)'
       - id: changelog-fragments
         name: changelog fragments parse
         entry: go run ./tools/changelog-build -check -fragments .changelog

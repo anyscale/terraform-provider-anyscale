@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fail when a Registry-rendered example line is wider than the Registry's code
-# box shows. See "Registry example width" in CLAUDE.md for the reasoning.
+# box shows. See "Registry example width" in .agents/skills/provider-conventions/SKILL.md
+# for the reasoning.
 #
 # Scope: *.tf and *.sh under the example directories the Registry renders.
 # README.md is not rendered by the Registry, so it is not checked.
