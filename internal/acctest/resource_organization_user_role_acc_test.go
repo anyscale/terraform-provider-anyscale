@@ -46,6 +46,11 @@ type mockOrgUserRoleServer struct {
 	// organization returns (see collaboratorLocked) and every write answer the
 	// converted-organization 409, which is what the real API does there.
 	converted bool
+
+	// convertOnWrite, when set, converts the organization on the first successful
+	// write: that write lands against the legacy store, and every read after it
+	// reports the converted shape. See setConvertOnWrite.
+	convertOnWrite bool
 }
 
 // strPtr returns a pointer to s, for the Optional base_role field.
@@ -85,6 +90,23 @@ func (s *mockOrgUserRoleServer) setConverted(converted bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.converted = converted
+}
+
+// setConvertOnWrite makes the first successful write convert the organization:
+// every read after it reports the converted shape. That is the race the provider
+// cannot avoid - the write lands against the legacy store and the read back that
+// follows sees the new one - and it is the only way to exercise it.
+func (s *mockOrgUserRoleServer) setConvertOnWrite(convert bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.convertOnWrite = convert
+}
+
+// markWriteDoneLocked applies setConvertOnWrite. Caller must hold s.mu.
+func (s *mockOrgUserRoleServer) markWriteDoneLocked() {
+	if s.convertOnWrite {
+		s.converted = true
+	}
 }
 
 func newMockOrgUserRoleServer(t *testing.T) (*httptest.Server, *mockOrgUserRoleServer) {
@@ -162,6 +184,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 		s.baseRole = body.PermissionLevel
 		s.writes++
 		s.legacyWrites++
+		s.markWriteDoneLocked()
 		// Legacy path is single-field on the wire; additionalRoles must not move.
 		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPut && path == singularPath+"/roles":
@@ -174,6 +197,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 		s.additionalRoles = canonicalOrgAdditionalRoles(body.AdditionalRoles)
 		s.writes++
 		s.rolesWrites++
+		s.markWriteDoneLocked()
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusNotFound)

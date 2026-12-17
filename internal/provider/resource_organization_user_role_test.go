@@ -1003,7 +1003,7 @@ func TestOrganizationUserRoleWrite_501ProducesActionableDiagnostic(t *testing.T)
 	// the gated endpoint. The flag is passed explicitly rather than derived from
 	// the model: routing is decided from CONFIG, and neither the plan nor state
 	// can answer that question once UseStateForUnknown is in play.
-	diags := r.writeOrganizationRole(context.Background(), &model, "ide_gated", "usr_gated", true)
+	_, diags := r.writeOrganizationRole(context.Background(), &model, "ide_gated", "usr_gated", true)
 	if !diags.HasError() {
 		t.Fatal("expected an error when the gated roles endpoint returns 501, got none")
 	}
@@ -1130,7 +1130,7 @@ func TestOrganizationUserRoleWrite_SelfModification_LegacyPath(t *testing.T) {
 		BaseRole: types.StringValue("owner"),
 	}
 
-	diags := r.writeOrganizationRole(context.Background(), &model, "ide_self", "usr_self", false)
+	_, diags := r.writeOrganizationRole(context.Background(), &model, "ide_self", "usr_self", false)
 	assertSelfModificationDiagnostic(t, diags)
 }
 
@@ -1150,7 +1150,7 @@ func TestOrganizationUserRoleWrite_SelfModification_RolesPath(t *testing.T) {
 		DenyRoles: orgDenyRolesList("image_reader"),
 	}
 
-	diags := r.writeOrganizationRole(context.Background(), &model, "ide_self", "usr_self", true)
+	_, diags := r.writeOrganizationRole(context.Background(), &model, "ide_self", "usr_self", true)
 	assertSelfModificationDiagnostic(t, diags)
 }
 
@@ -1453,7 +1453,7 @@ func TestApplyCollaboratorToModel_ConvertedOrganizationKeepsRecordedRoles(t *tes
 		AdditionalRoles: []string{},
 	}
 
-	diags := applyCollaboratorToModel(ctx, &model, collaborator)
+	diags := applyCollaboratorToModel(ctx, &model, collaborator, nil)
 	if diags.HasError() {
 		t.Fatalf("unexpected error diagnostics: %v", diags)
 	}
@@ -1504,7 +1504,7 @@ func TestApplyCollaboratorToModel_LegacyOrganizationTakesReportedRoles(t *testin
 		AdditionalRoles: []string{},
 	}
 
-	diags := applyCollaboratorToModel(ctx, &model, collaborator)
+	diags := applyCollaboratorToModel(ctx, &model, collaborator, nil)
 	if diags.HasError() {
 		t.Fatalf("unexpected error diagnostics: %v", diags)
 	}
@@ -1544,5 +1544,89 @@ func TestOrganizationUserRoleImportState_ConvertedOrganizationRefuses(t *testing
 	}
 	if !strings.Contains(resp.Diagnostics[0].Detail(), "import@example.com") {
 		t.Errorf("diagnostic should name the member; got: %s", resp.Diagnostics[0].Detail())
+	}
+}
+
+// A create with deny_roles omitted has it unknown in the plan, and the converted
+// read back cannot report it either. Unknown after apply is rejected outright, so
+// the pair the write applied has to resolve it - and the warning must be the
+// apply-time one, not the refresh one.
+func TestApplyCollaboratorToModel_ConversionDuringApplyResolvesUnknownFromApplied(t *testing.T) {
+	ctx := context.Background()
+	model := OrganizationUserRoleResourceModel{
+		Email:     types.StringValue("member@example.com"),
+		BaseRole:  types.StringValue("owner"),
+		DenyRoles: types.ListUnknown(types.StringType),
+	}
+	collaborator := &OrganizationCollaboratorResult{
+		ID:              "identity-1",
+		UserID:          strPtr("usr_1"),
+		Email:           "member@example.com",
+		PermissionLevel: "collaborator",
+		BaseRole:        nil,
+		AdditionalRoles: []string{},
+	}
+	applied := &appliedOrgRolePair{baseRole: "owner", denyRoles: []string{}}
+
+	diags := applyCollaboratorToModel(ctx, &model, collaborator, applied)
+	if diags.HasError() {
+		t.Fatalf("unexpected error diagnostics: %v", diags)
+	}
+
+	if model.DenyRoles.IsUnknown() {
+		t.Fatal("deny_roles is still unknown after apply, which Core rejects")
+	}
+	denyRoles, listDiags := stringListToSlice(ctx, model.DenyRoles)
+	if listDiags.HasError() {
+		t.Fatalf("unexpected error reading deny_roles: %v", listDiags)
+	}
+	if len(denyRoles) != 0 {
+		t.Errorf("deny_roles = %v, want [] - the roles write sent the member's current set back unchanged", denyRoles)
+	}
+	if got := model.BaseRole.ValueString(); got != "owner" {
+		t.Errorf("base_role = %q, want owner (what the write applied)", got)
+	}
+
+	var warned bool
+	for _, d := range diags {
+		if d.Severity() != diag.SeverityWarning || d.Summary() != orgConvertedSummary {
+			continue
+		}
+		warned = true
+		if !strings.Contains(d.Detail(), "was written") {
+			t.Errorf("warning should say the role was written and then could not be read back; got: %s", d.Detail())
+		}
+	}
+	if !warned {
+		t.Errorf("no %q warning; diagnostics: %v", orgConvertedSummary, diags)
+	}
+}
+
+// The legacy write for a member with no user_id cannot establish their deny
+// roles, so applied.denyRoles is nil. That must keep a known value in the model
+// rather than blanking it.
+func TestApplyCollaboratorToModel_UnestablishedDenyRolesKeepsKnownValue(t *testing.T) {
+	ctx := context.Background()
+	model := OrganizationUserRoleResourceModel{
+		Email:     types.StringValue("member@example.com"),
+		BaseRole:  types.StringValue("owner"),
+		DenyRoles: types.ListValueMust(types.StringType, []attr.Value{types.StringValue("image_reader")}),
+	}
+	collaborator := &OrganizationCollaboratorResult{
+		ID: "identity-1", Email: "member@example.com", PermissionLevel: "collaborator",
+		AdditionalRoles: []string{},
+	}
+
+	diags := applyCollaboratorToModel(ctx, &model, collaborator, &appliedOrgRolePair{baseRole: "owner"})
+	if diags.HasError() {
+		t.Fatalf("unexpected error diagnostics: %v", diags)
+	}
+
+	denyRoles, listDiags := stringListToSlice(ctx, model.DenyRoles)
+	if listDiags.HasError() {
+		t.Fatalf("unexpected error reading deny_roles: %v", listDiags)
+	}
+	if len(denyRoles) != 1 || denyRoles[0] != "image_reader" {
+		t.Errorf("deny_roles = %v, want [image_reader] kept: a write that cannot establish them must not blank a known value", denyRoles)
 	}
 }

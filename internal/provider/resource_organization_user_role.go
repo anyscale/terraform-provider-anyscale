@@ -435,15 +435,31 @@ func recordDenyRolesDeclared(ctx context.Context, private privateStateSetter, de
 	return private.SetKey(ctx, orgUserRoleDenyRolesDeclaredKey, []byte(`{"declared":false}`))
 }
 
+// appliedOrgRolePair is the role pair a Create or Update just wrote.
+//
+// It exists for one case: the write succeeded and the read back cannot confirm
+// it, because the organization converted to role bindings in between. A read
+// there reports no base role for anyone, so the only known truth is what this
+// apply sent - and it must be used, because a value left unknown fails the apply
+// outright ("provider returned unknown value after apply"). denyRoles is nil
+// when the write could not establish the member's deny roles at all (the legacy
+// path for a member with no user_id): nil means "not known", never "none".
+type appliedOrgRolePair struct {
+	baseRole  string
+	denyRoles []string
+}
+
 // writeOrganizationRole applies base role and (when declared) additional roles,
-// choosing the write path from what the configuration declared.
+// choosing the write path from what the configuration declared. It returns the
+// pair the write leaves in place, for a read back that cannot confirm it.
 //
 // Never writes through both paths in one call: the roles endpoint is a SET over
 // the pair and would clobber a base role the legacy call had just written.
 func (r *OrganizationUserRoleResource) writeOrganizationRole(
 	ctx context.Context, model *OrganizationUserRoleResourceModel, identityID, userID string, denyRolesDeclared bool,
-) diag.Diagnostics {
+) (*appliedOrgRolePair, diag.Diagnostics) {
 	var diags diag.Diagnostics
+	baseRole := model.BaseRole.ValueString()
 
 	if !denyRolesDeclared {
 		// deny_roles was not declared, so the member's deny roles are not ours to
@@ -467,65 +483,71 @@ func (r *OrganizationUserRoleResource) writeOrganizationRole(
 				// Setting base_role without touching deny_roles needs the member's
 				// current deny roles first; without them the write could clear them.
 				AddAPIError(&diags, "read the member's current deny roles before setting base_role", readErr)
-				return diags
+				return nil, diags
 			}
-			err := setOrganizationRoles(ctx, r.client, userID, model.BaseRole.ValueString(), current)
+			err := setOrganizationRoles(ctx, r.client, userID, baseRole, current)
 			switch {
 			case err == nil:
-				return diags
+				// The roles endpoint is a SET over the pair, so these are exactly the
+				// member's roles afterwards.
+				return &appliedOrgRolePair{baseRole: baseRole, denyRoles: current}, diags
 			case isOrgConvertedConflict(err):
 				addOrgConvertedError(&diags, err, "")
-				return diags
+				return nil, diags
 			case isOrgConvertingConflict(err):
 				addOrgConvertingError(&diags, err, "")
-				return diags
+				return nil, diags
 			case orgRolesFeatureDisabled(err):
 				// Roles API not enabled in this organization: the legacy endpoint is the
 				// only write path, and in such an organization it is also what the
 				// permission checks read.
 			case orgSelfModification(err):
 				diags.AddError("Cannot Modify Your Own Organization Role", orgSelfModificationDetail)
-				return diags
+				return nil, diags
 			default:
 				diags.AddError("Could Not Set Organization Roles", collaboratorErrorDiagnosticDetail(err))
-				return diags
+				return nil, diags
 			}
 		}
-		if err := setOrganizationPermissionLevel(ctx, r.client, identityID, model.BaseRole.ValueString()); err != nil {
+		if err := setOrganizationPermissionLevel(ctx, r.client, identityID, baseRole); err != nil {
 			if isOrgConvertedConflict(err) {
 				addOrgConvertedError(&diags, err, "")
-				return diags
+				return nil, diags
 			}
 			if isOrgConvertingConflict(err) {
 				addOrgConvertingError(&diags, err, "")
-				return diags
+				return nil, diags
 			}
 			if orgSelfModification(err) {
 				diags.AddError("Cannot Modify Your Own Organization Role", orgSelfModificationDetail)
-				return diags
+				return nil, diags
 			}
 			diags.AddError(
 				"Could Not Set Organization Base Role",
 				collaboratorErrorDiagnosticDetail(err),
 			)
 		}
-		return diags
+		// The legacy endpoint writes Postgres only and cannot touch additional roles,
+		// so what they are afterwards is not known here - not even the `current` read
+		// above, which a roles-read-disabled organization answers with a clean empty
+		// list. Nil says exactly that.
+		return &appliedOrgRolePair{baseRole: baseRole}, diags
 	}
 
 	additionalRoles, listDiags := stringListToSlice(ctx, model.DenyRoles)
 	diags.Append(listDiags...)
 	if diags.HasError() {
-		return diags
+		return nil, diags
 	}
 
-	if err := setOrganizationRoles(ctx, r.client, userID, model.BaseRole.ValueString(), additionalRoles); err != nil {
+	if err := setOrganizationRoles(ctx, r.client, userID, baseRole, additionalRoles); err != nil {
 		if isOrgConvertedConflict(err) {
 			addOrgConvertedError(&diags, err, "")
-			return diags
+			return nil, diags
 		}
 		if isOrgConvertingConflict(err) {
 			addOrgConvertingError(&diags, err, "")
-			return diags
+			return nil, diags
 		}
 		if orgRolesFeatureDisabled(err) {
 			diags.AddAttributeError(
@@ -533,18 +555,19 @@ func (r *OrganizationUserRoleResource) writeOrganizationRole(
 				"Organization Roles API Not Enabled",
 				orgRolesDisabledDetail,
 			)
-			return diags
+			return nil, diags
 		}
 		if orgSelfModification(err) {
 			diags.AddError("Cannot Modify Your Own Organization Role", orgSelfModificationDetail)
-			return diags
+			return nil, diags
 		}
 		diags.AddError(
 			"Could Not Set Organization Roles",
 			collaboratorErrorDiagnosticDetail(err),
 		)
 	}
-	return diags
+	// Declared deny_roles are authoritative and were sent as the whole set.
+	return &appliedOrgRolePair{baseRole: baseRole, denyRoles: additionalRoles}, diags
 }
 
 // currentDenyRoles reads a member's current additional roles from the singular
@@ -660,12 +683,30 @@ func orgConvertedImportDetail(email string) string {
 		"on a user group (user_group_id) or a user (user_id). ", email) + orgAccessModeGuide
 }
 
+// orgConvertedReadbackDetail explains a write whose read back could not confirm
+// it, because the organization converted in between. The apply itself succeeded,
+// so it is worded around that: what it wrote is kept, and the next apply is what
+// fails.
+func orgConvertedReadbackDetail(email, appliedBaseRole string) string {
+	return fmt.Sprintf("The role for %s was written, but Anyscale then reported no base_role for that member, which is "+
+		"what an organization converted to role bindings returns for every member. Terraform kept what this apply "+
+		"wrote (base_role %q), so this apply completed; the next apply is refused with \"Organization Uses Role "+
+		"Bindings\". Manage that access with anyscale_iam_role_grant, on a user group (user_group_id) or a user (user_id). ",
+		email, appliedBaseRole) + orgAccessModeGuide
+}
+
 // applyCollaboratorToModel copies a read API record onto the model.
 //
-// It returns the diagnostics a refresh must show the practitioner, so every
+// applied is what a Create or Update just wrote, or nil when the caller is
+// reading (Read, ImportState). It matters only when the record reports no base
+// role: a read then keeps what the model already holds, but an apply cannot,
+// because anything still unknown after apply is rejected by Core. See
+// appliedOrgRolePair.
+//
+// It returns the diagnostics the operation must show the practitioner, so every
 // caller appends them rather than deciding for itself what an absent base role
 // means.
-func applyCollaboratorToModel(ctx context.Context, model *OrganizationUserRoleResourceModel, c *OrganizationCollaboratorResult) diag.Diagnostics {
+func applyCollaboratorToModel(ctx context.Context, model *OrganizationUserRoleResourceModel, c *OrganizationCollaboratorResult, applied *appliedOrgRolePair) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	// The backend stores emails lowercased. Email is Required + RequiresReplace, so
@@ -688,14 +729,31 @@ func applyCollaboratorToModel(ctx context.Context, model *OrganizationUserRoleRe
 	// slice rather than the member's real roles - so neither field is evidence
 	// about this member's access.
 	//
-	// Keep what state already holds. Writing them would either invent values ("" and
-	// []) or mirror a shape that says nothing, and either one plans a diff on every
-	// refresh: base_role would show "" and deny_roles would show [] forever. Keeping
-	// them means the plan stays clean and the failure lands where it belongs, on the
-	// next write, which the API refuses with the converted-organization 409.
-	// Removing the resource from state instead was rejected: the next apply would
-	// create it again and hit that same 409.
+	// A READ keeps what the model already holds. Writing them would either invent
+	// values ("" and []) or mirror a shape that says nothing, and either one plans a
+	// diff on every refresh: base_role would show "" and deny_roles would show []
+	// forever. Keeping them means the plan stays clean and the failure lands where it
+	// belongs, on the next write, which the API refuses with the
+	// converted-organization 409. Removing the resource from state instead was
+	// rejected: the next apply would create it again and hit that same 409.
+	//
+	// An APPLY cannot keep them, because there may be nothing to keep: on a create
+	// there is no prior state, and deny_roles is unknown when the configuration
+	// omitted it (Optional+Computed with no prior value). Unknown after apply is
+	// rejected outright, so resolve from the pair the write actually applied.
 	if c.BaseRole == nil {
+		if applied != nil {
+			model.BaseRole = types.StringValue(applied.baseRole)
+			// nil denyRoles means the write could not establish them; keep a known
+			// value, but never leave an unknown one behind.
+			if applied.denyRoles != nil || model.DenyRoles.IsUnknown() {
+				denyRoles, listDiags := additionalRolesToList(ctx, applied.denyRoles)
+				diags.Append(listDiags...)
+				model.DenyRoles = denyRoles
+			}
+			diags.AddWarning(orgConvertedSummary, orgConvertedReadbackDetail(model.Email.ValueString(), applied.baseRole))
+			return diags
+		}
 		diags.AddWarning(orgConvertedSummary, orgConvertedReadKeptDetail(model.Email.ValueString(), model.BaseRole.ValueString()))
 		return diags
 	}
@@ -744,7 +802,8 @@ func (r *OrganizationUserRoleResource) Create(ctx context.Context, req resource.
 		return
 	}
 
-	resp.Diagnostics.Append(r.writeOrganizationRole(ctx, &plan, identityID, userID, declared)...)
+	applied, writeDiags := r.writeOrganizationRole(ctx, &plan, identityID, userID, declared)
+	resp.Diagnostics.Append(writeDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -764,7 +823,7 @@ func (r *OrganizationUserRoleResource) Create(ctx context.Context, req resource.
 		)
 		return
 	}
-	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &plan, collaborator)...)
+	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &plan, collaborator, applied)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -801,7 +860,7 @@ func (r *OrganizationUserRoleResource) Read(ctx context.Context, req resource.Re
 		return
 	}
 
-	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &state, collaborator)...)
+	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &state, collaborator, nil)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -841,7 +900,8 @@ func (r *OrganizationUserRoleResource) Update(ctx context.Context, req resource.
 		return
 	}
 
-	resp.Diagnostics.Append(r.writeOrganizationRole(ctx, &plan, identityID, userID, declared)...)
+	applied, writeDiags := r.writeOrganizationRole(ctx, &plan, identityID, userID, declared)
+	resp.Diagnostics.Append(writeDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -859,7 +919,7 @@ func (r *OrganizationUserRoleResource) Update(ctx context.Context, req resource.
 		)
 		return
 	}
-	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &plan, collaborator)...)
+	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &plan, collaborator, applied)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -1043,7 +1103,7 @@ func (r *OrganizationUserRoleResource) ImportState(ctx context.Context, req reso
 	// practitioner wrote: the API returns it lowercased, and email is Required, so a
 	// config spelled the same way as the import ID would otherwise plan a replace.
 	model := OrganizationUserRoleResourceModel{Email: types.StringValue(email)}
-	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &model, collaborator)...)
+	resp.Diagnostics.Append(applyCollaboratorToModel(ctx, &model, collaborator, nil)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

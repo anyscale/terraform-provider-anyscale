@@ -220,3 +220,44 @@ data "anyscale_iam_organization_users" "mock" {}
 		},
 	})
 }
+
+// TestAccOrganizationUserRoleResource_ConversionDuringCreateLeavesKnownState
+// pins the race a cross-review found: the write succeeds against the legacy
+// store, and the read back that follows sees a converted organization.
+//
+// A create with deny_roles omitted has it UNKNOWN in the plan (Optional+Computed,
+// no prior value), and the converted read reports neither field. Keeping prior
+// state there leaves an unknown in the applied state, which Core rejects outright
+// ("provider returned unknown value after apply"). The pair the write applied has
+// to be used instead.
+func TestAccOrganizationUserRoleResource_ConversionDuringCreateLeavesKnownState(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	httpServer, mock := newMockOrgUserRoleServer(t)
+	mock.setBackend("collaborator", []string{})
+	mock.setConvertOnWrite(true)
+	const addr = "anyscale_organization_user_role.mock"
+
+	config := testAccProviderBlock(httpServer.URL) + fmt.Sprintf(`
+resource "anyscale_organization_user_role" "mock" {
+  email     = %[1]q
+  base_role = "owner"
+}
+`, mock.email)
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "base_role", "owner"),
+					// The roles write sent the member's current deny roles back
+					// unchanged (none), so that is what this apply leaves.
+					resource.TestCheckResourceAttr(addr, "deny_roles.#", "0"),
+				),
+			},
+		},
+	})
+}
