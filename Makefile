@@ -741,19 +741,43 @@ changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage
 	@echo "==> Get that PR reviewed and merged, THEN run: make tag VERSION=$(VERSION)"
 
 .PHONY: tag
+# Runs from a checkout of `main` OR from a clean worktree at a detached HEAD
+# (a release should not need the maintainer's working tree emptied first). Both
+# shapes are accepted only when HEAD is the freshly fetched `origin/main` tip:
+# on branch main that is what catches a stale local main, and on a detached
+# HEAD it is what makes the checkout provably the release commit. Untracked
+# files are deliberately allowed -- they are not part of the tagged commit.
 tag: ## Create and push a release tag once CHANGELOG.md is finalized on main (usage: make tag VERSION=0.1.0)
 	$(call require_semver_version,tag)
+	@git fetch --quiet origin main || { \
+		echo "ERROR: 'git fetch origin main' failed, so HEAD cannot be confirmed as the origin/main tip."; \
+		echo "Check network and credentials, then retry."; \
+		exit 1; \
+	}
 	@branch="$$(git rev-parse --abbrev-ref HEAD)"; \
-	if [ "$$branch" != "main" ]; then \
-		echo "ERROR: run 'make tag' from main (currently on $$branch)"; \
+	head="$$(git rev-parse HEAD)"; \
+	tip="$$(git rev-parse origin/main)"; \
+	if [ "$$branch" != "main" ] && [ "$$branch" != "HEAD" ]; then \
+		echo "ERROR: run 'make tag' from main or from a detached HEAD at origin/main (currently on '$$branch')."; \
+		echo "Release worktree: git fetch origin main && git worktree add --detach <dir> origin/main && cd <dir> && make tag VERSION=$(VERSION)"; \
+		exit 1; \
+	fi; \
+	if [ "$$head" != "$$tip" ]; then \
+		echo "ERROR: HEAD ($$head) is not the origin/main tip ($$tip)."; \
+		if [ "$$branch" = "main" ]; then \
+			echo "Update main first: git pull --ff-only origin main"; \
+		else \
+			echo "Recreate the worktree at the current tip: git fetch origin main && git worktree add --detach <dir> origin/main"; \
+		fi; \
 		exit 1; \
 	fi
 	@if ! git diff --quiet || ! git diff --quiet --cached; then \
-		echo "ERROR: working tree has uncommitted changes; commit or stash first"; \
+		echo "ERROR: working tree has uncommitted changes; commit or stash first."; \
+		echo "To tag without touching this checkout: git fetch origin main && git worktree add --detach <dir> origin/main && cd <dir> && make tag VERSION=$(VERSION)"; \
 		exit 1; \
 	fi
 	@if ! grep "^## \[" CHANGELOG.md | grep -qF "[$(VERSION)]"; then \
-		echo "ERROR: CHANGELOG.md has no '## [$(VERSION)]' section on this branch."; \
+		echo "ERROR: CHANGELOG.md has no '## [$(VERSION)]' section at HEAD."; \
 		echo "Run 'make changelog-release VERSION=$(VERSION)' and merge that PR first."; \
 		exit 1; \
 	fi
