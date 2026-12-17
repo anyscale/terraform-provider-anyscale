@@ -16,11 +16,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
-// Gate 2 for named-profile authentication (docs/decisions/named-profile-auth):
-// these drive a real `resource.Test`, not the resolver's unit tests, because
-// the framework and Core decide when a provider configuration is validated and
-// configured. The names carry the `DataSource` suffix the CI shard regex
-// matches, so they run in the acctest-data shard.
+// Gate 2 for named-profile authentication (the resolver in
+// internal/provider/profile.go). These drive a real `resource.Test` rather than
+// the resolver's unit tests, because the framework and Terraform Core decide
+// when a provider configuration is validated and configured. The names carry
+// the `DataSource` suffix the CI shard regex matches, so they run in the
+// acctest-data shard.
 //
 // Every test here isolates HOME and the ANYSCALE_* environment: CI sets
 // ANYSCALE_CLI_TOKEN for the real-API tests, and a developer's own
