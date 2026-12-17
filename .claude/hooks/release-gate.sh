@@ -71,7 +71,7 @@ my %GH_VAL = map { $_ => 1 } qw(
 );
 my %GH_NOARG = map { $_ => 1 } qw(
     -h --help --version --draft --public --prerelease --latest --watch --web
-    -w --paginate --silent --verbose -v --yes --confirm --force --admin
+    -w --paginate --silent --verbose -v --yes --confirm --force --admin -i
     --delete-branch --no-maintainer-edit --maintainer-edit --recover --prune
     --clobber --cleanup --no-colors
 );
@@ -213,6 +213,13 @@ sub interp_options {
     return ((!defined $code && ($stdin || !$script)) ? 1 : 0, $code);
 }
 
+# A tag name the release workflow triggers on: the "v*.*.*" glob (v, then
+# anything without '/', a dot, anything without '/', a dot, anything without '/').
+sub tag_shaped {
+    my $n = shift;
+    return $n =~ m{\Av[^/]*\.[^/]*\.[^/]*\z} ? 1 : 0;
+}
+
 # A git config override on the command line that makes push reach tags.
 sub cfg_is_push {
     my $v = shift;
@@ -247,7 +254,7 @@ sub push_is_write {
                 next if $side eq '';
                 next if $side =~ m{\Arefs/heads/};
                 return 1 if $side =~ m{\A(?:refs/)?tags/};
-                return 1 if $side =~ /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z/;
+                return 1 if tag_shaped($side);
             }
         }
         if ($x =~ /^--/) {
@@ -447,18 +454,19 @@ sub run_command {
                 }
                 next;
             }
-            if ($x =~ /^-([A-Za-z])(.*)$/s) {
-                my ($c, $attached) = ($1, $2);
-                my $opt = "-$c";
-                if (length $attached) {
-                    $method = norm_method($attached) if $opt eq '-X';
-                    $fields = 1 if $opt eq '-f' || $opt eq '-F';
-                } elsif ($GH_VAL{$opt}) {
-                    my $v = $args[++$j];
-                    $method = norm_method($v) if $opt eq '-X';
-                    $fields = 1 if $opt eq '-f' || $opt eq '-F';
-                } elsif (!$GH_NOARG{$opt}) {
-                    $unknown = 1;
+            if ($x =~ /^-([A-Za-z].*)$/s) {
+                my $chars = $1;
+                while (length $chars) {
+                    my $c = substr($chars, 0, 1, '');     # take one cluster letter
+                    my $opt = "-$c";
+                    if ($GH_VAL{$opt}) {
+                        my $v = length $chars ? $chars : $args[++$j];
+                        $chars = '';
+                        $method = norm_method($v) if $opt eq '-X';
+                        $fields = 1 if $opt eq '-f' || $opt eq '-F';
+                    } elsif (!$GH_NOARG{$opt}) {
+                        $unknown = 1;
+                    }
                 }
                 next;
             }
@@ -532,6 +540,10 @@ sub scan {
         if ($c eq ' ' || $c eq "\t" || $c eq "\r") { $finish_word->(); $i++; next; }
 
         if ($c eq "\n") {
+            # A newline right after |, && or || continues the command.
+            if (!@inputs && ($last_sep eq '|' || $last_sep eq '&&' || $last_sep eq '||')) {
+                $i++; next;
+            }
             $finish_word->();
             for my $h (@inputs) {
                 next if $h->{herestring};
@@ -681,7 +693,9 @@ sub scan {
         if ($c =~ /[;&|()]/) {
             $finish_word->();
             my $double = (($c eq '&' || $c eq '|' || $c eq ';') && $i + 1 < $n && substr($text, $i + 1, 1) eq $c);
-            my $sep = ($c eq '|' && !$double) ? '|' : ';';
+            my $sep = ';';
+            if ($c eq '|' && !$double) { $sep = '|'; }
+            elsif ($double && ($c eq '&' || $c eq '|')) { $sep = $c x 2; }   # && or ||
             $i += $double ? 2 : 1;
             $flush->();
             $last_sep = $sep;

@@ -215,6 +215,12 @@ check BLOCK "$BYSTANDER" "config key different case"            'git -c Push.fol
 check BLOCK "$BYSTANDER" "gh api -X=DELETE"                     'gh api -X=DELETE repos/owner/repo/releases/123'
 check BLOCK "$BYSTANDER" "gh api -XDELETE"                      'gh api -XDELETE repos/owner/repo/releases/123'
 
+# --- r5: trigger-glob tag shape, continued pipelines, clustered gh flags ---
+check BLOCK "$BYSTANDER" "tag-shaped v1.2.3rc1"                 'git push origin v1.2.3rc1'
+check BLOCK "$BYSTANDER" "tag-shaped v1.2.3.1"                  'git push origin v1.2.3.1'
+check BLOCK "$BYSTANDER" "pipeline continued on next line"      $'printf \'%s\\n\' \'git push origin --tags\' |\n  bash'
+check BLOCK "$BYSTANDER" "gh api -iX clustered"                 'gh api -iX DELETE repos/owner/repo/releases/123'
+
 # ---------------------------------------------------------------------------
 # ALLOW: text that only mentions a release command
 # ---------------------------------------------------------------------------
@@ -262,6 +268,8 @@ check ALLOW "$BYSTANDER" "explicit refs/heads branch"           'git push origin
 check ALLOW "$BYSTANDER" "git push -u HEAD"                     'git push -u origin HEAD'
 check ALLOW "$BYSTANDER" "git push slash branch"                'git push origin feature/test'
 check ALLOW "$BYSTANDER" "git push simple branch"               'git push origin feature'
+check ALLOW "$BYSTANDER" "branch with rc1 in path"              'git push origin feature/rc1'
+check ALLOW "$BYSTANDER" "explicit branch shaped like a tag"    'git push origin HEAD:refs/heads/v1.2.3rc1'
 check ALLOW "$BYSTANDER" "git push force-with-lease"            'git push --force-with-lease origin feature'
 check ALLOW "$BYSTANDER" "gh pr create title release"           'gh pr create --title release --body "make tag"'
 check ALLOW "$BYSTANDER" "gh pr comment body tag push"          'gh pr comment 691 --body "git push origin --tags"'
