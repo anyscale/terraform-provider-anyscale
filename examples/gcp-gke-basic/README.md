@@ -51,7 +51,8 @@ gitignored) and fill in your own project, or pass it explicitly with `-var-file`
 
 Copy `terraform.tfvars.example` to `terraform.tfvars`, edit `google_project_id`, then follow the
 [standard run steps](../README.md#prerequisites-and-run-steps). Or use the repo's Makefile
-wrapper, which applies again with `install_operator = true`; you still need your own
+wrapper, which applies with a unique `cloud_name`, applies again with `install_operator = true`,
+and checks that the plan is empty before and after re-importing the cloud; you still need your own
 `terraform.tfvars` in place first:
 
 ```bash

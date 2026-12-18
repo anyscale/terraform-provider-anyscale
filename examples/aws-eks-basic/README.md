@@ -149,7 +149,8 @@ terraform apply
 terraform apply -var install_gateway_resources=true
 ```
 
-Or use the repo's Makefile wrapper, which pulls the chart if it is missing and runs both applies:
+Or use the repo's Makefile wrapper, which pulls the chart if it is missing, runs both applies,
+and checks that the plan is empty before and after re-importing the cloud:
 
 ```bash
 make test-aws-eks-basic

@@ -30,8 +30,10 @@ only Anyscale-side resources, never the cloud provider infrastructure.
 
 Where an example's README names a `make test-<example>` target, the wrapper applies with a unique
 `cloud_name` suffix, checks that a second plan is empty, destroys, and checks that the cloud is
-gone, with a cleanup trap on failure. It still needs your own variables. For one half of the cycle,
-use the paired targets with a shared `SUFFIX`:
+gone, with a cleanup trap on failure. It still needs your own variables.
+
+The examples that have paired targets (the AWS and GCP VM and Kubernetes examples, under the
+target names their READMEs give) can run one half of the cycle with a shared `SUFFIX`:
 
 ```bash
 make apply-<example> SUFFIX=dev1
@@ -48,10 +50,10 @@ troubleshooting.
 | Example | What it does |
 |---|---|
 | [`aws-vm-basic`](./aws-vm-basic/) | Minimal AWS VM cloud, all-in-one pattern: fresh VPC, IAM roles and S3 bucket via the cloud foundation module, no EFS or MemoryDB. |
-| [`aws-vm`](./aws-vm/) | Full AWS VM cloud, all-in-one, with EFS and MemoryDB toggles. |
+| [`aws-vm`](./aws-vm/) | Full AWS VM cloud, multi-resource pattern, with EFS and MemoryDB toggles. |
 | [`aws-vm-basic-resource`](./aws-vm-basic-resource/) | Minimal AWS VM cloud, multi-resource pattern: an empty cloud plus one `anyscale_cloud_resource`. |
 | [`gcp-vm-basic`](./gcp-vm-basic/) | Minimal GCP VM cloud, all-in-one, with no Filestore or Memorystore. |
-| [`gcp-vm`](./gcp-vm/) | Full GCP VM cloud, all-in-one, with Filestore and Memorystore toggles. |
+| [`gcp-vm`](./gcp-vm/) | Full GCP VM cloud, multi-resource pattern, with Filestore and Memorystore toggles. |
 
 ### Kubernetes
 
@@ -67,6 +69,12 @@ troubleshooting.
 |---|---|
 | [`kitchen-sink`](./kitchen-sink/) | Most resource and data source types in one applyable configuration, including two cloud resources on one VPC and EKS cluster. |
 | [`container-image-compute-config`](./container-image-compute-config/) | Build a container image and a compute config side by side, and use `name_version` as the job or service identifier. |
+
+### Guides
+
+| Example | What it does |
+|---|---|
+| [`guides/rbac-access-patterns`](./guides/rbac-access-patterns/) | Runnable configurations for common role-binding access needs; the [RBAC guide](../docs/guides/rbac.md) explains them. |
 
 ### Data sources
 
@@ -119,10 +127,10 @@ every data source is in [`docs/data-sources/`](../docs/data-sources/).
 | Example | Cloud Provider | Compute Stack | Pattern | Infrastructure Creation |
 |---------|---------------|---------------|---------|------------------------|
 | `aws-vm-basic` | AWS | VM | All-in-one | Creates via modules |
-| `aws-vm` | AWS | VM | All-in-one | Creates via modules |
+| `aws-vm` | AWS | VM | Multi-Resource | Creates via modules |
 | `aws-vm-basic-resource` | AWS | VM | Multi-Resource | Creates via modules |
 | `gcp-vm-basic` | GCP | VM | All-in-one | Creates via modules |
-| `gcp-vm` | GCP | VM | All-in-one | Creates via modules |
+| `gcp-vm` | GCP | VM | Multi-Resource | Creates via modules |
 | `aws-eks-basic` | AWS | K8S | All-in-one | Creates via modules |
 | `gcp-gke-basic` | GCP | K8S | Multi-Resource | Creates via modules |
 | `azure-aks-basic` | Azure | K8S | All-in-one | Creates via modules |

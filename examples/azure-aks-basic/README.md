@@ -64,9 +64,10 @@ gitignored) and fill in your own subscription, or pass it explicitly with `-var-
 Copy `terraform.tfvars.example` to `terraform.tfvars`, edit `azure_subscription_id`, then follow
 the [standard run steps](../README.md#prerequisites-and-run-steps).
 
-There is no `make test-azure-aks-basic` Makefile target - unlike the EKS/GKE examples, this one
-cannot run unattended in CI or locally without a real Azure subscription, so it's `init`/`apply`
-by hand only for now.
+`make test-azure-aks-basic` runs the same end-to-end cycle, but refuses to start unless
+`ANYSCALE_TEST_AZURE_APPROVED=1` is set: creating real Azure infrastructure needs maintainer
+approval. Without it, follow the [standard run steps](../README.md#prerequisites-and-run-steps)
+by hand.
 
 Real Azure costs apply for as long as resources stay up. The CPU and GPU node pools default to
 `min_count = 0` (except `default`, which runs 2 nodes), so you won't pay for that capacity until
