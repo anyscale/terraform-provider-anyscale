@@ -9,12 +9,12 @@
 # ADDITIVE, NOT A RESTRICTION: these grants add read access and remove
 # nothing. Anyone who already holds a write role on the project,
 # directly, through another group, or inherited from the cloud or
-# organization, keeps it. Check effective access on the Users page or
-# with the anyscale_iam_role_binding data source, and remove other grants
-# if you need a true read-only guarantee. The authoritative
-# anyscale_iam_role_binding resource owns every direct binding on a
-# scope and revokes the ones its policy does not name; read its warnings
-# before you use it.
+# organization, keeps it. Check effective access on the Users page. The
+# anyscale_iam_role_binding data source shows only direct bindings on the
+# one scope you name: it misses the cloud and organization, and does not
+# resolve group membership. To remove other grants, the authoritative
+# anyscale_iam_role_binding resource revokes every direct binding its
+# policy does not name; read its warnings first.
 
 data "anyscale_cloud" "this" {
   name = var.cloud_name

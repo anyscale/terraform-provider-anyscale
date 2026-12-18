@@ -100,10 +100,11 @@ Three rules apply to every pattern:
 adds access and never removes it. If someone already holds a write role on the project, directly,
 through another group, or inherited from the cloud or organization, granting `Project reader`
 leaves that write access in place. To see what actually applies, look the principal up on the
-Users page or read the bindings with the
-[`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source. To remove other
-grants, use the authoritative `anyscale_iam_role_binding` resource: an apply revokes every direct
-binding its policy does not name, so read
+Users page. The [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source
+shows only the direct bindings on the one scope you name: a project lookup misses bindings on its
+cloud and organization, and it does not resolve group membership. To remove other grants, use the
+authoritative `anyscale_iam_role_binding` resource: an apply revokes every direct binding its
+policy does not name, so read
 [Managing every grant on a scope](#managing-every-grant-on-a-scope-anyscale_iam_role_binding)
 before you use it.
 

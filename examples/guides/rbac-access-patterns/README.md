@@ -21,10 +21,10 @@ on the cloud. See
 [Roles for running workloads](https://docs.anyscale.com/iam/access-control/access-patterns#run-workloads).
 
 `read-only-production` is additive. It grants read access and leaves any
-write role someone already holds in place, so check effective access and
-remove other grants if you need a true read-only guarantee. The
-authoritative `anyscale_iam_role_binding` revokes every direct binding its
-policy does not name.
+write role someone already holds in place, so check effective access on the
+Users page and remove other grants if you need a true read-only guarantee.
+The authoritative `anyscale_iam_role_binding` revokes every direct binding
+its policy does not name.
 
 ## Before you apply
 
