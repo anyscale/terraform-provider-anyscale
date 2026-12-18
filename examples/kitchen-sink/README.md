@@ -89,11 +89,14 @@ implicit extra one.
 
 ## What is included, gated, and excluded
 
-**Included (applied by default, on Cloud B):**
+**Included (applied by default):**
 
 - `anyscale_runtime_env_package` packages `./app`, and `anyscale_service` runs it as a Ray Serve
   hello-world on the built image. Apply waits for `RUNNING`; destroy terminates the service.
 - `anyscale_cloud_iam_mapping` maps jobs and services to Cloud B's own node role (a no-op at runtime).
+- `anyscale_warm_pool` on Cloud A's VM deployment keeps idle worker hosts for reuse, and
+  `cc_a_default`'s worker group names it in `warm_pool`. Nothing is pre-warmed, and `cc_a_default`
+  never launches, so the pool holds no hosts and adds no spend.
 - Data source `anyscale_cloud_iam_mapping`; `anyscale_system_cluster` is gated (below).
 
 **Gated (zero instances unless you set the variable):**
@@ -101,6 +104,7 @@ implicit extra one.
 | Variable | Enables | Needs |
 | --- | --- | --- |
 | `enable_system_cluster` | `anyscale_system_cluster` (Cloud B) and its data source | Nothing extra. Destroying the cloud terminates the System Cluster; destroying only `anyscale_system_cluster` does not stop it |
+| `read_scheduler_config` | Data source `anyscale_scheduler_config` | An organization with the Scheduler enabled that has applied a config; the read fails otherwise |
 | `org_user_email` | `anyscale_iam_organization_user` and its data source | An existing member's email (a non-member gets a real invitation) |
 | `enable_user_groups` | `anyscale_iam_user_group`, `anyscale_iam_user_group_members`, and the `anyscale_iam_user_group` / `anyscale_iam_user_groups` data sources | User groups enabled for your org (org-wide objects behind a feature flag) |
 | `user_group_member_emails` | Group membership | Each email must be an accepted org member |
@@ -111,7 +115,8 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 
 **Excluded (never declared here):**
 
-- `anyscale_scheduler_config` - an org-wide singleton with no delete; destroy cannot undo it.
+- `anyscale_scheduler_config` resource (its data source is gated above) - an org-wide singleton
+  with no delete; destroy cannot undo it.
 - `anyscale_organization_default_cloud` - an org-wide setting the API cannot clear.
 - `anyscale_cloud_access`, `anyscale_organization_user_role`, and `anyscale_cloud.auto_add_user` - the
   deprecated access resources and attributes.
