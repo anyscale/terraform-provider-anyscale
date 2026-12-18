@@ -22,14 +22,18 @@ example would help.
   yours, so the account ID is baked in to guarantee that by construction rather than relying on
   you (or a test harness) to pick a globally-unique `eks_cluster_name` yourself
 - An optional EFS filesystem for shared node storage (`enable_efs`)
-- IAM roles/policies for the cluster autoscaler and the AWS Load Balancer Controller
+- IAM roles/policies for the cluster autoscaler and the AWS Load Balancer Controller, attached to
+  the `default` node group's role - the pattern where a pod inherits the node role's credentials
+  through the instance metadata service (IMDS). Nodes run with an IMDS hop limit of 1, so a pod
+  cannot reach those credentials: give either controller an EKS Pod Identity association if you
+  deploy it onto this cluster. The Anyscale Operator is unaffected: it authenticates
+  through its own IAM role and `aws_eks_pod_identity_association` (`anyscale_operator_iam.tf`).
 - An EKS cluster ([`terraform-aws-modules/eks`](https://registry.terraform.io/modules/terraform-aws-modules/eks/aws/latest) v21) with:
   - Four explicitly-managed cluster addons - `vpc-cni` and `eks-pod-identity-agent` (both
     `before_compute = true`, so they exist before any node joins), plus `coredns` and
-    `kube-proxy`. This example must list `vpc-cni` itself: v21 hardcodes
-    `bootstrap_self_managed_addons = false`, so EKS no longer installs it for you the way it did
-    implicitly under v20. See "Upgrading from the v20 module" below if you're merging this from
-    an older copy.
+    `kube-proxy`. This example must list `vpc-cni` itself: the module hardcodes
+    `bootstrap_self_managed_addons = false`, so EKS does not install the default networking
+    addons for you.
   - Five kinds of managed node groups, all running [Bottlerocket](https://bottlerocket.dev/)
     (`BOTTLEROCKET_x86_64` for CPU groups, `BOTTLEROCKET_x86_64_NVIDIA` for GPU groups - see
     "Bottlerocket node groups" below if you haven't used it before): `default` (small on-demand
@@ -198,91 +202,12 @@ before pointing this example at a bucket that will hold real data you care about
 | `eks_cluster_name` | Name of the EKS cluster |
 | `gateway_address` | The Envoy Gateway's external load balancer address. Null until the second apply (`install_gateway_resources = true`) has run |
 
-## Upgrading from the v20 module (existing forks/copies of this example)
-
-This example now pins `terraform-aws-modules/eks/aws` to `v21.24.0` (previously `v20.33.1`).
-This was a compatibility fix, not a style choice: v20's node-group submodules reference
-`elastic_gpu_specifications`/`elastic_inference_accelerator` launch-template blocks that AWS
-provider v6 removed from the `aws_launch_template` resource schema entirely, so `terraform
-validate` (and therefore `terraform plan`, which runs validation first) fails hard on v20 with
-any AWS provider version this example already required. If you copied this example before this
-change, `terraform plan` most likely already fails for you today - upgrading is the fix, not
-optional hardening.
-
-If you maintain your own fork, carry over these changes. **Read the `addons` one first** - it's
-the one change here that a `terraform plan` cannot catch for you:
-
-- **`addons` must explicitly include `vpc-cni`, or the cluster comes up with no working
-  networking.** v21 hardcodes `bootstrap_self_managed_addons = false` in the module, so EKS no
-  longer self-installs the default networking addons the way it did under v20 (where the API's
-  own default of `true` gave you `vpc-cni` for free). Renaming `cluster_addons` to `addons`
-  without also adding `vpc-cni` produces a cluster where every node sits in `NotReady` forever
-  and the Anyscale Operator never gets scheduled - and `terraform plan` will not warn you, because
-  this is a runtime/API-level effect, not a schema-level one. The addons block needs to be:
-  ```hcl
-  addons = {
-    coredns                = {}
-    kube-proxy             = {}
-    eks-pod-identity-agent = { before_compute = true }
-    vpc-cni                = { before_compute = true }
-  }
-  ```
-  `vpc-cni` and `eks-pod-identity-agent` need `before_compute = true` so they're installed before
-  any node tries to join - `coredns` and `kube-proxy` stay at their default (after-compute) timing,
-  since `coredns` needs a schedulable node to land on, which the `default` node group provides.
-- **Module version**: `20.33.1` → `21.24.0`
-- **Renamed arguments** (the addons rename is covered above; the other three changed for this example's usage):
-  - `cluster_name` → `name`
-  - `cluster_version` → `kubernetes_version`
-  - `cluster_addons` → `addons` (see the `vpc-cni` note above - the rename alone isn't sufficient)
-  - `cluster_endpoint_public_access` → `endpoint_public_access`
-- **Taints are now a map, not a list** - v21 changed the type constraint from `list(object)` to
-  `map(object)` on both `eks_managed_node_groups[*].taints` and the self-managed equivalent.
-  Give each taint a map key instead of a list position; if you were building taint lists with
-  `concat()`, switch to `merge()`.
-- **`disk_size` and `use_custom_launch_template = false` are unchanged by the module upgrade
-  itself** - both are still live in v21 and behave exactly as they did in v20. An earlier draft of
-  this example experimented with replacing them with `block_device_mappings` as a v21 "upgrade";
-  that was reverted as unnecessary - the v21 module bump alone never required it. This example
-  *does* use `block_device_mappings` today, but for an unrelated, later reason: the switch to
-  Bottlerocket node groups. Don't confuse the two changes - they happened for different reasons at
-  different times.
-- Everything else this example touches is unchanged by this module-version bump, including
-  every output - no changes needed there even though several attribute names were renamed
-  elsewhere in v21.
-
-Two v21 default changes are worth knowing about even though this example doesn't set either
-variable explicitly:
-
-- `encryption_config` (formerly `cluster_encryption_config`) replaces `{}` with `null` as the
-  syntax for accepting the module's default. The actual outcome is unchanged: verified against
-  real plan output on both versions, the module creates its own dedicated KMS key for cluster
-  secrets encryption by default either way - this is a syntax-only change for this example.
-- Node IMDS hop limit default drops from `2` to `1` on every node group. This is intentional
-  upstream hardening (hop limit `1` blocks pods from reaching the node's instance-role
-  credentials via IMDS, which is the safer default), but it interacts with how this example
-  wires up IAM: the cluster-autoscaler and AWS Load Balancer Controller policies
-  (`aws_iam_policy.autoscaler_policy`, `aws_iam_policy.elb_policy`) are attached directly to the
-  `default` node group's role, the older pattern that expects a pod to inherit node-role
-  credentials through IMDS - which stops working at hop limit `1`. This example doesn't deploy
-  either controller itself, so it doesn't hit the gap directly, but if you deploy
-  cluster-autoscaler or the AWS Load Balancer Controller onto this cluster afterwards, give it
-  an EKS Pod Identity association instead of relying on IMDS-inherited node-role credentials -
-  otherwise the pod won't be able to reach the policy at all. The Anyscale Operator itself is
-  unaffected by this hop-limit change either way, since it authenticates via its own dedicated
-  IAM role and `aws_eks_pod_identity_association` (see `anyscale_operator_iam.tf`), never
-  through IMDS-inherited node-role credentials.
-
 ## Troubleshooting
 
 **Nodes stuck in `NotReady`, Anyscale Operator never schedules, apply otherwise "succeeded"** -
 the `vpc-cni` addon is missing or not ordered `before_compute`. This example ships it correctly;
-if you're seeing this, you likely merged an older copy of this example's `addons` block. See the
-`vpc-cni` note in "Upgrading from the v20 module" above. `terraform plan`/`apply` will not warn
-you about this - check `kubectl get nodes` and `kubectl get pods -n kube-system` directly.
-
-**`Unsupported block type` during `terraform validate`** - you're on the old `v20.x` module
-against a current AWS provider. See "Upgrading from the v20 module" above.
+if you see this, check `kubectl get nodes` and `kubectl get pods -n kube-system` directly, since
+`terraform plan`/`apply` will not warn you about it.
 
 **`kubernetes_config.anyscale_operator_iam_identity` is null or empty in the plan** - this reads
 `aws_iam_role.anyscale_operator.arn` (see `anyscale_operator_iam.tf`), which only resolves once

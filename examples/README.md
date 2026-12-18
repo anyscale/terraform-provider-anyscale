@@ -129,8 +129,7 @@ in one apply.
 #### [`kitchen-sink`](./kitchen-sink/)
 
 Comprehensive, multi-cloud build exercising every resource and data source this provider
-registers - including the multiple-resources-on-one-cloud and mixed VM+K8s coverage that used to
-live in a separate `multi-resource-cloud-basic` example (now superseded and folded in here). Two
+registers - including multiple-resources-on-one-cloud and mixed VM+K8s coverage. Two
 Anyscale Clouds share one AWS VPC and one EKS cluster, built fresh via modules: Cloud A is a
 BYOC/multi-resource cloud carrying both a VM `anyscale_cloud_resource` and a K8S (EKS) `anyscale_cloud_resource`;
 Cloud B is a simpler all-in-one VM cloud. Compute configs (including one that targets the EKS

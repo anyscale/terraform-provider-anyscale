@@ -2,9 +2,8 @@
 
 A representative subset of this provider's resources and data sources, wired together into one
 comprehensive, multi-cloud configuration. [What it covers and what it leaves out](#what-is-included-gated-and-excluded)
-is listed below. This absorbs what used to be a separate `multi-resource-cloud-basic`
-example (multiple resource deployments on one cloud) as one piece of a larger build. Use the other, smaller
-examples in this directory for a focused look at any one piece.
+is listed below. It includes multiple resource deployments on one cloud as one piece of a larger
+build. Use the other, smaller examples in this directory for a focused look at any one piece.
 
 > [!WARNING]
 > **This is not a "-basic" example.** Building fresh via modules means this apply creates a real
