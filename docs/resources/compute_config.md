@@ -140,9 +140,9 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations that will be passed through to the cloud provider as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `advanced_instance_config` (String) Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `cloud_deployment` (Attributes) Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment. (see [below for nested schema](#nestedatt--head_node--cloud_deployment))
-- `flags` (String) Node-level flags specifying advanced or experimental options as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `flags` (String) Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `labels` (Map of String) Labels to associate the node with for scheduling purposes.
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus).
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--head_node--required_resources))
@@ -169,7 +169,7 @@ Optional:
 - `cpu` (Number) Number of CPUs to allocate.
 - `cpu_architecture` (String) CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.
 - `gpu` (Number) Number of GPUs to allocate.
-- `memory` (String) Amount of memory to allocate. Can be specified as bytes (int) or as a string with units (e.g., `4Gi`, `1024Mi`). State may show this in either form (a plain byte count after import, or your own unit-string on the next apply) - both are treated as the same value, so this never produces a plan diff on its own.
+- `memory` (String) Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.
 - `tpu` (Number) Number of TPUs to allocate.
 - `tpu_hosts` (Number) Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).
 
@@ -185,10 +185,10 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations for this entry, passed through to the cloud provider, as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: `additional_resources` is a list, and Terraform doesn't support a dynamic type nested inside a list.
+- `advanced_instance_config` (String) Advanced instance configurations for this entry, passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `auto_select_worker_config` (Boolean) If set to true, worker node groups for this entry are chosen automatically based on workload, instead of from this entry's `worker_nodes`.
 - `enable_cross_zone_scaling` (Boolean) Allow instances launched on this entry's cloud resource to run across multiple zones. Defaults to `false`.
-- `flags` (String) Advanced cluster-level flags for this entry, as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value, for the same reason as `advanced_instance_config` above.
+- `flags` (String) Advanced cluster-level flags for this entry, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `max_resources` (Map of Number) Total maximum logical resources across all nodes launched on this entry's cloud resource.
 - `min_resources` (Map of Number) Total minimum logical resources across all nodes launched on this entry's cloud resource.
 - `worker_nodes` (Attributes List) Configuration for the worker nodes launched on this entry's cloud resource. If not provided, this entry has no worker nodes (head node only). (see [below for nested schema](#nestedatt--additional_resources--worker_nodes))
@@ -203,9 +203,9 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations that will be passed through to the cloud provider as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `advanced_instance_config` (String) Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `cloud_deployment` (Attributes) Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment. (see [below for nested schema](#nestedatt--additional_resources--head_node--cloud_deployment))
-- `flags` (String) Node-level flags specifying advanced or experimental options as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `flags` (String) Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `labels` (Map of String) Labels to associate the node with for scheduling purposes.
 - `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus).
 - `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--head_node--required_resources))
@@ -232,7 +232,7 @@ Optional:
 - `cpu` (Number) Number of CPUs to allocate.
 - `cpu_architecture` (String) CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.
 - `gpu` (Number) Number of GPUs to allocate.
-- `memory` (String) Amount of memory to allocate. Can be specified as bytes (int) or as a string with units (e.g., `4Gi`, `1024Mi`). State may show this in either form (a plain byte count after import, or your own unit-string on the next apply) - both are treated as the same value, so this never produces a plan diff on its own.
+- `memory` (String) Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.
 - `tpu` (Number) Number of TPUs to allocate.
 - `tpu_hosts` (Number) Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).
 
@@ -247,9 +247,9 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations that will be passed through to the cloud provider as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `advanced_instance_config` (String) Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `cloud_deployment` (Attributes) Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment. (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--cloud_deployment))
-- `flags` (String) Node-level flags specifying advanced or experimental options as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `flags` (String) Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `labels` (Map of String) Labels to associate the node with for scheduling purposes.
 - `market_type` (String) The type of instances to use: `ON_DEMAND` (standard pricing), `SPOT` (discounted, interruptible), or `PREFER_SPOT` (prefer spot with on-demand fallback).
 - `max_nodes` (Number) Maximum number of nodes of this type that can be running in the cluster.
@@ -280,7 +280,7 @@ Optional:
 - `cpu` (Number) Number of CPUs to allocate.
 - `cpu_architecture` (String) CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.
 - `gpu` (Number) Number of GPUs to allocate.
-- `memory` (String) Amount of memory to allocate. Can be specified as bytes (int) or as a string with units (e.g., `4Gi`, `1024Mi`). State may show this in either form (a plain byte count after import, or your own unit-string on the next apply) - both are treated as the same value, so this never produces a plan diff on its own.
+- `memory` (String) Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.
 - `tpu` (Number) Number of TPUs to allocate.
 - `tpu_hosts` (Number) Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).
 
@@ -296,9 +296,9 @@ Required:
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations that will be passed through to the cloud provider as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `advanced_instance_config` (String) Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `cloud_deployment` (Attributes) Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment. (see [below for nested schema](#nestedatt--worker_nodes--cloud_deployment))
-- `flags` (String) Node-level flags specifying advanced or experimental options as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.
+- `flags` (String) Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
 - `labels` (Map of String) Labels to associate the node with for scheduling purposes.
 - `market_type` (String) The type of instances to use: `ON_DEMAND` (standard pricing), `SPOT` (discounted, interruptible), or `PREFER_SPOT` (prefer spot with on-demand fallback).
 - `max_nodes` (Number) Maximum number of nodes of this type that can be running in the cluster.
@@ -329,7 +329,7 @@ Optional:
 - `cpu` (Number) Number of CPUs to allocate.
 - `cpu_architecture` (String) CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.
 - `gpu` (Number) Number of GPUs to allocate.
-- `memory` (String) Amount of memory to allocate. Can be specified as bytes (int) or as a string with units (e.g., `4Gi`, `1024Mi`). State may show this in either form (a plain byte count after import, or your own unit-string on the next apply) - both are treated as the same value, so this never produces a plan diff on its own.
+- `memory` (String) Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.
 - `tpu` (Number) Number of TPUs to allocate.
 - `tpu_hosts` (Number) Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).
 

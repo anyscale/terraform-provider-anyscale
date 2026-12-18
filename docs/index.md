@@ -136,5 +136,5 @@ Concepts & Reference:
 ### Optional
 
 - `api_url` (String) The Anyscale API URL. Can also be set via ANYSCALE_API_URL, ANYSCALE_API_HOST, or ANYSCALE_HOST environment variables (checked in that order). Defaults to https://console.anyscale.com. Must be known at plan time.
-- `profile` (String) The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. A profile supplies both the token and the API host, so a host setting (`api_url` or an `ANYSCALE_*` variable) that disagrees with it is an error. Falls back to the `ANYSCALE_PROFILE` environment variable; an empty value counts as unset. Cannot be combined with `token` or `ANYSCALE_CLI_TOKEN`. Must be known at plan time.
+- `profile` (String) The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. When unset, the provider uses `ANYSCALE_PROFILE`; an empty value counts as unset. Must be known at plan time. See [Authentication](#authentication) for conflicts with other settings.
 - `token` (String, Sensitive) The Anyscale API token. When unset, the provider resolves a token as described in [Authentication](#authentication); an empty value counts as unset. Must be known at plan time. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate one.

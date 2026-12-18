@@ -63,11 +63,11 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 			},
 			"created_at": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "When this config version was applied, RFC 3339.",
+				MarkdownDescription: schedulerCreatedAtDescription,
 			},
 			"creator_id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "ID of the user that applied this config version. May be `null` for versions applied by an automated process that the API does not attribute to a user.",
+				MarkdownDescription: schedulerCreatorIDDescription,
 			},
 			"resource_flavors": schema.ListNestedAttribute{
 				Computed:            true,
@@ -76,11 +76,11 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
 							Computed:            true,
-							MarkdownDescription: "Name of the flavor, referenced by `resource_queues[].resource_groups[].flavors[].name`.",
+							MarkdownDescription: schedulerFlavorNameDescription,
 						},
 						"selector": schema.ListNestedAttribute{
 							Computed:            true,
-							MarkdownDescription: "Node label expressions selecting the machines this flavor covers. All expressions must match (AND).",
+							MarkdownDescription: schedulerFlavorSelectorDescription,
 							NestedObject:        schema.NestedAttributeObject{Attributes: schedulerConfigDataSourceSelectorAttributes("the node")},
 						},
 						"advanced_instance_config": schema.StringAttribute{
@@ -99,7 +99,7 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
 							Computed:            true,
-							MarkdownDescription: "Name of the queue, referenced by `scheduling_rules[].resource_queue`.",
+							MarkdownDescription: schedulerQueueNameDescription,
 						},
 						"cohort_name": schema.StringAttribute{
 							Computed:            true,
@@ -111,21 +111,21 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 							Attributes: map[string]schema.Attribute{
 								"reclaim_within_cohort": schema.StringAttribute{
 									Computed:            true,
-									MarkdownDescription: "Whether this queue may preempt workloads in other queues of its cohort to reclaim quota it lent out: `never`, `lower_priority`, or `any`.",
+									MarkdownDescription: schedulerReclaimPreemptionDescription,
 								},
 								"borrow_within_cohort": schema.StringAttribute{
 									Computed:            true,
-									MarkdownDescription: "Whether this queue may preempt workloads in other queues of its cohort in order to borrow quota beyond its own: `never` or `lower_priority`.",
+									MarkdownDescription: schedulerBorrowPreemptionDescription,
 								},
 								"within_resource_queue": schema.StringAttribute{
 									Computed:            true,
-									MarkdownDescription: "Whether a workload in this queue may preempt another workload in the same queue: `never` or `lower_priority`.",
+									MarkdownDescription: schedulerWithinQueuePreemptionDescription,
 								},
 							},
 						},
 						"resource_groups": schema.ListNestedAttribute{
 							Computed:            true,
-							MarkdownDescription: "Quota for this queue, grouped by the resource types each group governs.",
+							MarkdownDescription: schedulerQueueQuotaDescription,
 							NestedObject: schema.NestedAttributeObject{
 								Attributes: map[string]schema.Attribute{
 									"covered_resources": schema.ListAttribute{
@@ -140,11 +140,11 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 											Attributes: map[string]schema.Attribute{
 												"name": schema.StringAttribute{
 													Computed:            true,
-													MarkdownDescription: "Name of a flavor declared in `resource_flavors`.",
+													MarkdownDescription: schedulerQueueFlavorNameDescription,
 												},
 												"resources": schema.ListNestedAttribute{
 													Computed:            true,
-													MarkdownDescription: "Quota for each covered resource type on this flavor.",
+													MarkdownDescription: schedulerFlavorQuotaDescription,
 													NestedObject: schema.NestedAttributeObject{
 														Attributes: map[string]schema.Attribute{
 															"name": schema.StringAttribute{
@@ -195,15 +195,15 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 							Attributes: map[string]schema.Attribute{
 								"default": schema.Int64Attribute{
 									Computed:            true,
-									MarkdownDescription: "Priority assigned to a matching workload that requests none.",
+									MarkdownDescription: schedulerDefaultPriorityDescription,
 								},
 								"min": schema.Int64Attribute{
 									Computed:            true,
-									MarkdownDescription: "Lowest priority a matching workload may request.",
+									MarkdownDescription: schedulerMinPriorityDescription,
 								},
 								"max": schema.Int64Attribute{
 									Computed:            true,
-									MarkdownDescription: "Highest priority a matching workload may request.",
+									MarkdownDescription: schedulerMaxPriorityDescription,
 								},
 								"on_violation": schema.StringAttribute{
 									Computed:            true,
@@ -220,15 +220,15 @@ func (d *SchedulerConfigDataSource) Schema(ctx context.Context, req datasource.S
 				Attributes: map[string]schema.Attribute{
 					"rotation_interval": schema.StringAttribute{
 						Computed:            true,
-						MarkdownDescription: "How long a machine may serve before being rotated out, as a duration string (for example `24h`).",
+						MarkdownDescription: schedulerRotationIntervalDescription,
 					},
 					"max_workloads": schema.Int64Attribute{
 						Computed:            true,
-						MarkdownDescription: "How many workloads a machine may run before being rotated out.",
+						MarkdownDescription: schedulerMaxWorkloadsDescription,
 					},
 					"max_idle_duration": schema.StringAttribute{
 						Computed:            true,
-						MarkdownDescription: "How long a machine may sit idle before being reclaimed, as a duration string (for example `10m`).",
+						MarkdownDescription: schedulerMaxIdleDurationDescription,
 					},
 				},
 			},

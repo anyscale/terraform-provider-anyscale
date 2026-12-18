@@ -294,12 +294,12 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 				Attributes: map[string]schema.Attribute{
 					"vpc_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The VPC ID where Anyscale resources will be deployed. Updates in place only together with a subnet change (the subnets must live in the new VPC); changing it without one, or removing it, is rejected at plan time.",
+						MarkdownDescription: cloudVPCIDDescription,
 					},
 					"subnet_ids": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "Subnet IDs, compared as a set: reordering is not a change. Changing which subnets it contains is rejected at plan time, so rewrite the new ones as `subnet_ids_to_az` (it wins when both are set). See [Subnets and file storage](../guides/cloud-resources.md#subnets-and-file-storage). VM compute only: a Kubernetes cloud takes its networking from `kubernetes_config.zones`. VPC membership and capacity are not checked.",
+						MarkdownDescription: cloudSubnetIDsDescription,
 						PlanModifiers: []planmodifier.List{
 							awsSubnetIDsPlanModifier{},
 						},
@@ -312,22 +312,22 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"security_group_ids": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "List of security group IDs for Anyscale resources. Missing the required rules causes the cluster to fail silently rather than erroring at plan or apply time - Anyscale needs at minimum an inbound rule for port 443 and a self-referencing rule allowing all traffic.",
+						MarkdownDescription: cloudSecurityGroupIDsDescription,
 					},
 					"controlplane_iam_role_arn": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "IAM role ARN for Anyscale control plane (cross-account access). See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the trust policy and permissions this role needs.",
+						MarkdownDescription: cloudControlplaneIAMRoleARNDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
 					},
 					"dataplane_iam_role_arn": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "IAM role ARN for Anyscale data plane (cluster nodes). See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the trust policy and permissions this role needs.",
+						MarkdownDescription: cloudDataplaneIAMRoleARNDescription,
 					},
 					"cluster_instance_profile_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "IAM instance profile ARN attached to Ray cluster nodes. Defaults to the instance profile with the same name as `dataplane_iam_role_arn` when unset - set this explicitly only if your IAM tooling generates a profile name that differs from the role name.",
+						MarkdownDescription: cloudDataplaneInstanceProfileARNDescription,
 					},
 					"external_id": schema.StringAttribute{
 						Optional:            true,
@@ -338,7 +338,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"memorydb_cluster_name": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "MemoryDB cluster name for Ray GCS fault tolerance. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: cloudMemoryDBClusterNameDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -346,7 +346,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"memorydb_cluster_arn": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "MemoryDB cluster ARN. Derived from `memorydb_cluster_name` when unset (recorded at create, recovered at import); set it only to pin a value. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: cloudMemoryDBClusterARNDescription,
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
@@ -355,7 +355,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"memorydb_cluster_endpoint": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "MemoryDB cluster endpoint address, formatted as `<name>.<random>.clustercfg.memorydb.<region>.amazonaws.com:6379`. Requires TLS: use a `rediss://` prefix. Derived from `memorydb_cluster_name` when unset, like `memorydb_cluster_arn`; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: cloudMemoryDBClusterEndpointDescription,
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
@@ -370,14 +370,14 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 				Attributes: map[string]schema.Attribute{
 					"project_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The GCP project ID.",
+						MarkdownDescription: cloudGCPProjectIDDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
 					},
 					"host_project_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The host project ID for shared VPCs (optional).",
+						MarkdownDescription: cloudHostProjectIDDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -391,7 +391,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"vpc_name": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The VPC network name.",
+						MarkdownDescription: cloudVPCNetworkNameDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -399,7 +399,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"subnet_names": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "List of subnet names within the VPC for Anyscale resources. VM compute only: GKE networking comes from `kubernetes_config.zones`, so setting this on a Kubernetes cloud is rejected at plan time. More than one subnet is supported; Anyscale spreads instances across them.",
+						MarkdownDescription: cloudSubnetNamesDescription,
 					},
 					"controlplane_service_account_email": schema.StringAttribute{
 						Optional:            true,
@@ -415,11 +415,11 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"firewall_policy_names": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "List of firewall policy names.",
+						MarkdownDescription: cloudFirewallPolicyNamesDescription,
 					},
 					"memorystore_instance_name": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Memorystore instance name for Ray GCS fault tolerance.",
+						MarkdownDescription: cloudMemorystoreInstanceNameDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -442,7 +442,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 				Attributes: map[string]schema.Attribute{
 					"tenant_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The Azure tenant ID (maps to the Anyscale API's AzureConfig.tenant_id, and the CLI's `--azure-tenant-id`).",
+						MarkdownDescription: cloudAzureTenantIDDescription,
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -452,20 +452,20 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 
 			// ─── Kubernetes Configuration ─────────────────────────
 			"kubernetes_config": schema.SingleNestedBlock{
-				MarkdownDescription: "Kubernetes-specific configuration. Required when compute_stack is K8S. See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kubernetes) for cluster requirements and how these fields map to the Anyscale Operator installation.",
+				MarkdownDescription: cloudKubernetesConfigDescription,
 				Attributes: map[string]schema.Attribute{
 					"anyscale_operator_iam_identity": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "AWS EKS: the ARN of an IAM role whose trust policy allows `pods.eks.amazonaws.com`; a node group's role will not work, and a wrong role fails at runtime, not at plan. See [Anyscale EKS IAM](https://docs.anyscale.com/iam/eks) and [Step 3 of the EKS guide](../guides/create-a-kubernetes-cloud.md#step-3-give-the-operator-its-own-iam-identity). GCP GKE: a service account email. Azure AKS: the managed identity's principal ID, not its client ID.",
+						MarkdownDescription: cloudOperatorIAMIdentityDescription,
 					},
 					"zones": schema.ListAttribute{
 						ElementType:         types.StringType,
 						Optional:            true,
-						MarkdownDescription: "List of availability zones for the Kubernetes cluster.",
+						MarkdownDescription: cloudKubernetesZonesDescription,
 					},
 					"redis_endpoint": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Endpoint of a Redis service reachable from the data plane (e.g. `redis.ray-system.svc.cluster.local:6379`). Used for Ray GCS fault tolerance. Conflicts with `aws_config.memorydb_cluster_endpoint` and `gcp_config.memorystore_endpoint` - Anyscale rejects more than one GCS fault-tolerance backing store on the same cloud.",
+						MarkdownDescription: cloudRedisEndpointDescription,
 						Validators: []validator.String{
 							stringvalidator.ConflictsWith(
 								path.MatchRoot("aws_config").AtName("memorydb_cluster_endpoint"),
@@ -478,11 +478,11 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 
 			// ─── Object Storage ───────────────────────────────────
 			"object_storage": schema.SingleNestedBlock{
-				MarkdownDescription: "Object storage configuration (S3, GCS, Azure Blob, or S3-compatible). Recovered automatically when importing an existing cloud/resource, whenever the live resource actually has one configured. See the Anyscale documentation for bucket setup: [S3](https://docs.anyscale.com/storage/s3) for AWS, [GCS](https://docs.anyscale.com/storage/gcs) for GCP, [Azure Blob/ADLS](https://docs.anyscale.com/clouds/azure/storage) for Azure.",
+				MarkdownDescription: cloudObjectStorageDescription,
 				Attributes: map[string]schema.Attribute{
 					"bucket_name": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "The bucket name (e.g., my-bucket for S3, gs://my-bucket for GCP). Updated in place. A bare name and its scheme-prefixed form (s3://, gs://) are treated as the same bucket for plan purposes, so a bucket written with either form imports without a diff.",
+						MarkdownDescription: cloudBucketNameDescription,
 						PlanModifiers: []planmodifier.String{
 							bucketNameSemanticEqualPlanModifier{},
 						},
@@ -498,7 +498,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"endpoint": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "Custom S3-compatible endpoint (for MinIO, etc.). Updated in place; removing it clears it in Anyscale.",
+						MarkdownDescription: cloudS3EndpointDescription,
 					},
 				},
 			},
@@ -568,11 +568,11 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 							Attributes: map[string]schema.Attribute{
 								"address": schema.StringAttribute{
 									Optional:            true,
-									MarkdownDescription: "The IP address or DNS name of the mount target.",
+									MarkdownDescription: cloudMountTargetIPDescription,
 								},
 								"zone": schema.StringAttribute{
 									Optional:            true,
-									MarkdownDescription: "The zone of the mount target (optional).",
+									MarkdownDescription: cloudMountTargetZoneDescription,
 								},
 							},
 						},
