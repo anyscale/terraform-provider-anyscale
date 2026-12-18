@@ -117,10 +117,7 @@ func newDeployStrategyServer(t *testing.T, serviceID, name, projectID string) (*
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

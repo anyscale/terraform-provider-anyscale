@@ -85,10 +85,7 @@ func TestAccServiceResource_DescriptionOnlyChangeRedeploys(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()

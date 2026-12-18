@@ -58,8 +58,7 @@ func newCloudResolverServer(t *testing.T, cloudNames ...string) (*httptest.Serve
 // auto-discovery path rather than an env shortcut.
 func pointResolverAt(t *testing.T, url string) {
 	t.Helper()
-	t.Setenv("ANYSCALE_API_URL", url)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+	pointTestClientAt(t, url, "test-token")
 	t.Setenv("ANYSCALE_TEST_CLOUD_ID", "")
 	t.Setenv("ANYSCALE_TEST_CLOUD_NAME", "")
 	t.Setenv("ANYSCALE_TEST_CREATE_CLOUD", "")

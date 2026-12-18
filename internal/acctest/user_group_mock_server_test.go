@@ -113,12 +113,7 @@ func userGroupMockID(n int) string {
 }
 
 func (m *userGroupMockServer) providerBlock() string {
-	return fmt.Sprintf(`
-provider "anyscale" {
-  api_url = %q
-  token   = "mock-token"
-}
-`, m.URL)
+	return testAccProviderBlock(m.URL)
 }
 
 // seedGroup inserts a group directly, outside Terraform.
@@ -241,11 +236,7 @@ func (m *userGroupMockServer) setCreateForbidden(detail string) {
 }
 
 func (m *userGroupMockServer) takeWrites() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	w := m.writes
-	m.writes = nil
-	return w
+	return takeWrites(&m.mu, &m.writes)
 }
 
 func (g *userGroupMockGroup) json(withPerms bool) map[string]any {
@@ -259,18 +250,6 @@ func (g *userGroupMockGroup) json(withPerms bool) map[string]any {
 		out["organization_permissions"] = g.OrgPerms
 	}
 	return out
-}
-
-func (m *userGroupMockServer) reply(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if body != nil {
-		_ = json.NewEncoder(w).Encode(body)
-	}
-}
-
-func (m *userGroupMockServer) fail(w http.ResponseWriter, status int, detail string) {
-	m.reply(w, status, map[string]any{"error": map[string]any{"detail": detail}})
 }
 
 // foldName mirrors the backend's name-uniqueness normalization:
@@ -321,7 +300,7 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 				delete(m.groups, id)
 				m.vanishOnWrite = false
 			}
-			m.fail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
+			writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
 			return
 		}
 	}
@@ -333,14 +312,14 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		m.serveCollaborators(w, r)
 	case path == "/api/v2/iam_migration/release_state" && r.Method == http.MethodGet:
 		if m.releaseStateStatus != 0 {
-			m.fail(w, m.releaseStateStatus, "release state unavailable")
+			writeMockFail(w, m.releaseStateStatus, "release state unavailable")
 			return
 		}
 		state := m.releaseState
 		if state == "" {
 			state = "legacy"
 		}
-		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{
 			"state": state, "created_on_role_bindings": false,
 		}})
 	case strings.HasPrefix(path, "/api/v2/role_bindings/") && r.Method == http.MethodGet:
@@ -353,7 +332,7 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		m.serveList(w, r)
 	case path == base+"/" && r.Method == http.MethodPost:
 		if m.createForbidden != "" {
-			m.fail(w, http.StatusForbidden, m.createForbidden)
+			writeMockFail(w, http.StatusForbidden, m.createForbidden)
 			return
 		}
 		var req struct {
@@ -362,18 +341,18 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &req)
 		name := strings.TrimSpace(req.Name)
 		if name == "" {
-			m.fail(w, http.StatusUnprocessableEntity, "name must not be blank")
+			writeMockFail(w, http.StatusUnprocessableEntity, "name must not be blank")
 			return
 		}
 		if m.nameTaken(name, "") {
-			m.fail(w, http.StatusConflict, fmt.Sprintf("A user group with the name '%s' already exists in this organization.", name))
+			writeMockFail(w, http.StatusConflict, fmt.Sprintf("A user group with the name '%s' already exists in this organization.", name))
 			return
 		}
 		m.seq++
 		src := "user"
 		g := &userGroupMockGroup{ID: userGroupMockID(m.seq), Name: name, Source: &src, CreatedAt: time.Now().Add(time.Duration(m.seq) * time.Second), Members: map[string]bool{}}
 		m.groups[g.ID] = g
-		m.reply(w, http.StatusCreated, map[string]any{"result": g.json(false)})
+		writeMockJSON(w, http.StatusCreated, map[string]any{"result": g.json(false)})
 	case path == base+"/memberships/list" && r.Method == http.MethodGet:
 		m.serveMemberships(w)
 	case strings.HasPrefix(path, base+"/") && strings.HasSuffix(path, "/members"):
@@ -382,7 +361,7 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		m.serveGroup(w, r, strings.TrimPrefix(path, base+"/"), body)
 	default:
 		m.t.Errorf("mock: unexpected request %s %s", r.Method, r.URL.String())
-		m.fail(w, http.StatusNotFound, "Not Found")
+		writeMockFail(w, http.StatusNotFound, "Not Found")
 	}
 }
 
@@ -392,10 +371,10 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 func (m *userGroupMockServer) serveRoleBindingPrincipalList(w http.ResponseWriter, r *http.Request) {
 	if !strings.Contains(r.URL.Path, "/principals/user_group/") {
 		m.t.Errorf("mock: unexpected role_bindings request %s %s", r.Method, r.URL.String())
-		m.fail(w, http.StatusNotFound, "Not Found")
+		writeMockFail(w, http.StatusNotFound, "Not Found")
 		return
 	}
-	m.reply(w, http.StatusOK, map[string]any{
+	writeMockJSON(w, http.StatusOK, map[string]any{
 		"results":  []any{},
 		"metadata": map[string]any{"total": 0, "total_is_lower_bound": false, "next_paging_token": nil},
 	})
@@ -426,7 +405,7 @@ func (m *userGroupMockServer) serveList(w http.ResponseWriter, r *http.Request) 
 	for _, g := range all[start:end] {
 		results = append(results, g.json(false))
 	}
-	m.reply(w, http.StatusOK, map[string]any{"results": results, "metadata": map[string]any{"total": len(all), "next_paging_token": next}})
+	writeMockJSON(w, http.StatusOK, map[string]any{"results": results, "metadata": map[string]any{"total": len(all), "next_paging_token": next}})
 }
 
 func (m *userGroupMockServer) serveMemberships(w http.ResponseWriter) {
@@ -452,7 +431,7 @@ func (m *userGroupMockServer) serveMemberships(w http.ResponseWriter) {
 		}
 		groups = append(groups, map[string]any{"group_id": g.ID, "group_name": g.Name, "members": members})
 	}
-	m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"groups": groups}})
+	writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"groups": groups}})
 }
 
 func (m *userGroupMockServer) serveGroup(w http.ResponseWriter, r *http.Request, id string, body []byte) {
@@ -460,17 +439,17 @@ func (m *userGroupMockServer) serveGroup(w http.ResponseWriter, r *http.Request,
 	switch r.Method {
 	case http.MethodGet:
 		if !ok {
-			m.fail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found or does not belong to your organization.", id))
+			writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found or does not belong to your organization.", id))
 			return
 		}
-		m.reply(w, http.StatusOK, map[string]any{"result": g.json(true)})
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": g.json(true)})
 	case http.MethodPatch:
 		if !ok {
-			m.fail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
+			writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
 			return
 		}
 		if g.Source != nil && *g.Source == "scim" {
-			m.fail(w, http.StatusConflict, fmt.Sprintf("User group '%s' is synced from your identity provider; its name can only be changed there.", id))
+			writeMockFail(w, http.StatusConflict, fmt.Sprintf("User group '%s' is synced from your identity provider; its name can only be changed there.", id))
 			return
 		}
 		var req struct {
@@ -479,39 +458,39 @@ func (m *userGroupMockServer) serveGroup(w http.ResponseWriter, r *http.Request,
 		_ = json.Unmarshal(body, &req)
 		name := strings.TrimSpace(req.Name)
 		if m.nameTaken(name, id) {
-			m.fail(w, http.StatusConflict, fmt.Sprintf("A user group with the name '%s' already exists in this organization.", name))
+			writeMockFail(w, http.StatusConflict, fmt.Sprintf("A user group with the name '%s' already exists in this organization.", name))
 			return
 		}
 		g.Name = name
-		m.reply(w, http.StatusOK, map[string]any{"result": g.json(false)})
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": g.json(false)})
 	case http.MethodDelete:
 		if !ok {
-			m.fail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
+			writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
 			return
 		}
 		delete(m.groups, id)
-		m.reply(w, http.StatusNoContent, nil)
+		writeMockJSON(w, http.StatusNoContent, nil)
 	default:
 		m.t.Errorf("mock: unexpected %s %s", r.Method, r.URL.Path)
-		m.fail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		writeMockFail(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	}
 }
 
 func (m *userGroupMockServer) serveMembers(w http.ResponseWriter, r *http.Request, id string, body []byte) {
 	g, ok := m.groups[id]
 	if !ok {
-		m.fail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
+		writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
 		return
 	}
 	if g.Source != nil && *g.Source == "scim" {
-		m.fail(w, http.StatusConflict, fmt.Sprintf("User group '%s' is synced from your identity provider; its members can only be changed there.", id))
+		writeMockFail(w, http.StatusConflict, fmt.Sprintf("User group '%s' is synced from your identity provider; its members can only be changed there.", id))
 		return
 	}
 	var req struct {
 		UserIDs []string `json:"user_ids"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil || len(req.UserIDs) == 0 {
-		m.fail(w, http.StatusUnprocessableEntity, "user_ids must contain at least one item")
+		writeMockFail(w, http.StatusUnprocessableEntity, "user_ids must contain at least one item")
 		return
 	}
 	var missing []string
@@ -522,7 +501,7 @@ func (m *userGroupMockServer) serveMembers(w http.ResponseWriter, r *http.Reques
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		m.fail(w, http.StatusNotFound, "User IDs not found: "+strings.Join(missing, ", "))
+		writeMockFail(w, http.StatusNotFound, "User IDs not found: "+strings.Join(missing, ", "))
 		return
 	}
 	for _, uid := range req.UserIDs {
@@ -532,7 +511,7 @@ func (m *userGroupMockServer) serveMembers(w http.ResponseWriter, r *http.Reques
 			delete(g.Members, uid)
 		}
 	}
-	m.reply(w, http.StatusNoContent, nil)
+	writeMockJSON(w, http.StatusNoContent, nil)
 }
 
 // userGroupMockListIncludes applies the account-type precedence described on
@@ -570,5 +549,5 @@ func (m *userGroupMockServer) serveCollaborators(w http.ResponseWriter, r *http.
 			"email": u.Email, "user_id": u.UserID, "is_service_account": u.IsServiceAccount,
 		})
 	}
-	m.reply(w, http.StatusOK, map[string]any{"results": results, "metadata": map[string]any{"total": len(results), "next_paging_token": nil}})
+	writeMockJSON(w, http.StatusOK, map[string]any{"results": results, "metadata": map[string]any{"total": len(results), "next_paging_token": nil}})
 }

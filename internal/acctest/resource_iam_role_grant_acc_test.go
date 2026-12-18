@@ -199,8 +199,7 @@ func TestSkipIfRoleBindingsDisabled(t *testing.T) {
 	}{{"flag off skips", true, true}, {"flag on runs", false, false}} {
 		m := newRoleBindingMockServer(t)
 		m.setFlagOff(tc.flagOff)
-		t.Setenv("ANYSCALE_API_URL", m.URL)
-		t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+		pointTestClientAt(t, m.URL, "test-token")
 		reached := false
 		t.Run(tc.name, func(t *testing.T) {
 			skipIfRoleBindingsDisabled(t)

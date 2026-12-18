@@ -171,9 +171,7 @@ func newTrafficPolicyServer(t *testing.T, serviceID, initialLive string) (*traff
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return m, server
