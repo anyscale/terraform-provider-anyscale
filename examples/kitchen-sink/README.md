@@ -70,14 +70,13 @@ an address that is not a member yet is sent a real invitation. Destroy never rem
 [`organization_user_workflow`](../resources/organization_user_workflow/main.tf) for the full
 invite -> wait -> adopt -> manage lifecycle.
 
-**Data sources:** `anyscale_cloud`, `anyscale_clouds`,
-`anyscale_compute_config`, `anyscale_container_image`, `anyscale_container_images`,
-`anyscale_project`, `anyscale_projects`, `anyscale_user`, `anyscale_organization`,
-`anyscale_iam_organization_user`, `anyscale_iam_organization_users`, `anyscale_services`,
-`anyscale_service` - see `data_sources.tf`. Most read back the resources created above;
-`anyscale_user` and `anyscale_organization` are zero-argument connection-level singletons (see the
+**Data sources** (`data_sources.tf`): most read back what the resources above just created - the
+singular lookups one record, the plural ones the whole set. `anyscale_user` and
+`anyscale_organization` are different: they take no arguments and read the identity and
+organization your token authenticates as (see the
 [`anyscale_organization` data source docs](../../docs/data-sources/organization.md) for why those
-two attributes live there and not on every resource).
+two attributes live there and not on every resource). The data sources that only appear once you
+set a gate are listed under [What is included, gated, and excluded](#what-is-included-gated-and-excluded).
 
 `anyscale_projects` filtered to Cloud A will show **2** projects, not 1 - Anyscale creates a
 `default` project for every new cloud, in addition to `project.a`. Not a bug and not
@@ -89,7 +88,8 @@ implicit extra one.
 
 ## What is included, gated, and excluded
 
-**Included (applied by default):**
+**Included.** Every resource in [What this creates](#what-this-creates) that is not marked opt-in
+applies by default; on top of those, Cloud B also gets:
 
 - `anyscale_runtime_env_package` packages `./app`, and `anyscale_service` runs it as a Ray Serve
   hello-world on the built image. Apply waits for `RUNNING`; destroy terminates the service.
@@ -105,9 +105,9 @@ implicit extra one.
 | --- | --- | --- |
 | `enable_system_cluster` | `anyscale_system_cluster` (Cloud B) and its data source | Nothing extra. Destroying the cloud terminates the System Cluster; destroying only `anyscale_system_cluster` does not stop it |
 | `read_scheduler_config` | Data source `anyscale_scheduler_config` | An organization with the Scheduler enabled that has applied a config; the read fails otherwise |
-| `org_user_email` | `anyscale_iam_organization_user` and its data source | An existing member's email (a non-member gets a real invitation) |
-| `enable_user_groups` | `anyscale_iam_user_group`, `anyscale_iam_user_group_members`, and the `anyscale_iam_user_group` / `anyscale_iam_user_groups` data sources | User groups enabled for your org (org-wide objects behind a feature flag) |
-| `user_group_member_emails` | Group membership | Each email must be an accepted org member |
+| `invite_email` | `anyscale_iam_organization_invitation` | An address you own or control - it receives a real invitation |
+| `org_user_email` | `anyscale_iam_organization_user`, and its data source's `.member` lookup. That data source's `.self` lookup is ungated - it always reads the identity running Terraform | An existing member's email (a non-member gets a real invitation) |
+| `enable_user_groups` | `anyscale_iam_user_group`, `anyscale_iam_user_group_members`, and the `anyscale_iam_user_group` / `anyscale_iam_user_groups` data sources | User groups enabled for your org (org-wide objects behind a feature flag). `user_group_member_emails` sets the membership, and each email must be an accepted org member |
 | `enable_role_binding` | `anyscale_iam_role_grant` (the group on Cloud B and on its project; `org_user_email`'s member on that project, when set), `anyscale_iam_role_binding` (every binding on Cloud A's project), and the `anyscale_iam_role` / `anyscale_iam_role_binding` data sources | `enable_user_groups`, and an org on role bindings (converted); orgs not yet converted answer `409`. `org_user_email` must not be the identity running Terraform, which cannot grant itself a role |
 
 For a step-by-step introduction to the role-binding types `enable_role_binding` turns on, see
