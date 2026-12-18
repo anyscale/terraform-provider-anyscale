@@ -60,9 +60,9 @@ module "eks" {
       max_size     = 10
       desired_size = 2
 
-      # NOTE: v21's node-group IMDS hop limit default is 1 (was 2 in v20), so pods can no longer
-      # reach these policies via IMDS node-role inheritance; the Anyscale operator already uses the
-      # pod identity agent addon above, so it's unaffected.
+      # NOTE: The node group's IMDS hop limit defaults to 1, so pods cannot reach these policies
+      # via IMDS node-role inheritance; the Anyscale operator already uses the pod identity agent
+      # addon above, so it's unaffected.
       iam_role_additional_policies = {
         anyscale_s3_policy = module.anyscale_iam_roles_a.anyscale_iam_s3_policy_arn
       }

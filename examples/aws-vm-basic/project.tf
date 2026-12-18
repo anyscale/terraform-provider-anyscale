@@ -8,12 +8,11 @@ resource "anyscale_project" "basic" {
   description = "Basic project for testing and development"
 }
 
-# Project access is NOT managed here. This resource used to carry a `collaborator`
-# block; it was removed in v0.25.0 because project roles cannot be granted
-# independently of a cloud role - see examples/resources/anyscale_project/resource.tf
-# for the full explanation. There is currently NO in-provider replacement; manage
-# project collaborators through the Anyscale console or API for now, or read them
-# (without managing them) via the anyscale_project data source below.
+# Project access is not managed here. In an organization converted to role
+# bindings, grant a role on this project with anyscale_iam_role_grant, or
+# manage every binding on it with anyscale_iam_role_binding (see the RBAC
+# guide). Otherwise manage project collaborators through the Anyscale console
+# or API. The data source below reads the project without managing access.
 
 # Data source example: Look up a project by name
 data "anyscale_project" "basic_lookup" {

@@ -203,12 +203,12 @@ module "eks" {
         max_size     = 10
         desired_size = 2
 
-        # NOTE: v21's node-group IMDS hop limit default is 1 (was 2 in v20),
-        # so pods can no longer reach these policies via IMDS node-role
-        # inheritance. If you deploy cluster-autoscaler or the AWS Load
-        # Balancer Controller on this node group, wire them up via EKS Pod
-        # Identity associations instead -- the Anyscale operator already
-        # uses the pod identity agent addon, so it is unaffected.
+        # NOTE: The node group's IMDS hop limit defaults to 1, so pods cannot
+        # reach these policies via IMDS node-role inheritance. If you deploy
+        # cluster-autoscaler or the AWS Load Balancer Controller on this node
+        # group, wire them up via EKS Pod Identity associations instead -- the
+        # Anyscale operator already uses the pod identity agent addon, so it
+        # is unaffected.
         iam_role_additional_policies = merge(local.anyscale_iam, {
           cluster_autoscaler_policy = aws_iam_policy.autoscaler_policy.arn
           elb_policy                = aws_iam_policy.elb_policy.arn

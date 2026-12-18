@@ -1,7 +1,6 @@
 # --- anyscale_compute_config: one per targeting pattern ----------------------------------------
 # worker_nodes is always listed explicitly below on every compute config -- omitting it silently
-# launches a cluster with ZERO workers (unless auto_select_worker_config is set), a known prior bug
-# this example exists partly to guard against regressing on by example.
+# launches a cluster with ZERO workers (unless auto_select_worker_config is set).
 
 resource "anyscale_compute_config" "cc_a_default" {
   name = "${var.name_prefix}-cc-a-default"
