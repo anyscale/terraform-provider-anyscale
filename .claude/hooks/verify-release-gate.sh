@@ -18,7 +18,10 @@
 # be written through a file instead. Only the decoded command is inspected: an
 # input that could decode differently already denied above, so the decoded
 # command is exactly what the shell runs and no other field can hide a mention.
-# When triggered, the whole command, byte for byte, must be exactly:
+# The trigger is decided before the strict form checks, so an ordinary
+# multi-line or tab-containing command that does not name the script is never
+# rejected for its whitespace. When triggered, the whole command, byte for byte,
+# must be exactly:
 #
 #   scripts/verify-release.sh X.Y.Z
 #
@@ -108,9 +111,24 @@ if ! jq -e -s '.[0].tool_input.command != null' "$input_file" > /dev/null 2>&1; 
   exit 0
 fi
 
-# jq checks the fields before bash sees them: each must be a plain string with no
-# decoded control character. This stops a JSON \u0000 suffix, which bash would
-# drop after jq had decoded it.
+# Decide the trigger inside jq, on the decoded string, before bash handles it.
+# Doing this before the strict form checks means an ordinary multi-line or
+# tab-containing command that does not name the script is left alone; those
+# checks would otherwise reject valid input that is none of this hook's
+# business. A jq failure here denies rather than being swallowed -- exit 1 is
+# jq's "false", anything else is an error.
+trigger_rc=0
+jq -e -s '.[0].tool_input.command | contains("verify-release.sh")' "$input_file" > /dev/null 2>&1 || trigger_rc=$?
+if [[ "${trigger_rc}" -eq 1 ]]; then
+  exit 0
+elif [[ "${trigger_rc}" -ne 0 ]]; then
+  deny "the command could not be inspected, so it could not be checked"
+fi
+
+# Only a triggered command is held to the strict form. jq checks the fields
+# before bash sees them: each must be a plain string with no decoded control
+# character. This stops a JSON \u0000 suffix, which bash would drop after jq had
+# decoded it.
 if ! jq -e -s '.[0] |
   (.tool_input.command | type) == "string"
   and ((.tool_input.command | explode | any(. < 32 or . == 127)) | not)
@@ -124,14 +142,6 @@ fi
 # swallowed extraction error used to let some inputs through without a check.
 if ! cmd="$(jq -r -s '.[0].tool_input.command' "$input_file" 2> /dev/null)"; then
   deny "the command could not be extracted, so it could not be checked"
-fi
-
-# Commands that cannot name the script's filename are not this hook's business.
-# Only the decoded command is inspected, and that is enough: a jq failure, a
-# control byte, a multi-value stream or a non-object input already denied above,
-# so the decoded command is exactly what the shell runs.
-if [[ "${cmd}" != *verify-release.sh* ]]; then
-  exit 0
 fi
 
 # The verdict is the whole command, byte for byte: no trimming, so a trailing

@@ -150,6 +150,13 @@ check ALLOW "a CI job name"                   'gh run view 1 --job verify-releas
 check_json ALLOW "mention only in description" \
   "$(printf '{"tool_input":{"command":"make test","description":"runs scripts/verify-release.sh"},"cwd":"%s"}' "$FIXTURE")"
 
+# Ordinary commands must not be rejected for their shape when they do not name
+# the script: the trigger is decided before the strict form checks.
+check ALLOW "multi-line heredoc, no mention"   $'cat <<\'EOF\'\nhello world\nEOF' "$FIXTURE"
+check ALLOW "tab in the command, no mention"   $'printf "%s\\t%s\\n" a b' "$FIXTURE"
+check ALLOW "long ordinary command"            'go test ./internal/provider/... -run TestAccExample -count=1 -timeout 30m' "$FIXTURE"
+check_json ALLOW "no cwd, no mention"          '{"tool_input":{"command":"make test"}}'
+
 # ---------------------------------------------------------------------------
 # BLOCK: the script's filename, including through JSON escapes
 # ---------------------------------------------------------------------------
