@@ -2,28 +2,32 @@
 page_title: "RBAC: Roles Across Organizations, Clouds, and Projects"
 subcategory: "Concepts & Reference"
 description: |-
-  Managing access with this provider, for a first-time administrator and for reference: the grant model and prerequisites, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, deprecated access resources and attributes, and which resource manages what.
+  Managing access with this provider, for a first-time administrator and for reference: the role, principal, scope and binding model, where to start, common access patterns with runnable examples, a guide for organizations moving from the collaborator permission model, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, deprecated access resources and attributes, and which resource manages what.
 ---
 
 # RBAC: roles across organizations, clouds, and projects
 
-Anyscale access control spans three scopes: organization, cloud, and project. This guide opens
-with which resource manages what, then a progressive walkthrough - understand the model, give
-joining members a baseline, give a team scoped access, keep access correct as people join and
-leave, adopt access that already exists - and then covers each resource, its constraints, and its
-error messages in detail.
+Anyscale access control spans three scopes: organization, cloud, and project. This guide starts
+with the model, then common access patterns you can apply, then a guide for organizations moving
+off the collaborator permission model. The rest is reference: each resource, its constraints, and
+its error messages.
 
-## Which resource manages what
+## Where to start
 
-| Scope | Resource | Manages |
-|---|---|---|
-| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. It cannot create a member - people join by invitation - but declaring it adopts an existing member with no API call. Destroying it removes nobody: it cancels only a still-pending invitation this resource itself sent. |
-| Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
-| User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
-| Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group or one user on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct role binding on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
-| Cloud access (unconverted organizations) | [`anyscale_cloud_access`](../resources/cloud_access.md) | **Authoritative** for one cloud's whole member list: cloud roles, deny roles and project roles on the projects you name. Deprecated; see [Deprecated access resources and attributes](#deprecated-access-resources-and-attributes). |
-| Cloud IAM mapping | [`anyscale_cloud_iam_mapping`](../resources/cloud_iam_mapping.md) | **Authoritative** for one cloud deployment's IAM mapping: which cloud IAM identity a launching workload gets. Not a person's access to the cloud. |
-| Organization default cloud | [`anyscale_organization_default_cloud`](../resources/organization_default_cloud.md) | **Authoritative** for which cloud is the organization's default. Not access control; listed so the authority modes sit in one place. |
+- **New to Anyscale access control?** Read [The model](#the-model), then work through
+  [Start here: baseline access, then a team](#start-here-baseline-access-then-a-team).
+- **Know what access you need and want the Terraform?** See
+  [Common access patterns](#common-access-patterns).
+- **Moving from the collaborator permission model?** Read
+  [Migrating from the collaborator permission model](#migrating-from-the-collaborator-permission-model)
+  before you write configuration.
+- **Looking up a resource or an error?** Start at
+  [Which resource manages what](#which-resource-manages-what), then [Diagnostics](#diagnostics).
+
+The [Anyscale access control documentation](https://docs.anyscale.com/iam/access-control/)
+covers the console and the API; this guide covers the Terraform provider. The
+[roles reference](https://docs.anyscale.com/iam/access-control/roles) lists what each built-in
+role allows.
 
 ## The model
 
@@ -33,7 +37,7 @@ Access is a set of **grants**. Each grant gives one **role** - a named set of pe
 | Term | What it is | ID |
 |---|---|---|
 | **Role** | A named set of permissions, such as `Project reader` | `rol_...` |
-| **Principal** | Who holds it: a **user group** or a single **user** | `ug_...` / `usr_...` |
+| **Principal** | Who holds it: a **user group**, a single **user**, or a **service account** (a user account for automation) | `ug_...` / `usr_...` |
 | **Scope** | Where it applies: one **project**, one **cloud**, or the **organization** | `prj_...` / `cld_...` / `org_...` |
 | **Grant** | One role, for one principal, on one scope. The API calls it a *role binding* | `rb_...` |
 
@@ -44,16 +48,64 @@ Two resources write grants, and you never use both on the same scope:
 | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md) | One grant | **No.** Additive. |
 | [`anyscale_iam_role_binding`](../resources/iam_role_binding.md) | **Every** direct grant on one scope | **Yes.** Anything not listed is revoked. |
 
+**Scopes inherit downward.** A grant on the organization reaches every cloud and project in it; a
+grant on a cloud reaches its projects; a grant on a project reaches only that project. Grant the
+narrowest scope that does the job.
+
+**Roles add up, and a deny wins.** Holding several roles gives the union of their permissions. A
+deny role carries no permissions of its own: it takes permissions away, and when an allow and a
+deny both apply, the deny wins. A deny role on a cloud also applies to that cloud's projects.
+
 **Membership is separate from access.** In a converted organization, joining grants a person
 nothing: a new member holds no role until an admin grants one, usually to a group the person
-belongs to - most broadly the All Users group every member joins automatically. The
-`owner`/`collaborator` base roles apply only in an unconverted organization; see
-[Organization access mode](#organization-access-mode).
+belongs to - most broadly the All Users group every member joins automatically. A service account
+also starts with no roles. The `owner`/`collaborator` base roles apply only in an unconverted
+organization; see [Organization access mode](#organization-access-mode).
 
 For a runnable, end-to-end tutorial of every RBAC resource, see
 [`examples/resources/role_binding_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/role_binding_workflow);
 for the unconverted-organization equivalent,
 [`examples/resources/organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/organization_user_workflow).
+
+## Common access patterns
+
+Each pattern below is a runnable configuration under
+[`examples/guides/rbac-access-patterns`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns).
+They are separate configurations: copy the one that matches your need. Read
+[Before you start](#before-you-start) first: role grants need a converted organization and the
+role bindings feature flag.
+
+| Need | Roles and scopes | Example |
+|---|---|---|
+| A team works in its own project | `Project writer` on the project | [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access) |
+| Analysts read production and never change it | `Project reader` on the production project | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
+| Two teams share one cloud | `Cloud collaborator` on the cloud for the platform group; `Project writer` on each application project | [`shared-cloud`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/shared-cloud) |
+| Automation runs jobs and deploys compute | `Job operator` on the project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization | [`service-account-automation`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/service-account-automation) |
+| One group holds the same role on several projects | `Project writer` on each project, through one group | [`group-based-grants`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/group-based-grants) |
+| Organization administrators | `Admin` on the organization, through a group you control | [`org-admin`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/org-admin) |
+
+Two rules apply to every pattern:
+
+- **Prefer groups.** Bind a role to a group once, then add and remove people by editing the
+  group's member list. No grant changes when a person joins or leaves.
+- **Grant the narrowest scope.** A role on the organization reaches every cloud and project in
+  it; a role on a cloud reaches its projects; a role on a project reaches only that project.
+
+The patterns use `anyscale_iam_role_grant`, which is additive. When one team should own every
+binding on a scope, use the authoritative `anyscale_iam_role_binding` instead and read
+[Managing every grant on a scope](#managing-every-grant-on-a-scope-anyscale_iam_role_binding).
+
+## Which resource manages what
+
+| Scope | Resource | Manages |
+|---|---|---|
+| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. It cannot create a member - people join by invitation - but declaring it adopts an existing member with no API call. Destroying it removes nobody: it cancels only a still-pending invitation this resource itself sent. |
+| Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
+| User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
+| Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group, one user or one service account on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct role binding on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
+| Cloud access (unconverted organizations) | [`anyscale_cloud_access`](../resources/cloud_access.md) | **Authoritative** for one cloud's whole member list: cloud roles, deny roles and project roles on the projects you name. Deprecated; see [Deprecated access resources and attributes](#deprecated-access-resources-and-attributes). |
+| Cloud IAM mapping | [`anyscale_cloud_iam_mapping`](../resources/cloud_iam_mapping.md) | **Authoritative** for one cloud deployment's IAM mapping: which cloud IAM identity a launching workload gets. Not a person's access to the cloud. |
+| Organization default cloud | [`anyscale_organization_default_cloud`](../resources/organization_default_cloud.md) | **Authoritative** for which cloud is the organization's default. Not access control; listed so the authority modes sit in one place. |
 
 ## Before you start
 
@@ -256,6 +308,71 @@ The alternative is to take over **every** direct grant on one scope with
 including grants made in the console. Read
 [Managing every grant on a scope](#managing-every-grant-on-a-scope-anyscale_iam_role_binding)
 before doing that.
+
+## Migrating from the collaborator permission model
+
+An organization that still uses the collaborator permission model stores access in collaborator
+and policy records. Converting moves access to role bindings: a role bound to a user, user group
+or service account at the organization, cloud or project scope. **The move is one way**: you
+cannot return an organization to the collaborator model. Prepare the configuration before you
+convert, because the two systems refuse each other's writes.
+
+The [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access) page
+describes the migration wizard. This section covers what changes for Terraform.
+
+### What changed
+
+| Collaborator model | Role bindings |
+|---|---|
+| Access is a collaborator record or a policy row at a scope | Access is a role binding: one role, one principal, one scope |
+| Roles are `owner`, `collaborator` and image-reader levels | Roles are the built-in roles in the [roles reference](https://docs.anyscale.com/iam/access-control/roles) |
+| Joining the organization grants the collaborator level | Joining grants nothing; the All Users group replaces auto-add |
+| A read-only owner could still write on that cloud | A deny always wins, so a read-only role takes write away there |
+| Organization owners administer access | A Super Admins group holds the organization's frozen Admin bindings |
+
+### How to think about it in the new world
+
+- **You grant roles at scopes, not levels.** Decide which role a principal needs and on which
+  organization, cloud or project. Most migration work is mapping an old level to the narrowest
+  role that matches it.
+- **`anyscale_iam_role_grant` is additive; `anyscale_iam_role_binding` is authoritative.** A
+  grant adds one binding and leaves others alone. A binding owns every direct binding on its
+  scope, so an apply revokes what its policy does not name. Do not manage one scope with both.
+- **Groups carry access; membership stays separate.** Move people between teams by editing
+  `anyscale_iam_user_group_members`, and change what a team may do by editing grants.
+- **A service account starts with no roles.** After conversion, grant it exactly what its
+  automation needs.
+
+### What to do before and after converting
+
+1. **Inventory what writes access today.** Find scripts, CI jobs and service accounts that call
+   the collaborator or policy endpoints. The migration page lists the calls that stop working.
+2. **Write the replacement configuration.** Declare `anyscale_iam_role_grant` resources for the
+   access Terraform should keep, and import bindings the conversion creates instead of creating
+   duplicates. Role-binding writes are accepted only after conversion, so have the configuration
+   ready to apply immediately afterward.
+3. **If your groups come from an identity provider (SCIM), talk to your Anyscale team before
+   scheduling.** Directory groups keep their names and membership, the wizard offers different
+   options for them, and the cutover runs in a quiet window.
+4. **Convert in Users & IAM.** The wizard previews each option: Keep current structure,
+   Auto-convert to new groups, or Build from scratch. Conversion writes bindings for the access
+   it carries over. A grant that already exists fails with "Role Grant Already Exists", so import
+   it.
+5. **Expect a read-only role to take write away.** In the collaborator model, an organization
+   owner could write on a cloud they were read-only on. In role bindings a deny wins, so that
+   owner loses write access on the cloud. The wizard asks you to acknowledge it.
+6. **Grant roles to new service accounts.** A service account created after conversion starts
+   with no roles: it belongs to the All Service Accounts group, and joining grants it nothing.
+7. **Verify on the Users page.** Check each person's and service account's access, then run a job
+   or workspace as a sample member. Running a workload typically needs an operator role
+   (`Workspace operator`, `Job operator` or `Service operator`) on the project, plus the deployer
+   roles for compute configs and images: `Compute config deployer` on the cloud, and an image
+   deployer role such as `Custom image deployer` on the organization.
+
+After conversion, writes through the collaborator permission resources are refused. Remove
+`anyscale_organization_user_role` from configuration (destroying it only warns), and use
+`anyscale_iam_role_grant` or `anyscale_iam_role_binding` instead. See
+[Organization access mode](#organization-access-mode) for the exact errors and the import IDs.
 
 ## Organization access mode
 
