@@ -761,11 +761,28 @@ changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage
 		echo "ERROR: HEAD ($$head_sha) is not the freshly fetched origin/main tip ($$origin_main)."; \
 		echo "       The release PR must hold the finalize commit and nothing else, so nothing was finalized"; \
 		echo "       and nothing was discarded: HEAD has not moved."; \
+		ahead=$$(git rev-list --count "refs/remotes/origin/main..HEAD"); \
+		behind=$$(git rev-list --count "HEAD..refs/remotes/origin/main"); \
 		if [ "$$create_branch" = 1 ]; then \
-			echo "       main is either behind origin/main or carries commits that are not on it."; \
-			echo "       Bring it to the tip without dropping anything, then retry."; \
+			if [ "$$ahead" = 0 ]; then \
+				echo "       main is $$behind commit(s) behind origin/main."; \
+				echo "       Bring it to the tip with a fast-forward, then retry."; \
+			elif [ "$$behind" = 0 ]; then \
+				echo "       main carries $$ahead commit(s) that origin/main does not have."; \
+				echo "       Bring it to the tip without dropping anything, then retry."; \
+			else \
+				echo "       main has diverged: $$ahead commit(s) origin/main does not have, $$behind behind."; \
+				echo "       Bring it to the tip without dropping anything, then retry."; \
+			fi; \
+		elif [ "$$ahead" = 0 ]; then \
+			echo "       $$branch is $$behind commit(s) behind origin/main and holds none of its own."; \
+			echo "       Recreate it at origin/main and retry."; \
+		elif [ "$$behind" = 0 ]; then \
+			echo "       $$branch carries $$ahead commit(s) that origin/main does not have."; \
+			echo "       Keep them on another branch first, e.g. git branch <name>-keep HEAD, then"; \
+			echo "       recreate the release branch at origin/main and retry."; \
 		else \
-			echo "       $$branch carries commits that are not on origin/main."; \
+			echo "       $$branch has diverged: $$ahead commit(s) origin/main does not have, $$behind behind."; \
 			echo "       Keep them on another branch first, e.g. git branch <name>-keep HEAD, then"; \
 			echo "       recreate the release branch at origin/main and retry."; \
 		fi; \
