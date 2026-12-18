@@ -66,25 +66,30 @@ make changelog-release VERSION=x.y.z
 ```
 This folds every pending fragment into a dated `## [x.y.z]` section in `CHANGELOG.md`, deletes the
 consumed fragments, commits to a `changelog/vx.y.z` branch, and opens a PR. It refuses to run unless
-you are on `main` with a clean tree and a semver-shaped `VERSION`.
+you are on `main` — or on the release branch, below — with a clean tree and a semver-shaped
+`VERSION`.
 
 When `main` is checked out elsewhere, run it from the release branch instead — an isolated agent
 worktree cannot check `main` out, and `git checkout -b` is blocked there:
 ```bash
-git fetch origin main
+git fetch origin '+refs/heads/main:refs/remotes/origin/main'
 git branch changelog/vx.y.z origin/main
 git worktree add ../tfp-changelog changelog/vx.y.z
 cd ../tfp-changelog
 make changelog-release VERSION=x.y.z
 ```
 In that shape it is already on the release branch, so it skips creating it and leaves HEAD there.
-It fetches `origin/main` itself and refuses unless the branch's merge-base with that fetched tip is
-the tip, so a branch cut from an older `main` cannot finalize a changelog off a stale base. Commits
-already on the branch stay in the PR.
 
-`DRY_RUN=1` runs everything except the push and `gh pr create`, and says so, for checking the
-finalized `CHANGELOG.md` before opening a real release PR; delete the local branch it leaves behind
-when you are done looking.
+In both shapes it fetches `origin/main` itself, with the explicit refspec shown above, and refuses
+unless HEAD is exactly that fetched tip. A stale local `main`, a release branch cut from an older
+`main`, and a branch carrying any extra commit are all refused, so the release PR holds the finalize
+commit and nothing else.
+
+`DRY_RUN=1` runs everything except the push and `gh pr create`, and says so — it is for checking the
+finalized `CHANGELOG.md` before opening a real release PR. It leaves the finalize commit on the
+release branch and stops there (the `main` shape does not switch back on a dry run), so delete that
+branch once you are off it: `git branch -D changelog/vx.y.z`, after removing its worktree if you
+used one.
 
 Review the PR like any other change and merge it. Because the entries were each reviewed as their
 own fragment PR, this review is mostly a sanity check on grouping/wording. See

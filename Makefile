@@ -716,14 +716,15 @@ endef
 #     looks like while main is checked out in the primary checkout (a worktree
 #     cannot check main out, and `git checkout -b` is blocked there by the
 #     same rule that protects the worktree). It skips both checkouts and
-#     leaves HEAD on the branch. That shape is accepted only while the
-#     branch's merge-base with the freshly fetched origin/main is that tip, so
-#     a branch built on an older main is refused rather than finalizing a
-#     changelog off a stale tip. Commits already on the branch are allowed and
-#     ride along in the release PR. The fetch uses an explicit refspec for
-#     the reason `make tag` gives below: a narrow remote.origin.fetch would
-#     leave origin/main stale and the merge-base check would pass against the
-#     wrong commit.
+#     leaves HEAD on the branch.
+#
+# Both shapes fetch origin/main first and require HEAD to be exactly that
+# fetched tip before finalizing, so the release PR holds the finalize commit
+# and nothing else: a stale local main, a release branch cut from an older
+# main, and a branch carrying any extra commit are all refused. The fetch uses
+# an explicit refspec for the reason `make tag` gives below: a narrow
+# remote.origin.fetch would leave origin/main stale and the tip check would
+# pass against the wrong commit.
 #
 # There is deliberately no flag that skips a check. DRY_RUN=1 stops after the
 # commit, before the push and `gh pr create`, and says so; it is for checking
@@ -749,20 +750,23 @@ changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage
 			echo "       git fetch origin main && git branch $$branch origin/main && git worktree add ../tfp-changelog $$branch"; \
 			exit 1 ;; \
 	esac; \
-	if [ "$$create_branch" = 0 ]; then \
-		git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' || { \
-			echo "ERROR: 'git fetch origin main' failed, so $$branch cannot be confirmed to sit on origin/main."; \
-			echo "Nothing was finalized. Check network and credentials, then retry."; \
-			exit 1; \
-		}; \
-		base=$$(git merge-base HEAD refs/remotes/origin/main); \
-		origin_main=$$(git rev-parse refs/remotes/origin/main); \
-		if [ "$$base" != "$$origin_main" ]; then \
-			echo "ERROR: $$branch is not based on the up-to-date origin/main"; \
-			echo "       (merge-base $$base, origin/main $$origin_main). Nothing was finalized."; \
-			echo "       Rebase it onto origin/main, or delete and recreate it from origin/main, then retry."; \
-			exit 1; \
+	git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' || { \
+		echo "ERROR: 'git fetch origin main' failed, so HEAD cannot be confirmed as the origin/main tip."; \
+		echo "Nothing was finalized. Check network and credentials, then retry."; \
+		exit 1; \
+	}; \
+	head_sha=$$(git rev-parse HEAD); \
+	origin_main=$$(git rev-parse refs/remotes/origin/main); \
+	if [ "$$head_sha" != "$$origin_main" ]; then \
+		echo "ERROR: HEAD ($$head_sha) is not the freshly fetched origin/main tip ($$origin_main)."; \
+		echo "       The release PR must hold the finalize commit and nothing else, so nothing was finalized."; \
+		if [ "$$create_branch" = 1 ]; then \
+			echo "       Update main first: git pull --ff-only origin main"; \
+		else \
+			echo "       Recreate $$branch at origin/main in a fresh worktree, then retry:"; \
+			echo "       git fetch origin main && git worktree remove <dir> && git branch -f $$branch origin/main && git worktree add <dir> $$branch"; \
 		fi; \
+		exit 1; \
 	fi; \
 	if ! git diff --quiet || ! git diff --quiet --cached; then \
 		echo "ERROR: working tree has uncommitted changes; commit or stash first"; \
