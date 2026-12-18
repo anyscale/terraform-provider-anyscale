@@ -1,4 +1,4 @@
 ```
 release-note:fixed
-resource/anyscale_compute_config: Fail the apply with a parse error when `additional_resources[].advanced_instance_config` is not a JSON object, instead of silently sending nothing.
+resource/anyscale_compute_config: Fail the apply with a parse error when `additional_resources[].advanced_instance_config` or `additional_resources[].flags` is empty or not a JSON object, instead of silently sending nothing or panicking on a JSON `null` `flags` value with `enable_cross_zone_scaling`.
 ```
