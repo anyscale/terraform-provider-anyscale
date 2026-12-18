@@ -136,7 +136,7 @@ func (m *cloudAccessReconcileMock) handler(t *testing.T, cloudID string) http.Ha
 	}
 	emptyMeta := map[string]interface{}{"next_paging_token": nil}
 
-	mux.HandleFunc("/api/v2/userinfo/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		if m.userinfoBody != "" {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(m.userinfoBody))

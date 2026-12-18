@@ -62,7 +62,7 @@ func TestMain(m *testing.M) {
 	mu.Lock()
 	recorded := append([]string(nil), redirects...)
 	mu.Unlock()
-	if os.Getenv("TF_ACC") != "" && len(recorded) > 0 {
+	if realAPIRun() && len(recorded) > 0 {
 		fmt.Fprintln(os.Stderr, "\n[acctest] NON-CANONICAL API PATH: the provider followed a slash-only redirect; send the registered form instead:")
 		for _, r := range recorded {
 			fmt.Fprintln(os.Stderr, "  "+r)
@@ -70,6 +70,14 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Exit(exitCode)
+}
+
+// realAPIRun reports whether this is a real-API acceptance run: TF_ACC is set
+// and credentials resolve. A mock-only run is excluded: its loopback mocks can
+// legitimately answer with a redirect, and failing the package after every
+// test passed would misreport the run.
+func realAPIRun() bool {
+	return os.Getenv("TF_ACC") != "" && credentialsAvailable()
 }
 
 // labelTestTraffic puts acctest or sweeper at the front of TF_APPEND_USER_AGENT.

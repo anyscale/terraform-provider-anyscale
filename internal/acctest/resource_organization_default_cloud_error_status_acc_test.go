@@ -25,7 +25,7 @@ func newOrgDefaultCloudErrorStatusMockServer(t *testing.T, orgID, cloudID string
 	t.Helper()
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/userinfo/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintf(w, `{"result": {"organizations": [{"id": %[1]q, "name": "mock-org", "public_identifier": "mock-org", "default_cloud_id": %[2]q}]}}`, orgID, cloudID)
 	})

@@ -43,7 +43,7 @@ func newOrgDefaultCloudPointerMockServer(t *testing.T, orgID string, cloudIDs ..
 	m := &orgDefaultCloudPointerMock{}
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/userinfo/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		def := m.defaultCloudID
 		m.mu.Unlock()
