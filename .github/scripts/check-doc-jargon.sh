@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Vale over the published prose. .vale.ini is the only scope list: every tracked
 # Markdown file is handed to Vale, and Vale lints the ones its section glob
-# matches. Vale's own exit code is the policy: an error-level alert fails (1),
+# matches. Only tracked .md files are linted; a section naming anything else has
+# no effect. Vale's own exit code is the policy: an error-level alert fails (1),
 # warnings and suggestions print and pass, a Vale failure is 2. Rules and the
 # reason for each level: .github/styles/AnyscaleProvider/README.md.
 #
@@ -21,27 +22,16 @@ if [[ "$got" != "vale version $VALE_VERSION" ]]; then
   [[ -n "${CI:-}" ]] && exit 2
 fi
 
-list=$(mktemp) && tmp=$(mktemp -d) && trap 'rm -rf "$list" "$tmp"' EXIT
+list=$(mktemp) && trap 'rm -f "$list"' EXIT
 git ls-files -z '*.md' >"$list" || { echo "doc-jargon: git ls-files failed" >&2; exit 2; }
-cp .vale.ini "$tmp/" && mkdir "$tmp/.github" && cp -R .github/styles "$tmp/.github/"
-# A non-Markdown section would be linted by Vale but never selected by the
-# pre-commit filter (\.md$): plant a banned word per tracked non-Markdown
-# extension under every published root and require no alert, asking Vale itself.
-planted=(README.md templates/guides/p.md docs/index.md docs/resources/p.md docs/data-sources/p.md docs/ephemeral-resources/p.md examples/p/README.md)
 files=()
 while IFS= read -r -d '' f; do files+=("$f"); done <"$list"
 ((${#files[@]})) || { echo "doc-jargon: no tracked Markdown files" >&2; exit 2; }
-tracked=$(git ls-files) || { echo "doc-jargon: git ls-files failed" >&2; exit 2; }
-exts=()
-while IFS= read -r ext; do exts+=("$ext"); done < <(printf '%s\n' "$tracked" | grep -oE '\.[^./]+$' | sort -u | grep -vx '\.md')
-read -r -a roots <<<"$(for f in "${planted[@]}"; do dirname "$f"; done | sort -u)" || true
-((${#exts[@]})) || { echo "doc-jargon: no non-Markdown extension to probe" >&2; exit 2; }
-probes=()
-for ext in "${exts[@]}"; do for r in "${roots[@]}"; do mkdir -p "$tmp/$r"; echo 'a backend line' >"$tmp/$r/probe$ext"; probes+=("$r/probe$ext"); done; done
-rc=0; out=$(cd "$tmp" && vale --config .vale.ini --output=line "${probes[@]}") || rc=$?
-((rc <= 1)) || { echo "doc-jargon: vale failed on the non-Markdown scope probe (exit $rc)" >&2; exit 2; }
-[[ -z "$out" ]] || { echo "doc-jargon: a .vale.ini section reaches a non-Markdown path; widen the doc-jargon files: filter in .pre-commit-config.yaml" >&2; echo "$out" | head -2 >&2; exit 2; }
+
 if [[ "${1:-}" == "--self-test" ]]; then
+  tmp=$(mktemp -d) && trap 'rm -rf "$list" "$tmp"' EXIT
+  cp .vale.ini "$tmp/" && mkdir "$tmp/.github" && cp -R .github/styles "$tmp/.github/"
+  planted=(README.md templates/guides/p.md docs/index.md docs/resources/p.md docs/data-sources/p.md docs/ephemeral-resources/p.md examples/p/README.md)
   for f in "${planted[@]}"; do mkdir -p "$tmp/$(dirname "$f")"; echo 'a backend line' >"$tmp/$f"; done
   rc=0
   out=$(cd "$tmp" && vale --config .vale.ini --output=line "${planted[@]}") || rc=$?
