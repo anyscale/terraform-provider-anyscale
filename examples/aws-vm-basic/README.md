@@ -29,14 +29,12 @@ Kubernetes-based cloud instead of VM, see [aws-eks-basic](../aws-eks-basic/).
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- AWS credentials with permission to create VPCs, IAM roles, and S3 buckets
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
-- Your organization ID, for `anyscale_external_id` (below), which must start with it (console
-  Organization Settings). The trust policy's own org comes from your token automatically, and the
-  IAM module checks the prefix against it at plan time.
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs AWS
+credentials with permission to create VPCs, IAM roles, and S3 buckets, plus your organization ID
+for `anyscale_external_id` (below), which must start with it (console Organization Settings). The
+trust policy's own org comes from your token automatically, and the IAM module checks the prefix
+against it at plan time.
 
 `aws_region`, `customer_ingress_cidr_ranges`, and `anyscale_external_id` all
 have no default and must be supplied - copy [`terraform.tfvars.example`](./terraform.tfvars.example)
@@ -47,31 +45,8 @@ for you automatically since both come from the same variable.
 
 ## Running the example
 
-```bash
-cd examples/aws-vm-basic
-terraform init
-terraform plan
-terraform apply
-```
-
-Or use the repo's Makefile wrapper, which runs the full end-to-end check with a unique `cloud_name`
-suffix: apply, an empty plan, a re-import of the cloud followed by another empty plan, destroy, and
-a check that the cloud is gone. Any failed step fails the target, and a cleanup trap destroys what
-was created. Supply your own variables first (via `terraform.tfvars` or `TF_VAR_*` environment
-variables); the wrapper only sets `cloud_name`:
-
-```bash
-make test-aws-vm-basic
-```
-
-If you only need one half of the cycle (for example, debugging a failed apply without
-re-destroying working resources), use the paired targets directly with a shared `SUFFIX`:
-
-```bash
-make apply-aws-vm-basic SUFFIX=dev1
-# ... inspect, iterate ...
-make destroy-aws-vm-basic SUFFIX=dev1
-```
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), and run
+`terraform destroy` when you are done.
 
 Real AWS costs apply for as long as resources stay up - this example's compute configs define
 *what Ray clusters would look like* if launched against this cloud, but don't launch anything

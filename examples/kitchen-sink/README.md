@@ -134,11 +134,9 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
    cluster for Cloud A, and a second VM leg for Cloud B, all via the same modules
    [aws-eks-basic](../aws-eks-basic/) uses. Budget real time (EKS cluster creation alone is commonly
    15-20+ minutes) and real AWS spend for as long as you leave it up.
-   `make test-kitchen-sink` runs the full cycle as a test (unique `name_prefix`, empty-plan and
-   import checks, destroy, and a cleanup trap if a step fails). Run by hand, it is a plain
-   `terraform apply`/`terraform destroy`: this repo's sweeper only reaches Anyscale-side
-   resources, never your AWS account, so an abandoned apply leaves a real VPC and EKS cluster
-   billing. Track your own state and tear it down when you're done.
+   Run it with a plain `terraform apply`/`terraform destroy`: this repo's sweeper only reaches
+   Anyscale-side resources, never your AWS account, so an abandoned apply leaves a real VPC and
+   EKS cluster billing. Track your own state and tear it down when you're done.
 2. **This creates two real clouds, two projects, three compute configs, two container images, and a
    running Ray Serve service** in your Anyscale org, plus the AWS infrastructure above.
 3. **The real invitation email is opt-in, not automatic.** Leave `invite_email` unset (the
