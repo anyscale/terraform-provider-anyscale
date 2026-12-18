@@ -61,6 +61,17 @@ Named fixtures and the deletion rules for live tests (shared protected fixtures 
 never deleting what your run did not create, the run tag on live compute) are safety rules kept in
 CLAUDE.md, "Live-test safety".
 
+## Scenario targets and their cleanup
+
+The scenario targets (`make test-primary*` and the per-example `make test-*` targets) are the smoke
+tests CLAUDE.md pre-approves. Each target calls `.github/scripts/scenario-test.sh`, whose header
+lists the five checks a run must pass. It also gives each run its own state file and installs a
+`trap cleanup EXIT` before its first step, so a failed step or ctrl-C still destroys whatever that
+state holds, removes the `imports.tf` the run wrote, and prints a `CLEANUP DESTROY FAILED` line with
+the state path when the destroy itself fails. What it cannot cover: a killed process runs no trap,
+and a failed cleanup destroy needs a person to follow up (`make sweep-dry-run`, then the state path
+the line names).
+
 ## Real-infra test gates and user fixtures
 
 No workflow sets these, so the tests they gate never run in CI; run them by hand (each test's header
