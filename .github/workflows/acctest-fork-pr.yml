@@ -107,17 +107,8 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: "go.mod"
-
-      - name: Setup Terraform
-        # Keep in sync with ci.yml's Setup Terraform step.
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.17.1"
-          terraform_wrapper: false
+      - name: Setup toolchain
+        uses: ./.github/actions/setup-toolchain
 
       # The steps below mirror ci.yml's "Acceptance Tests - *" steps. If a go
       # test invocation (flags, timeout, filter regex, the container image

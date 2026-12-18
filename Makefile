@@ -61,14 +61,6 @@ build: ## Build the provider binary
 	$(GO) build $(GOFLAGS) $(LDFLAGS) -o $(BINARY_NAME)
 	@echo "==> Build complete: $(BINARY_NAME)"
 
-.PHONY: build-dir
-build-dir: ## Build the provider binary to build directory
-	@echo "==> Building $(BINARY_NAME) to $(BUILD_DIR)..."
-	@echo "==> Version: $(VERSION) (from $(if $(GIT_TAG),git tag: $(GIT_TAG),default/override))"
-	@mkdir -p $(BUILD_DIR)
-	$(GO) build $(GOFLAGS) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME)
-	@echo "==> Build complete: $(BUILD_DIR)/$(BINARY_NAME)"
-
 .PHONY: install
 install: build ## Install the provider locally for dev_overrides
 	@echo "==> Provider built. Using dev_overrides in ~/.terraformrc"
@@ -105,8 +97,8 @@ test: ## Run unit tests
 #     the target refuses loudly with instructions, which is the fail-closed path
 #
 # Scope boundary, stated so it is not over-read: this guards the `make` targets
-# only. CI does not use them (.github/workflows/ci.yml:197,210 call `go test`
-# directly, with its own correctly-scoped secret), and anyone invoking
+# only. CI does not use them (ci.yml's "Acceptance Tests - *" steps call
+# `go test` directly, with their own correctly-scoped secret), and anyone invoking
 # `go test ./internal/acctest/` by hand still bypasses this entirely.
 # ----------------------------------------------------------------------------
 ACCTEST_TOKEN_SERVICE ?= anyscale-tfacc
@@ -190,22 +182,8 @@ test-compile: ## Verify tests compile without running
 .PHONY: lint
 lint: ## Run golangci-lint
 	@echo "==> Running linter..."
-	@if command -v $(GOLANGCI_LINT) >/dev/null 2>&1; then \
-		$(GOLANGCI_LINT) run ./...; \
-	else \
-		echo "golangci-lint not installed. Install with: brew install golangci-lint"; \
-		exit 1; \
-	fi
-
-.PHONY: lint-fix
-lint-fix: ## Run golangci-lint with auto-fix
-	@echo "==> Running linter with auto-fix..."
-	@if command -v $(GOLANGCI_LINT) >/dev/null 2>&1; then \
-		$(GOLANGCI_LINT) run --fix ./...; \
-	else \
-		echo "golangci-lint not installed. Install with: brew install golangci-lint"; \
-		exit 1; \
-	fi
+	$(call require_tool,$(GOLANGCI_LINT),brew install golangci-lint)
+	@$(GOLANGCI_LINT) run ./...
 
 .PHONY: fmt
 fmt: ## Format Go code
@@ -244,24 +222,11 @@ validate-examples: build ## Validate every examples/ dir: terraform fmt, tflint,
 # DEPENDENCIES
 # ============================================================================
 
-.PHONY: tidy
-tidy: ## Run go mod tidy
-	@echo "==> Tidying dependencies..."
-	$(GO) mod tidy
-	@echo "==> Tidy complete"
-
 .PHONY: deps
 deps: ## Download dependencies
 	@echo "==> Downloading dependencies..."
 	$(GO) mod download
 	@echo "==> Dependencies downloaded"
-
-.PHONY: deps-update
-deps-update: ## Update all dependencies
-	@echo "==> Updating dependencies..."
-	$(GO) get -u ./...
-	$(GO) mod tidy
-	@echo "==> Dependencies updated"
 
 # ============================================================================
 # DOCUMENTATION
@@ -294,22 +259,9 @@ clean: ## Clean build artifacts
 	rm -f coverage.out coverage.html
 	@echo "==> Clean complete"
 
-.PHONY: clean-tests
-clean-tests: ## Remove stale local test artifacts (binaries, example tfstate)
-	@echo "==> Cleaning local test artifacts..."
-	rm -f acctest.test provider.test
-	find examples -maxdepth 2 -name 'terraform.tfstate*' -delete
-	find examples -maxdepth 2 -name '.terraform.lock.hcl' -delete
-	find examples -maxdepth 2 -type d -name '.terraform' -exec rm -rf {} +
-	@echo "==> Clean complete"
-
 # ============================================================================
 # DEVELOPMENT HELPERS
 # ============================================================================
-
-.PHONY: dev
-dev: clean build ## Clean and build for development
-	@echo "==> Development build complete"
 
 .PHONY: check
 check: fmt vet lint test-compile ## Run all checks (fmt, vet, lint, test-compile)
@@ -403,39 +355,35 @@ test-aws-vm-full: build ## Test AWS VM full (split pattern + EFS + MemoryDB)
 	  export TF_VAR_cloud_name=tfacc-aws-vm-full-$$SUFFIX TF_VAR_common_prefix=avf-$$SUFFIX- TF_VAR_enable_efs=true TF_VAR_enable_memorydb=true TF_VAR_vpc_cidr_block=172.27.0.0/16 TF_VAR_vpc_public_subnets='["172.27.21.0/24","172.27.22.0/24","172.27.23.0/24"]'; \
 	  .github/scripts/scenario-test.sh $(BINARY_NAME) examples/aws-vm $(BUILD_DIR)/aws-vm-full-$$SUFFIX.tfstate
 
+AWS_VM_BASIC_TF_ARGS := -var=cloud_name=tfacc-aws-vm-basic-$(SUFFIX)
+
 .PHONY: apply-aws-vm-basic
 apply-aws-vm-basic: build ## Apply AWS VM basic only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
 	cd examples/aws-vm-basic && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-vm-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-aws-vm-basic-$(SUFFIX)
+	  $(AWS_VM_BASIC_TF_ARGS)
+
+AWS_VM_FULL_TF_ARGS := -var="cloud_name=tfacc-aws-vm-full-$(SUFFIX)" -var="common_prefix=aws-vm-full-$(SUFFIX)-" -var="enable_efs=true" -var="enable_memorydb=true" -var="vpc_cidr_block=172.27.0.0/16" -var='vpc_public_subnets=["172.27.21.0/24", "172.27.22.0/24", "172.27.23.0/24"]'
 
 .PHONY: apply-aws-vm-full
 apply-aws-vm-full: build ## Apply AWS VM full only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
 	cd examples/aws-vm && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-vm-full-$(SUFFIX).tfstate \
-	  -var="cloud_name=tfacc-aws-vm-full-$(SUFFIX)" \
-	  -var="common_prefix=aws-vm-full-$(SUFFIX)-" \
-	  -var="enable_efs=true" -var="enable_memorydb=true" \
-	  -var="vpc_cidr_block=172.27.0.0/16" \
-	  -var='vpc_public_subnets=["172.27.21.0/24", "172.27.22.0/24", "172.27.23.0/24"]'
+	  $(AWS_VM_FULL_TF_ARGS)
 
 .PHONY: destroy-aws-vm-basic
 destroy-aws-vm-basic: ## Destroy AWS VM basic (must match SUFFIX used by apply)
 	cd examples/aws-vm-basic && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-vm-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-aws-vm-basic-$(SUFFIX)
+	  $(AWS_VM_BASIC_TF_ARGS)
 
 .PHONY: destroy-aws-vm-full
 destroy-aws-vm-full: ## Destroy AWS VM full (must match SUFFIX used by apply)
 	cd examples/aws-vm && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-vm-full-$(SUFFIX).tfstate \
-	  -var="cloud_name=tfacc-aws-vm-full-$(SUFFIX)" \
-	  -var="common_prefix=aws-vm-full-$(SUFFIX)-" \
-	  -var="enable_efs=true" -var="enable_memorydb=true" \
-	  -var="vpc_cidr_block=172.27.0.0/16" \
-	  -var='vpc_public_subnets=["172.27.21.0/24", "172.27.22.0/24", "172.27.23.0/24"]'
+	  $(AWS_VM_FULL_TF_ARGS)
 
 # ============================================================================
 # TERRAFORM TESTING - AWS EKS
@@ -452,6 +400,8 @@ test-aws-eks-basic: build ## Test AWS EKS basic (K8S), including the Anyscale Op
 	  export TF_VAR_cloud_name=tfacc-aws-eks-basic-$$SUFFIX TF_VAR_eks_cluster_name=tfacc-eks-$$SUFFIX TF_VAR_tags='{"Environment":"test","workload":"tf-provider-e2e-test","Test":"true","Repo":"terraform-kubernetes-anyscale-foundation-modules","Example":"aws/eks-public"}'; \
 	  .github/scripts/scenario-test.sh $(BINARY_NAME) examples/aws-eks-basic $(BUILD_DIR)/aws-eks-basic-$$SUFFIX.tfstate
 
+AWS_EKS_BASIC_TF_ARGS := -var=cloud_name=tfacc-aws-eks-basic-$(SUFFIX) -var=eks_cluster_name=tfacc-eks-$(SUFFIX) -var-file=$(CURDIR)/$(BUILD_DIR)/aws-eks-basic-$(SUFFIX).tfvars.json
+
 .PHONY: apply-aws-eks-basic
 apply-aws-eks-basic: build ## Apply AWS EKS basic only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
@@ -459,17 +409,13 @@ apply-aws-eks-basic: build ## Apply AWS EKS basic only (override SUFFIX=<id> to 
 	  > $(BUILD_DIR)/aws-eks-basic-$(SUFFIX).tfvars.json
 	cd examples/aws-eks-basic && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-eks-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-aws-eks-basic-$(SUFFIX) \
-	  -var=eks_cluster_name=tfacc-eks-$(SUFFIX) \
-	  -var-file=$(CURDIR)/$(BUILD_DIR)/aws-eks-basic-$(SUFFIX).tfvars.json
+	  $(AWS_EKS_BASIC_TF_ARGS)
 
 .PHONY: destroy-aws-eks-basic
 destroy-aws-eks-basic: ## Destroy AWS EKS basic (must match SUFFIX used by apply)
 	cd examples/aws-eks-basic && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-eks-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-aws-eks-basic-$(SUFFIX) \
-	  -var=eks_cluster_name=tfacc-eks-$(SUFFIX) \
-	  -var-file=$(CURDIR)/$(BUILD_DIR)/aws-eks-basic-$(SUFFIX).tfvars.json
+	  $(AWS_EKS_BASIC_TF_ARGS)
 
 # ============================================================================
 # TERRAFORM TESTING - GCP VM
@@ -496,37 +442,35 @@ test-gcp-vm-full: build ## Test GCP VM full (split pattern + Filestore + Memorys
 	  export TF_VAR_cloud_name=tfacc-gcp-vm-full-$$SUFFIX TF_VAR_common_prefix=gvf-$$HASH- TF_VAR_enable_filestore=true TF_VAR_enable_memorystore=true TF_VAR_vpc_public_subnet_cidr=10.103.0.0/16; \
 	  .github/scripts/scenario-test.sh $(BINARY_NAME) examples/gcp-vm $(BUILD_DIR)/gcp-vm-full-$$SUFFIX.tfstate
 
+GCP_VM_BASIC_TF_ARGS := -var=cloud_name=tfacc-gcp-vm-basic-$(SUFFIX)
+
 .PHONY: apply-gcp-vm-basic
 apply-gcp-vm-basic: build ## Apply GCP VM basic only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
 	cd examples/gcp-vm-basic && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-gcp-vm-basic-$(SUFFIX)
+	  $(GCP_VM_BASIC_TF_ARGS)
+
+GCP_VM_FULL_TF_ARGS := -var="cloud_name=tfacc-gcp-vm-full-$(SUFFIX)" -var="common_prefix=gcp-vm-full-$(SUFFIX)-" -var="enable_filestore=true" -var="enable_memorystore=true" -var="vpc_public_subnet_cidr=10.103.0.0/16"
 
 .PHONY: apply-gcp-vm-full
 apply-gcp-vm-full: build ## Apply GCP VM full only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
 	cd examples/gcp-vm && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-full-$(SUFFIX).tfstate \
-	  -var="cloud_name=tfacc-gcp-vm-full-$(SUFFIX)" \
-	  -var="common_prefix=gcp-vm-full-$(SUFFIX)-" \
-	  -var="enable_filestore=true" -var="enable_memorystore=true" \
-	  -var="vpc_public_subnet_cidr=10.103.0.0/16"
+	  $(GCP_VM_FULL_TF_ARGS)
 
 .PHONY: destroy-gcp-vm-basic
 destroy-gcp-vm-basic: ## Destroy GCP VM basic (must match SUFFIX used by apply)
 	cd examples/gcp-vm-basic && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-gcp-vm-basic-$(SUFFIX)
+	  $(GCP_VM_BASIC_TF_ARGS)
 
 .PHONY: destroy-gcp-vm-full
 destroy-gcp-vm-full: ## Destroy GCP VM full (must match SUFFIX used by apply)
 	cd examples/gcp-vm && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-full-$(SUFFIX).tfstate \
-	  -var="cloud_name=tfacc-gcp-vm-full-$(SUFFIX)" \
-	  -var="common_prefix=gcp-vm-full-$(SUFFIX)-" \
-	  -var="enable_filestore=true" -var="enable_memorystore=true" \
-	  -var="vpc_public_subnet_cidr=10.103.0.0/16"
+	  $(GCP_VM_FULL_TF_ARGS)
 
 # ============================================================================
 # TERRAFORM TESTING - GCP GKE
@@ -539,18 +483,20 @@ test-gcp-gke-basic: build ## Test GCP GKE basic (K8S), including the Anyscale Op
 	  export SCENARIO_SECOND_APPLY_VARS=install_operator=true TF_VAR_cloud_name=tfacc-gcp-gke-basic-$$SUFFIX; \
 	  .github/scripts/scenario-test.sh $(BINARY_NAME) examples/gcp-gke-basic $(BUILD_DIR)/gcp-gke-basic-$$SUFFIX.tfstate
 
+GCP_GKE_BASIC_TF_ARGS := -var=cloud_name=tfacc-gcp-gke-basic-$(SUFFIX)
+
 .PHONY: apply-gcp-gke-basic
 apply-gcp-gke-basic: build ## Apply GCP GKE basic only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
 	cd examples/gcp-gke-basic && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-gke-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-gcp-gke-basic-$(SUFFIX)
+	  $(GCP_GKE_BASIC_TF_ARGS)
 
 .PHONY: destroy-gcp-gke-basic
 destroy-gcp-gke-basic: ## Destroy GCP GKE basic (must match SUFFIX used by apply)
 	cd examples/gcp-gke-basic && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-gke-basic-$(SUFFIX).tfstate \
-	  -var=cloud_name=tfacc-gcp-gke-basic-$(SUFFIX)
+	  $(GCP_GKE_BASIC_TF_ARGS)
 
 # ============================================================================
 # TERRAFORM TESTING - OTHER SCENARIOS
@@ -607,15 +553,6 @@ version: ## Show current version information
 	@echo "  Commit: $(COMMIT)"
 	@echo "  Build Date: $(BUILD_DATE)"
 
-.PHONY: version-check
-version-check: ## Check if version is set correctly (useful for CI)
-	@if [ "$(VERSION)" = "0.0.1" ] && [ -z "$(GIT_TAG)" ]; then \
-		echo "WARNING: No git tag found and VERSION is default (0.0.1)"; \
-		echo "Consider cutting a release: make changelog-release VERSION=0.1.0"; \
-		exit 1; \
-	fi
-	@echo "Version check passed: $(VERSION)"
-
 # ============================================================================
 # RELEASE
 # ============================================================================
@@ -625,32 +562,20 @@ GORELEASER := goreleaser
 .PHONY: release-check
 release-check: ## Validate goreleaser configuration
 	@echo "==> Validating goreleaser configuration..."
-	@if command -v $(GORELEASER) >/dev/null 2>&1; then \
-		$(GORELEASER) check; \
-	else \
-		echo "goreleaser not installed. Install with: brew install goreleaser"; \
-		exit 1; \
-	fi
+	$(call require_tool,$(GORELEASER),brew install goreleaser)
+	@$(GORELEASER) check
 
 .PHONY: release-snapshot
 release-snapshot: ## Create a snapshot release (no publish, no tag required)
 	@echo "==> Creating snapshot release..."
-	@if command -v $(GORELEASER) >/dev/null 2>&1; then \
-		$(GORELEASER) release --snapshot --clean; \
-	else \
-		echo "goreleaser not installed. Install with: brew install goreleaser"; \
-		exit 1; \
-	fi
+	$(call require_tool,$(GORELEASER),brew install goreleaser)
+	@$(GORELEASER) release --snapshot --clean
 
 .PHONY: release-dry-run
 release-dry-run: ## Dry run release (validate everything without publishing)
 	@echo "==> Running release dry-run..."
-	@if command -v $(GORELEASER) >/dev/null 2>&1; then \
-		$(GORELEASER) release --skip=publish --clean; \
-	else \
-		echo "goreleaser not installed. Install with: brew install goreleaser"; \
-		exit 1; \
-	fi
+	$(call require_tool,$(GORELEASER),brew install goreleaser)
+	@$(GORELEASER) release --skip=publish --clean
 
 .PHONY: release
 release: ## Create and publish a release (requires GPG_FINGERPRINT env var)
@@ -661,12 +586,8 @@ release: ## Create and publish a release (requires GPG_FINGERPRINT env var)
 		echo "Find your fingerprint with: gpg --list-secret-keys --keyid-format=long"; \
 		exit 1; \
 	fi
-	@if command -v $(GORELEASER) >/dev/null 2>&1; then \
-		$(GORELEASER) release --clean; \
-	else \
-		echo "goreleaser not installed. Install with: brew install goreleaser"; \
-		exit 1; \
-	fi
+	$(call require_tool,$(GORELEASER),brew install goreleaser)
+	@$(GORELEASER) release --clean
 
 # ============================================================================
 # CHANGELOG
@@ -682,9 +603,12 @@ changelog-build: ## Fold .changelog/ fragments into Unreleased, or finalize a re
 		go run ./tools/changelog-build; \
 	fi
 
-.PHONY: changelog-check
-changelog-check: ## Validate .changelog/ fragments parse cleanly, without writing anything
-	@go run ./tools/changelog-build -check
+define require_tool
+	@if ! command -v $(1) >/dev/null 2>&1; then \
+		echo "$(1) not installed. Install with: $(2)"; \
+		exit 1; \
+	fi
+endef
 
 define require_semver_version
 	@if [ "$(origin VERSION)" != "command line" ] || [ "$(VERSION)" = "0.0.1" ]; then \
@@ -879,8 +803,3 @@ tag-delete: ## Delete a release tag locally and remotely (usage: make tag-delete
 	@echo "==> Deleting tag v$(VERSION) remotely..."
 	-git push origin --delete "v$(VERSION)"
 	@echo "==> Tag v$(VERSION) deleted"
-
-.PHONY: tag-list
-tag-list: ## List all version tags
-	@echo "==> Version tags:"
-	@git tag -l "v*" --sort=-version:refname

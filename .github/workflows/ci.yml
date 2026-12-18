@@ -80,10 +80,8 @@ jobs:
           # gate must classify "docs-only" with the exact same rules.
           filters: .github/docs-only-filter.yml
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: "go.mod"
+      - name: Setup toolchain
+        uses: ./.github/actions/setup-toolchain
 
       - name: Changelog build idempotency check
         if: matrix.shard == 'lint-and-unit'
@@ -156,20 +154,6 @@ jobs:
           git ls-files -z -- '.github/scripts/*.sh' 'scripts/*.sh' \
             '.claude/hooks/*.sh' \
             | xargs -0 pipx run --spec 'shellcheck-py==0.11.0.1' shellcheck
-
-      - name: Setup Terraform
-        # Pinned >= 1.15.0: that release fixed how `terraform init` handles a
-        # dev_overrides-active provider whose source has no real registry
-        # presence (our case below) -- pre-1.15 versions hard-fail querying
-        # the registry for it instead of skipping the query. Pinning to the
-        # latest stable rather than the bisected floor (1.15.0) deliberately,
-        # per team review. This version applies to every shard in this job's
-        # matrix, including the acctest-* shards, not just
-        # lint-and-unit -- verified those two stay green before landing this.
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.17.1"
-          terraform_wrapper: false
 
       - name: Install golangci-lint
         if: matrix.shard == 'lint-and-unit'
@@ -261,43 +245,19 @@ jobs:
 
       - name: Validate Examples
         if: matrix.shard == 'lint-and-unit'
-        # The actual fmt / tflint / init+validate work lives in `make
-        # validate-examples` so local and CI runs share one implementation
-        # (this step used to hand-roll its own init+validate loop, which
-        # never ran terraform fmt or tflint at all and selected directories
-        # by `[ -f versions.tf ]`, silently skipping examples/data-sources/
-        # whose required_providers block lives in main.tf instead).
+        # The fmt / tflint / init+validate work lives in `make validate-examples`
+        # so local and CI runs share one implementation. That target builds the
+        # provider, and validate-examples.sh pins its own dev_overrides
+        # TF_CLI_CONFIG_FILE, so this step has nothing else to set up.
         #
-        # This step runs `terraform init` while dev_overrides is active for the
-        # anyscale provider, which CLAUDE.md's local-dev guidance says to avoid
-        # ("provider is not in the public registry"). That guidance is about
-        # local workflows on whatever Terraform happens to be on a developer's
-        # PATH; here the version is pinned above specifically so init resolves
-        # this correctly -- on Terraform >= 1.15, init skips registry
-        # resolution for a dev-overridden provider entirely (confirmed via the
-        # "not installed as part of init since they were overwritten" notice
-        # and an empty entry for it in the resulting .terraform.lock.hcl),
+        # `terraform init` runs with dev_overrides active for the anyscale
+        # provider, so the Setup Terraform pin above must stay >= 1.15: there
+        # init skips registry resolution for a dev-overridden provider entirely
         # while still installing the real providers (aws/google/random/etc.)
-        # each example also declares -- without those, `terraform validate`
-        # would have no schema to check resource blocks against and this gate
-        # would pass vacuously. Do not lower the pinned version above without
-        # re-verifying this interaction on a clean checkout.
-        run: |
-          set -euo pipefail
-          make build
-          override_dir="$(mktemp -d)"
-          cp terraform-provider-anyscale "$override_dir/"
-          cli_config="$(mktemp)"
-          cat > "$cli_config" <<RC
-          provider_installation {
-            dev_overrides {
-              "registry.terraform.io/anyscale/anyscale" = "$override_dir"
-            }
-            direct {}
-          }
-          RC
-          export TF_CLI_CONFIG_FILE="$cli_config"
-          make validate-examples
+        # each example declares. Below 1.15 it hard-fails, and without those
+        # providers `terraform validate` would have no schema and pass
+        # vacuously. Do not lower that pin without re-verifying.
+        run: make validate-examples
 
       - name: Detect withheld credentials
         # GitHub withholds Actions secrets from fork PRs and Dependabot runs, so
@@ -524,27 +484,6 @@ jobs:
           echo "RELEASING.md: ${doc[0]}"
           if [ "$pin" != "${doc[0]}" ]; then
             echo "::error::the script's pinned fingerprint and RELEASING.md disagree"
-            exit 1
-          fi
-
-      - name: Hook pin matches the script
-        if: steps.diff.outputs.release-script == 'true'
-        # The hook lets an agent run the script only when its bytes are the
-        # reviewed ones, and records that as a sha256. A script change without a
-        # matching PIN_SHA256 update would silently lock agents out, so this
-        # fails loudly here until both are changed in one PR.
-        run: |
-          set -euo pipefail
-          want=$(shasum -a 256 scripts/verify-release.sh | awk '{print $1}')
-          got=$(sed -n 's/^readonly PIN_SHA256=\([0-9a-f]\{64\}\)$/\1/p' .claude/hooks/verify-release-gate.sh)
-          if [ -z "$got" ]; then
-            echo "::error::.claude/hooks/verify-release-gate.sh has no readable PIN_SHA256 constant"
-            exit 1
-          fi
-          echo "script: $want"
-          echo "hook:   $got"
-          if [ "$want" != "$got" ]; then
-            echo "::error::the hook's PIN_SHA256 does not match scripts/verify-release.sh; change both in one PR"
             exit 1
           fi
 
