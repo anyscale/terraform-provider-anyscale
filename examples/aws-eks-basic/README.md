@@ -245,8 +245,8 @@ the one change here that a `terraform plan` cannot catch for you:
   this example experimented with replacing them with `block_device_mappings` as a v21 "upgrade";
   that was reverted as unnecessary - the v21 module bump alone never required it. This example
   *does* use `block_device_mappings` today, but for an unrelated, later reason: the switch to
-  Bottlerocket node groups. See "Migrating from AL2023 to Bottlerocket" below - don't confuse the
-  two changes, they happened for different reasons at different times.
+  Bottlerocket node groups. Don't confuse the two changes - they happened for different reasons at
+  different times.
 - Everything else this example touches is unchanged by this module-version bump, including
   every output - no changes needed there even though several attribute names were renamed
   elsewhere in v21.
@@ -272,65 +272,6 @@ variable explicitly:
   unaffected by this hop-limit change either way, since it authenticates via its own dedicated
   IAM role and `aws_eks_pod_identity_association` (see `anyscale_operator_iam.tf`), never
   through IMDS-inherited node-role credentials.
-
-## Migrating from AL2023 to Bottlerocket
-
-Independent of the v21 module upgrade above, this example's node groups moved from Amazon Linux
-2023 to [Bottlerocket](https://bottlerocket.dev/). If you forked this example before that change,
-carry over these two edits:
-
-- **`ami_type`**: `AL2023_x86_64_STANDARD` → `BOTTLEROCKET_x86_64` on CPU node groups;
-  `AL2023_x86_64_NVIDIA` → `BOTTLEROCKET_x86_64_NVIDIA` on GPU node groups.
-- **`block_device_mappings` is back - for a different, Bottlerocket-specific reason this time.**
-  Don't confuse this with the block-device experiment reverted earlier in this document: that one
-  was an optional style choice for AL2023 with no real benefit, and staying with `disk_size` was
-  correct for AL2023. Bottlerocket is different: it boots from a small, fixed OS volume
-  (`/dev/xvda`) and keeps container images and all workload storage on a *separate* data volume
-  (`/dev/xvdb`). `disk_size` only ever sizes the OS volume, and that volume isn't allowed to grow
-  under a custom launch template - so on Bottlerocket, `disk_size` cannot size the volume you
-  actually care about, at all. Getting a usably-sized data volume requires
-  `block_device_mappings` targeting `/dev/xvdb` explicitly. Remove `disk_size` and
-  `use_custom_launch_template = false` from `ondemand_cpu`, `spot_cpu`, and the
-  `gpu_node_group_base` local, and add both volumes. This example defines the mapping once as a
-  shared local (the same dedup pattern already used for `local.anyscale_iam`) and references it
-  from all three node groups, rather than repeating the block:
-  ```hcl
-  locals {
-    bottlerocket_block_device_mappings = {
-      # Bottlerocket OS volume (immutable, small) -- do not grow this
-      xvda = {
-        device_name = "/dev/xvda"
-        ebs = {
-          volume_size           = 4
-          volume_type           = "gp3"
-          delete_on_termination = true
-        }
-      }
-      # Bottlerocket DATA volume (container images, ephemeral) -- the one that must be large
-      xvdb = {
-        device_name = "/dev/xvdb"
-        ebs = {
-          volume_size           = var.node_group_disk_size
-          volume_type           = "gp3"
-          encrypted             = true
-          delete_on_termination = true
-        }
-      }
-    }
-  }
-
-  # then, on ondemand_cpu / spot_cpu / gpu_node_group_base:
-  block_device_mappings = local.bottlerocket_block_device_mappings
-  ```
-  The `default` node group is the one exception: it switches its `ami_type` to
-  `BOTTLEROCKET_x86_64` too, but keeps the AMI's small default data volume rather than
-  referencing `local.bottlerocket_block_device_mappings` - it only runs lightweight cluster
-  components, not Ray workloads, so it doesn't need the larger sized volume the other groups get.
-
-If you skip this and keep `disk_size` on a Bottlerocket `ami_type`, the node still boots - this
-isn't a `terraform plan`-time error - but the data volume stays at its ~20 GiB AMI default no
-matter what `node_group_disk_size` says, and container images or Ray object spill can fill it
-without warning. See the matching entry under Troubleshooting.
 
 ## Troubleshooting
 
@@ -358,7 +299,7 @@ console before scaling a GPU node group above `desired_size = 0`.
 Bottlerocket node group, check that `block_device_mappings` targets `/dev/xvdb` (the data
 volume) with `volume_size = var.node_group_disk_size`, not `/dev/xvda` (the small, fixed OS
 volume) and not a plain `disk_size` argument, which only ever resizes the OS volume on
-Bottlerocket. See "Migrating from AL2023 to Bottlerocket" above.
+Bottlerocket.
 
 **Destroy leaves an EFS or S3 bucket behind** - check `enable_efs` and
 `anyscale_s3_force_destroy`; a non-empty bucket with `force_destroy = false` will fail
