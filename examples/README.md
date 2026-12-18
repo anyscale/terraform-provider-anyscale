@@ -1,12 +1,12 @@
-# Terraform Provider for Anyscale - Examples
+# Terraform provider for Anyscale - examples
 
 This directory contains example configurations demonstrating how to use the Anyscale Terraform Provider.
 
-## Available Examples
+## Available examples
 
 ### Cloud Resources
 
-#### [aws-vm-basic](./aws-vm-basic/)
+#### [`aws-vm-basic`](./aws-vm-basic/)
 
 Minimal AWS VM cloud example using the all-in-one deployment pattern. Provisions a *new* VPC,
 security group, S3 bucket, and IAM roles via Anyscale's cloud foundation module, then registers
@@ -25,7 +25,7 @@ first.
 - Object storage configuration
 - Compute config and project creation
 
-#### [aws-vm](./aws-vm/)
+#### [`aws-vm`](./aws-vm/)
 
 Full AWS VM example with AWS Cloud Foundation modules. Creates both AWS infrastructure and Anyscale Cloud resources.
 
@@ -36,7 +36,7 @@ Full AWS VM example with AWS Cloud Foundation modules. Creates both AWS infrastr
 - Registering the cloud with Anyscale
 - Full integration between AWS and Anyscale resources
 
-#### [aws-vm-basic-resource](./aws-vm-basic-resource/)
+#### [`aws-vm-basic-resource`](./aws-vm-basic-resource/)
 
 AWS VM cloud using the multi-resource cloud pattern. Demonstrates creating an empty cloud first, then adding a resource deployment separately.
 
@@ -47,7 +47,7 @@ AWS VM cloud using the multi-resource cloud pattern. Demonstrates creating an em
 - Adding a resource deployment via `anyscale_cloud_resource`
 - Multi-resource cloud pattern workflow
 
-#### [gcp-vm-basic](./gcp-vm-basic/)
+#### [`gcp-vm-basic`](./gcp-vm-basic/)
 
 Basic GCP VM cloud example. Creates an Anyscale Cloud with GCP VM compute stack.
 
@@ -61,7 +61,7 @@ smallest GCP example to read first.
 - Object storage configuration with GCS
 - Compute config creation
 
-#### [gcp-vm](./gcp-vm/)
+#### [`gcp-vm`](./gcp-vm/)
 
 Full GCP VM example with GCP Cloud Foundation modules. Creates both GCP infrastructure and Anyscale Cloud resources.
 
@@ -72,14 +72,14 @@ Full GCP VM example with GCP Cloud Foundation modules. Creates both GCP infrastr
 - Registering the cloud with Anyscale
 - Full integration between GCP and Anyscale resources
 
-### Kubernetes Examples
+### Kubernetes examples
 
-#### [aws-eks-basic](./aws-eks-basic/)
+#### [`aws-eks-basic`](./aws-eks-basic/)
 
 AWS EKS (Kubernetes) cloud example, using the all-in-one deployment pattern. Creates a brand new
 VPC, S3 bucket, IAM roles, and EKS cluster, then registers the result with Anyscale as a K8S
 cloud in a single `anyscale_cloud` resource. Despite the "basic" name, this creates
-infrastructure via modules rather than assuming you already have a cluster to point at — see
+infrastructure via modules rather than assuming you already have a cluster to point at - see
 the [example README](./aws-eks-basic/README.md) for the full breakdown.
 
 **Use this when**: You want Terraform to stand up a new EKS cluster and register it with
@@ -91,7 +91,7 @@ second one, this isn't that example yet.
 - Creating an `anyscale_cloud` resource with K8S compute stack and an embedded `kubernetes_config`
 - Object storage configuration
 
-#### [gcp-gke-basic](./gcp-gke-basic/)
+#### [`gcp-gke-basic`](./gcp-gke-basic/)
 
 GCP GKE (Kubernetes) cloud example, using the multi-resource cloud pattern. Creates an empty Anyscale
 Cloud, then attaches a GCP GKE compute stack via a separate `anyscale_cloud_resource`.
@@ -104,7 +104,7 @@ resource deployment separately.
 - Attaching a K8S `anyscale_cloud_resource` with an embedded `kubernetes_config`
 - Object storage configuration
 
-#### [azure-aks-basic](./azure-aks-basic/)
+#### [`azure-aks-basic`](./azure-aks-basic/)
 
 Azure AKS (Kubernetes) cloud example, using the all-in-one deployment pattern (the same pattern
 `aws-eks-basic` uses). Creates a resource group, network, AKS cluster, ADLS Gen2 storage account,
@@ -121,28 +121,27 @@ in one apply.
 
 > [!NOTE]
 > Schema- and `terraform validate`-checked, but not yet applied against a real AKS cluster (no
-> Azure subscription in this provider's test environment) — see the
+> Azure subscription in this provider's test environment) - see the
 > [example README](./azure-aks-basic/README.md) before relying on it.
 
-### Advanced Examples
+### Advanced examples
 
-#### [kitchen-sink](./kitchen-sink/)
+#### [`kitchen-sink`](./kitchen-sink/)
 
 Comprehensive, multi-cloud build exercising every resource and data source this provider
-registers — including the multiple-resources-on-one-cloud and mixed VM+K8s coverage that used to
-live in a separate `multi-resource-cloud-basic` example (now superseded and folded in here). Two
+registers - including multiple-resources-on-one-cloud and mixed VM+K8s coverage. Two
 Anyscale Clouds share one AWS VPC and one EKS cluster, built fresh via modules: Cloud A is a
 BYOC/multi-resource cloud carrying both a VM `anyscale_cloud_resource` and a K8S (EKS) `anyscale_cloud_resource`;
 Cloud B is a simpler all-in-one VM cloud. Compute configs (including one that targets the EKS
 deployment specifically via `cloud_resource`), container images, and two projects sit on top, and
-all 13 registered data sources — `anyscale_cloud`, `anyscale_clouds`, `anyscale_compute_config`,
+all 13 registered data sources - `anyscale_cloud`, `anyscale_clouds`, `anyscale_compute_config`,
 `anyscale_container_image`, `anyscale_container_images`, `anyscale_project`, `anyscale_projects`,
 `anyscale_user`, `anyscale_organization`, `anyscale_iam_organization_user`, `anyscale_iam_organization_users`,
-`anyscale_services`, `anyscale_service` — read back what those resources just created.
+`anyscale_services`, `anyscale_service` - read back what those resources just created.
 
 > [!WARNING]
 > Building fresh via modules means this apply creates a real VPC and a real EKS cluster, not just
-> Anyscale-side resources — expect real AWS cost and a noticeably longer apply than the other
+> Anyscale-side resources - expect real AWS cost and a noticeably longer apply than the other
 > examples in this directory. See the [kitchen-sink README](./kitchen-sink/README.md) before
 > running it.
 
@@ -153,7 +152,7 @@ you haven't used yet.
 **What it demonstrates**:
 - Every resource and data source type in one coherent, applyable configuration
 - Multiple `anyscale_cloud_resource` deployments on a single BYOC cloud, mixing VM and K8S compute
-  stacks side by side — see the [Cloud Resources guide](../docs/guides/cloud-resources.md#multiple-resource-deployments-on-one-cloud)
+  stacks side by side - see the [Cloud Resources guide](../docs/guides/cloud-resources.md#multiple-resource-deployments-on-one-cloud)
   for the cardinality rules this relies on
 - `anyscale_compute_config`'s `cloud_resource` attribute targeting a specific deployment within a
   multi-resource cloud, instead of always landing on the primary
@@ -168,16 +167,16 @@ you haven't used yet.
 See the [kitchen-sink README](./kitchen-sink/README.md) for the full breakdown, including real
 AWS cost, apply time, and what it creates in your account and org before you apply it.
 
-### Container Images
+### Container images
 
-#### [container-image-compute-config](./container-image-compute-config/)
+#### [`container-image-compute-config`](./container-image-compute-config/)
 
 Builds a container image and defines a compute config side by side, then surfaces the
 `name_version` handles you'd hand to a job or service submission command.
 
 **Use this when**: You want to see how a container image (built from a Containerfile, or
 registered from an existing registry) and a compute config fit together for running Ray
-workloads — including why they're independent resources rather than one referencing the other.
+workloads - including why they're independent resources rather than one referencing the other.
 
 **What it demonstrates**:
 - Creating an `anyscale_container_image_build` resource (with a commented-out
@@ -187,9 +186,9 @@ workloads — including why they're independent resources rather than one refere
 
 See the [Container Images guide](../docs/guides/container-images.md) for the full explanation.
 
-### Data Sources
+### Data sources
 
-#### [data-sources](./data-sources/)
+#### [`data-sources`](./data-sources/)
 
 Examples demonstrating how to use Anyscale data sources to look up existing resources.
 
@@ -205,7 +204,7 @@ Examples demonstrating how to use Anyscale data sources to look up existing reso
 
 See the [data-sources README](./data-sources/README.md) for detailed documentation.
 
-### Resource Examples
+### Resource examples
 
 #### [resources/anyscale_cloud](./resources/anyscale_cloud/)
 
@@ -259,7 +258,7 @@ Minimal example showing just the `anyscale_iam_organization_invitation` resource
 
 **Use this when**: You want to invite a new member to your Anyscale organization via Terraform.
 
-#### [resources/organization_user_workflow](./resources/organization_user_workflow/)
+#### [`resources/organization_user_workflow`](./resources/organization_user_workflow/)
 
 A walkthrough (not a single-shot apply) chaining invite → wait for acceptance → import → manage,
 since `anyscale_iam_organization_user` only supports import and the wait between invite and
@@ -268,7 +267,7 @@ acceptance happens outside Terraform entirely.
 **Use this when**: You want to see how the invitation and collaborator resources fit together
 across the full member-onboarding lifecycle, not just in isolation.
 
-#### [resources/role_binding_workflow](./resources/role_binding_workflow/)
+#### [`resources/role_binding_workflow`](./resources/role_binding_workflow/)
 
 A step-by-step introduction to role bindings for a converted organization, one file per step: look
 up roles, create a group, grant it roles on a project, a cloud and the organization, grant one user
@@ -279,7 +278,7 @@ Tested end to end with `make test-role-binding-workflow`.
 
 **Use this when**: You are starting with role bindings, or moving an organization onto them.
 
-#### [resources/scheduler_config_composition](./resources/scheduler_config_composition/)
+#### [`resources/scheduler_config_composition`](./resources/scheduler_config_composition/)
 
 Splits a single `anyscale_scheduler_config` resource across files (`flavors.tf`, `queues.tf`,
 `rules.tf`) instead of one large embedded block, for organizations with many flavors, queues, or
@@ -290,15 +289,15 @@ composition rules this example follows.
 `.resource_queues` / `.scheduling_rules` block is getting hard to read and you want to compose it
 from smaller, purpose-named locals instead.
 
-### Provider Configuration
+### Provider configuration
 
-#### [provider](./provider/)
+#### [`provider`](./provider/)
 
 Example showing basic provider configuration.
 
 **Use this when**: You want to see how to configure the Anyscale provider.
 
-## Getting Started
+## Getting started
 
 1. **Choose an example** based on your needs (see above)
 
@@ -347,7 +346,7 @@ All examples require:
 - **Anyscale Authentication**: Via `ANYSCALE_CLI_TOKEN` env var or credentials file
 - **AWS VM examples**: `anyscale_external_id` must start with your organization ID (not needed on GCP)
 
-## Example Comparison
+## Example comparison
 
 | Example | Cloud Provider | Compute Stack | Pattern | Infrastructure Creation |
 |---------|---------------|---------------|---------|------------------------|
@@ -361,7 +360,7 @@ All examples require:
 | `azure-aks-basic` | Azure | K8S | All-in-one | Creates via modules |
 | `kitchen-sink` | AWS | Mixed (VM + K8S) | Mixed (Multi-Resource + All-in-one) | Creates via modules |
 
-## Common Variables
+## Common variables
 
 Most examples use these common variables:
 

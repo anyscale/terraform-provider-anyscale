@@ -1,9 +1,9 @@
-# Data Sources Examples
+# Data sources examples
 
 This directory contains examples demonstrating how to use Anyscale data
 sources to look up existing resources.
 
-## Available Data Sources
+## Available data sources
 
 ### `anyscale_cloud`
 
@@ -328,7 +328,7 @@ output "unhealthy_service_names" {
 }
 ```
 
-## Running the Examples
+## Running the examples
 
 1. **Set up authentication:**
    ```bash
@@ -351,7 +351,7 @@ output "unhealthy_service_names" {
    terraform apply
    ```
 
-## Important Notes
+## Important notes
 
 - **Data sources are read-only** - They query existing infrastructure
   but don't create or modify anything
@@ -370,9 +370,9 @@ output "unhealthy_service_names" {
   returning the most recently created match the way every other by-name
   lookup above does
 
-## Common Patterns
+## Common patterns
 
-### Pattern 1: Environment Separation
+### Pattern 1: Environment separation
 
 ```terraform
 # Development
@@ -395,7 +395,7 @@ locals {
 }
 ```
 
-### Pattern 2: Configuration Templates
+### Pattern 2: Configuration templates
 
 ```terraform
 # Look up a standard config
@@ -414,7 +414,7 @@ resource "anyscale_compute_config" "team_a" {
 }
 ```
 
-### Pattern 3: Multi-Region Deployment
+### Pattern 3: Multi-region deployment
 
 ```terraform
 data "anyscale_cloud" "us_east" {
@@ -455,7 +455,7 @@ resource "anyscale_compute_config" "west_config" {
   `cloud_id`) - unlike the other by-name lookups above, this one errors
   on a duplicate name instead of guessing the most recent
 
-## See Also
+## See also
 
 - [Provider Documentation](../../docs/index.md)
 - [Cloud Data Source](../../docs/data-sources/cloud.md)

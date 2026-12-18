@@ -1,4 +1,4 @@
-# GCP VM Full Example
+# GCP VM full example
 
 Creates a new GCP project and registers it with Anyscale as a `VM` cloud, using the
 **multi-resource cloud pattern**: an empty `anyscale_cloud` resource, followed by a separate

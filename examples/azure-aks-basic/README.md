@@ -1,4 +1,4 @@
-# Azure AKS Basic Example
+# Azure AKS basic example
 
 Creates a new AKS cluster and registers it with Anyscale as a `K8S` cloud, all in a single
 `terraform apply`, using the **all-in-one pattern** (`anyscale_cloud` with an embedded

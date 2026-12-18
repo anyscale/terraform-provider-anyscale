@@ -1,4 +1,4 @@
-# AWS VM Basic Example
+# AWS VM basic example
 
 Creates a new AWS VPC and registers it with Anyscale as a `VM` cloud, using the **all-in-one
 pattern** (a single `anyscale_cloud` resource with an embedded `aws_config` block). Unlike
