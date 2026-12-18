@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -111,10 +112,22 @@ const (
 	tokenSourceConfiguration = "provider configuration"
 )
 
+// realCredentialsOptInEnv lets a Go test binary opt in to reading local
+// credential files (~/.anyscale/credentials.json and profile token files).
+// Explicit credentials — the provider's `token`, ANYSCALE_CLI_TOKEN, and a
+// built-in environment profile's ANYSCALE_TOKEN__<NAME> — never need it. See
+// localCredentialFilesAllowed.
+const realCredentialsOptInEnv = "ANYSCALE_TEST_REAL_CREDENTIALS"
+
 // errCredentialsFileNotFound means there is no credentials file at all, as
 // opposed to one that exists but cannot be used. Configure reports the two
 // differently: "nothing supplied" versus "supplied but broken".
 var errCredentialsFileNotFound = errors.New("credentials file not found")
+
+// errLocalCredentialsRefused marks the test-binary refusal of local credential
+// files (see localCredentialFilesAllowed), so Configure reports it as its own
+// problem rather than as a broken credentials file.
+var errLocalCredentialsRefused = errors.New("local Anyscale credentials are refused in a Go test binary")
 
 // credentialsFilePath is where the Anyscale CLI (`anyscale login`) stores credentials.
 func credentialsFilePath() (string, error) {
@@ -123,6 +136,28 @@ func credentialsFilePath() (string, error) {
 		return "", fmt.Errorf("failed to get user home directory: %w", err)
 	}
 	return filepath.Join(homeDir, ".anyscale", "credentials.json"), nil
+}
+
+// localCredentialFilesAllowed reports whether credential resolution may read
+// local credential files (~/.anyscale/credentials.json and profile token
+// files). In a Go test binary (testing.Testing()), those files are refused
+// unless ANYSCALE_TEST_REAL_CREDENTIALS=1 opts in; otherwise an ad-hoc
+// `TF_ACC=1 go test ./internal/acctest` run silently picks up a developer's
+// logged-in ~/.anyscale/credentials.json and runs real-API tests against
+// their organization.
+//
+// make testacc fails closed the same way: resolve_acctest_token in the
+// Makefile reads the token from the macOS Keychain and refuses to fall back
+// to ~/.anyscale/credentials.json, but that guard covers only the make
+// targets. This one covers every Go test binary. CI, make testacc and the
+// scenario targets are unaffected: CI and make testacc pass
+// ANYSCALE_CLI_TOKEN explicitly, and scenario targets run the built provider
+// binary, where testing.Testing() is false.
+func localCredentialFilesAllowed() bool {
+	if !testing.Testing() {
+		return true
+	}
+	return os.Getenv(realCredentialsOptInEnv) == "1"
 }
 
 // credentialResolution is one resolved set of credentials: the token, the API
@@ -263,6 +298,9 @@ func resolveLegacyAuthToken(ctx context.Context) (token, source string, err erro
 	credentialsPath, err := credentialsFilePath()
 	if err != nil {
 		return "", "", err
+	}
+	if !localCredentialFilesAllowed() {
+		return "", "", fmt.Errorf("%w: refusing to read %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, credentialsPath, realCredentialsOptInEnv)
 	}
 
 	file, err := os.Open(credentialsPath)

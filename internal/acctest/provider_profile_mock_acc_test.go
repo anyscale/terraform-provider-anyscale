@@ -46,6 +46,9 @@ func isolateProfileTestEnv(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	// The tests write decoy credential/profile files into this temp HOME; opt
+	// in to the test-binary guard so they can exercise file resolution.
+	t.Setenv("ANYSCALE_TEST_REAL_CREDENTIALS", "1")
 	return home
 }
 

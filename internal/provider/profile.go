@@ -600,6 +600,15 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 	if err != nil {
 		return profileTokenFile{}, err
 	}
+	if !localCredentialFilesAllowed() {
+		if os.Getenv(profileTokenEnvVar(name)) != "" {
+			// An explicit env token needs no local file (and for a built-in
+			// environment, neither does the host); report the file absent
+			// without reading it.
+			return profileTokenFile{Path: path}, nil
+		}
+		return profileTokenFile{}, newProfileError("%v: refusing to read %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, path, realCredentialsOptInEnv)
+	}
 	file := profileTokenFile{Path: path}
 
 	data, err := os.ReadFile(path)

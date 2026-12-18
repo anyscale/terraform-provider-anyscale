@@ -82,6 +82,9 @@ func isolateCredentials(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	// The tests write decoy credential/profile files into this temp HOME; opt
+	// in to the test-binary guard so they can exercise file resolution.
+	t.Setenv(realCredentialsOptInEnv, "1")
 	return filepath.Join(home, ".anyscale", "credentials.json")
 }
 
