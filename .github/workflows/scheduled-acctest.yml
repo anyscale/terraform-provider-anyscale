@@ -77,7 +77,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup toolchain
-        uses: ./.github/actions/setup-toolchain
+        uses: $/.github/actions/setup-toolchain
 
       # Not factored into a shared reusable (workflow_call) workflow with
       # ci.yml: the required-status-check context strings

@@ -18,7 +18,12 @@ EXAMPLE_WIDTH ?= 72
 # Per-run suffix used by example apply/destroy targets to isolate state and
 # cloud names across parallel runs. Defaults to a timestamp.
 # Override with: make apply-aws-vm-basic SUFFIX=mytest
-SUFFIX ?= $(shell date +%s)
+# Frozen once at parse: different uses expand at different times (:= variables
+# at parse, -state/-var and file paths when the recipe runs, after build), so a
+# recursive default would give them different seconds.
+ifndef SUFFIX
+SUFFIX := $(shell date +%s)
+endif
 
 # Acceptance-test parallelism. Conservative default; override with PARALLEL=8.
 PARALLEL ?= 4

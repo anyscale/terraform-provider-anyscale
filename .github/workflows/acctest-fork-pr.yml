@@ -108,7 +108,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup toolchain
-        uses: ./.github/actions/setup-toolchain
+        uses: $/.github/actions/setup-toolchain
 
       # The steps below mirror ci.yml's "Acceptance Tests - *" steps. If a go
       # test invocation (flags, timeout, filter regex, the container image

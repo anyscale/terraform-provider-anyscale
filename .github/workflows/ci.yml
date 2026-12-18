@@ -81,7 +81,7 @@ jobs:
           filters: .github/docs-only-filter.yml
 
       - name: Setup toolchain
-        uses: ./.github/actions/setup-toolchain
+        uses: $/.github/actions/setup-toolchain
 
       - name: Changelog build idempotency check
         if: matrix.shard == 'lint-and-unit'
