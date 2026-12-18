@@ -77,9 +77,9 @@ Two things are worth knowing about the node host OS itself if this is your first
   `node_group_disk_size` in the variables table below - it sizes the *data* volume, not the OS
   volume, which is what you actually want for ML workloads with large container images.
 
-The `default` (management) node group also runs Bottlerocket now but keeps its unsized, small
-default data volume - it only hosts lightweight cluster components, not Ray workloads, so it
-doesn't need the explicit sizing the workload node groups get.
+The `default` (management) node group also runs Bottlerocket but keeps its unsized, small
+default data volume - it runs on small instance types and is meant for the cluster's own
+components, so it doesn't need the explicit sizing the workload node groups get.
 
 Only x86_64 GPU instance types are covered today (`BOTTLEROCKET_x86_64_NVIDIA`). If you add an
 ARM-based GPU instance type (e.g. `g5g`), you'll need `BOTTLEROCKET_ARM_64_NVIDIA` instead - this
