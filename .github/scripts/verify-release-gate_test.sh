@@ -5,8 +5,8 @@
 # the real scripts/verify-release.sh (and variants of it), and asserts ALLOW for
 # the exact reviewed command and exit code 2 for every other way of naming the
 # script, for a changed or unreadable script, for a changed pin, for a working
-# directory that is not a plain absolute path, for a NUL suffix, and for input
-# it cannot parse or inspect.
+# directory that is not a plain absolute path, for a NUL suffix, for a malformed
+# or multi-value JSON stream, and for input it cannot parse or inspect.
 #
 #   bash .github/scripts/verify-release-gate_test.sh
 #   VERIFY_RELEASE_GATE_HOOK=/path/to/copy.sh bash .github/scripts/verify-release-gate_test.sh
@@ -49,11 +49,13 @@ sed 's/^readonly PIN_SHA256=[0-9a-f]\{64\}$/readonly PIN_SHA256=0000000000000000
   "$HOOK" > "$BADPIN/hook.sh"
 chmod +x "$BADPIN/hook.sh"
 
-# Two PATHs that lack one tool the hook needs: no shasum, and no jq.
-for tool in bash jq cat awk perl; do
+# Two PATHs that lack exactly one tool the hook needs: no shasum, and no jq.
+# Everything else the hook reaches for is linked, so the run fails at the missing
+# tool (and must still block) instead of dying earlier for want of a helper.
+for tool in bash jq cat mktemp tr wc grep awk rm; do
   real="$(command -v "$tool" 2>/dev/null)" && ln -s "$real" "$SHIM/$tool"
 done
-for tool in bash cat awk perl shasum; do
+for tool in bash cat mktemp tr wc grep awk rm shasum; do
   real="$(command -v "$tool" 2>/dev/null)" && ln -s "$real" "$NOJQ/$tool"
 done
 
@@ -107,6 +109,21 @@ check_json() { # $1 = EXPECT, $2 = description, $3 = raw JSON input
   record "$ok" "$expect" "$desc" "$(printf 'json: %s' "$json")" "$rc" "$out"
 }
 
+check_bytes() { # $1 = EXPECT, $2 = description, $3 = printf format with one %s
+  # Used for inputs that cannot pass through a shell variable, such as a raw NUL.
+  local expect="$1" desc="$2" fmt="$3" rc=0 out ok=0
+  # A raw NUL or 0x01 byte has to come from printf's own escapes; a shell
+  # variable cannot carry it. So the format string is deliberately a template.
+  # shellcheck disable=SC2059
+  out=$(printf "$fmt" "$FIXTURE" | "$HOOK" 2>&1) || rc=$?
+  if [[ "$expect" == BLOCK ]]; then
+    [[ "$rc" -eq 2 ]] && grep -q 'Blocked' <<<"$out" && ok=1
+  else
+    [[ "$rc" -eq 0 ]] && ok=1
+  fi
+  record "$ok" "$expect" "$desc" "$(printf 'bytes: %q' "$fmt")" "$rc" "$out"
+}
+
 echo "hook:    $HOOK"
 echo
 
@@ -119,6 +136,7 @@ check ALLOW "exact command, prerelease"     'scripts/verify-release.sh 0.48.0-rc
 check ALLOW "no mention at all"             'make test' "$FIXTURE"
 # No command at all runs nothing, so the hook leaves it alone.
 check_json ALLOW "empty object, no command" '{}'
+check_json ALLOW "empty tool_input object"  '{"tool_input":{}}'
 
 # ---------------------------------------------------------------------------
 # BLOCK: a mention that is not the exact reviewed command
@@ -165,6 +183,14 @@ check_json BLOCK "pinned cwd plus NUL" \
   "$(printf '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0"},"cwd":"%s\\u0000"}' "$FIXTURE")"
 
 # ---------------------------------------------------------------------------
+# BLOCK: a raw control byte, which a shell variable would silently drop
+# ---------------------------------------------------------------------------
+check_bytes BLOCK "literal NUL in the command" \
+  '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0\0"},"cwd":"%s"}'
+check_bytes BLOCK "literal 0x01 in the command" \
+  '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0\001"},"cwd":"%s"}'
+
+# ---------------------------------------------------------------------------
 # BLOCK: a working directory that is not a plain absolute path
 # ---------------------------------------------------------------------------
 check BLOCK "cwd with trailing newline"     'scripts/verify-release.sh 0.48.0' "$FIXTURE"$'\n'
@@ -190,6 +216,11 @@ check_json BLOCK "JSON array"               '[]'
 check_json BLOCK "JSON string"              '"x"'
 check_json BLOCK "JSON number"              '1'
 check_json BLOCK "jq extraction error"      '{"tool_input":"verify-release","cwd":"/tmp"}'
+check_json BLOCK "two JSON values, last an object" '[]{}'
+check_json BLOCK "two empty objects"              '{}{}'
+check_json BLOCK "tool_input is a string"         '{"tool_input":"x"}'
+check_json BLOCK "escaped mention in a string tool_input" \
+  '{"tool_input":"\u0076erify-release"}'
 # A PATH without shasum or without jq: the exact command must still be refused
 # rather than waved through unchecked. The input is built first, with the normal
 # PATH, since the jq-missing case cannot build it.

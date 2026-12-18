@@ -25,12 +25,15 @@
 # script's own version rule (no leading zeros). The local
 # --dir/--key/--status-file test seams are CI-only and are refused here.
 #
-# The command and the working directory are checked by jq, before bash decodes
-# them: each must be a plain string with no control character. bash silently
-# drops a NUL once jq has decoded it, so without that check an exact command or
-# the pinned path could carry a hidden NUL suffix. The working directory must
-# also be an absolute path, so a trailing newline cannot aim the hash at one
-# directory while the shell runs in another. On a trigger the file at
+# The input is read byte for byte into a file, not through a shell variable: bash
+# drops a NUL, so a literal NUL byte on stdin would vanish before any check. It
+# must also be exactly one JSON value, because jq otherwise keeps only the last
+# value of a stream and a smuggled command could ride behind an object. The
+# command and the working directory are then checked by jq, before bash decodes
+# them: each must be a plain string with no control character, which is what
+# stops a JSON \u0000 suffix from being dropped by the shell. The working
+# directory must also be an absolute path, so a trailing newline cannot aim the
+# hash at one directory while the shell runs in another. On a trigger the file at
 # <cwd>/scripts/verify-release.sh must hash to PIN_SHA256.
 #
 # PIN_SHA256 is the sha256 of the merged script. Changing the script therefore
@@ -38,10 +41,11 @@
 # CI asserts the two still agree so drift fails loudly instead of silently
 # locking agents out.
 #
-# Fails closed: unparseable input, a command or working directory that is not a
-# plain control-character-free string, a missing file or a missing shasum all
-# block. An input with no command at all is left alone: the Bash tool then runs
-# nothing, so there is nothing to guard.
+# Fails closed: unparseable input, input that is not exactly one JSON object, a
+# raw control byte, a command or working directory that is not a plain
+# control-character-free string, a jq extraction error, a missing file or a
+# missing shasum all block. An input with no command at all is left alone: the
+# Bash tool then runs nothing, so there is nothing to guard.
 #
 # Known residual risk, accepted and not addressed here: a shell function or an
 # alias defined in the user's own profile could shadow the exact command name
@@ -63,36 +67,69 @@ deny() {
   exit 2
 }
 
-input="$(cat)"
+# Read stdin byte for byte into a file. A shell variable would drop a NUL, so the
+# raw bytes are inspected on disk before anything decodes them.
+input_file="$(mktemp)"
+trap 'rm -f "$input_file"' EXIT
+cat > "$input_file"
 
-# The hook only ever sees Bash tool input, which is a JSON object. Anything else
-# means the check cannot be trusted, so it blocks rather than guessing.
-if ! printf '%s' "$input" | jq -e 'type == "object"' > /dev/null 2>&1; then
-  deny "the hook input was not a JSON object, so the command could not be checked"
+# Deny a literal NUL or any other control byte that is not JSON whitespace. bash
+# silently drops a NUL once jq has decoded it, so a raw NUL has to be caught
+# before the checks run. TAB, LF and CR are the only control bytes JSON allows
+# between tokens. A JSON \u0000 escape is six printable bytes and is caught below,
+# after jq decodes it.
+bad="$(LC_ALL=C tr -cd '\000-\010\013\014\016-\037\177' < "$input_file" | wc -c)"
+bad="${bad//[[:space:]]/}"
+if [[ "${bad:-0}" -ne 0 ]]; then
+  deny "the hook input contains a control character, so the command could not be checked"
 fi
 
-# Commands that cannot name the script are not this hook's business. Look at both
-# the raw text and the decoded command, so neither a NUL nor an escape in the
-# JSON can hide a mention from the other. No command at all runs nothing, so it
-# is left alone.
-probe="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
-if [[ "${input}" != *verify-release* && "${probe}" != *verify-release* ]]; then
+# Exactly one JSON value, and it must be an object. Plain jq keeps only the last
+# value of a stream, so "[]{}" or "{}{}" could otherwise slip a command past the
+# checks. The hook only ever sees Bash tool input, so anything else is untrusted.
+if ! jq -e -s 'length == 1 and (.[0] | type) == "object"' "$input_file" > /dev/null 2>&1; then
+  deny "the hook input was not exactly one JSON object, so the command could not be checked"
+fi
+
+# tool_input, when present, must be an object, and its command, when present, must
+# be a string. Any other shape means the extraction below cannot be trusted; a jq
+# error here denies rather than being swallowed.
+if ! jq -e -s '.[0] |
+  ((.tool_input == null) or ((.tool_input | type) == "object"))
+  and ((.tool_input.command == null) or ((.tool_input.command | type) == "string"))
+' "$input_file" > /dev/null 2>&1; then
+  deny "the input's tool_input or command had an unexpected shape, so the command could not be checked"
+fi
+
+# No command at all runs nothing, so it is left alone.
+if ! jq -e -s '.[0].tool_input.command != null' "$input_file" > /dev/null 2>&1; then
   exit 0
 fi
 
-# jq checks the fields before bash sees them: each must be a plain string with
-# no control character. This is what stops a NUL suffix, which bash would drop.
-if ! printf '%s' "$input" | jq -e '
+# jq checks the fields before bash sees them: each must be a plain string with no
+# decoded control character. This stops a JSON \u0000 suffix, which bash would
+# drop after jq had decoded it.
+if ! jq -e -s '.[0] |
   (.tool_input.command | type) == "string"
   and ((.tool_input.command | explode | any(. < 32 or . == 127)) | not)
   and (.cwd | type) == "string"
   and ((.cwd | explode | any(. < 32 or . == 127)) | not)
-' > /dev/null 2>&1; then
+' "$input_file" > /dev/null 2>&1; then
   deny "the command or working directory is missing, not a plain string, or contains a control character"
 fi
 
-cmd="$(printf '%s' "$input" | jq -r '.tool_input.command')"
-[[ -z "${cmd}" ]] && exit 0
+# Read the decoded command. A jq failure is a reason to deny, not to shrug: a
+# swallowed extraction error used to let some inputs through without a check.
+if ! cmd="$(jq -r -s '.[0].tool_input.command' "$input_file" 2> /dev/null)"; then
+  deny "the command could not be extracted, so it could not be checked"
+fi
+
+# Commands that cannot name the script are not this hook's business. Look at both
+# the raw file and the decoded command, so neither an escape nor a mention
+# elsewhere in the input can hide it.
+if [[ "${cmd}" != *verify-release* ]] && ! grep -Fq -- 'verify-release' "$input_file"; then
+  exit 0
+fi
 
 # The verdict is the whole command, byte for byte: no trimming, so a trailing
 # space, newline or CR cannot slip past.
@@ -100,9 +137,11 @@ if ! [[ "${cmd}" =~ ${CMD_RE} ]]; then
   deny "run it as exactly \"${SCRIPT} X.Y.Z\", from the repository root, with no cd, &&, ;, redirect, environment prefix, quotes, extra argument or trailing whitespace. To commit or write text that names the script, put the text in a file and use that file (for example git commit -F FILE) instead of typing it into the command"
 fi
 
-# jq already guaranteed an absolute path with no control characters; this only
-# rejects the remaining shape errors.
-cwd="$(printf '%s' "$input" | jq -r '.cwd')"
+# jq already guaranteed a control-character-free string; this rejects the
+# remaining shape error, a path that is not absolute.
+if ! cwd="$(jq -r -s '.[0].cwd' "$input_file" 2> /dev/null)"; then
+  deny "the working directory could not be extracted, so it could not be checked"
+fi
 if [[ "${cwd}" != /* ]]; then
   deny "the hook input's working directory is not a plain absolute path"
 fi
