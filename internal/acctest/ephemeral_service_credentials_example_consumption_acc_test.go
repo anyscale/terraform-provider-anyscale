@@ -187,6 +187,30 @@ func TestAccServiceCredentialsEphemeralResource_ExampleConsumption(t *testing.T)
 	}
 }
 
+// TestCredentialSearchFindsPlantedValues proves the searches above can fail: a token and a credential
+// field planted in a nested document are both found, and the service's own query_auth_token_enabled
+// setting is not mistaken for one.
+func TestCredentialSearchFindsPlantedValues(t *testing.T) {
+	var doc any
+	planted := `{"resources":[{"instances":[{"attributes":{
+		"auth_token":"planted-token",
+		"query_auth_token_enabled":true,
+		"nested":{"list":["planted-token"]}}}]}]}`
+	if err := json.Unmarshal([]byte(planted), &doc); err != nil {
+		t.Fatalf("decode planted document: %v", err)
+	}
+	if !containsString(doc, "planted-token") {
+		t.Error("the value search missed a planted token")
+	}
+	if paths := credentialValues(doc, "state"); len(paths) == 0 {
+		t.Error("the credential search missed a planted auth_token")
+	}
+	clean := map[string]any{"attributes": map[string]any{"query_auth_token_enabled": true}}
+	if paths := credentialValues(clean, "state"); len(paths) != 0 {
+		t.Errorf("the credential search treated query_auth_token_enabled as a credential: %v", paths)
+	}
+}
+
 // containsString reports whether any string in a decoded JSON document equals want, so an escaped or
 // re-encoded copy of a value cannot slip past the search.
 func containsString(v any, want string) bool {
