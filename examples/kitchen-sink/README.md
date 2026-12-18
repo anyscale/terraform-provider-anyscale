@@ -118,7 +118,8 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
   without one.
 - `anyscale_cloud_access`, `anyscale_organization_user_role`, and `anyscale_cloud.auto_add_user` - the
   deprecated access resources and attributes.
-- Ephemeral `anyscale_service_credentials` - a root module has nothing to consume it; see its own example.
+- Ephemeral `anyscale_service_credentials` - not covered here: nothing in this configuration
+  consumes an ephemeral value at apply time; see [its own example](../ephemeral-resources/anyscale_service_credentials/).
 
 ## Before you apply
 
