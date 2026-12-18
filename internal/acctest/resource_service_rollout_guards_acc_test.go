@@ -109,10 +109,7 @@ func newRolloutGuardsServer(t *testing.T, serviceID, name string, liveConnIDs []
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return m, server
@@ -125,26 +122,6 @@ func (m *rolloutGuardsMock) expectApplies(want int, why string) resource.TestChe
 		}
 		return nil
 	}
-}
-
-// rolloutGuardsConfig renders the service; extra holds optional attribute lines.
-func rolloutGuardsConfig(serverURL, name, importPath, extra string) string {
-	return testAccProviderBlock(serverURL) + fmt.Sprintf(`
-resource "anyscale_service" "test" {
-  name              = %[1]q
-  project_id        = %[2]q
-  build_id          = "bld_findings"
-  compute_config_id = "cpt_findings"
-%[4]s
-  ray_serve_config = {
-    applications = [
-      {
-        import_path = %[3]q
-      }
-    ]
-  }
-}
-`, name, rolloutGuardsProject, importPath, extra)
 }
 
 func updateAction() resource.ConfigPlanChecks {
@@ -173,16 +150,16 @@ func TestAccServiceResource_InPlaceRejectsDescriptionChange(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: rolloutGuardsConfig(server.URL, name, "main:app", inPlace+`  description = "first"`),
+				Config: deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", inPlace+`  description = "first"`),
 				Check:  m.expectApplies(1, "Create applies once"),
 			},
 			{
-				Config:      rolloutGuardsConfig(server.URL, name, "main:app", inPlace+`  description = "second"`),
+				Config:      deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", inPlace+`  description = "second"`),
 				ExpectError: regexp.MustCompile(`(?s)IN_PLACE.*description`),
 			},
 			{
 				// Positive control: same strategy, same description, permitted ray_serve_config change.
-				Config:           rolloutGuardsConfig(server.URL, name, "main:app_v2", inPlace+`  description = "first"`),
+				Config:           deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app_v2", inPlace+`  description = "first"`),
 				ConfigPlanChecks: updateAction(),
 				Check:            m.expectApplies(2, "a ray_serve_config-only change under IN_PLACE still deploys"),
 			},
@@ -202,11 +179,11 @@ func TestAccServiceResource_RolloutAcceptsDescriptionChange(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: rolloutGuardsConfig(server.URL, name, "main:app", `  description = "first"`),
+				Config: deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", `  description = "first"`),
 				Check:  m.expectApplies(1, "Create applies once"),
 			},
 			{
-				Config:           rolloutGuardsConfig(server.URL, name, "main:app", `  description = "second"`),
+				Config:           deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", `  description = "second"`),
 				ConfigPlanChecks: updateAction(),
 				Check:            m.expectApplies(2, "a description change under ROLLOUT deploys once"),
 			},
@@ -235,17 +212,17 @@ func TestAccServiceResource_ConnectionIDsDeclaredAfterOmittedNoRedeploy(t *testi
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: rolloutGuardsConfig(server.URL, name, "main:app", ""),
+				Config: deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", ""),
 				Check:  m.expectApplies(1, "Create applies once"),
 			},
 			{
-				Config:           rolloutGuardsConfig(server.URL, name, "main:app", connLine("con_a", "con_b")),
+				Config:           deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", connLine("con_a", "con_b")),
 				ConfigPlanChecks: updateAction(),
 				Check:            m.expectApplies(1, "declaring the already-attached connections must not roll out a new version"),
 			},
 			{
 				// Positive control: a genuinely different set still deploys.
-				Config:           rolloutGuardsConfig(server.URL, name, "main:app", connLine("con_a", "con_c")),
+				Config:           deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", connLine("con_a", "con_c")),
 				ConfigPlanChecks: updateAction(),
 				Check:            m.expectApplies(2, "changed connection_ids must still roll out"),
 			},
@@ -267,18 +244,18 @@ func TestAccServiceResource_ConnectionIDsDeclaredAfterOmittedInPlace(t *testing.
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: rolloutGuardsConfig(server.URL, name, "main:app", inPlace),
+				Config: deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", inPlace),
 				Check:  m.expectApplies(1, "Create applies once"),
 			},
 			{
-				Config:           rolloutGuardsConfig(server.URL, name, "main:app", inPlace+connLine("con_a", "con_b")),
+				Config:           deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", inPlace+connLine("con_a", "con_b")),
 				ConfigPlanChecks: updateAction(),
 				Check:            m.expectApplies(1, "declaring the already-attached connections must not deploy"),
 			},
 			{
 				// Positive control. The prior step set state to the declared list, so this is a
 				// real change and IN_PLACE must reject it.
-				Config:      rolloutGuardsConfig(server.URL, name, "main:app", inPlace+connLine("con_a", "con_c")),
+				Config:      deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", inPlace+connLine("con_a", "con_c")),
 				ExpectError: regexp.MustCompile(`(?s)IN_PLACE.*connection_ids`),
 			},
 		},
@@ -293,7 +270,7 @@ func TestAccServiceResource_ImportConnectionIDsNoRedeploy(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	const id, name = "svc_conn_import", "conn-import"
 	m, server := newRolloutGuardsServer(t, id, name, []string{"con_a", "con_b"})
-	config := rolloutGuardsConfig(server.URL, name, "main:app", connLine("con_a", "con_b"))
+	config := deployStrategyConfig(server.URL, name, rolloutGuardsProject, "main:app", connLine("con_a", "con_b"))
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,

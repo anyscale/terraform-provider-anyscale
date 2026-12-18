@@ -71,8 +71,7 @@ func TestResolveCloudNameToIDPaginatesAcrossPages(t *testing.T) {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "dummy-token-for-pagination-test")
+	pointTestClientAt(t, server.URL, "dummy-token-for-pagination-test")
 
 	gotID, err := resolveCloudNameToID(t, targetCloudName)
 	if err != nil {

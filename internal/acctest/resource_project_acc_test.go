@@ -532,8 +532,7 @@ func TestAccProjectResourceDisappearsRetryExtension(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-disappears-retry-extension")
+	pointTestClientAt(t, server.URL, "fake-token-disappears-retry-extension")
 
 	// Serial: the setter mutates package-level vars.
 	t.Cleanup(provider.SetProjectDeleteRetryScheduleForTest(time.Millisecond, 4*time.Millisecond, 15*time.Millisecond))

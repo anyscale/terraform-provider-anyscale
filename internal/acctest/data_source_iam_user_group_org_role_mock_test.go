@@ -59,12 +59,7 @@ func newUserGroupOrgRoleMock(t *testing.T) *userGroupOrgRoleMock {
 }
 
 func (m *userGroupOrgRoleMock) providerBlock() string {
-	return fmt.Sprintf(`
-provider "anyscale" {
-  api_url = %q
-  token   = "mock-token"
-}
-`, m.URL)
+	return testAccProviderBlock(m.URL)
 }
 
 func (m *userGroupOrgRoleMock) dataSourceConfig(groupID string) string {

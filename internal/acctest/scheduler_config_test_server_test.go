@@ -40,15 +40,10 @@ type schedulerConfigServer struct {
 	// decoded and re-encoded. See EchoAppliedConfig.
 	echoApplied bool
 
-	// Destroy must make no write call. Every handler on this mock increments
-	// requests so a test can assert zero after Destroy.
-	requests int
-
-	// writes (POST /api/v2/scheduler/config, the only mutating call the API
-	// exposes) are also counted separately from requests, since
-	// a legitimate Read refresh (GET) still happens as part of Terraform's own
-	// pre-destroy plan and would otherwise be indistinguishable from an
-	// errant write in a simple before/after requests comparison.
+	// writes counts POST /api/v2/scheduler/config, the only mutating call the
+	// API exposes; Destroy must make none. A legitimate Read refresh (GET)
+	// still happens as part of Terraform's own pre-destroy plan, so writes is
+	// counted separately from other requests.
 	writes int
 
 	// Force the validate or GET-config endpoint to answer with a specific
@@ -64,9 +59,9 @@ type schedulerConfigServer struct {
 	getBody        string
 
 	// validateHits counts calls to /config/validate specifically, distinct
-	// from requests (every endpoint) and writes (POST /config only) - so a
-	// test can assert the cross-reference/validate call itself happened,
-	// not merely that some request landed somewhere.
+	// from writes (POST /config only) - so a test can assert the
+	// cross-reference/validate call itself happened, not merely that some
+	// request landed somewhere.
 	validateHits int
 
 	// The raw bytes of the last apply POST body, captured before any
@@ -127,7 +122,6 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 
 	mux.HandleFunc("/api/v2/userinfo/", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
-		s.requests++
 		id := s.orgID
 		s.mu.Unlock()
 		fmt.Fprintf(w, `{"result":{"organizations":[{"id":%q,"name":"Mock Org","public_identifier":"mock-org","default_cloud_id":null}]}}`, id)
@@ -136,7 +130,6 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 	mux.HandleFunc("/api/v2/scheduler/config/validate", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.requests++
 		s.validateHits++
 
 		if s.validateStatus != 0 {
@@ -152,7 +145,6 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 	mux.HandleFunc("/api/v2/scheduler/config", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.requests++
 
 		switch r.Method {
 		case http.MethodPost:
@@ -229,16 +221,10 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 	return httptest.NewServer(mux), s
 }
 
-func (s *schedulerConfigServer) RequestCount() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.requests
-}
-
 // WriteCount returns the number of POST /api/v2/scheduler/config calls the
 // mock has received - the only mutating call the real API exposes for this
-// resource. Unlike RequestCount, it is unaffected by the GET refresh
-// Terraform issues before planning a destroy.
+// resource. It is unaffected by the GET refresh Terraform issues before
+// planning a destroy.
 func (s *schedulerConfigServer) WriteCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -246,7 +232,7 @@ func (s *schedulerConfigServer) WriteCount() int {
 }
 
 // ValidateHits returns the number of calls to /config/validate, independent
-// of RequestCount (every endpoint) and WriteCount (POST /config only).
+// of WriteCount (POST /config only).
 func (s *schedulerConfigServer) ValidateHits() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

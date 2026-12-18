@@ -94,8 +94,7 @@ func TestValidateAuth_RejectedTokenFailsAndIsCached(t *testing.T) {
 			}))
 			defer server.Close()
 
-			t.Setenv("ANYSCALE_API_URL", server.URL)
-			t.Setenv("ANYSCALE_CLI_TOKEN", "rejected-token")
+			pointTestClientAt(t, server.URL, "rejected-token")
 
 			for i, label := range []string{"live probe", "cached answer"} {
 				r := runValidateAuth()
@@ -119,8 +118,7 @@ func TestValidateAuth_AcceptedTokenPasses(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "good-token")
+	pointTestClientAt(t, server.URL, "good-token")
 
 	if r := runValidateAuth(); r.fataled || r.skipped {
 		t.Fatalf("fataled=%v skipped=%v (%s), want neither for an accepted token", r.fataled, r.skipped, r.msg)
@@ -137,8 +135,7 @@ func TestValidateAuth_DoesNotCacheARequestError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	server.Close() // closed before any request - guarantees a connection error
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "some-token")
+	pointTestClientAt(t, server.URL, "some-token")
 
 	// A request error is logged and tolerated, not treated as a rejected
 	// token, and must not be cached as one - otherwise a single transient
@@ -176,8 +173,7 @@ func TestGetAllConfiguredClouds_CachesAndDoesNotReprobe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+	pointTestClientAt(t, server.URL, "test-token")
 
 	first := GetAllConfiguredClouds(t)
 	second := GetAllConfiguredClouds(t)
@@ -225,8 +221,7 @@ func TestGetAllConfiguredClouds_TransientResourcesCheckFailureNotCached(t *testi
 	}))
 	defer server.Close()
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+	pointTestClientAt(t, server.URL, "test-token")
 
 	first := GetAllConfiguredClouds(t)
 	if len(first) != 0 {
@@ -267,8 +262,7 @@ func TestGetAllConfiguredClouds_ConfirmedUnhealthyCloudIsCached(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+	pointTestClientAt(t, server.URL, "test-token")
 
 	first := GetAllConfiguredClouds(t)
 	second := GetAllConfiguredClouds(t)
