@@ -57,11 +57,9 @@ configs above.
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- AWS credentials with permission to create VPCs, IAM roles, and S3 buckets
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs AWS
+credentials with permission to create VPCs, IAM roles, and S3 buckets.
 
 `aws_region` and `customer_ingress_cidr_ranges` both
 have no default and must be supplied - copy [`terraform.tfvars.example`](./terraform.tfvars.example)
@@ -69,26 +67,14 @@ to `terraform.tfvars` (already gitignored) and edit it, or pass them with `-var`
 
 ## Running the example
 
-```bash
-cd examples/aws-vm-basic-resource
-terraform init
-terraform plan
-terraform apply
-```
-
-When you're done:
-
-```bash
-terraform destroy
-```
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), including destroying
+the example yourself when you are done.
 
 To run the whole cycle as a test instead, use `make test-aws-vm-basic-resource`: it applies with a
 unique `cloud_name`, checks that the plan is empty before and after re-importing the cloud and
 cloud resource, destroys, and confirms the cloud is gone, with a cleanup trap that destroys
 everything if a step fails. Supply your own variables first (via `terraform.tfvars` or `TF_VAR_*`).
-It is not part of the `make test-primary` matrix. If you run the plain `terraform` commands above
-instead, run `terraform destroy` yourself when you're finished: this repo's sweeper only reaches
-Anyscale-side resources, never the underlying AWS VPC/IAM/S3 infrastructure.
+It is not part of the `make test-primary` matrix.
 
 Real AWS costs apply for as long as resources stay up - the compute configs created here define
 *what Ray clusters would look like* if launched against this cloud, but don't launch anything

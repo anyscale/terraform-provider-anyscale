@@ -38,12 +38,10 @@ bring-your-own-cluster example would help.
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- GCP credentials with permission to create VPCs, GKE clusters, service accounts, and GCS
-  buckets (e.g. `gcloud auth application-default login`)
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs GCP
+credentials with permission to create VPCs, GKE clusters, service accounts, and GCS buckets (e.g.
+`gcloud auth application-default login`).
 
 `gcp_region` and `google_project_id` have no default and must be supplied - copy
 [`terraform.tfvars.example`](./terraform.tfvars.example) to `terraform.tfvars` (already
@@ -51,19 +49,10 @@ gitignored) and fill in your own project, or pass it explicitly with `-var-file`
 
 ## Running the example
 
-```bash
-cd examples/gcp-gke-basic
-cp terraform.tfvars.example terraform.tfvars  # then edit google_project_id
-terraform init
-terraform plan
-terraform apply
-```
-
-Or use the repo's Makefile wrapper, which applies with a unique `cloud_name`, applies again with
-`install_operator = true`, checks that the plan is empty before and after re-importing the cloud,
-destroys, and confirms the cloud is gone, with a cleanup trap if any step fails. You still need
-your own `terraform.tfvars` in place first; the wrapper only sets `cloud_name` and
-`install_operator`:
+Copy `terraform.tfvars.example` to `terraform.tfvars`, edit `google_project_id`, then follow the
+[standard run steps](../README.md#prerequisites-and-run-steps). Or use the repo's Makefile
+wrapper, which applies again with `install_operator = true`; you still need your own
+`terraform.tfvars` in place first:
 
 ```bash
 make test-gcp-gke-basic
@@ -72,15 +61,6 @@ make test-gcp-gke-basic
 Real GCP costs apply for as long as resources stay up. The CPU and GPU node pools all default to
 `min_count = 0` / `initial_node_count = 0` (except `default-node-pool`, which runs 2 nodes), so
 you won't pay for that capacity until something scales it up.
-
-If you only need one half of the cycle (for example, debugging a failed apply without
-re-destroying working resources), use the paired targets directly with a shared `SUFFIX`:
-
-```bash
-make apply-gcp-gke-basic SUFFIX=dev1
-# ... inspect, iterate ...
-make destroy-gcp-gke-basic SUFFIX=dev1
-```
 
 ## Key variables
 

@@ -29,13 +29,11 @@ billing account and folder you supply. For a Kubernetes-based cloud instead of V
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- GCP credentials with permission to create a new project under `root_folder_number`, associate it
-  with `billing_account_id`, and create VPCs, service accounts, and GCS buckets within it (e.g.
-  `gcloud auth application-default login`)
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs GCP
+credentials with permission to create a new project under `root_folder_number`, associate it with
+`billing_account_id`, and create VPCs, service accounts, and GCS buckets within it (e.g.
+`gcloud auth application-default login`).
 
 `gcp_region`, `gcp_zone`, `billing_account_id`, `root_folder_number`, and `customer_ingress_cidr_ranges`
 all have no default and must be supplied - copy
@@ -46,29 +44,11 @@ cross-account IAM trust relationship that concept exists for on AWS.
 
 ## Running the example
 
-```bash
-cd examples/gcp-vm-basic
-terraform init
-terraform plan
-terraform apply
-```
-
-Or use the repo's Makefile wrapper, which runs apply and destroy with a unique `cloud_name` suffix
-and a cleanup trap so a failed apply doesn't leak resources - you still need your own variables
-supplied first (via `terraform.tfvars` or `TF_VAR_*` environment variables), since the wrapper only
-overrides `cloud_name`:
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), or use the repo's
+Makefile wrapper:
 
 ```bash
 make test-gcp-vm-basic
-```
-
-If you only need one half of the cycle (for example, debugging a failed apply without
-re-destroying working resources), use the paired targets directly with a shared `SUFFIX`:
-
-```bash
-make apply-gcp-vm-basic SUFFIX=dev1
-# ... inspect, iterate ...
-make destroy-gcp-vm-basic SUFFIX=dev1
 ```
 
 Real GCP costs apply for as long as resources stay up - this example's compute configs define

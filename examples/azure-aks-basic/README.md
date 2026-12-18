@@ -51,11 +51,9 @@ docs](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-clust
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- An Azure subscription, and credentials Terraform can use (e.g. `az login`)
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs an
+Azure subscription, and credentials Terraform can use (e.g. `az login`).
 
 `azure_subscription_id` and `azure_location` have no default and must be supplied - copy
 [`terraform.tfvars.example`](./terraform.tfvars.example) to `terraform.tfvars` (already
@@ -63,13 +61,8 @@ gitignored) and fill in your own subscription, or pass it explicitly with `-var-
 
 ## Running the example
 
-```bash
-cd examples/azure-aks-basic
-cp terraform.tfvars.example terraform.tfvars  # then edit azure_subscription_id
-terraform init
-terraform plan
-terraform apply
-```
+Copy `terraform.tfvars.example` to `terraform.tfvars`, edit `azure_subscription_id`, then follow
+the [standard run steps](../README.md#prerequisites-and-run-steps).
 
 There is no `make test-azure-aks-basic` Makefile target - unlike the EKS/GKE examples, this one
 cannot run unattended in CI or locally without a real Azure subscription, so it's `init`/`apply`

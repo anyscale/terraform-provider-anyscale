@@ -48,14 +48,12 @@ for other cases like this.
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- GCP credentials with permission to create a new project under `root_folder_number`, associate it
-  with `billing_account_id`, and create VPCs, service accounts, and GCS buckets within it (e.g.
-  `gcloud auth application-default login`) - plus permission to create Filestore and Memorystore
-  instances if you turn either toggle on
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs GCP
+credentials with permission to create a new project under `root_folder_number`, associate it with
+`billing_account_id`, and create VPCs, service accounts, and GCS buckets within it (e.g.
+`gcloud auth application-default login`) - plus permission to create Filestore and Memorystore
+instances if you turn either toggle on.
 
 `gcp_region`, `gcp_zone`, `billing_account_id`, `root_folder_number`, and `customer_ingress_cidr_ranges`
 all have no default and must be supplied - copy
@@ -66,16 +64,9 @@ relationship that concept exists for on AWS.
 
 ## Running the example
 
-```bash
-cd examples/gcp-vm
-terraform init
-terraform plan
-terraform apply
-```
-
-Or use the repo's Makefile wrapper. **The directory is `gcp-vm`, but the Makefile - and every
-wrapper target for this scenario - calls it "full"**, not "gcp-vm": there is no `make
-test-gcp-vm` target.
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), or use the repo's
+Makefile wrapper. **The directory is `gcp-vm`, but the Makefile - and every wrapper target for
+this scenario - calls it "full"**, not "gcp-vm": there is no `make test-gcp-vm` target.
 
 ```bash
 make test-gcp-vm-full
@@ -85,18 +76,7 @@ Unlike `gcp-vm-basic`'s wrapper (which only overrides `cloud_name`), `test-gcp-v
 overrides `enable_filestore=true`, `enable_memorystore=true`, and
 `vpc_public_subnet_cidr=10.103.0.0/16` on top of `cloud_name`/`common_prefix` - so running it
 exercises the Filestore and Memorystore code paths by default, not just the toggles-off minimal
-path. You still need your own required variables supplied first (via `terraform.tfvars` or
-`TF_VAR_*` environment variables).
-
-If you only need one half of the cycle (for example, debugging a failed apply without
-re-destroying working resources), use the paired targets directly with a shared `SUFFIX` - they
-carry the same Filestore/Memorystore/subnet overrides as `test-gcp-vm-full`:
-
-```bash
-make apply-gcp-vm-full SUFFIX=dev1
-# ... inspect, iterate ...
-make destroy-gcp-vm-full SUFFIX=dev1
-```
+path. The paired targets carry the same overrides.
 
 Real GCP costs apply for as long as resources stay up - this example creates no compute configs
 and launches no Ray clusters itself, so the ongoing cost is the project/VPC/GCS infrastructure
