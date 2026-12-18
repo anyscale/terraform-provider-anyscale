@@ -70,8 +70,8 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 		Description: "The Anyscale provider is used to interact with Anyscale resources.",
 		Attributes: map[string]schema.Attribute{
 			"api_url": schema.StringAttribute{
-				Optional:    true,
-				Description: "The Anyscale API URL. Can also be set via ANYSCALE_API_URL, ANYSCALE_API_HOST, or ANYSCALE_HOST environment variables (checked in that order). Defaults to https://console.anyscale.com. Must be known at plan time.",
+				Optional:            true,
+				MarkdownDescription: "The Anyscale API URL. Checked in order: this argument, `ANYSCALE_API_URL`, `ANYSCALE_API_HOST`, `ANYSCALE_HOST`, then the default `https://console.anyscale.com`. An empty value counts as unset. A host that disagrees with the selected profile's host is an error; see [Authentication](#authentication). Must be known at plan time.",
 			},
 			"token": schema.StringAttribute{
 				Optional:            true,
