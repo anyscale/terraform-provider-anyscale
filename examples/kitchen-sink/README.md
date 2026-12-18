@@ -120,7 +120,10 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 - `anyscale_organization_default_cloud` - an org-wide setting the API cannot clear.
 - `anyscale_cloud_access`, `anyscale_organization_user_role`, and `anyscale_cloud.auto_add_user` - the
   deprecated access resources and attributes.
-- Ephemeral `anyscale_service_credentials` - a root module has nothing to consume it; see its own example.
+- Ephemeral `anyscale_service_credentials` - an example teaches, it does not test: an apply-time check
+  would need `curl` in a copied config and fail until the service is ready. Its acceptance tests,
+  `TestAccServiceCredentialsEphemeralResource` and its real-infra variant, prove that no token reaches
+  state; see [its own example](../ephemeral-resources/anyscale_service_credentials/).
 
 ## Before you apply
 
