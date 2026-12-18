@@ -271,7 +271,7 @@ func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch {
-	case path == "/api/v2/userinfo/" && r.Method == http.MethodGet:
+	case path == "/api/v2/userinfo" && r.Method == http.MethodGet:
 		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{
 			"id": m.callerID, "email": "caller@example.com", "name": "Caller", "username": "caller",
 			"organization_ids": []string{"org_policymock000000000000000"},

@@ -85,6 +85,10 @@ func TestAccServiceResource_UpdateRedeploysAndConverges(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceRolloutJSON(serviceID, "rollout-converge", "prj_rollout", state, versionID, version)+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -243,6 +247,10 @@ func TestAccServiceResource_InPlaceUpdateConverges(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceRolloutJSON(serviceID, "inplace-converge", "prj_inplace", state, versionID, version)+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -381,6 +389,10 @@ func TestAccServiceResource_InPlaceRejectsBuildIDChange(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "inplace-reject", "prj_inplace_reject", "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -483,6 +495,10 @@ func TestAccServiceResource_CreateWithInPlaceSendsTransparentRollout(t *testing.
 			"prj_findings", "STARTING", "svcver_v1", "v1")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})

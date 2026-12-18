@@ -53,6 +53,10 @@ func TestAccServiceResource_CloudMatchRejectsMismatch(t *testing.T) {
 	// so a broken validator fails on "expected error not found", not an unrelated 404 from the
 	// adopt-guard's own list-by-name call.
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -122,6 +126,10 @@ func TestAccServiceResource_CloudMatchAllowsMatch(t *testing.T) {
 			"prj_match", "STARTING", "svcver_v1", "v1")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -202,6 +210,10 @@ func TestAccServiceResource_CloudMatchSkipsOnOmittedProjectID(t *testing.T) {
 			"prj_backend_default", "STARTING", "svcver_v1", "v1")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -363,6 +375,10 @@ func TestAccServiceResource_CloudMatchSkipsOnUnknownComputeConfigID(t *testing.T
 			"prj_unknown_cc", "STARTING", "svcver_v1", "v1")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})

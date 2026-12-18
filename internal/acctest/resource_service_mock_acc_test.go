@@ -126,6 +126,10 @@ func TestAccServiceResource_PlainCreateSucceeds(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "p0-plain-create", "prj_p0", "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -195,6 +199,10 @@ func TestAccServiceResource_DeleteAlreadyGone(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "h1-already-gone", "prj_h1", "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -279,6 +287,10 @@ func TestAccServiceResource_UpdateSkipsApplyWhenOnlyTimeoutChanges(t *testing.T)
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "h2-timeout-only", "prj_h2", "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -369,6 +381,10 @@ func TestAccServiceResource_ImportPopulatesProjectID(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "h3-import", wantProjectID, "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -442,6 +458,10 @@ func TestAccServiceResource_TagsFullRemovalDetected(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "h4-tags-removed", "prj_h4", "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -522,6 +542,10 @@ func TestAccServiceResource_CreateWaitTimeoutPreservesID(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, "g2-orphan-prevention", "prj_g2", "STARTING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -604,6 +628,10 @@ func TestAccServiceResource_ArchivedSameNameRefusedAtCreate(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"error": {"detail": "Archived services cannot be updated"}}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		// Like the backend: archived services appear only for ARCHIVED or ALL.
 		switch r.URL.Query().Get("archive_status") {
@@ -651,6 +679,10 @@ func TestAccServiceResource_ArchivedSameNameInAnotherProjectIgnored(t *testing.T
 		_, _ = fmt.Fprint(w, `{"result": `+serviceFindingsJSON(serviceID, name, "prj_default", "RUNNING")+`}`)
 	})
 	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		switch r.URL.Query().Get("archive_status") {
 		case "ARCHIVED", "ALL":

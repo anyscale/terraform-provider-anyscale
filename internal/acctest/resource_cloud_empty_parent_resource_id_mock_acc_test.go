@@ -42,6 +42,10 @@ func newEmptyParentMock(t *testing.T, cloudID string) *httptest.Server {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/clouds/" {
+			http.NotFound(w, r)
+			return
+		}
 		if r.Method == http.MethodPost {
 			_, _ = fmt.Fprintf(w, `{"result": %s}`, cloud)
 			return

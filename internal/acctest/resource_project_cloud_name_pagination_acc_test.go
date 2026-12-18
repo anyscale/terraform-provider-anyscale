@@ -35,6 +35,10 @@ func newDataSourceCloudNamePaginationMockServer(t *testing.T, page1Clouds, page2
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/clouds/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		token := r.URL.Query().Get("paging_token")
 		var results []map[string]any
@@ -59,6 +63,10 @@ func newDataSourceCloudNamePaginationMockServer(t *testing.T, page1Clouds, page2
 		})
 	})
 	mux.HandleFunc("/api/v2/projects/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/projects/" {
+			http.NotFound(w, r)
+			return
+		}
 		if r.Method != http.MethodGet {
 			t.Errorf("unexpected method %s on /api/v2/projects", r.Method)
 			return

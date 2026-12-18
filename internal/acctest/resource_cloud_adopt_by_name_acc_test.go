@@ -40,6 +40,10 @@ func adoptByNameServer(t *testing.T, mode adoptByNameMode) (*httptest.Server, *a
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/clouds/" {
+			http.NotFound(w, r)
+			return
+		}
 		if r.Method == http.MethodPost {
 			posts.Add(1)
 			w.WriteHeader(http.StatusBadRequest)

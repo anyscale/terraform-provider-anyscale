@@ -44,6 +44,10 @@ func subnetFormsServer(t *testing.T, cloudID string) *httptest.Server {
 	})
 	// A replacement recreates the cloud / resource; the mock accepts it and serves the same listing.
 	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/clouds/" {
+			http.NotFound(w, r)
+			return
+		}
 		if r.Method == http.MethodPost {
 			deleted.Store(false)
 			w.WriteHeader(http.StatusCreated)
