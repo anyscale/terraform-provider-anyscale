@@ -74,6 +74,12 @@ resource "anyscale_service" "test" {
 // TestAccServiceResource_TagsFullRemovalDetected toggles between.
 const emptyTagsBody = `{"result": {"tags": []}}`
 
+// serveEmptyTags is the standard GET /api/v2/tags/resource mock response.
+func serveEmptyTags(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprint(w, emptyTagsBody)
+}
+
 func oneTagBody(key, value string) string {
 	return fmt.Sprintf(`{"result": {"tags": [{"key": %q, "value": %q}]}}`, key, value)
 }
@@ -141,10 +147,7 @@ func TestAccServiceResource_PlainCreateSucceeds(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -227,10 +230,7 @@ func TestAccServiceResource_DeleteAlreadyGone(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = fmt.Fprint(w, `{"error": {"detail": "Service not found"}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -290,10 +290,7 @@ func TestAccServiceResource_UpdateSkipsApplyWhenOnlyTimeoutChanges(t *testing.T)
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -380,10 +377,7 @@ func TestAccServiceResource_ImportPopulatesProjectID(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -542,10 +536,7 @@ func TestAccServiceResource_CreateWaitTimeoutPreservesID(t *testing.T) {
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -667,10 +658,7 @@ func TestAccServiceResource_ArchivedSameNameInAnotherProjectIgnored(t *testing.T
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": {}}`)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	defer server.Close()

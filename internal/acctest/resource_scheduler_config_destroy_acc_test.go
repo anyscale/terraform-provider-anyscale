@@ -51,7 +51,7 @@ func TestAccSchedulerConfigResource_DestroyIsStateOnly_MockServer(t *testing.T) 
 	// resource.Test always runs an implicit destroy after the last step, and
 	// that destroy has completed by the time resource.Test returns. Terraform
 	// still issues a legitimate Read (GET) refresh before planning the
-	// destroy, so RequestCount alone would not isolate a real regression -
+	// destroy, so a total request count would not isolate a real regression -
 	// but the only mutating call the API exposes is POST, and Delete must
 	// never make one.
 	writesAfterDestroy := mock.WriteCount()

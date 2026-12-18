@@ -211,11 +211,7 @@ func (m *cloudAccessConvertedMock) setConvertedRolesOnly(v bool) {
 }
 
 func (m *cloudAccessConvertedMock) takeWrites() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	w := m.writes
-	m.writes = nil
-	return w
+	return takeWrites(&m.mu, &m.writes)
 }
 
 func (m *cloudAccessConvertedMock) memberEmails() []string {

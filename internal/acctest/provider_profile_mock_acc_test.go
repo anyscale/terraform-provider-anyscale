@@ -4,10 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -26,44 +23,6 @@ import (
 // Every test here isolates HOME and the ANYSCALE_* environment: CI sets
 // ANYSCALE_CLI_TOKEN for the real-API tests, and a developer's own
 // ~/.anyscale/config.yaml must never decide these outcomes.
-
-// isolateProfileTestEnv clears the environment profile resolution reads and
-// points HOME at an empty temp directory.
-func isolateProfileTestEnv(t *testing.T) string {
-	t.Helper()
-	for _, entry := range os.Environ() {
-		name, _, _ := strings.Cut(entry, "=")
-		if name == "ANYSCALE_CLI_TOKEN" || name == "ANYSCALE_PROFILE" || strings.HasPrefix(name, "ANYSCALE_TOKEN__") {
-			t.Setenv(name, "")
-		}
-	}
-	for _, name := range []string{
-		"ANYSCALE_CLI_TOKEN", "ANYSCALE_PROFILE",
-		"ANYSCALE_HOST", "ANYSCALE_API_URL", "ANYSCALE_API_HOST",
-	} {
-		t.Setenv(name, "")
-	}
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	// The tests write decoy credential/profile files into this temp HOME; opt
-	// in to the test-binary guard so they can exercise file resolution.
-	t.Setenv("ANYSCALE_TEST_REAL_CREDENTIALS", "1")
-	return home
-}
-
-// writeProfileTestFile writes content at relPath under dir, the way the CLI
-// writes a private file.
-func writeProfileTestFile(t *testing.T, dir, relPath, content string) {
-	t.Helper()
-	path := filepath.Join(dir, relPath)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
 
 // profileUserMockServer serves the two endpoints data.anyscale_user reads, and
 // fails the test if any request carries a token other than wantToken.
@@ -103,7 +62,7 @@ func profileUserMockServer(t *testing.T, wantToken string) *httptest.Server {
 // A profile and `token` are two identities; the pair is refused at plan time
 // rather than resolved silently.
 func TestAccProviderProfileDataSource_TokenWithProfileConflict(t *testing.T) {
-	isolateProfileTestEnv(t)
+	isolateCredentialResolutionEnv(t)
 
 	config := `
 provider "anyscale" {
@@ -125,8 +84,8 @@ data "anyscale_user" "test" {}
 // Selecting a profile the profile file does not define is an error at plan
 // time, never a fallback to another token source.
 func TestAccProviderProfileDataSource_UndefinedProfile(t *testing.T) {
-	home := isolateProfileTestEnv(t)
-	writeProfileTestFile(t, home, ".anyscale/config.yaml", "profiles:\n  prod:\n    environment: aws-production\n")
+	home := isolateCredentialResolutionEnv(t)
+	writeCredentialResolutionFile(t, home, ".anyscale/config.yaml", "profiles:\n  prod:\n    environment: aws-production\n")
 
 	config := `
 provider "anyscale" {
@@ -149,12 +108,12 @@ data "anyscale_user" "test" {}
 // through to the provider at plan time, so this proves the provider's own
 // diagnostic, not Core's.
 func TestAccProviderProfileDataSource_UnknownProfileAtPlanTime(t *testing.T) {
-	home := isolateProfileTestEnv(t)
+	home := isolateCredentialResolutionEnv(t)
 	// A profile that would resolve cleanly, so a fallback would be invisible
 	// without the diagnostic. Its host is a mock, so nothing leaves this test.
 	server := profileUserMockServer(t, "fake-profile-token")
-	writeProfileTestFile(t, home, ".anyscale/config.yaml", "profiles:\n  mock:\n    environment: mock-local\n")
-	writeProfileTestFile(t, home, ".anyscale/tokens/mock.json",
+	writeCredentialResolutionFile(t, home, ".anyscale/config.yaml", "profiles:\n  mock:\n    environment: mock-local\n")
+	writeCredentialResolutionFile(t, home, ".anyscale/tokens/mock.json",
 		fmt.Sprintf(`{"cli_token": %q, "host": %q}`, "fake-profile-token", server.URL))
 
 	config := `
@@ -180,12 +139,12 @@ data "anyscale_user" "test" {}
 // With only ANYSCALE_PROFILE set, the provider takes both the token and the
 // host from the profile and configures against that host.
 func TestAccProviderProfileDataSource_EnvProfileConfiguresAndReadsUser(t *testing.T) {
-	home := isolateProfileTestEnv(t)
+	home := isolateCredentialResolutionEnv(t)
 	const profileToken = "fake-profile-token"
 	server := profileUserMockServer(t, profileToken)
 
-	writeProfileTestFile(t, home, ".anyscale/config.yaml", "profiles:\n  mock:\n    environment: mock-local\n")
-	writeProfileTestFile(t, home, ".anyscale/tokens/mock.json",
+	writeCredentialResolutionFile(t, home, ".anyscale/config.yaml", "profiles:\n  mock:\n    environment: mock-local\n")
+	writeCredentialResolutionFile(t, home, ".anyscale/tokens/mock.json",
 		fmt.Sprintf(`{"cli_token": %q, "host": %q}`, profileToken, server.URL))
 	t.Setenv("ANYSCALE_PROFILE", "mock")
 

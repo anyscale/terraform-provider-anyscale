@@ -53,11 +53,13 @@ func TestSearchComputeConfigsByContains_MultiPage(t *testing.T) {
 
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			t.Fatalf("failed to read request body: %v", err)
+			t.Errorf("failed to read request body: %v", err)
+			return
 		}
 		var payload map[string]any
 		if err := json.Unmarshal(body, &payload); err != nil {
-			t.Fatalf("failed to parse request body: %v", err)
+			t.Errorf("failed to parse request body: %v", err)
+			return
 		}
 
 		if _, hasPaging := payload["paging"]; hasPaging {
@@ -223,8 +225,7 @@ func TestSweepComputeConfigs_CountsOnlyRealArchives(t *testing.T) {
 	}))
 	defer server.Close()
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-counts")
+	pointTestClientAt(t, server.URL, "fake-token-counts")
 	t.Setenv("ANYSCALE_SWEEP_DRY_RUN", "")
 	t.Setenv("ANYSCALE_SWEEP_MIN_AGE", "")
 

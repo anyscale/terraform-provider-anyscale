@@ -379,10 +379,7 @@ func newForbiddenServiceMock(t *testing.T, serviceID string, sw *forbiddenSwitch
 		t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 		w.WriteHeader(http.StatusTeapot)
 	})
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
