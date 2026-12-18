@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_compute_config: Fail the apply with a parse error when `additional_resources[].advanced_instance_config` is not a JSON object, instead of silently sending nothing.
+```
