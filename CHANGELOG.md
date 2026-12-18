@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.48.1] - 2026-12-18
+
+### Changed
+
+- provider: The kitchen-sink tour guide now covers `anyscale_warm_pool` and the `anyscale_scheduler_config` data source read, which stays off by default.
+- provider: The `anyscale_service_credentials` example now shows a command that calls the service with the fetched token, passed through a provisioner's environment so the token is never stored.
+
 ## [0.48.0] - 2026-12-17
 
 ### Added
@@ -1658,7 +1665,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.48.1...HEAD
+[0.48.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.1
 [0.48.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.0
 [0.47.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.1
 [0.47.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.0

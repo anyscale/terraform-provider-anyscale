@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: The kitchen-sink tour guide now covers `anyscale_warm_pool` and the `anyscale_scheduler_config` data source read, which stays off by default.
-```
