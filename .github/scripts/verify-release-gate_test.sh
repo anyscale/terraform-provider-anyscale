@@ -3,7 +3,9 @@
 #
 # Feeds JSON tool inputs to the hook with a fixture working directory that holds
 # the real scripts/verify-release.sh (and variants of it), and asserts ALLOW for
-# the exact reviewed command and exit code 2 for every other way of naming the
+# the exact reviewed command and for commands that name something else (the
+# hook's filename, the PR branch, a CI job name, an unrelated description), and
+# exit code 2 for every other way of naming the
 # script, for a changed or unreadable script, for a changed pin, for a working
 # directory that is not a plain absolute path, for a NUL suffix, for a malformed
 # or multi-value JSON stream, and for input it cannot parse or inspect.
@@ -137,6 +139,25 @@ check ALLOW "no mention at all"             'make test' "$FIXTURE"
 # No command at all runs nothing, so the hook leaves it alone.
 check_json ALLOW "empty object, no command" '{}'
 check_json ALLOW "empty tool_input object"  '{"tool_input":{}}'
+
+# ---------------------------------------------------------------------------
+# ALLOW: commands that name something else, even when the script's name appears
+# in an unrelated field -- the trigger is the decoded command only
+# ---------------------------------------------------------------------------
+check ALLOW "shellcheck the hook by filename" 'shellcheck .claude/hooks/verify-release-gate.sh' "$FIXTURE"
+check ALLOW "the PR branch name"              'git push origin HEAD:tfp/verify-release-hook' "$FIXTURE"
+check ALLOW "a CI job name"                   'gh run view 1 --job verify-release-script' "$FIXTURE"
+check_json ALLOW "mention only in description" \
+  "$(printf '{"tool_input":{"command":"make test","description":"runs scripts/verify-release.sh"},"cwd":"%s"}' "$FIXTURE")"
+
+# ---------------------------------------------------------------------------
+# BLOCK: the script's filename, including through JSON escapes
+# ---------------------------------------------------------------------------
+check BLOCK "cat the script"                    'cat scripts/verify-release.sh' "$FIXTURE"
+check_json BLOCK "escaped slash in the command" \
+  "$(printf '{"tool_input":{"command":"cat scripts\\/verify-release.sh"},"cwd":"%s"}' "$FIXTURE")"
+check_json BLOCK "unicode escape in the command" \
+  "$(printf '{"tool_input":{"command":"cat \\u0076erify-release.sh"},"cwd":"%s"}' "$FIXTURE")"
 
 # ---------------------------------------------------------------------------
 # BLOCK: a mention that is not the exact reviewed command

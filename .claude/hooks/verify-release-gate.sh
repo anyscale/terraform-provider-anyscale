@@ -11,12 +11,14 @@
 # merged script.
 #
 # The hook only denies (exit 2); the allow still comes from settings.json. It
-# triggers on any occurrence of verify-release anywhere in the raw input or the
-# decoded command -- including quotes, commit messages and heredoc bodies. There
-# is no "data" exception: a comment that opens a heredoc or a heredoc fed to
-# bash can hide a command the shell still runs, so text that merely names the
-# script must be written through a file instead. When triggered, the whole
-# command, byte for byte, must be exactly:
+# triggers when the decoded command names the script's own filename,
+# "verify-release.sh" -- including inside quotes, commit messages and heredoc
+# bodies, because a comment that opens a heredoc or a heredoc fed to bash can
+# hide a command the shell still runs, so text that merely names the script must
+# be written through a file instead. Only the decoded command is inspected: an
+# input that could decode differently already denied above, so the decoded
+# command is exactly what the shell runs and no other field can hide a mention.
+# When triggered, the whole command, byte for byte, must be exactly:
 #
 #   scripts/verify-release.sh X.Y.Z
 #
@@ -124,10 +126,11 @@ if ! cmd="$(jq -r -s '.[0].tool_input.command' "$input_file" 2> /dev/null)"; the
   deny "the command could not be extracted, so it could not be checked"
 fi
 
-# Commands that cannot name the script are not this hook's business. Look at both
-# the raw file and the decoded command, so neither an escape nor a mention
-# elsewhere in the input can hide it.
-if [[ "${cmd}" != *verify-release* ]] && ! grep -Fq -- 'verify-release' "$input_file"; then
+# Commands that cannot name the script's filename are not this hook's business.
+# Only the decoded command is inspected, and that is enough: a jq failure, a
+# control byte, a multi-value stream or a non-object input already denied above,
+# so the decoded command is exactly what the shell runs.
+if [[ "${cmd}" != *verify-release.sh* ]]; then
   exit 0
 fi
 
