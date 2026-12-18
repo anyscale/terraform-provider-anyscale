@@ -17,10 +17,14 @@
 # docs/data-sources, docs/ephemeral-resources, examples (the example READMEs).
 # Keep it in step with the section
 # headers in .vale.ini: the self-test plants a banned word in one file per entry
-# and fails unless every one of them raises an error.
+# and fails unless every one of them raises an error. The doc-jargon hook's
+# files: filter in .pre-commit-config.yaml narrows it once more, since a path
+# the filter does not match is never checked by pre-commit, so the self-test
+# requires every scope path to match that filter too.
 #
-# Fails closed: a missing or wrong-version Vale, a scope entry that matches
-# nothing, a scope that expands to no files, or any vale or jq error, exits 2.
+# Fails closed: a missing or wrong-version Vale, a missing python3, a scope
+# entry that matches nothing, a scope that expands to no files, an unreadable
+# doc-jargon files: filter, or any vale or jq error, exits 2.
 set -euo pipefail
 
 # Keep in step with the Install Vale step in .github/workflows/ci.yml, which
@@ -206,6 +210,68 @@ if [[ "${1:-}" == "--self-test" ]]; then
     printf 'doc-jargon self-test FAILED (GitHub annotations)\n%s\n' "$got" >&2
     exit 2
   fi
+  # 5. The pre-commit hook runs this script only on files its doc-jargon files:
+  #    filter matches, so a scope path the filter misses is a page no commit
+  #    ever checks. The probes are one file per SCOPE entry (a directory entry
+  #    is probed inside it), plus a nested examples page because the filter has
+  #    to match at any depth. Matching uses python3's re.search, the engine
+  #    pre-commit itself runs, so an ERE approximation here cannot pass while
+  #    pre-commit skips the file.
+  cp .pre-commit-config.yaml "$tmp/.pre-commit-config.yaml"
+  files_re=$(awk '
+    /^[[:space:]]*- id:[[:space:]]*doc-jargon[[:space:]]*$/ { hook = 1; next }
+    hook && /^[[:space:]]*- id:/ { exit }
+    hook && /^[[:space:]]*files:/ {
+      sub(/^[[:space:]]*files:[[:space:]]*/, "")
+      print
+      exit
+    }
+  ' "$tmp/.pre-commit-config.yaml")
+  files_re=${files_re#\'}
+  files_re=${files_re%\'}
+  [[ -n "$files_re" ]] || {
+    echo "doc-jargon self-test FAILED (no files: filter under the doc-jargon hook in .pre-commit-config.yaml)" >&2
+    exit 2
+  }
+  command -v python3 >/dev/null 2>&1 || {
+    echo "doc-jargon self-test FAILED (python3 is required to match the pre-commit files: filter the way pre-commit does)" >&2
+    exit 2
+  }
+  probes=()
+  for entry in "${SCOPE[@]}"; do
+    if [[ "$entry" == *'*'* ]]; then
+      probes+=("${entry//\*/planted}")
+    elif [[ "$entry" == *.md ]]; then
+      probes+=("$entry")
+    else
+      probes+=("$entry/planted.md")
+    fi
+  done
+  probes+=("examples/planted/nested.md")
+  if ! python3 - "$files_re" "${probes[@]}" <<'PY'
+import re
+import sys
+
+pattern = sys.argv[1]
+paths = sys.argv[2:]
+try:
+    rx = re.compile(pattern)
+except re.error as exc:
+    sys.exit("doc-jargon self-test FAILED (the files: filter is not a valid regex: %s)" % exc)
+missing = [path for path in paths if rx.search(path) is None]
+for path in missing:
+    print(
+        "doc-jargon self-test FAILED (the pre-commit doc-jargon files: filter does not "
+        "match %s, so a commit touching it would skip the check)" % path,
+        file=sys.stderr,
+    )
+sys.exit(1 if missing else 0)
+PY
+  then
+    echo "doc-jargon self-test FAILED (the pre-commit doc-jargon files: filter skips a scope path)" >&2
+    exit 2
+  fi
+
   echo "doc-jargon self-test: ok" >&2
   exit 0
 fi
