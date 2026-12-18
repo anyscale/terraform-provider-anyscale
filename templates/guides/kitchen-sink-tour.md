@@ -130,8 +130,8 @@ away from a 404.
 - **Warm pools** - `anyscale_warm_pool` on Cloud A's VM deployment, named by `cc_a_default`'s
   worker group. A pool holds no hosts until a node that names it ends, so an unused one adds no
   spend. See the [Compute Config guide](./compute-config.md#warm-pools).
-- **Most data sources**, in one file, including the two zero-argument connection-level singletons,
-  `anyscale_user` and `anyscale_organization`, which depend on nothing else in the config.
+- **Most data sources**, in one file, including the zero-argument connection-level singletons such
+  as `anyscale_user` and `anyscale_organization`, which depend on nothing else in the config.
 - **The `anyscale_iam_organization_invitation` resource is opt-in**: set `invite_email` to actually send
   one. A fresh `terraform apply` with it unset creates zero instances.
 
