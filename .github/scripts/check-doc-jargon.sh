@@ -217,24 +217,19 @@ if [[ "${1:-}" == "--self-test" ]]; then
   #    to match at any depth. Matching uses python3's re.search, the engine
   #    pre-commit itself runs, so an ERE approximation here cannot pass while
   #    pre-commit skips the file.
+  #
+  #    Reading the filter is strict on purpose. Only a single-line quoted or
+  #    plain scalar is understood; a block scalar, a flow collection, an anchor
+  #    or anything else this parser does not implement exits 2 rather than
+  #    being guessed at, because a guess is how a filter silently becomes an
+  #    empty alternative that matches every path. The hook's item ends at its
+  #    next sibling or at any line indented no further than its dash, so a
+  #    malformed sibling cannot donate its files: to this hook. And a filter
+  #    that matches the empty string, or an unrelated path, is a failure: it
+  #    would accept everything and so would check nothing.
   cp .pre-commit-config.yaml "$tmp/.pre-commit-config.yaml"
-  files_re=$(awk '
-    /^[[:space:]]*- id:[[:space:]]*doc-jargon[[:space:]]*$/ { hook = 1; next }
-    hook && /^[[:space:]]*- id:/ { exit }
-    hook && /^[[:space:]]*files:/ {
-      sub(/^[[:space:]]*files:[[:space:]]*/, "")
-      print
-      exit
-    }
-  ' "$tmp/.pre-commit-config.yaml")
-  files_re=${files_re#\'}
-  files_re=${files_re%\'}
-  [[ -n "$files_re" ]] || {
-    echo "doc-jargon self-test FAILED (no files: filter under the doc-jargon hook in .pre-commit-config.yaml)" >&2
-    exit 2
-  }
   command -v python3 >/dev/null 2>&1 || {
-    echo "doc-jargon self-test FAILED (python3 is required to match the pre-commit files: filter the way pre-commit does)" >&2
+    echo "doc-jargon self-test FAILED (python3 is required to read the pre-commit hook and match its files: filter the way pre-commit does)" >&2
     exit 2
   }
   probes=()
@@ -248,16 +243,94 @@ if [[ "${1:-}" == "--self-test" ]]; then
     fi
   done
   probes+=("examples/planted/nested.md")
-  if ! python3 - "$files_re" "${probes[@]}" <<'PY'
+  if ! python3 - "$tmp/.pre-commit-config.yaml" "${probes[@]}" <<'PY'
 import re
 import sys
 
-pattern = sys.argv[1]
+config_path = sys.argv[1]
 paths = sys.argv[2:]
+
+
+def fail(message):
+    sys.exit("doc-jargon self-test FAILED (%s)" % message)
+
+
+lines = open(config_path, encoding="utf-8").read().splitlines()
+hook_dash = None
+hook_start = None
+for number, line in enumerate(lines):
+    match = re.match(r"^(\s*)-\s+id:\s*['\"]?doc-jargon['\"]?\s*$", line)
+    if match:
+        hook_dash, hook_start = len(match.group(1)), number
+        break
+if hook_start is None:
+    fail("no '- id: doc-jargon' item in .pre-commit-config.yaml")
+
+# The item ends at its next sibling list item or at any line indented no
+# further than its dash, so a sibling with odd spacing cannot donate its keys.
+raw = None
+for line in lines[hook_start + 1:]:
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    if len(line) - len(line.lstrip()) <= hook_dash:
+        break
+    match = re.match(r"^\s+files:(.*)$", line)
+    if not match:
+        continue
+    if raw is not None:
+        fail("the doc-jargon hook has more than one files: key")
+    raw = match.group(1)
+
+if raw is None:
+    fail("no files: key under the doc-jargon hook in .pre-commit-config.yaml")
+
+# Only a single-line quoted or plain scalar is understood. Anything else is a
+# shape this parser does not implement, and guessing is how a filter becomes an
+# empty alternative that matches every path.
+text = raw.strip()
+if not text:
+    fail("the doc-jargon files: value is empty; only a single-line quoted or plain scalar is supported")
+if text[0] in "|>":
+    fail(
+        "the doc-jargon files: value is a block scalar (starts with %r); only a "
+        "single-line quoted or plain scalar is supported" % text[0]
+    )
+if text[0] in "[]{}&*!%@`":
+    fail(
+        "the doc-jargon files: value starts with %r (a YAML collection, anchor, "
+        "tag or directive); only a single-line quoted or plain scalar is supported" % text[0]
+    )
+
+if text[0] in "'\"":
+    quote = text[0]
+    end = text.find(quote, 1)
+    if end < 0:
+        fail("the doc-jargon files: value opens a quote it does not close on the same line")
+    tail = text[end + 1:].strip()
+    if tail and not tail.startswith("#"):
+        fail("the doc-jargon files: value has %r after its closing quote" % tail)
+    pattern = text[1:end].replace(quote * 2, quote)
+else:
+    pattern = re.split(r"\s+#", text, maxsplit=1)[0].strip()
+if not pattern:
+    fail("the doc-jargon files: value is empty once unquoted")
+
 try:
     rx = re.compile(pattern)
 except re.error as exc:
-    sys.exit("doc-jargon self-test FAILED (the files: filter is not a valid regex: %s)" % exc)
+    fail("the doc-jargon files: value does not compile as a regex: %s" % exc)
+
+# A filter that accepts everything checks nothing, and a misread value is
+# exactly what produces one, so both of these are failures rather than passes.
+if rx.search("") is not None:
+    fail("the doc-jargon files: filter '%s' matches the empty string, so it accepts every path" % pattern)
+if rx.search("zz/none.txt") is not None:
+    fail(
+        "the doc-jargon files: filter '%s' matches an unrelated path like zz/none.txt, "
+        "so it accepts paths this scope does not cover" % pattern
+    )
+
 missing = [path for path in paths if rx.search(path) is None]
 for path in missing:
     print(
@@ -268,7 +341,7 @@ for path in missing:
 sys.exit(1 if missing else 0)
 PY
   then
-    echo "doc-jargon self-test FAILED (the pre-commit doc-jargon files: filter skips a scope path)" >&2
+    echo "doc-jargon self-test FAILED (cannot read the doc-jargon files: filter, or it does not cover the scope)" >&2
     exit 2
   fi
 
