@@ -437,10 +437,9 @@ test-gcp-vm-basic: build ## Test GCP VM basic (all-in-one pattern)
 test-gcp-vm-full: build ## Test GCP VM full (split pattern + Filestore + Memorystore)
 	@echo "==> Testing gcp-vm-full scenario..."
 	@SUFFIX=$(SCENARIO_SUFFIX); \
-	  if command -v shasum >/dev/null 2>&1; then HASHER=shasum; \
+	  if command -v shasum >/dev/null 2>&1; then HASHER="shasum -a 1"; \
 	  elif command -v sha1sum >/dev/null 2>&1; then HASHER=sha1sum; \
-	  elif command -v cksum >/dev/null 2>&1; then HASHER=cksum; \
-	  else echo "error: could not derive a per-run prefix: need shasum, sha1sum or cksum on PATH" >&2; exit 1; fi; \
+	  else echo "error: could not derive a per-run prefix: need shasum or sha1sum on PATH" >&2; exit 1; fi; \
 	  HASHOUT=$$(printf '%s' "$$SUFFIX" | $$HASHER) || { echo "error: $$HASHER failed while deriving a per-run prefix" >&2; exit 1; }; \
 	  HASH=$$(printf '%s' "$$HASHOUT" | cut -d' ' -f1 | cut -c1-8); \
 	  case "$$HASH" in ""|*[!0-9a-f]*) echo "error: $$HASHER gave no usable hash for the per-run prefix" >&2; exit 1;; esac; \
@@ -460,10 +459,9 @@ apply-gcp-vm-basic: build ## Apply GCP VM basic only (override SUFFIX=<id> to pa
 # the suffix> to stay under the cloud-name length limit. apply and destroy
 # derive it the same way, so a pair addresses the resources it created.
 define gcp_vm_full_prefix
-  if command -v shasum >/dev/null 2>&1; then HASHER=shasum; \
+  if command -v shasum >/dev/null 2>&1; then HASHER="shasum -a 1"; \
   elif command -v sha1sum >/dev/null 2>&1; then HASHER=sha1sum; \
-  elif command -v cksum >/dev/null 2>&1; then HASHER=cksum; \
-  else echo "error: could not derive a per-run prefix: need shasum, sha1sum or cksum on PATH" >&2; exit 1; fi; \
+  else echo "error: could not derive a per-run prefix: need shasum or sha1sum on PATH" >&2; exit 1; fi; \
   HASHOUT=$$(printf '%s' "$(SUFFIX)" | $$HASHER) || { echo "error: $$HASHER failed while deriving a per-run prefix" >&2; exit 1; }; \
   HASH=$$(printf '%s' "$$HASHOUT" | cut -d' ' -f1 | cut -c1-8); \
   case "$$HASH" in ""|*[!0-9a-f]*) echo "error: $$HASHER gave no usable hash for the per-run prefix" >&2; exit 1;; esac; \
@@ -636,10 +634,8 @@ define require_semver_version
 		echo "ERROR: VERSION is required. Usage: make $(1) VERSION=0.1.0"; \
 		exit 1; \
 	fi
-	@case "$(VERSION)" in \
-		[0-9]*.[0-9]*.[0-9]*) ;; \
-		*) echo "ERROR: VERSION must look like a semantic version, e.g. 0.2.0 (got: $(VERSION))"; exit 1 ;; \
-	esac
+	@printf '%s' "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?([+][0-9A-Za-z.-]+)?$$' || { \
+		echo "ERROR: VERSION must look like a semantic version, e.g. 0.2.0 (got: $(VERSION))"; exit 1; }
 endef
 
 # ============================================================================
