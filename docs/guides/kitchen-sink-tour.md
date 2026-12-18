@@ -9,11 +9,13 @@ description: |-
 
 [`examples/kitchen-sink`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/kitchen-sink)
 wires a representative subset of this provider's resources and data sources into one configuration.
-It covers a running `anyscale_service` and `anyscale_cloud_iam_mapping`;
-`anyscale_system_cluster` and org-wide pieces (`anyscale_iam_organization_user`, user groups, role bindings) are off by default behind
-variables. It leaves out `anyscale_scheduler_config`, `anyscale_organization_default_cloud` and the
+It covers a running `anyscale_service`, `anyscale_cloud_iam_mapping` and an `anyscale_warm_pool`;
+`anyscale_system_cluster`, the `anyscale_scheduler_config` data source and org-wide pieces
+(`anyscale_iam_organization_user`, user groups, role bindings) are off by default behind variables.
+It leaves out the `anyscale_scheduler_config` resource, `anyscale_organization_default_cloud` and the
 deprecated access model that only an unconverted organization uses (`anyscale_cloud_access`,
-`anyscale_organization_user_role`) because they are org-wide or deprecated; see the example's README for each reason.
+`anyscale_organization_user_role`) because they are org-wide or deprecated; see the example's README
+for each reason.
 It's not a getting-started example - if you haven't yet, read [Create a VM
 cloud](./create-a-vm-cloud.md) or [Create a Kubernetes cloud](./create-a-kubernetes-cloud.md)
 first. This guide is a tour of what kitchen-sink demonstrates and why, for when you're ready to see
@@ -125,8 +127,11 @@ away from a 404.
   existing member (a new address gets a real invitation); see
   [`organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/blob/main/examples/resources/organization_user_workflow/main.tf)
   for the invite -> adopt flow.
-- **Most data sources**, in one file, including the two zero-argument connection-level singletons,
-  `anyscale_user` and `anyscale_organization`, which depend on nothing else in the config.
+- **Warm pools** - `anyscale_warm_pool` on Cloud A's VM deployment, named by `cc_a_default`'s
+  worker group. A pool holds no hosts until a node that names it ends, so an unused one adds no
+  spend. See the [Compute Config guide](./compute-config.md#warm-pools).
+- **Most data sources**, in one file, including the zero-argument connection-level singletons such
+  as `anyscale_user` and `anyscale_organization`, which depend on nothing else in the config.
 - **The `anyscale_iam_organization_invitation` resource is opt-in**: set `invite_email` to actually send
   one. A fresh `terraform apply` with it unset creates zero instances.
 

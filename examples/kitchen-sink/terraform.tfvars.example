@@ -57,3 +57,6 @@ customer_ingress_cidr_ranges = "203.0.113.0/24,198.51.100.42/32"
 
 # --- System Cluster: destroying the cloud terminates it; see README.md ----------------------------
 # enable_system_cluster = true
+
+# --- Anyscale Scheduler config: read-only; the read fails until the org has applied one -----------
+# read_scheduler_config = true

@@ -89,11 +89,14 @@ implicit extra one.
 ## What is included, gated, and excluded
 
 **Included.** Every resource in [What this creates](#what-this-creates) that is not marked opt-in
-applies by default; on top of those, Cloud B also gets:
+applies by default; on top of those, the extras below also apply:
 
 - `anyscale_runtime_env_package` packages `./app`, and `anyscale_service` runs it as a Ray Serve
   hello-world on the built image. Apply waits for `RUNNING`; destroy terminates the service.
 - `anyscale_cloud_iam_mapping` maps jobs and services to Cloud B's own node role (a no-op at runtime).
+- `anyscale_warm_pool` on Cloud A's VM deployment keeps idle worker hosts for reuse, and
+  `cc_a_default`'s worker group names it in `warm_pool`. Nothing is pre-warmed, and `cc_a_default`
+  never launches, so the pool holds no hosts and adds no spend.
 - Data source `anyscale_cloud_iam_mapping`; `anyscale_system_cluster` is gated (below).
 
 **Gated (zero instances unless you set the variable):**
@@ -101,6 +104,7 @@ applies by default; on top of those, Cloud B also gets:
 | Variable | Enables | Needs |
 | --- | --- | --- |
 | `enable_system_cluster` | `anyscale_system_cluster` (Cloud B) and its data source | Nothing extra. Destroying the cloud terminates the System Cluster; destroying only `anyscale_system_cluster` does not stop it |
+| `read_scheduler_config` | Data source `anyscale_scheduler_config` | An organization with the Scheduler enabled that has applied a config; the read fails otherwise |
 | `invite_email` | `anyscale_iam_organization_invitation` | An address you own or control - it receives a real invitation |
 | `org_user_email` | `anyscale_iam_organization_user`, and its data source's `.member` lookup. That data source's `.self` lookup is ungated - it always reads the identity running Terraform | An existing member's email (a non-member gets a real invitation) |
 | `enable_user_groups` | `anyscale_iam_user_group`, `anyscale_iam_user_group_members`, and the `anyscale_iam_user_group` / `anyscale_iam_user_groups` data sources | User groups enabled for your org (org-wide objects behind a feature flag). `user_group_member_emails` sets the membership, and each email must be an accepted org member |
@@ -111,16 +115,16 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 
 **Excluded (never declared here):**
 
-- `anyscale_scheduler_config` - the resource is an org-wide singleton with no delete, so destroy
-  cannot undo it; the data source reads that same config, which this example never applies.
+- `anyscale_scheduler_config` resource (its data source is gated above) - an org-wide singleton
+  with no delete; destroy cannot undo it.
 - `anyscale_organization_default_cloud` - an org-wide setting the API cannot clear.
-- `anyscale_warm_pool` - a beta feature that only does anything once a compute config's node group
-  names the pool in its `warm_pool` attribute; the compute configs here use plain `worker_nodes`
-  without one.
 - `anyscale_cloud_access`, `anyscale_organization_user_role`, and `anyscale_cloud.auto_add_user` - the
   deprecated access resources and attributes.
-- Ephemeral `anyscale_service_credentials` - not covered here: nothing in this configuration
-  consumes an ephemeral value at apply time; see [its own example](../ephemeral-resources/anyscale_service_credentials/).
+- Ephemeral `anyscale_service_credentials` - an example teaches, it does not test: an apply-time check
+  would need `curl` in a copied config and fail until the service is ready. Terraform itself never
+  writes an ephemeral resource's values to state or plan, and its acceptance tests check that the
+  returned token is correct and authenticates against a real service; see
+  [its own example](../ephemeral-resources/anyscale_service_credentials/).
 
 ## Before you apply
 
@@ -183,17 +187,17 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 
 ## The one Terraform gotcha this example exists to show
 
-Every singular data source below (`anyscale_cloud.lookup_a`, `anyscale_compute_config.lookup`, etc.)
-looks up the resource created earlier in this same configuration **by referencing that resource's
-own attribute** - e.g. `name = anyscale_cloud.a.name` - not by repeating the same literal string in
-both places. That attribute reference is what gives Terraform a dependency edge: it defers the data
-source read until after the resource exists. Hardcode the same name in both blocks instead and
-there's no such edge - on a first apply, Terraform is free to read the data source before the
-resource is created, and the lookup 404s. The same rule is why `cc_a_eks` references
-`anyscale_cloud_resource.a_eks.name` instead of a literal string for `cloud_resource`: without that
-reference, Terraform has no reason to wait for `a_eks` to exist first. See the comment at the top
-of `data_sources.tf` for the list-lookup equivalent (`depends_on`, since there's no attribute to
-reference).
+The singular data sources below that look up a resource this configuration created - for example
+`anyscale_cloud.lookup_a` and `anyscale_compute_config.lookup` - do it **by referencing that
+resource's own attribute**, such as `name = anyscale_cloud.a.name`, not by repeating the same
+literal string in both places. That attribute reference is what gives Terraform a dependency edge:
+it defers the data source read until after the resource exists. Hardcode the same name in both
+blocks instead and there's no such edge - on a first apply, Terraform is free to read the data
+source before the resource is created, and the lookup 404s. The same rule is why `cc_a_eks`
+references `anyscale_cloud_resource.a_eks.name` instead of a literal string for `cloud_resource`:
+without that reference, Terraform has no reason to wait for `a_eks` to exist first. See the comment
+at the top of `data_sources.tf` for the list-lookup equivalent (`depends_on`, since there's no
+attribute to reference).
 
 ## Usage
 

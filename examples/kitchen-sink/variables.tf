@@ -141,3 +141,9 @@ variable "enable_system_cluster" {
   type        = bool
   default     = false
 }
+
+variable "read_scheduler_config" {
+  description = "Read the organization's active Anyscale Scheduler config with the anyscale_scheduler_config data source. Off by default: the read fails when the organization has never applied a config or has the Scheduler disabled."
+  type        = bool
+  default     = false
+}

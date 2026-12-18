@@ -20,6 +20,9 @@ resource "anyscale_compute_config" "cc_a_default" {
       instance_type = var.worker_instance_type
       min_nodes     = 0
       max_nodes     = 5
+      # Hosts ending in this group are kept in the pool for reuse. Only this compute config names a
+      # pool: cc_b backs the running hello service, whose worker hosts would then be kept.
+      warm_pool = anyscale_warm_pool.a_workers.name
     }
   ]
 

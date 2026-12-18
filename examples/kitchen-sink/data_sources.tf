@@ -140,3 +140,11 @@ data "anyscale_iam_role_binding" "project_b" {
 
   depends_on = [anyscale_iam_role_grant.member_project_reader]
 }
+
+# --- anyscale_scheduler_config data source (gated by read_scheduler_config) ----------------------
+# An organization has at most one active config, so this one takes no arguments and has no plural
+# variant. The read is safe, but it errors when the organization has never applied a config or has
+# the Scheduler disabled, so it stays off by default.
+data "anyscale_scheduler_config" "current" {
+  count = var.read_scheduler_config ? 1 : 0
+}

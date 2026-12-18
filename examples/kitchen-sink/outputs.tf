@@ -174,3 +174,8 @@ output "org_user_base_role" {
   value       = var.org_user_email != "" ? data.anyscale_iam_organization_user.member[0].base_role : null
   description = "Base role of the org_user_email member. Null unless org_user_email is set."
 }
+
+output "scheduler_config_version" {
+  value       = var.read_scheduler_config ? data.anyscale_scheduler_config.current[0].version : null
+  description = "Version of the organization's active Anyscale Scheduler config. Null unless read_scheduler_config is set."
+}
