@@ -38,16 +38,18 @@ func TestMain(m *testing.M) {
 	resource.TestMain(m)
 }
 
-// labelTestTraffic appends acctest or sweeper to TF_APPEND_USER_AGENT. The
-// in-process provider and GetTestClient both read that variable when building
-// their User-Agent, so every request this process makes is identifiable as
-// test traffic. An existing value is kept.
+// labelTestTraffic puts acctest or sweeper at the front of TF_APPEND_USER_AGENT.
+// The in-process provider and GetTestClient both read that variable when
+// building their User-Agent, so every request this process makes is
+// identifiable as test traffic. It goes first, not last: the provider caps the
+// appended text, so a long inherited value truncated from the end would
+// otherwise cut the label off and make this traffic anonymous again.
 func labelTestTraffic(sweep bool) {
 	label := "acctest"
 	if sweep {
 		label = "sweeper"
 	}
-	_ = os.Setenv("TF_APPEND_USER_AGENT", strings.TrimSpace(os.Getenv("TF_APPEND_USER_AGENT")+" "+label))
+	_ = os.Setenv("TF_APPEND_USER_AGENT", strings.TrimSpace(label+" "+os.Getenv("TF_APPEND_USER_AGENT")))
 }
 
 // isSweepDryRun reports whether ANYSCALE_SWEEP_DRY_RUN is set. Every sweeper's

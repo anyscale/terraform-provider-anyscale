@@ -74,8 +74,9 @@ EOF
 export TF_CLI_CONFIG_FILE=$tf_config
 export TF_IN_AUTOMATION=1
 # Label this run's provider traffic: Core passes this through to the plugin's
-# User-Agent.
-export TF_APPEND_USER_AGENT="${TF_APPEND_USER_AGENT:+$TF_APPEND_USER_AGENT }scenario-test"
+# User-Agent. First, not last, so the provider's length cap can never truncate
+# the label away.
+export TF_APPEND_USER_AGENT="scenario-test${TF_APPEND_USER_AGENT:+ $TF_APPEND_USER_AGENT}"
 
 destroyed=0
 # Set before the first step that can fail, so the EXIT trap can always remove them. imports.tf

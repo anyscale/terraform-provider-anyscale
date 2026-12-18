@@ -23,8 +23,8 @@ func TestLabelTestTraffic(t *testing.T) {
 	}{
 		{name: "unset becomes acctest", sweep: false, initial: "", want: "acctest"},
 		{name: "sweep becomes sweeper", sweep: true, initial: "", want: "sweeper"},
-		{name: "an existing value is kept", sweep: false, initial: "x", want: "x acctest"},
-		{name: "a sweep keeps an existing value", sweep: true, initial: "x", want: "x sweeper"},
+		{name: "the label goes before an existing value", sweep: false, initial: "x", want: "acctest x"},
+		{name: "a sweep puts its label first too", sweep: true, initial: "x", want: "sweeper x"},
 	}
 
 	for _, tc := range cases {
@@ -63,7 +63,39 @@ func TestGetTestClientUserAgentLabelled(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	if !strings.HasSuffix(gotUA, " acctest") {
+	if !strings.Contains(gotUA, " acctest") {
 		t.Errorf("User-Agent = %q, want TestMain's %q label appended", gotUA, "acctest")
+	}
+}
+
+// The provider caps the appended text, so the label has to sit before any
+// inherited value: a 256-byte inherited value truncated from the end used to
+// push the label past the cut and make this traffic anonymous again.
+func TestGetTestClientUserAgentLabelled_SurvivesLongInheritedValue(t *testing.T) {
+	isolateCredentialResolutionEnv(t)
+
+	var gotUA string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUA = r.Header.Get("User-Agent")
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+	t.Setenv("ANYSCALE_API_URL", srv.URL)
+	t.Setenv("TF_APPEND_USER_AGENT", strings.Repeat("x", 256))
+	labelTestTraffic(false)
+
+	client, err := GetTestClient()
+	if err != nil {
+		t.Fatalf("GetTestClient: %v", err)
+	}
+	resp, err := client.DoRequest(context.Background(), http.MethodGet, "/api/v2/userinfo", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	if !strings.Contains(gotUA, " acctest") {
+		t.Errorf("User-Agent = %q, want the acctest label to survive the length cap", gotUA)
 	}
 }
