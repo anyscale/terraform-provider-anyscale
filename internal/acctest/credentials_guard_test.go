@@ -33,6 +33,6 @@ func TestGetTestClientRefusesLocalCredentialsWithoutOptIn(t *testing.T) {
 		t.Fatalf("GetTestClient with opt-in: %v", err)
 	}
 	if client.Token != "decoy-file-token" {
-		t.Errorf("token = %q, want the file's token once opted in", client.Token)
+		t.Errorf("token length = %d, want the decoy file token once opted in", len(client.Token))
 	}
 }

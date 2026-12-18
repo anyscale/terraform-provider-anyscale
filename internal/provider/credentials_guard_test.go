@@ -26,6 +26,14 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 	}
 	clearResolutionEnv := func(t *testing.T) {
 		t.Helper()
+		// Clear ANYSCALE_TOKEN__<NAME> variables too: one inherited from the
+		// runner would otherwise override the decoy token after opt-in.
+		for _, entry := range os.Environ() {
+			name, _, _ := strings.Cut(entry, "=")
+			if strings.HasPrefix(name, profileTokenEnvVarPrefix) {
+				t.Setenv(name, "")
+			}
+		}
 		for _, k := range []string{
 			"ANYSCALE_CLI_TOKEN", profileEnvVar, "ANYSCALE_HOST", "ANYSCALE_API_URL", "ANYSCALE_API_HOST",
 			realCredentialsOptInEnv,
@@ -69,7 +77,7 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 			t.Fatalf("ResolveCredentials with opt-in: %v", err)
 		}
 		if token != "decoy-file-token" {
-			t.Errorf("token = %q, want the file's token once opted in", token)
+			t.Errorf("token length = %d, want the decoy file token once opted in", len(token))
 		}
 	})
 
@@ -100,7 +108,7 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 			t.Fatalf("ResolveCredentials with opt-in: %v", err)
 		}
 		if token != "decoy-profile-token" {
-			t.Errorf("token = %q, want the profile token once opted in", token)
+			t.Errorf("token length = %d, want the decoy profile token once opted in", len(token))
 		}
 	})
 
@@ -115,7 +123,7 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 			t.Fatalf("ResolveCredentials with explicit env token: %v", err)
 		}
 		if token != "explicit-env-token" {
-			t.Errorf("token = %q, want the explicit env token", token)
+			t.Errorf("token length = %d, want the explicit env token", len(token))
 		}
 	})
 
@@ -133,7 +141,45 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 			t.Fatalf("ResolveCredentials with explicit profile env token: %v", err)
 		}
 		if token != "explicit-profile-env-token" {
-			t.Errorf("token = %q, want the explicit profile env token", token)
+			t.Errorf("token length = %d, want the explicit profile env token", len(token))
+		}
+	})
+
+	t.Run("custom environment profile env token refused host file", func(t *testing.T) {
+		clearResolutionEnv(t)
+		home := os.Getenv("HOME")
+		writeGuardFile(t, home, ".anyscale/config.yaml", "profiles:\n  mock:\n    environment: mock-local\n")
+		path := writeGuardFile(t, home, ".anyscale/tokens/mock.json",
+			`{"cli_token": "decoy-profile-token", "host": "https://mock.example"}`)
+		t.Setenv(profileEnvVar, "mock")
+		t.Setenv(profileTokenEnvVar("mock"), "explicit-profile-env-token")
+
+		_, _, err := ResolveCredentials(context.Background())
+		if err == nil {
+			t.Fatal("ResolveCredentials read the local profile token file without opt-in")
+		}
+		for _, want := range []string{"ANYSCALE_TEST_REAL_CREDENTIALS=1", "make testacc", path} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "does not exist") {
+			t.Errorf("error must say the file was refused, not missing, got: %s", err)
+		}
+		if strings.Contains(err.Error(), "decoy-profile-token") || strings.Contains(err.Error(), "explicit-profile-env-token") {
+			t.Errorf("error must not echo a token, got: %s", err)
+		}
+
+		t.Setenv(realCredentialsOptInEnv, "1")
+		token, apiURL, err := ResolveCredentials(context.Background())
+		if err != nil {
+			t.Fatalf("ResolveCredentials with opt-in: %v", err)
+		}
+		if token != "explicit-profile-env-token" {
+			t.Errorf("token length = %d, want the explicit profile env token", len(token))
+		}
+		if apiURL != "https://mock.example" {
+			t.Errorf("apiURL = %q, want the token file's host", apiURL)
 		}
 	})
 }

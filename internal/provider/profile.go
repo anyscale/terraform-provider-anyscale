@@ -112,6 +112,10 @@ type profileTokenFile struct {
 	Exists bool
 	Token  string
 	Host   string
+	// Refused reports that the file was not read because the test-binary
+	// guard refused it (see localCredentialFilesAllowed), so a missing-host
+	// error can name the opt-in instead of claiming the file does not exist.
+	Refused bool
 }
 
 // anyscaleHomePath returns a path under ~/.anyscale.
@@ -389,6 +393,9 @@ func profileHost(name, environment string, file profileTokenFile) (string, error
 	// Any other environment's host comes from the token file, so the file must
 	// exist even when the token itself came from the environment.
 	if !file.Exists {
+		if file.Refused {
+			return "", newProfileError("%v: refusing to read %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, file.Path, realCredentialsOptInEnv)
+		}
 		// The environment's own value is not repeated: it is free text from
 		// config.yaml, and a pasted token lands in that slot too. The built-in
 		// names are fixed strings, so they stand in for it.
@@ -603,9 +610,9 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 	if !localCredentialFilesAllowed() {
 		if os.Getenv(profileTokenEnvVar(name)) != "" {
 			// An explicit env token needs no local file (and for a built-in
-			// environment, neither does the host); report the file absent
-			// without reading it.
-			return profileTokenFile{Path: path}, nil
+			// environment, neither does the host); report it refused without
+			// reading it, so a custom environment can name the opt-in.
+			return profileTokenFile{Path: path, Refused: true}, nil
 		}
 		return profileTokenFile{}, newProfileError("%v: refusing to read %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, path, realCredentialsOptInEnv)
 	}
