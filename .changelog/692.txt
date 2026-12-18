@@ -1,4 +1,0 @@
-```
-release-note:added
-provider: Add a `profile` argument, and the ANYSCALE_PROFILE environment variable, to authenticate with a named Anyscale CLI profile, which supplies both the API token and the API host it belongs to.
-```
