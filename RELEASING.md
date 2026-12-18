@@ -85,6 +85,12 @@ unless HEAD is exactly that fetched tip. A stale local `main`, a release branch 
 `main`, and a branch carrying any extra commit are all refused, so the release PR holds the finalize
 commit and nothing else.
 
+A refusal means nothing was finalized or discarded and HEAD has not moved. A local `main` that is
+behind fast-forwards with `git pull --ff-only origin main`; a `main` with commits of its own, or a
+release branch with any, keeps them. Save what is there on another branch first (for example
+`git branch <name>-keep HEAD`) before bringing `main` to the tip or recreating the release branch at
+`origin/main`.
+
 `DRY_RUN=1` runs everything except the push and `gh pr create`, and says so — it is for checking the
 finalized `CHANGELOG.md` before opening a real release PR. It leaves the finalize commit on the
 release branch and stops there (the `main` shape does not switch back on a dry run), so delete that

@@ -759,13 +759,17 @@ changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage
 	origin_main=$$(git rev-parse refs/remotes/origin/main); \
 	if [ "$$head_sha" != "$$origin_main" ]; then \
 		echo "ERROR: HEAD ($$head_sha) is not the freshly fetched origin/main tip ($$origin_main)."; \
-		echo "       The release PR must hold the finalize commit and nothing else, so nothing was finalized."; \
+		echo "       The release PR must hold the finalize commit and nothing else, so nothing was finalized"; \
+		echo "       and nothing was discarded: HEAD has not moved."; \
 		if [ "$$create_branch" = 1 ]; then \
-			echo "       Update main first: git pull --ff-only origin main"; \
+			echo "       main is either behind origin/main or carries commits that are not on it."; \
+			echo "       Bring it to the tip without dropping anything, then retry."; \
 		else \
-			echo "       Recreate $$branch at origin/main in a fresh worktree, then retry:"; \
-			echo "       git fetch origin main && git worktree remove <dir> && git branch -f $$branch origin/main && git worktree add <dir> $$branch"; \
+			echo "       $$branch carries commits that are not on origin/main."; \
+			echo "       Keep them on another branch first, e.g. git branch <name>-keep HEAD, then"; \
+			echo "       recreate the release branch at origin/main and retry."; \
 		fi; \
+		echo "       See 'Finalize the changelog' in RELEASING.md."; \
 		exit 1; \
 	fi; \
 	if ! git diff --quiet || ! git diff --quiet --cached; then \
