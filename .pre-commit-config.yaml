@@ -50,11 +50,12 @@ repos:
         entry: .github/scripts/check-doc-jargon.sh
         language: system
         pass_filenames: false
-        # Needs Vale 3.32.0 (the script says so if it is missing or another
-        # version); CI is the backstop. It is not taken from vale-cli/vale's
-        # golang hook: pre-commit builds the pinned rev, but that binary reports
-        # "vale version master", which the exact-version check rejects.
-        files: '(^README\.md$|^templates/guides/|^docs/(index\.md|resources/|data-sources/|ephemeral-resources/)|^examples/.*\.md$|^\.vale\.ini$|^\.github/(styles/|scripts/check-doc-jargon\.sh$))'
+        # Needs Vale 3.32.0; a different version warns locally and CI is exact,
+        # and its pin, with the tarball's SHA-256, sits in ci.yml's Install Vale step.
+        # It is not taken from vale-cli/vale's golang hook: pre-commit builds the
+        # pinned rev, but that binary reports "vale version master", which CI's
+        # exact check rejects.
+        files: '(\.md$|^\.vale\.ini$|^\.github/(styles/|vale-annotations\.tmpl$|scripts/check-doc-jargon\.sh$))'
       - id: agent-names
         name: no agent or shard names in files
         entry: .github/scripts/check-agent-names.sh
