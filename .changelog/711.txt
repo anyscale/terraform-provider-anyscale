@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: The `anyscale_service_credentials` example now shows a command that calls the service with the fetched token, passed through a provisioner's environment so the token is never stored.
+```
