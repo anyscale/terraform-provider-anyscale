@@ -16,11 +16,6 @@ simplest possible AWS VM path (a single `anyscale_cloud` resource, no split patt
 see [aws-vm-basic](../aws-vm-basic/); for the same pattern and feature set on GCP instead of AWS,
 see [gcp-vm](../gcp-vm/).
 
-**A naming heads-up before you run anything:** this directory is `examples/aws-vm`, but the repo's
-Makefile and test matrix call this scenario **`full`**, not `aws-vm` - there is no `make
-test-aws-vm` target. See [Running the example](#running-the-example) below for the real target
-names.
-
 ## What this creates
 
 - A VPC, public subnets (`172.24.0.0/16` across three `/24`s by default), and a security group
@@ -54,12 +49,10 @@ names.
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- AWS credentials with permission to create VPCs, IAM roles, and S3 buckets - and, if you turn on
-  the feature toggles, EFS file systems and MemoryDB clusters too
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs AWS
+credentials with permission to create VPCs, IAM roles, and S3 buckets - and, if you turn on the
+feature toggles, EFS file systems and MemoryDB clusters too.
 
 `aws_region` and `customer_ingress_cidr_ranges` both
 have no default and must be supplied - copy [`terraform.tfvars.example`](./terraform.tfvars.example)
@@ -67,42 +60,14 @@ to `terraform.tfvars` (already gitignored) and edit it, or pass them with `-var`
 
 ## Running the example
 
-```bash
-cd examples/aws-vm
-terraform init
-terraform plan
-terraform apply
-```
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), and run
+`terraform destroy` when you are done. A plain `terraform apply` uses this example's own defaults -
+EFS and MemoryDB stay off (`enable_efs = false`, `enable_memorydb = false`) unless you set them
+yourself.
 
-A plain `terraform apply` above uses this example's own defaults - EFS and MemoryDB stay off
-(`enable_efs = false`, `enable_memorydb = false`) unless you set them yourself.
-
-**The Makefile calls this scenario `full`, not `aws-vm`.** The real wrapper target is:
-
-```bash
-make test-aws-vm-full
-```
-
-Unlike the `-basic` wrapper (which only overrides `cloud_name`), the `test-aws-vm-full` wrapper
-also switches both feature toggles on and moves to an alternate VPC CIDR, so a default run of this
-target exercises the full EFS + MemoryDB path, not just the minimal split-pattern shape:
-`enable_efs=true`, `enable_memorydb=true`, `vpc_cidr_block=172.27.0.0/16`,
-`vpc_public_subnets=["172.27.21.0/24","172.27.22.0/24","172.27.23.0/24"]`, on top of the unique
-`cloud_name`/`common_prefix` every wrapper applies.
-
-If you only need one half of the cycle (for example, debugging a failed apply without
-re-destroying working resources), use the paired targets directly with a shared `SUFFIX` - these
-carry the same EFS/MemoryDB/VPC overrides as `test-aws-vm-full` above:
-
-```bash
-make apply-aws-vm-full SUFFIX=dev1
-# ... inspect, iterate ...
-make destroy-aws-vm-full SUFFIX=dev1
-```
-
-Real AWS costs apply for as long as resources stay up. With the toggles on (the Makefile default),
-that includes the MemoryDB cluster and EFS file system themselves, not just the VPC/NAT/S3
-infrastructure a plain `terraform apply` creates.
+Real AWS costs apply for as long as resources stay up. With the toggles on, that includes the
+MemoryDB cluster and EFS file system themselves, not just the VPC/NAT/S3 infrastructure a plain
+`terraform apply` creates.
 
 ## Key variables
 
@@ -147,13 +112,7 @@ if the module's current release has genuinely diverged from what this example ex
 
 **`efs_id` or `memorydb_cluster_id` output as `null`** - expected unless you explicitly set
 `enable_efs = true` / `enable_memorydb = true`. Both default to `false`, so a plain `terraform
-apply` (as opposed to `make test-aws-vm-full`, which turns both on) creates neither resource, and
-both outputs stay `null` by design, not by error.
-
-**`make test-aws-vm`, `make apply-aws-vm`, or `make destroy-aws-vm` - "No rule to make target"** -
-those targets don't exist. This scenario is named `full` in the Makefile, not `aws-vm` - use `make
-test-aws-vm-full`, `make apply-aws-vm-full SUFFIX=<id>`, and `make destroy-aws-vm-full SUFFIX=<id>`
-instead (see [Running the example](#running-the-example)).
+apply` creates neither resource, and both outputs stay `null` by design, not by error.
 
 **Don't set `compute_stack` on `anyscale_cloud.primary` too** - an empty cloud in the
 multi-resource pattern derives its compute stack from whichever `anyscale_cloud_resource` ends up

@@ -77,8 +77,7 @@ func newBuildlessSweepServer(t *testing.T, candidate provider.ApplicationTemplat
 		}
 	}))
 
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-sweep-buildless")
+	pointTestClientAt(t, server.URL, "fake-token-sweep-buildless")
 	t.Setenv("ANYSCALE_SWEEP_DRY_RUN", "")
 	t.Setenv("ANYSCALE_SWEEP_MIN_AGE", "")
 

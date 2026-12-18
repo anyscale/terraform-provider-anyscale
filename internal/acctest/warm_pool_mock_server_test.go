@@ -55,7 +55,7 @@ func newWarmPoolMockServer(t *testing.T) *warmPoolMockServer {
 }
 
 func (m *warmPoolMockServer) providerBlock() string {
-	return fmt.Sprintf("\nprovider \"anyscale\" {\n  api_url = %q\n  token   = \"mock-token\"\n}\n", m.URL)
+	return testAccProviderBlock(m.URL)
 }
 
 func (m *warmPoolMockServer) takeCalls() []string {
@@ -96,18 +96,6 @@ func (m *warmPoolMockServer) poolID(name string) string {
 	return id
 }
 
-func (m *warmPoolMockServer) reply(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if body != nil {
-		_ = json.NewEncoder(w).Encode(body)
-	}
-}
-
-func (m *warmPoolMockServer) fail(w http.ResponseWriter, status int, detail string) {
-	m.reply(w, status, map[string]any{"error": map[string]any{"detail": detail}})
-}
-
 func (m *warmPoolMockServer) poolJSON(p map[string]any) map[string]any {
 	out := map[string]any{}
 	for k, v := range p {
@@ -127,7 +115,7 @@ func (m *warmPoolMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
 	case path == base+"/warm_pool_cloud_resources" && r.Method == http.MethodGet:
-		m.reply(w, http.StatusOK, map[string]any{"results": []any{
+		writeMockJSON(w, http.StatusOK, map[string]any{"results": []any{
 			map[string]any{"id": m.resourceID, "name": m.resourceName, "unsupported_reason": nil},
 		}, "metadata": map[string]any{"total_is_lower_bound": false}})
 	case path == base+"/warm_pools" && r.Method == http.MethodPost:
@@ -136,10 +124,10 @@ func (m *warmPoolMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.Unmarshal(body, &req)
 		name, _ := req["name"].(string)
 		if _, taken := m.pools[name]; taken {
-			m.fail(w, http.StatusConflict, fmt.Sprintf("Cloud %s already has a warm pool named %q.", m.cloudID, name))
+			writeMockFail(w, http.StatusConflict, fmt.Sprintf("Cloud %s already has a warm pool named %q.", m.cloudID, name))
 			return
 		}
-		m.reply(w, http.StatusCreated, map[string]any{"result": m.poolJSON(m.insert(name, req))})
+		writeMockJSON(w, http.StatusCreated, map[string]any{"result": m.poolJSON(m.insert(name, req))})
 	case strings.HasPrefix(path, base+"/warm_pools/"):
 		name := strings.TrimPrefix(path, base+"/warm_pools/")
 		pool, ok := m.pools[name]
@@ -153,40 +141,40 @@ func (m *warmPoolMockServer) serve(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if !ok {
-				m.fail(w, http.StatusNotFound, fmt.Sprintf("Cloud %s has no warm pool named %q.", m.cloudID, name))
+				writeMockFail(w, http.StatusNotFound, fmt.Sprintf("Cloud %s has no warm pool named %q.", m.cloudID, name))
 				return
 			}
-			m.reply(w, http.StatusOK, map[string]any{"result": m.poolJSON(pool)})
+			writeMockJSON(w, http.StatusOK, map[string]any{"result": m.poolJSON(pool)})
 		case http.MethodPut:
 			m.calls = append(m.calls, "PUT")
 			var req map[string]any
 			_ = json.Unmarshal(body, &req)
 			if _, named := req["name"]; named {
-				m.reply(w, http.StatusUnprocessableEntity, map[string]any{"detail": []any{map[string]any{
+				writeMockJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": []any{map[string]any{
 					"type": "extra_forbidden", "loc": []any{"body", "name"}, "msg": "Extra inputs are not permitted"}}})
 				return
 			}
 			if !ok {
-				m.reply(w, http.StatusOK, map[string]any{"result": m.poolJSON(m.insert(name, req))})
+				writeMockJSON(w, http.StatusOK, map[string]any{"result": m.poolJSON(m.insert(name, req))})
 				return
 			}
 			for _, k := range []string{"instance_type", "market"} {
 				if req[k] != pool[k] {
-					m.fail(w, http.StatusConflict, fmt.Sprintf("Warm pool %q exists with other values for %s. Only the idle timeout and max host age can change.", name, k))
+					writeMockFail(w, http.StatusConflict, fmt.Sprintf("Warm pool %q exists with other values for %s. Only the idle timeout and max host age can change.", name, k))
 					return
 				}
 			}
 			if cr, set := req["cloud_resource"].(string); set && cr != m.resourceID && cr != m.resourceName {
-				m.fail(w, http.StatusConflict, fmt.Sprintf("Warm pool %q exists with other values for cloud_resource.", name))
+				writeMockFail(w, http.StatusConflict, fmt.Sprintf("Warm pool %q exists with other values for cloud_resource.", name))
 				return
 			}
 			pool["idle_timeout_seconds"] = req["idle_timeout_seconds"]
 			pool["max_host_age_seconds"] = req["max_host_age_seconds"]
-			m.reply(w, http.StatusOK, map[string]any{"result": m.poolJSON(pool)})
+			writeMockJSON(w, http.StatusOK, map[string]any{"result": m.poolJSON(pool)})
 		case http.MethodDelete:
 			m.calls = append(m.calls, "DELETE")
 			if !ok {
-				m.fail(w, http.StatusNotFound, fmt.Sprintf("Cloud %s has no warm pool named %q.", m.cloudID, name))
+				writeMockFail(w, http.StatusNotFound, fmt.Sprintf("Cloud %s has no warm pool named %q.", m.cloudID, name))
 				return
 			}
 			delete(m.pools, name)
@@ -194,7 +182,7 @@ func (m *warmPoolMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		m.t.Errorf("mock: unexpected request %s %s", r.Method, r.URL.String())
-		m.fail(w, http.StatusNotFound, "Not Found")
+		writeMockFail(w, http.StatusNotFound, "Not Found")
 	}
 }
 

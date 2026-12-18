@@ -437,9 +437,10 @@ test-gcp-vm-basic: build ## Test GCP VM basic (all-in-one pattern)
 test-gcp-vm-full: build ## Test GCP VM full (split pattern + Filestore + Memorystore)
 	@echo "==> Testing gcp-vm-full scenario..."
 	@SUFFIX=$(SCENARIO_SUFFIX); \
-	  if command -v shasum >/dev/null 2>&1; then HASHER="shasum -a 1"; \
+	  if command -v shasum >/dev/null 2>&1; then HASHER=shasum; \
 	  elif command -v sha1sum >/dev/null 2>&1; then HASHER=sha1sum; \
-	  else echo "error: could not derive a per-run prefix: need shasum or sha1sum on PATH" >&2; exit 1; fi; \
+	  elif command -v cksum >/dev/null 2>&1; then HASHER=cksum; \
+	  else echo "error: could not derive a per-run prefix: need shasum, sha1sum or cksum on PATH" >&2; exit 1; fi; \
 	  HASHOUT=$$(printf '%s' "$$SUFFIX" | $$HASHER) || { echo "error: $$HASHER failed while deriving a per-run prefix" >&2; exit 1; }; \
 	  HASH=$$(printf '%s' "$$HASHOUT" | cut -d' ' -f1 | cut -c1-8); \
 	  case "$$HASH" in ""|*[!0-9a-f]*) echo "error: $$HASHER gave no usable hash for the per-run prefix" >&2; exit 1;; esac; \

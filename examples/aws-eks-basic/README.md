@@ -87,11 +87,9 @@ example doesn't handle that automatically.
 
 ## Prerequisites
 
-- Terraform >= 1.10
-- AWS credentials with permission to create VPCs, EKS clusters, IAM roles, and S3 buckets
-- Anyscale credentials - either:
-  - `export ANYSCALE_CLI_TOKEN="your-token"`, or
-  - `~/.anyscale/credentials.json` (same format `anyscale login` produces)
+See [Prerequisites and run steps](../README.md#prerequisites-and-run-steps) for the Terraform
+version, Anyscale credentials and the standard run commands. This example additionally needs AWS
+credentials with permission to create VPCs, EKS clusters, IAM roles, and S3 buckets.
 
 Unlike the AWS VM examples, you do **not** need `anyscale_org_id` or `anyscale_external_id`
 here. Those exist to build an AWS IAM trust policy for VM clouds; K8S clouds authenticate
@@ -151,13 +149,7 @@ terraform apply
 terraform apply -var install_gateway_resources=true
 ```
 
-Or use the repo's Makefile wrapper, which pulls the chart if it is missing, runs both applies with
-a unique `cloud_name` suffix, checks that the plan is empty before and after re-importing the
-cloud, destroys, and confirms the cloud is gone, with a cleanup trap if any step fails:
-
-```bash
-make test-aws-eks-basic
-```
+Run `terraform destroy` when you are done.
 
 Expect the full first apply (cluster + all node groups + Envoy Gateway) to take **15-25
 minutes**, and plan on roughly **112 resources** being created; the second apply (Gateway objects
@@ -165,15 +157,6 @@ minutes**, and plan on roughly **112 resources** being created; the second apply
 up: the EKS control plane bills hourly, and the `default` node group runs 2x `t3.medium` on
 demand out of the box. The CPU and GPU node groups all default to `desired_size = 0`, so you
 won't pay for that capacity until something scales them up.
-
-If you only need one half of the cycle (for example, debugging a failed apply without
-re-destroying working resources), use the paired targets directly with a shared `SUFFIX`:
-
-```bash
-make apply-aws-eks-basic SUFFIX=dev1
-# ... inspect, iterate ...
-make destroy-aws-eks-basic SUFFIX=dev1
-```
 
 ## Key variables
 

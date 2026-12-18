@@ -114,8 +114,7 @@ func TestRegistryCheckDestroy_BuildlessTemplate_ArchivedSucceeds(t *testing.T) {
 		})
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-checkdestroy-buildless-archived")
+	pointTestClientAt(t, server.URL, "fake-token-checkdestroy-buildless-archived")
 
 	checkFn := NewAPIArchivedDestroyCheck(
 		"anyscale_container_image_registry",
@@ -146,8 +145,7 @@ func TestRegistryCheckDestroy_BuildlessTemplate_GoneSucceeds(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-checkdestroy-buildless-gone")
+	pointTestClientAt(t, server.URL, "fake-token-checkdestroy-buildless-gone")
 
 	checkFn := NewAPIArchivedDestroyCheck(
 		"anyscale_container_image_registry",
@@ -179,8 +177,7 @@ func TestRegistryCheckDestroy_EmptyKeyAttributeFailsInsteadOfSkipping(t *testing
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"id": templateID}})
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-checkdestroy-buildless-wouldleak")
+	pointTestClientAt(t, server.URL, "fake-token-checkdestroy-buildless-wouldleak")
 
 	wrongKeyCheckFn := NewAPIArchivedDestroyCheckByAttr(
 		"anyscale_container_image_registry", "build_id",
@@ -232,8 +229,7 @@ func TestRegistryCheckDestroy_KeyingOnRemovedClusterEnvironmentIDFails(t *testin
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-checkdestroy-v1c-wouldskip")
+	pointTestClientAt(t, server.URL, "fake-token-checkdestroy-v1c-wouldskip")
 
 	state := buildlessRegistryState(templateID)
 
@@ -287,8 +283,7 @@ func TestCheckDestroy_UnverifiableResponsesFail(t *testing.T) {
 			} else {
 				defer server.Close()
 			}
-			t.Setenv("ANYSCALE_API_URL", server.URL)
-			t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-checkdestroy-unverifiable")
+			pointTestClientAt(t, server.URL, "fake-token-checkdestroy-unverifiable")
 
 			check := newAPIDestroyCheckImplWithTimeout("anyscale_project", "", "/api/v2/projects/%s", "", 0)
 			err := check(projectState("prj_unverifiable"))
@@ -329,8 +324,7 @@ func TestCheckDestroy_403(t *testing.T) {
 				_, _ = fmt.Fprint(w, `{"error": {"detail": "Permission denied"}}`)
 			}))
 			defer server.Close()
-			t.Setenv("ANYSCALE_API_URL", server.URL)
-			t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-checkdestroy-403")
+			pointTestClientAt(t, server.URL, "fake-token-checkdestroy-403")
 
 			state := &terraform.State{Modules: []*terraform.ModuleState{{
 				Path: []string{"root"},

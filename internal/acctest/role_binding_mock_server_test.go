@@ -154,12 +154,7 @@ func newRoleBindingMockServer(t *testing.T) *roleBindingMockServer {
 }
 
 func (m *roleBindingMockServer) providerBlock() string {
-	return fmt.Sprintf(`
-provider "anyscale" {
-  api_url = %q
-  token   = "mock-token"
-}
-`, m.URL)
+	return testAccProviderBlock(m.URL)
 }
 
 func (m *roleBindingMockServer) setFlagOff(off bool) {
@@ -323,11 +318,7 @@ func (m *roleBindingMockServer) bindingCount() int {
 }
 
 func (m *roleBindingMockServer) takeWrites() []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	w := m.writes
-	m.writes = nil
-	return w
+	return takeWrites(&m.mu, &m.writes)
 }
 
 func roleBindingMockID(n int) string {
@@ -379,25 +370,13 @@ func (r *roleBindingMockRole) json(withPerms bool) map[string]any {
 	return out
 }
 
-func (m *roleBindingMockServer) reply(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if body != nil {
-		_ = json.NewEncoder(w).Encode(body)
-	}
-}
-
-func (m *roleBindingMockServer) fail(w http.ResponseWriter, status int, detail string) {
-	m.reply(w, status, map[string]any{"error": map[string]any{"detail": detail}})
-}
-
 // page slices items by the request's offset paging.
 func (m *roleBindingMockServer) page(w http.ResponseWriter, r *http.Request, items []map[string]any) {
 	count := 10
 	if c := r.URL.Query().Get("count"); c != "" {
 		n, err := strconv.Atoi(c)
 		if err != nil || n < 0 || n > 50 {
-			m.fail(w, http.StatusUnprocessableEntity, "count must be between 0 and 50")
+			writeMockFail(w, http.StatusUnprocessableEntity, "count must be between 0 and 50")
 			return
 		}
 		count = n
@@ -414,7 +393,7 @@ func (m *roleBindingMockServer) page(w http.ResponseWriter, r *http.Request, ite
 	if end < len(items) {
 		next = strconv.Itoa(end)
 	}
-	m.reply(w, http.StatusOK, map[string]any{
+	writeMockJSON(w, http.StatusOK, map[string]any{
 		"results":  items[offset:end],
 		"metadata": map[string]any{"total": len(items), "next_paging_token": next},
 	})
@@ -445,27 +424,27 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 				if status == 0 {
 					status = http.StatusNotFound
 				}
-				m.fail(w, status, "not found")
+				writeMockFail(w, status, "not found")
 				return
 			}
-			m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id}})
+			writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id}})
 			return
 		}
 	}
 	const rbBase, rolesBase = "/api/v2/role_bindings", "/api/v2/roles"
 	if !strings.HasPrefix(path, rbBase) && !strings.HasPrefix(path, rolesBase) {
 		m.t.Errorf("mock: unexpected route %s %s", r.Method, r.URL.Path)
-		m.fail(w, http.StatusNotFound, "unexpected route")
+		writeMockFail(w, http.StatusNotFound, "unexpected route")
 		return
 	}
 	if m.flagOff {
-		m.fail(w, http.StatusNotFound, "Not found.")
+		writeMockFail(w, http.StatusNotFound, "Not found.")
 		return
 	}
 
 	if path == rolesBase && r.Method == http.MethodGet {
 		if m.rolesStatus != 0 {
-			m.fail(w, m.rolesStatus, "mock roles failure")
+			writeMockFail(w, m.rolesStatus, "mock roles failure")
 			return
 		}
 		m.serveRoles(w, r)
@@ -473,14 +452,14 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(path, rolesBase+"/") {
 		m.t.Errorf("mock: GET /roles/{id} cannot fetch a built-in promoted elsewhere; use the ?ids= listing")
-		m.fail(w, http.StatusNotFound, "Role not found.")
+		writeMockFail(w, http.StatusNotFound, "Role not found.")
 		return
 	}
 
 	// The conversion refusal is a router dependency on every role_bindings
 	// write, so it answers before the handler looks at the body.
 	if m.unconverted && strings.HasPrefix(path, rbBase) && r.Method != http.MethodGet {
-		m.fail(w, http.StatusConflict, roleBindingMockNotConvertedDetail)
+		writeMockFail(w, http.StatusConflict, roleBindingMockNotConvertedDetail)
 		return
 	}
 
@@ -491,7 +470,7 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	case len(rest) == 1 && rest[0] == "managed_resources" && r.Method == http.MethodGet:
 		// The provider probes GET /roles/?count=1 on a 404, not this route.
 		m.t.Errorf("mock: provider probed managed_resources; it should probe GET /roles/?count=1")
-		m.reply(w, http.StatusOK, map[string]any{"results": []any{}, "metadata": map[string]any{"total": 0, "next_paging_token": nil}})
+		writeMockJSON(w, http.StatusOK, map[string]any{"results": []any{}, "metadata": map[string]any{"total": 0, "next_paging_token": nil}})
 	case len(rest) == 3 && rest[0] == "principals" && r.Method == http.MethodGet:
 		if m.listingOverride(w, rest[1], rest[2]) {
 			return
@@ -499,11 +478,11 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		m.page(w, r, m.summaries("", "", rest[1], rest[2]))
 	case len(rest) == 5 && rest[2] == "principals" && r.Method == http.MethodGet:
 		if !validResourceType(rest[0]) || !validPrincipalType(rest[3]) {
-			m.fail(w, http.StatusUnprocessableEntity, "invalid path parameter")
+			writeMockFail(w, http.StatusUnprocessableEntity, "invalid path parameter")
 			return
 		}
 		if m.goneScopes[rest[0]+"/"+rest[1]] || m.noIAMScopes[rest[0]+"/"+rest[1]] {
-			m.fail(w, http.StatusForbidden, fmt.Sprintf("You do not manage IAM on %s '%s'.", rest[0], rest[1]))
+			writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You do not manage IAM on %s '%s'.", rest[0], rest[1]))
 			return
 		}
 		if m.listingOverride(w, rest[3], rest[4]) {
@@ -513,10 +492,10 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	case len(rest) == 1 && strings.HasPrefix(rest[0], "rb_") && r.Method == http.MethodGet:
 		b, ok := m.bindings[rest[0]]
 		if !ok {
-			m.fail(w, http.StatusForbidden, fmt.Sprintf("You may not read role binding '%s'.", rest[0]))
+			writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You may not read role binding '%s'.", rest[0]))
 			return
 		}
-		m.reply(w, http.StatusOK, map[string]any{"result": b.json()})
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": b.json()})
 	case len(rest) == 1 && strings.HasPrefix(rest[0], "rb_") && r.Method == http.MethodDelete:
 		b, ok := m.bindings[rest[0]]
 		denied := !ok || m.goneScopes[b.ResourceType+"/"+b.ResourceID] || m.noIAMScopes[b.ResourceType+"/"+b.ResourceID] || m.deleteMode == "denied"
@@ -530,35 +509,35 @@ func (m *roleBindingMockServer) serve(w http.ResponseWriter, r *http.Request) {
 			denied = true
 		}
 		if denied {
-			m.fail(w, http.StatusForbidden, fmt.Sprintf("You may not revoke role binding '%s'.", rest[0]))
+			writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You may not revoke role binding '%s'.", rest[0]))
 			return
 		}
 		if b.PrincipalType == "user" && b.PrincipalID == roleBindingMockCaller && !m.allowSelf {
-			m.fail(w, http.StatusForbidden, roleBindingMockSelfRevokeDetail)
+			writeMockFail(w, http.StatusForbidden, roleBindingMockSelfRevokeDetail)
 			return
 		}
 		if m.deleteMode == "admin_group" {
-			m.fail(w, http.StatusConflict, roleBindingMockAdminGroupRemovalDetail)
+			writeMockFail(w, http.StatusConflict, roleBindingMockAdminGroupRemovalDetail)
 			return
 		}
 		delete(m.bindings, rest[0])
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		m.t.Errorf("mock: unhandled role_bindings route %s %s", r.Method, r.URL.Path)
-		m.fail(w, http.StatusNotFound, "unhandled route")
+		writeMockFail(w, http.StatusNotFound, "unhandled route")
 	}
 }
 
 func (m *roleBindingMockServer) listingOverride(w http.ResponseWriter, principalType, principalID string) bool {
 	m.listings++
 	if m.listingStatus != 0 {
-		m.fail(w, m.listingStatus, "mock listing failure")
+		writeMockFail(w, m.listingStatus, "mock listing failure")
 		return true
 	}
 	if !m.groupGone404 || principalType != "user_group" || m.groups[principalID] {
 		return false
 	}
-	m.fail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", principalID))
+	writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", principalID))
 	return true
 }
 
@@ -568,10 +547,10 @@ func (m *roleBindingMockServer) listingOverride(w http.ResponseWriter, principal
 // same detail the write routes use.
 func (m *roleBindingMockServer) serveUserGroupRead(w http.ResponseWriter, id string) {
 	if m.groups[id] || m.invisibleGroups[id] {
-		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id, "name": "group_" + id}})
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id, "name": "group_" + id}})
 		return
 	}
-	m.fail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", id))
+	writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", id))
 }
 
 func validResourceType(s string) bool {
@@ -591,46 +570,46 @@ func (m *roleBindingMockServer) serveCreate(w http.ResponseWriter, body []byte) 
 		ResourceID    string `json:"resource_id"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil || !validPrincipalType(req.PrincipalType) || !validResourceType(req.ResourceType) || req.PrincipalID == "" || req.RoleID == "" || req.ResourceID == "" {
-		m.fail(w, http.StatusUnprocessableEntity, "invalid role binding request")
+		writeMockFail(w, http.StatusUnprocessableEntity, "invalid role binding request")
 		return
 	}
 	if m.goneScopes[req.ResourceType+"/"+req.ResourceID] {
-		m.fail(w, http.StatusForbidden, fmt.Sprintf("You do not manage IAM on %s '%s'.", req.ResourceType, req.ResourceID))
+		writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You do not manage IAM on %s '%s'.", req.ResourceType, req.ResourceID))
 		return
 	}
 	if m.createForbidden != "" {
-		m.fail(w, http.StatusForbidden, m.createForbidden)
+		writeMockFail(w, http.StatusForbidden, m.createForbidden)
 		return
 	}
 	if req.PrincipalType == "user_group" && !m.groups[req.PrincipalID] {
-		m.fail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", req.PrincipalID))
+		writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", req.PrincipalID))
 		return
 	}
 	if req.PrincipalType == "user" && req.PrincipalID == roleBindingMockCaller && !m.allowSelf {
-		m.fail(w, http.StatusForbidden, roleBindingMockSelfGrantDetail)
+		writeMockFail(w, http.StatusForbidden, roleBindingMockSelfGrantDetail)
 		return
 	}
 	role, ok := m.roles[req.RoleID]
 	if !ok {
-		m.fail(w, http.StatusNotFound, "Role not found.")
+		writeMockFail(w, http.StatusNotFound, "Role not found.")
 		return
 	}
 	if role.Archived {
-		m.fail(w, http.StatusConflict, "This role is archived and cannot be newly assigned.")
+		writeMockFail(w, http.StatusConflict, "This role is archived and cannot be newly assigned.")
 		return
 	}
 	if m.createConflict != "" {
-		m.fail(w, http.StatusConflict, m.createConflict)
+		writeMockFail(w, http.StatusConflict, m.createConflict)
 		return
 	}
 	for _, b := range m.bindings {
 		if b.PrincipalType == req.PrincipalType && b.PrincipalID == req.PrincipalID && b.RoleID == req.RoleID && b.ResourceType == req.ResourceType && b.ResourceID == req.ResourceID {
-			m.fail(w, http.StatusConflict, "The principal already holds this role on this resource.")
+			writeMockFail(w, http.StatusConflict, "The principal already holds this role on this resource.")
 			return
 		}
 	}
 	b := m.insert(req.PrincipalType, req.PrincipalID, req.RoleID, req.ResourceType, req.ResourceID)
-	m.reply(w, http.StatusCreated, map[string]any{"result": b.json()})
+	writeMockJSON(w, http.StatusCreated, map[string]any{"result": b.json()})
 }
 
 // summaries lists one principal's bindings, optionally within one scope,
@@ -658,7 +637,7 @@ func (m *roleBindingMockServer) serveRoles(w http.ResponseWriter, r *http.Reques
 	q := r.URL.Query()
 	ids := q["ids"]
 	if len(ids) > 50 {
-		m.fail(w, http.StatusBadRequest, "Ask for at most 50 ids at a time.")
+		writeMockFail(w, http.StatusBadRequest, "Ask for at most 50 ids at a time.")
 		return
 	}
 	name := strings.ToLower(q.Get("name"))
