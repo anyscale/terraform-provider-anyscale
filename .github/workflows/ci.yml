@@ -457,6 +457,12 @@ jobs:
 
       - name: Detect relevant diff
         id: diff
+        # A separate change adds a hook that pins this script's sha256
+        # (.claude/hooks/verify-release-gate.sh), with the check that the pin
+        # still matches. That change adds the hook's path here and its check to
+        # the steps below, in the same PR that creates the file: a trigger path
+        # naming a file that does not exist yet is dead config that reads like
+        # coverage.
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
@@ -530,7 +536,11 @@ jobs:
 
       - name: FAIL on tampered releases
         if: steps.diff.outputs.release-script == 'true'
-        # Seven cases (tampered SHA256SUMS, wrong key, extra primary key,
-        # pin-changed script copy, tampered archive, missing .sig, missing
-        # archive). Each must print FAIL and exit 1 for its stated reason.
+        # Thirteen cases, each asserted to print FAIL and exit 1 for its stated
+        # reason. Seven break the release (tampered SHA256SUMS, wrong key, extra
+        # primary key, pin-changed script copy, tampered archive, missing .sig,
+        # missing archive); the rest break what the script reads: another
+        # version's signed SUMS replayed under these names, three hostile file
+        # names in SUMS, a VALIDSIG line with no primary-key fingerprint, and a
+        # VERSION with a leading zero.
         run: .github/scripts/verify-release-cases.sh 0.48.0 "$RUNNER_TEMP/verify-release-cases"
