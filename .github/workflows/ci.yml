@@ -433,3 +433,104 @@ jobs:
         # docs-only diff, and records why.
         if: startsWith(matrix.shard, 'acctest-') && steps.diff-scope.outputs.requiresFullAcctest == 'false'
         run: echo "::notice::Acceptance tests skipped -- every changed file in this diff falls under the docs-only path list (docs/**, examples/**, **/*.md, .changelog/**, templates/**, .pre-commit-config.yaml; see this workflow's 'Detect docs-only diff' step). Required check still reports success. Full real-infra acctest coverage resumes on the next PR touching internal/**, main.go, go.mod/go.sum, tools/**, Makefile, or this file -- and also runs unconditionally every day via .github/workflows/scheduled-acctest.yml."
+
+  # Runs scripts/verify-release.sh on real releases and on tampered copies of
+  # them. The script is how an agent checks a release before trusting its
+  # signature, so a verifier that says PASS on a tampered release has to fail
+  # here instead of reassuring someone.
+  #
+  # A separate job rather than a lint-and-unit step: it downloads about 100 MB
+  # of release assets and depends on GitHub and the Terraform Registry being
+  # reachable, which an unrelated PR should neither pay for nor be blocked by.
+  # It runs when what it covers changes -- the script, its cases, this workflow,
+  # or the fingerprint it is pinned to -- and on any main push that changes one
+  # of those. A skipped run reports success.
+  verify-release-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Detect relevant diff
+        id: diff
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            release-script:
+              - 'scripts/verify-release.sh'
+              - '.github/scripts/verify-release-cases.sh'
+              - '.github/workflows/ci.yml'
+              - 'RELEASING.md'
+
+      - name: Not a release-verification change
+        if: steps.diff.outputs.release-script != 'true'
+        run: |
+          echo "::notice::Release-signature verification skipped: this diff does not touch scripts/verify-release.sh, .github/scripts/verify-release-cases.sh, this workflow, or RELEASING.md."
+
+      - name: Tools
+        if: steps.diff.outputs.release-script == 'true'
+        # The script pins PATH to the standard locations; say plainly when the
+        # runner is missing something rather than letting it look like a release
+        # that failed verification.
+        run: |
+          set -euo pipefail
+          for tool in curl jq gpg gpgv gpgconf shasum; do
+            command -v "$tool" > /dev/null || { echo "::error::$tool is missing on this runner"; exit 1; }
+          done
+          gpg --version | head -n 1
+          gpgv --version | head -n 1
+
+      - name: Script pin matches RELEASING.md
+        if: steps.diff.outputs.release-script == 'true'
+        # The script carries its own copy of the fingerprint so a tampered
+        # RELEASING.md cannot widen what it accepts; this is what keeps the two
+        # copies from drifting apart silently.
+        run: |
+          set -euo pipefail
+          pin=$(sed -n 's/^readonly PIN=\([0-9A-Fa-f]*\)$/\1/p' scripts/verify-release.sh)
+          if [ -z "$pin" ]; then
+            echo "::error::scripts/verify-release.sh has no readable PIN constant"
+            exit 1
+          fi
+          # RELEASING.md prints the fingerprint in groups of four. Require
+          # exactly one fingerprint-shaped string there, so a second one cannot
+          # make this comparison pass by luck.
+          mapfile -t doc < <(grep -oE '([0-9A-F]{4} ){9}[0-9A-F]{4}' RELEASING.md | tr -d ' ')
+          if [ "${#doc[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one fingerprint in RELEASING.md, found ${#doc[@]}"
+            exit 1
+          fi
+          echo "script:       $pin"
+          echo "RELEASING.md: ${doc[0]}"
+          if [ "$pin" != "${doc[0]}" ]; then
+            echo "::error::the script's pinned fingerprint and RELEASING.md disagree"
+            exit 1
+          fi
+
+      - name: PASS on real releases
+        if: steps.diff.outputs.release-script == 'true'
+        # Both releases are immutable, so 7/7 is a fixed fact: six archives plus
+        # the Registry manifest. The fingerprint is read from the script, which
+        # the previous step tied to RELEASING.md.
+        run: |
+          set -euo pipefail
+          pin=$(sed -n 's/^readonly PIN=\([0-9A-Fa-f]*\)$/\1/p' scripts/verify-release.sh)
+          for version in 0.48.0 0.47.1; do
+            out=$(scripts/verify-release.sh "$version")
+            printf '%s\n' "$out"
+            if [ "$out" != "PASS v$version: VALIDSIG $pin, 7/7 files match" ]; then
+              echo "::error::unexpected output verifying v$version"
+              exit 1
+            fi
+          done
+
+      - name: FAIL on tampered releases
+        if: steps.diff.outputs.release-script == 'true'
+        # Seven cases (tampered SHA256SUMS, wrong key, extra primary key,
+        # pin-changed script copy, tampered archive, missing .sig, missing
+        # archive). Each must print FAIL and exit 1 for its stated reason.
+        run: .github/scripts/verify-release-cases.sh 0.48.0 "$RUNNER_TEMP/verify-release-cases"
