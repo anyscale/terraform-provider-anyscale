@@ -49,10 +49,10 @@ func TestSweepOrgGuardRefusesWhenFixtureAbsent(t *testing.T) {
 			cloudsCalls.Add(1)
 			// Empty list: the pinned fixture cloud does not exist here.
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
+			_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
 		case r.URL.Path == "/api/v2/userinfo":
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"result":{"email":"nobody@example.com","organizations":[{"id":"org_x","name":"Definitely Not The Acctest Org"}]}}`)
+			_, _ = fmt.Fprint(w, `{"result":{"email":"nobody@example.com","organizations":[{"id":"org_x","name":"Definitely Not The Acctest Org"}]}}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

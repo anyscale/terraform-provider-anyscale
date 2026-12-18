@@ -573,24 +573,24 @@ func minus(a, b []string) []string {
 func runSpec(c config, m *Mapping, stdout io.Writer, stderr io.Writer) int {
 	raw, err := os.ReadFile(c.Spec)
 	if err != nil {
-		fmt.Fprintln(stderr, "error: reading spec:", err)
+		_, _ = fmt.Fprintln(stderr, "error: reading spec:", err)
 		return 1
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		fmt.Fprintln(stderr, "error: parsing spec:", err)
+		_, _ = fmt.Fprintln(stderr, "error: parsing spec:", err)
 		return 1
 	}
 	// Fail closed before the diff and the write: a document without paths, or one that projects to
 	// nothing, would report every field as removed and overwrite the baseline.
 	if paths, ok := doc["paths"].(map[string]any); !ok || len(paths) == 0 {
-		fmt.Fprintln(stderr, "error: spec has no paths object (is this an OpenAPI document?); baseline left untouched")
+		_, _ = fmt.Fprintln(stderr, "error: spec has no paths object (is this an OpenAPI document?); baseline left untouched")
 		return 1
 	}
 	cur := projectSpec(doc, m)
 	cur.SHA = shortSHA(raw)
 	if len(cur.Ops) == 0 {
-		fmt.Fprintln(stderr, "error: spec has no operations inside the provider's surface; baseline left untouched")
+		_, _ = fmt.Fprintln(stderr, "error: spec has no operations inside the provider's surface; baseline left untouched")
 		return 1
 	}
 	statePath := filepath.Join(c.State, "spec-projection.json")
@@ -599,32 +599,32 @@ func runSpec(c config, m *Mapping, stdout io.Writer, stderr io.Writer) int {
 	case rerr == nil:
 		var prev specProjection
 		if err := json.Unmarshal(prevRaw, &prev); err != nil {
-			fmt.Fprintln(stderr, "error: parsing", statePath+":", err)
+			_, _ = fmt.Fprintln(stderr, "error: parsing", statePath+":", err)
 			return 1
 		}
 		baseline := prev.SHA
 		if baseline == "" {
 			baseline = "-"
 		}
-		fmt.Fprintf(stdout, "specfile\t%s\t%s\t%s\n", filepath.Base(c.Spec), cur.SHA, baseline)
+		_, _ = fmt.Fprintf(stdout, "specfile\t%s\t%s\t%s\n", filepath.Base(c.Spec), cur.SHA, baseline)
 		for _, r := range diffProjections(prev, cur) {
-			fmt.Fprintln(stdout, r)
+			_, _ = fmt.Fprintln(stdout, r)
 		}
 	case os.IsNotExist(rerr):
-		fmt.Fprintf(stdout, "specfile\t%s\t%s\t-\n", filepath.Base(c.Spec), cur.SHA)
-		fmt.Fprintln(stderr, "no baseline spec projection: recording", len(cur.Ops), "operations")
+		_, _ = fmt.Fprintf(stdout, "specfile\t%s\t%s\t-\n", filepath.Base(c.Spec), cur.SHA)
+		_, _ = fmt.Fprintln(stderr, "no baseline spec projection: recording", len(cur.Ops), "operations")
 	default:
-		fmt.Fprintln(stderr, "error: reading", statePath+":", rerr)
+		_, _ = fmt.Fprintln(stderr, "error: reading", statePath+":", rerr)
 		return 1
 	}
 	if !c.DryRun {
 		b, err := json.MarshalIndent(cur, "", "  ")
 		if err != nil {
-			fmt.Fprintln(stderr, "error: encoding projection:", err)
+			_, _ = fmt.Fprintln(stderr, "error: encoding projection:", err)
 			return 1
 		}
 		if err := writeAtomic(statePath, append(b, '\n')); err != nil {
-			fmt.Fprintln(stderr, "error: writing spec-projection.json:", err)
+			_, _ = fmt.Fprintln(stderr, "error: writing spec-projection.json:", err)
 			return 1
 		}
 	}

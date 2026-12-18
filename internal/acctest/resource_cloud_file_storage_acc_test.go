@@ -314,7 +314,7 @@ resource "anyscale_cloud" "test" {
 		if err != nil {
 			return fmt.Errorf("GET /resources: %w", err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		raw, err := io.ReadAll(resp.Body)
 		if err != nil {
 			return fmt.Errorf("reading /resources response: %w", err)
@@ -422,7 +422,7 @@ resource "anyscale_cloud" "test" {
 		if err != nil {
 			return fmt.Errorf("GET /resources: %w", err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		raw, err := io.ReadAll(resp.Body)
 		if err != nil {
 			return fmt.Errorf("reading /resources response: %w", err)
