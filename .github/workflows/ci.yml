@@ -112,6 +112,17 @@ jobs:
         # ships; no credentials and no network.
         run: bash .github/scripts/release-gate_test.sh
 
+      - name: Verify-release hook table test
+        if: matrix.shard == 'lint-and-unit'
+        # The table test drives .claude/hooks/verify-release-gate.sh with fixture
+        # tool input, so a change to the hook's matching, or a change to
+        # scripts/verify-release.sh that is not matched by a new PIN_SHA256,
+        # fails here instead of silently locking agents out of the script. The
+        # PASS rows copy the real script into a fixture and expect an allow, so
+        # they also catch a stale pin. Needs jq, perl and shasum, which the
+        # ubuntu image ships; no credentials and no network.
+        run: bash .github/scripts/verify-release-gate_test.sh
+
       - name: Mechanical checks
         if: matrix.shard == 'lint-and-unit'
         # The same scripts the pre-commit hooks run, so a contributor without
@@ -457,25 +468,24 @@ jobs:
 
       - name: Detect relevant diff
         id: diff
-        # A separate change adds a hook that pins this script's sha256
-        # (.claude/hooks/verify-release-gate.sh), with the check that the pin
-        # still matches. That change adds the hook's path here and its check to
-        # the steps below, in the same PR that creates the file: a trigger path
-        # naming a file that does not exist yet is dead config that reads like
-        # coverage.
+        # .claude/hooks/verify-release-gate.sh pins this script's sha256 so an
+        # agent runs only the reviewed copy. It is a trigger path here because a
+        # change to either side has to keep that pin honest, and the drift check
+        # below is what makes a mismatch fail loudly.
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             release-script:
               - 'scripts/verify-release.sh'
               - '.github/scripts/verify-release-cases.sh'
+              - '.claude/hooks/verify-release-gate.sh'
               - '.github/workflows/ci.yml'
               - 'RELEASING.md'
 
       - name: Not a release-verification change
         if: steps.diff.outputs.release-script != 'true'
         run: |
-          echo "::notice::Release-signature verification skipped: this diff does not touch scripts/verify-release.sh, .github/scripts/verify-release-cases.sh, this workflow, or RELEASING.md."
+          echo "::notice::Release-signature verification skipped: this diff does not touch scripts/verify-release.sh, .github/scripts/verify-release-cases.sh, .claude/hooks/verify-release-gate.sh, this workflow, or RELEASING.md."
 
       - name: Tools
         if: steps.diff.outputs.release-script == 'true'
@@ -514,6 +524,27 @@ jobs:
           echo "RELEASING.md: ${doc[0]}"
           if [ "$pin" != "${doc[0]}" ]; then
             echo "::error::the script's pinned fingerprint and RELEASING.md disagree"
+            exit 1
+          fi
+
+      - name: Hook pin matches the script
+        if: steps.diff.outputs.release-script == 'true'
+        # The hook lets an agent run the script only when its bytes are the
+        # reviewed ones, and records that as a sha256. A script change without a
+        # matching PIN_SHA256 update would silently lock agents out, so this
+        # fails loudly here until both are changed in one PR.
+        run: |
+          set -euo pipefail
+          want=$(shasum -a 256 scripts/verify-release.sh | awk '{print $1}')
+          got=$(sed -n 's/^readonly PIN_SHA256=\([0-9a-f]\{64\}\)$/\1/p' .claude/hooks/verify-release-gate.sh)
+          if [ -z "$got" ]; then
+            echo "::error::.claude/hooks/verify-release-gate.sh has no readable PIN_SHA256 constant"
+            exit 1
+          fi
+          echo "script: $want"
+          echo "hook:   $got"
+          if [ "$want" != "$got" ]; then
+            echo "::error::the hook's PIN_SHA256 does not match scripts/verify-release.sh; change both in one PR"
             exit 1
           fi
 
