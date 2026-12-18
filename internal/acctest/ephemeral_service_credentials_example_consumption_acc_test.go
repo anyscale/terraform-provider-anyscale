@@ -62,7 +62,7 @@ resource "terraform_data" "call_service" {
 //
 //   - the token arrives in the provisioner's environment non-empty, and authenticates a request to
 //     the service wherever the runner has a network path to it
-//   - neither the token's value nor the name auth_token reaches the state file or a re-plan
+//   - neither the token's value nor an auth_token field reaches the state file or a re-plan
 //   - the service, its compute config and the throwaway project are gone afterwards
 //
 // Run it with:
@@ -118,8 +118,9 @@ func TestAccServiceCredentialsEphemeralResource_ExampleConsumption(t *testing.T)
 		t.Fatalf("terraform apply failed, so nothing below was proved: %v\n%s", err, out)
 	}
 
-	// The consumer's proof: the token it received was non-empty, and the service answered a request
-	// carrying it with 200. The token is never printed; the file holding it is removed here.
+	// The consumer's proof: the token it received was non-empty. What the service said to the request
+	// it made with that token is reported below. The token is never printed; the file holding it is
+	// removed here.
 	resultPath := filepath.Join(workDir, "credentials-smoke.out")
 	defer func() { _ = os.Remove(resultPath) }()
 	result, err := os.ReadFile(resultPath)
