@@ -1,4 +1,4 @@
 ```
 release-note:changed
-provider: Reword the `api_url` description to state the full precedence order (`api_url`, then `ANYSCALE_API_URL`, `ANYSCALE_API_HOST`, `ANYSCALE_HOST`, then the default), that an empty value counts as unset, and that a host that disagrees with the profile host is an error (no behavior change, docs only).
+provider: Reword the `api_url` description: the first non-empty of `api_url`, `ANYSCALE_API_URL`, `ANYSCALE_API_HOST` and `ANYSCALE_HOST` is used and must agree with a selected profile's host; otherwise the selected profile's host is used, otherwise the default console URL. An empty value counts as unset (no behavior change, docs only).
 ```
