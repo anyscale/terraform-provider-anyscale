@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: The examples README is now a one-line-per-example table with shared prerequisites and run steps, and the scenario READMEs point there; the consolidated examples/data-sources example files that the Registry does not publish are removed.
+```
