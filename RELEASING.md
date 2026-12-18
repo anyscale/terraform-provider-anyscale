@@ -46,9 +46,11 @@ already in `.changelog/`; the release just consolidates them.
 ## Cutting a release
 
 ### 0. Preconditions
-- A checkout of `main`, up to date, with a clean working tree. Step 1 needs that checkout; step 2 can
-  run from it too, or from a throwaway worktree detached at the `origin/main` tip (see
-  [step 2](#2-tag-the-release)).
+- A checkout of `main`, up to date, with a clean working tree — or, when `main` is checked out
+  somewhere else (an isolated agent worktree cannot check it out), a worktree already on
+  `changelog/vx.y.z` cut from the current `origin/main` (see [step 1](#1-finalize-the-changelog-via-a-reviewed-pr)).
+  Step 2 can run from that checkout too, or from a throwaway worktree detached at the `origin/main`
+  tip (see [step 2](#2-tag-the-release)).
 - Everything you intend to ship has merged, and each user-facing PR left a `.changelog/<PR#>.txt`
   fragment (enforced by `changelog-gate` — see below).
 - Optional local confidence check of the release machinery (CI also does this on every PR, see
@@ -65,6 +67,24 @@ make changelog-release VERSION=x.y.z
 This folds every pending fragment into a dated `## [x.y.z]` section in `CHANGELOG.md`, deletes the
 consumed fragments, commits to a `changelog/vx.y.z` branch, and opens a PR. It refuses to run unless
 you are on `main` with a clean tree and a semver-shaped `VERSION`.
+
+When `main` is checked out elsewhere, run it from the release branch instead — an isolated agent
+worktree cannot check `main` out, and `git checkout -b` is blocked there:
+```bash
+git fetch origin main
+git branch changelog/vx.y.z origin/main
+git worktree add ../tfp-changelog changelog/vx.y.z
+cd ../tfp-changelog
+make changelog-release VERSION=x.y.z
+```
+In that shape it is already on the release branch, so it skips creating it and leaves HEAD there.
+It fetches `origin/main` itself and refuses unless the branch's merge-base with that fetched tip is
+the tip, so a branch cut from an older `main` cannot finalize a changelog off a stale base. Commits
+already on the branch stay in the PR.
+
+`DRY_RUN=1` runs everything except the push and `gh pr create`, and says so, for checking the
+finalized `CHANGELOG.md` before opening a real release PR; delete the local branch it leaves behind
+when you are done looking.
 
 Review the PR like any other change and merge it. Because the entries were each reviewed as their
 own fragment PR, this review is mostly a sanity check on grouping/wording. See

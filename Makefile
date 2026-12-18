@@ -708,37 +708,82 @@ endef
 # whoever happens to have an admin bypass.
 
 .PHONY: changelog-release
-# Target-specific variable, not a plain shell `branch=...` capture: each
-# recipe line below runs in its OWN subshell (Make's default, no .ONESHELL),
-# so a shell variable set on one line is gone by the next. $(START_BRANCH)
-# is evaluated once by Make itself and textually substituted into every
-# line that references it, surviving across all of them - confirmed live
-# during the v0.1.2 release, where the plain-shell-variable version failed
-# the final `git checkout "$$branch"` with an empty pathspec (cosmetic only:
-# it ran after the finalize/branch/push/PR steps, which had already
-# succeeded, so it never blocked an actual release).
+# Two shapes are accepted, both with every check intact:
+#
+#   - HEAD on main: the original path. It creates changelog/vX.Y.Z, then
+#     returns to main at the end.
+#   - HEAD already on changelog/vX.Y.Z, which is what an isolated worktree
+#     looks like while main is checked out in the primary checkout (a worktree
+#     cannot check main out, and `git checkout -b` is blocked there by the
+#     same rule that protects the worktree). It skips both checkouts and
+#     leaves HEAD on the branch. That shape is accepted only while the
+#     branch's merge-base with the freshly fetched origin/main is that tip, so
+#     a branch built on an older main is refused rather than finalizing a
+#     changelog off a stale tip. Commits already on the branch are allowed and
+#     ride along in the release PR. The fetch uses an explicit refspec for
+#     the reason `make tag` gives below: a narrow remote.origin.fetch would
+#     leave origin/main stale and the merge-base check would pass against the
+#     wrong commit.
+#
+# There is deliberately no flag that skips a check. DRY_RUN=1 stops after the
+# commit, before the push and `gh pr create`, and says so; it is for checking
+# the finalized CHANGELOG.md, not for cutting a release.
+#
+# START_BRANCH is a target-specific variable rather than plain shell state
+# because the final `git checkout` in the main shape has to return to the
+# branch make started on, not to whatever the recipe leaves behind - the v0.1.2
+# release hit an empty-pathspec checkout when that value was a shell variable
+# set on an earlier recipe line (cosmetic only: every step before it had
+# already succeeded).
 changelog-release: START_BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage: make changelog-release VERSION=0.1.0)
 	$(call require_semver_version,changelog-release)
-	@if [ "$(START_BRANCH)" != "main" ]; then \
-		echo "ERROR: run 'make changelog-release' from main (currently on $(START_BRANCH))"; \
-		exit 1; \
-	fi
-	@if ! git diff --quiet || ! git diff --quiet --cached; then \
+	@set -e; \
+	branch="changelog/v$(VERSION)"; \
+	case "$(START_BRANCH)" in \
+		main) create_branch=1 ;; \
+		"$$branch") create_branch=0 ;; \
+		*) \
+			echo "ERROR: run 'make changelog-release' from main, or from a worktree already on $$branch (currently on $(START_BRANCH))."; \
+			echo "       To set that up while main is checked out elsewhere:"; \
+			echo "       git fetch origin main && git branch $$branch origin/main && git worktree add ../tfp-changelog $$branch"; \
+			exit 1 ;; \
+	esac; \
+	if [ "$$create_branch" = 0 ]; then \
+		git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main' || { \
+			echo "ERROR: 'git fetch origin main' failed, so $$branch cannot be confirmed to sit on origin/main."; \
+			echo "Nothing was finalized. Check network and credentials, then retry."; \
+			exit 1; \
+		}; \
+		base=$$(git merge-base HEAD refs/remotes/origin/main); \
+		origin_main=$$(git rev-parse refs/remotes/origin/main); \
+		if [ "$$base" != "$$origin_main" ]; then \
+			echo "ERROR: $$branch is not based on the up-to-date origin/main"; \
+			echo "       (merge-base $$base, origin/main $$origin_main). Nothing was finalized."; \
+			echo "       Rebase it onto origin/main, or delete and recreate it from origin/main, then retry."; \
+			exit 1; \
+		fi; \
+	fi; \
+	if ! git diff --quiet || ! git diff --quiet --cached; then \
 		echo "ERROR: working tree has uncommitted changes; commit or stash first"; \
 		exit 1; \
-	fi
-	@echo "==> Finalizing CHANGELOG.md for v$(VERSION)..."
-	go run ./tools/changelog-build -finalize $(VERSION)
-	git checkout -b "changelog/v$(VERSION)"
-	git add CHANGELOG.md .changelog
-	git commit -m "chore: finalize CHANGELOG.md for v$(VERSION)"
-	git push origin "changelog/v$(VERSION)"
+	fi; \
+	echo "==> Finalizing CHANGELOG.md for v$(VERSION)..."; \
+	go run ./tools/changelog-build -finalize $(VERSION); \
+	if [ "$$create_branch" = 1 ]; then git checkout -b "$$branch"; fi; \
+	git add CHANGELOG.md .changelog; \
+	git commit -m "chore: finalize CHANGELOG.md for v$(VERSION)"; \
+	if [ "$(DRY_RUN)" = "1" ]; then \
+		echo "==> DRY RUN: nothing pushed and no PR opened. $$branch holds the finalize commit;"; \
+		echo "    delete it once you are off that branch with: git branch -D $$branch"; \
+		exit 0; \
+	fi; \
+	git push origin "$$branch"; \
 	gh pr create --title "chore: finalize CHANGELOG.md for v$(VERSION)" \
 		--body "Mechanical: renames Unreleased to v$(VERSION) and dates it. Every entry in it already went through review as its own .changelog/ fragment PR; this just reorganizes them. Merge before running 'make tag VERSION=$(VERSION)'." \
-		--base main
-	git checkout "$(START_BRANCH)"
-	@echo "==> Get that PR reviewed and merged, THEN run: make tag VERSION=$(VERSION)"
+		--base main; \
+	if [ "$$create_branch" = 1 ]; then git checkout "$(START_BRANCH)"; fi; \
+	echo "==> Get that PR reviewed and merged, THEN run: make tag VERSION=$(VERSION)"
 
 .PHONY: tag
 # Runs from a checkout of `main` OR from a clean worktree at a detached HEAD
