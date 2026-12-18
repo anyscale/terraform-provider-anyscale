@@ -50,7 +50,8 @@
       "Bash(gh release view:*)",
       "Bash(gh release list:*)",
       "Bash(make tag:*)",
-      "Bash(TF_ACC=1 ANYSCALE_SWEEP_MIN_AGE=45m go test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=anyscale_service:*)"
+      "Bash(TF_ACC=1 ANYSCALE_SWEEP_MIN_AGE=45m go test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=anyscale_service:*)",
+      "Bash(scripts/verify-release.sh:*)"
     ],
     "deny" : [
       "Bash(terraform apply:*)",
@@ -80,6 +81,10 @@
           {
             "type" : "command",
             "command" : "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/release-gate.sh"
+          },
+          {
+            "type" : "command",
+            "command" : "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verify-release-gate.sh"
           }
         ]
       }
