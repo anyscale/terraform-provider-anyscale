@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Trim the compute config `flags`, `advanced_instance_config` and `memory` descriptions and link the guide from the nested flags fields; share one `service_observability_urls` text across the service resource and data sources, and shorten the provider `profile` description.
+```
