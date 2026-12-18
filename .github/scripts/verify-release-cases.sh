@@ -177,7 +177,7 @@ while read -r hash name _; do
   fetch "$REPLAY_URL/$name" "$dir/$name"
 done < "$dir/$SUMS"
 expect_fail replayed-sums "$WORK/anyscale.asc" "$dir" \
-  "lists terraform-provider-anyscale_${REPLAY}_[^ ]*, which is not an asset of v${VERSION}"
+  "$SUMS lists terraform-provider-anyscale_${REPLAY}_[^ ]*, which is not an asset of v${VERSION}"
 
 # 9-11. A hostile name in a tampered SUMS never reaches the file system: the
 # signature over SUMS is checked before the list is read, and the name rules
