@@ -341,7 +341,7 @@ for path in missing:
 sys.exit(1 if missing else 0)
 PY
   then
-    echo "doc-jargon self-test FAILED (cannot read the doc-jargon files: filter, or it does not cover the scope)" >&2
+    echo "doc-jargon self-test FAILED (the reason is on the line above)" >&2
     exit 2
   fi
 
