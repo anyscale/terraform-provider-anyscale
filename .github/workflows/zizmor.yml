@@ -45,6 +45,10 @@ jobs:
           pyflakes: false
 
       - name: Run zizmor
+        # Runs even when actionlint fails: the two checks are independent, and a
+        # failing actionlint step must not skip the existing zizmor scan. The
+        # job still fails if either step fails.
+        if: ${{ !cancelled() }}
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           version: v1.32.0
