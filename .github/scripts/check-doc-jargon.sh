@@ -22,7 +22,8 @@ if [[ "$got" != "vale version $VALE_VERSION" ]]; then
 fi
 
 # Every scope glob must be Markdown, so the pre-commit filter (\.md$) covers it.
-if grep '^\[' .vale.ini | tr -d '[]{}' | tr ',' '\n' | grep -v '\.md$'; then
+# Vale accepts a section header indented, so the match does too.
+if grep -E '^[[:space:]]*\[' .vale.ini | tr -d '[]{}' | tr ',' '\n' | grep -v '\.md$'; then
   echo "doc-jargon: a .vale.ini section names a non-Markdown path; widen the doc-jargon files: filter in .pre-commit-config.yaml" >&2
   exit 2
 fi
@@ -33,7 +34,9 @@ if [[ "${1:-}" == "--self-test" ]]; then
   cp .vale.ini "$tmp/" && mkdir "$tmp/.github" && cp -R .github/styles "$tmp/.github/"
   planted=(README.md templates/guides/p.md docs/index.md docs/resources/p.md docs/data-sources/p.md docs/ephemeral-resources/p.md examples/p/README.md)
   for f in "${planted[@]}"; do mkdir -p "$tmp/$(dirname "$f")"; echo 'a backend line' >"$tmp/$f"; done
-  out=$(cd "$tmp" && vale --config .vale.ini --output=line "${planted[@]}") && { echo "doc-jargon self-test FAILED: no error raised" >&2; exit 2; }
+  rc=0
+  out=$(cd "$tmp" && vale --config .vale.ini --output=line "${planted[@]}") || rc=$?
+  ((rc == 1)) || { echo "doc-jargon self-test FAILED: vale exited $rc, want 1 for alerts and no failure" >&2; exit 2; }
   for f in "${planted[@]}"; do
     grep -q "^$f:1:.*AnyscaleProvider.Backend" <<<"$out" || { echo "doc-jargon self-test FAILED: no error on $f" >&2; exit 2; }
   done
@@ -41,8 +44,10 @@ if [[ "${1:-}" == "--self-test" ]]; then
   exit 0
 fi
 
+list=$(mktemp) && trap 'rm -f "$list"' EXIT
+git ls-files -z '*.md' >"$list" || { echo "doc-jargon: git ls-files failed" >&2; exit 2; }
 files=()
-while IFS= read -r f; do files+=("$f"); done < <(git ls-files '*.md')
+while IFS= read -r -d '' f; do files+=("$f"); done <"$list"
 ((${#files[@]})) || { echo "doc-jargon: no tracked Markdown files" >&2; exit 2; }
 rc=0
 vale --config .vale.ini "${files[@]}" || rc=$?
