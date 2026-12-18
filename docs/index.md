@@ -107,6 +107,10 @@ block - see the [Compute Config resource page](resources/compute_config.md) for 
 
 Read requests (`GET`) to the Anyscale API retry up to 3 attempts on timeouts, connection errors, and HTTP 429/502/503/504, with backoff. Writes are never retried. A persistently failing read can therefore take about 3 minutes to report an error.
 
+## User agent
+
+Every request to the Anyscale API sends a `User-Agent` naming the provider, plugin framework and Terraform versions, for example `terraform-provider-anyscale/0.49.0 (terraform-plugin-framework/1.19.0; terraform/1.17.3)`. It carries no account or credential data. Set `TF_APPEND_USER_AGENT` to append your own text.
+
 ## Guides
 
 Getting Started:

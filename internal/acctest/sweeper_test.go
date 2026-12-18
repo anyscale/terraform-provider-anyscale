@@ -15,6 +15,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	// First statement, before the sweep-target org guard below: the guard makes
+	// its own API calls, and they must be labelled too.
+	labelTestTraffic(sweepRequested())
 	// Sweep-target org guard. Deliberately here rather than inside each
 	// sweeper's F: there are seven registered sweepers, and one added later
 	// would silently miss a per-sweeper check. The dry-run flag is the cautionary
@@ -33,6 +36,18 @@ func TestMain(m *testing.M) {
 		}
 	}
 	resource.TestMain(m)
+}
+
+// labelTestTraffic appends acctest or sweeper to TF_APPEND_USER_AGENT. The
+// in-process provider and GetTestClient both read that variable when building
+// their User-Agent, so every request this process makes is identifiable as
+// test traffic. An existing value is kept.
+func labelTestTraffic(sweep bool) {
+	label := "acctest"
+	if sweep {
+		label = "sweeper"
+	}
+	_ = os.Setenv("TF_APPEND_USER_AGENT", strings.TrimSpace(os.Getenv("TF_APPEND_USER_AGENT")+" "+label))
 }
 
 // isSweepDryRun reports whether ANYSCALE_SWEEP_DRY_RUN is set. Every sweeper's
