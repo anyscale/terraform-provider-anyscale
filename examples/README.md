@@ -128,16 +128,18 @@ in one apply.
 
 #### [`kitchen-sink`](./kitchen-sink/)
 
-Comprehensive, multi-cloud build exercising every resource and data source this provider
-registers - including multiple-resources-on-one-cloud and mixed VM+K8s coverage. Two
+A multi-cloud build that wires most of this provider's resources and data sources into one
+applyable configuration, including multiple-resources-on-one-cloud and mixed VM+K8s coverage. Two
 Anyscale Clouds share one AWS VPC and one EKS cluster, built fresh via modules: Cloud A is a
 BYOC/multi-resource cloud carrying both a VM `anyscale_cloud_resource` and a K8S (EKS) `anyscale_cloud_resource`;
 Cloud B is a simpler all-in-one VM cloud. Compute configs (including one that targets the EKS
-deployment specifically via `cloud_resource`), container images, and two projects sit on top, and
-all 13 registered data sources - `anyscale_cloud`, `anyscale_clouds`, `anyscale_compute_config`,
-`anyscale_container_image`, `anyscale_container_images`, `anyscale_project`, `anyscale_projects`,
-`anyscale_user`, `anyscale_organization`, `anyscale_iam_organization_user`, `anyscale_iam_organization_users`,
-`anyscale_services`, `anyscale_service` - read back what those resources just created.
+deployment specifically via `cloud_resource`), container images, projects and a running Ray Serve
+service sit on top, and data sources read back what those resources just created.
+
+Some resources change org-wide IAM state - invitations, org membership, user groups, role bindings -
+and the System Cluster starts a real instance; all of them apply zero instances unless you set a
+variable. A few more are left out of the configuration entirely. The
+[kitchen-sink README](./kitchen-sink/README.md) lists both groups and why.
 
 > [!WARNING]
 > Building fresh via modules means this apply creates a real VPC and a real EKS cluster, not just
@@ -145,12 +147,13 @@ all 13 registered data sources - `anyscale_cloud`, `anyscale_clouds`, `anyscale_
 > examples in this directory. See the [kitchen-sink README](./kitchen-sink/README.md) before
 > running it.
 
-**Use this when**: You want to see the whole provider surface working together, mixing a VM and a
-K8s compute stack on one cloud, or a create-then-read-back pattern for a resource/data-source pair
-you haven't used yet.
+**Use this when**: You want to see a broad cross-section of the provider working together, mixing a
+VM and a K8s compute stack on one cloud, or a create-then-read-back pattern for a resource/data-source
+pair you haven't used yet.
 
 **What it demonstrates**:
-- Every resource and data source type in one coherent, applyable configuration
+- Most of the provider's resource and data source types in one coherent, applyable configuration,
+  with the gated and excluded ones called out
 - Multiple `anyscale_cloud_resource` deployments on a single BYOC cloud, mixing VM and K8S compute
   stacks side by side - see the [Cloud Resources guide](../docs/guides/cloud-resources.md#multiple-resource-deployments-on-one-cloud)
   for the cardinality rules this relies on
@@ -158,11 +161,9 @@ you haven't used yet.
   multi-resource cloud, instead of always landing on the primary
 - The attribute-reference dependency ordering a data source needs to safely read back a resource
   created earlier in the same apply, instead of 404ing on a first apply
-- Why `anyscale_iam_organization_user` (shown commented out; adopts an existing member, never
-  applied here without one) and the `anyscale_service` resource (deliberately not declared here -
-  see the kitchen-sink README) are called out explicitly rather than silently applied, and why
-  the invitation email and existing-service lookup are both opt-in variables rather than forced
-  on every apply
+- Why the org-changing resources (invitations, org membership, user groups and their members, role
+  grants and role bindings) and `anyscale_system_cluster` sit behind variables that default to off,
+  rather than applying on every run
 
 See the [kitchen-sink README](./kitchen-sink/README.md) for the full breakdown, including real
 AWS cost, apply time, and what it creates in your account and org before you apply it.
