@@ -232,6 +232,8 @@ func (p *AnyscaleProvider) Configure(ctx context.Context, req provider.Configure
 	// applies a default per-call deadline via context instead) has one
 	// definition, not three.
 	client := NewClientWithToken(resolution.APIURL, resolution.Token)
+	// Core tells us its own version here; the constructor's default has none.
+	client.userAgent = buildUserAgent(p.version, req.TerraformVersion)
 	client.azureControlPlaneHost = azureControlPlaneHost(resolution.APIURL)
 	if p.azureOverride != nil {
 		client.azureControlPlaneHost = ""
