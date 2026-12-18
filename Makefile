@@ -629,12 +629,15 @@ define require_tool
 	fi
 endef
 
+# SemVer 2.0 for VERSION: core digits without leading zeros, pre-release
+# identifiers non-empty and numeric ones without leading zeros, build metadata
+# free.
 define require_semver_version
 	@if [ "$(origin VERSION)" != "command line" ] || [ "$(VERSION)" = "0.0.1" ]; then \
 		echo "ERROR: VERSION is required. Usage: make $(1) VERSION=0.1.0"; \
 		exit 1; \
 	fi
-	@printf '%s' "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?([+][0-9A-Za-z.-]+)?$$' || { \
+	@printf '%s' "$(VERSION)" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?([+][0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$$' || { \
 		echo "ERROR: VERSION must look like a semantic version, e.g. 0.2.0 (got: $(VERSION))"; exit 1; }
 endef
 
