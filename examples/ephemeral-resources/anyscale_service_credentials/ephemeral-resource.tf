@@ -15,18 +15,24 @@ ephemeral "anyscale_service_credentials" "example" {
   service_id = "service2_abc123"
 }
 
-# Calls the service with its own token. The token and the service URL
-# arrive as environment variables of this one command; Terraform does
-# not save a provisioner's configuration. The token reaches curl on
-# stdin because an argument would be visible in the process list while
-# the request runs. The request prints nothing; a token the service
-# rejects fails the apply. Replace it with your own call.
+# Calls the service with its own token once, when this resource is
+# created - replacing the resource calls it again, and an ordinary apply
+# does not. The token and the service URL arrive as environment
+# variables of that one command, which Terraform does not save, and the
+# token reaches curl on stdin because an argument would be visible in
+# the process list. A token holding a line break is refused before it
+# can become a second header. The request prints nothing; a token the
+# service rejects fails the apply.
 resource "terraform_data" "call_service" {
   provisioner "local-exec" {
     command = <<-EOT
-      printf 'header = "Authorization: Bearer %s"\n' \
-        "$SERVICE_TOKEN" |
-        curl --config - --fail --silent --show-error \
+      clean=$(printf '%s' "$SERVICE_TOKEN" | tr -d '\r\n')
+      if [ "$clean" != "$SERVICE_TOKEN" ]; then
+        echo "SERVICE_TOKEN holds a line break" >&2
+        exit 1
+      fi
+      printf 'Authorization: Bearer %s\n' "$SERVICE_TOKEN" |
+        curl --header @- --fail --silent --show-error \
           --output /dev/null "$SERVICE_URL/"
     EOT
 

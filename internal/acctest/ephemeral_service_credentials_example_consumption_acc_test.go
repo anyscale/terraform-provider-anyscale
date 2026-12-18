@@ -3,6 +3,7 @@ package acctest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -12,11 +13,11 @@ import (
 	"time"
 )
 
-// exampleCredentialConsumer is the published example's consumption shape: the token and the service
-// URL reach a command only through a provisioner's environment. Two additions exist so this test can
-// see what the command received, and neither moves the token: a short retry with a bounded timeout,
-// because the request is not the point here, and a scratch file holding the response status and the
-// token.
+// exampleCredentialConsumer is the published example's consumption shape, including its guard against
+// a line break in the token becoming a second header: the token and the service URL reach a command
+// only through a provisioner's environment. Two additions exist so this test can see what the command
+// received, and neither moves the token: a short retry with a bounded timeout, because the request is
+// not the point here, and a scratch file holding the response status and the token.
 const exampleCredentialConsumer = `
 ephemeral "anyscale_service_credentials" "test" {
   service_id = anyscale_service.test.id
@@ -25,12 +26,16 @@ ephemeral "anyscale_service_credentials" "test" {
 resource "terraform_data" "call_service" {
   provisioner "local-exec" {
     command = <<-EOT
+      clean=$(printf '%s' "$SERVICE_TOKEN" | tr -d '\r\n')
+      if [ "$clean" != "$SERVICE_TOKEN" ]; then
+        echo "SERVICE_TOKEN holds a line break" >&2
+        exit 1
+      fi
       status=000
       i=0
       while [ "$i" -lt 6 ]; do
-        status=$(printf 'header = "Authorization: Bearer %s"\n' \
-          "$SERVICE_TOKEN" |
-          curl --config - --silent --output /dev/null \
+        status=$(printf 'Authorization: Bearer %s\n' "$SERVICE_TOKEN" |
+          curl --header @- --silent --output /dev/null \
             --write-out '%%{http_code}' --connect-timeout 5 \
             --max-time 20 "$SERVICE_URL/") || status=000
         [ "$status" = "200" ] && break
@@ -62,7 +67,7 @@ resource "terraform_data" "call_service" {
 //
 //   - the token arrives in the provisioner's environment non-empty, and authenticates a request to
 //     the service wherever the runner has a network path to it
-//   - neither the token's value nor an auth_token field reaches the state file or a re-plan
+//   - neither the token's value nor a credential field appears in the decoded state or plan
 //   - the service, its compute config and the throwaway project are gone afterwards
 //
 // Run it with:
@@ -149,7 +154,9 @@ func TestAccServiceCredentialsEphemeralResource_ExampleConsumption(t *testing.T)
 		t.Logf("the service answered %s; the provisioner's environment held a %d-character token", status, len(token))
 	}
 
-	// No token anywhere Terraform keeps or prints.
+	// No token anywhere Terraform keeps. Both documents are decoded: a JSON-escaped or re-encoded
+	// copy of the value, or of the field, would slip past a search for raw bytes. The plan is
+	// written to a file and read back because `plan -json` streams UI events, not the plan.
 	state, err := os.ReadFile(statePath)
 	if err != nil {
 		t.Fatalf("read state file: %v", err)
@@ -158,25 +165,72 @@ func TestAccServiceCredentialsEphemeralResource_ExampleConsumption(t *testing.T)
 	if serviceID, found = serviceIDFromState(state); !found {
 		t.Fatal("the state file records no anyscale_service.test id")
 	}
-	if strings.Contains(string(state), token) {
-		t.Error("the state file contains the token's value")
+	planPath := filepath.Join(workDir, "tfplan")
+	if out, err := run("plan", "-input=false", "-out="+planPath); err != nil {
+		t.Fatalf("the plan after apply failed: %v\n%s", err, out)
 	}
-	plan, err := run("plan", "-input=false", "-no-color", "-json")
+	planJSON, err := run("show", "-json", planPath)
 	if err != nil {
-		t.Fatalf("the plan after apply failed: %v\n%s", err, plan)
+		t.Fatalf("terraform show -json on the plan failed: %v\n%s", err, planJSON)
 	}
-	if strings.Contains(plan, token) {
-		t.Error("the plan output contains the token's value")
+	for name, document := range map[string][]byte{"state file": state, "plan file": []byte(planJSON)} {
+		var decoded any
+		if err := json.Unmarshal(document, &decoded); err != nil {
+			t.Fatalf("decode %s: %v", name, err)
+		}
+		if containsString(decoded, token) {
+			t.Errorf("the %s holds the token's value", name)
+		}
+		if paths := credentialValues(decoded, name); len(paths) != 0 {
+			t.Errorf("the %s holds a credential value at %v", name, paths)
+		}
 	}
-	// The service's own query_auth_token_enabled setting is recorded, so the search is for the
-	// credential's key, whose leading quote rules out that longer name, and for the value itself.
-	for name, document := range map[string]string{"state file": string(state), "plan output": plan} {
-		for _, key := range []string{`"auth_token":`, `"secondary_auth_token":`} {
-			if strings.Contains(document, key) {
-				t.Errorf("the %s records %s", name, key)
+}
+
+// containsString reports whether any string in a decoded JSON document equals want, so an escaped or
+// re-encoded copy of a value cannot slip past the search.
+func containsString(v any, want string) bool {
+	switch node := v.(type) {
+	case string:
+		return node == want
+	case map[string]any:
+		for _, value := range node {
+			if containsString(value, want) {
+				return true
+			}
+		}
+	case []any:
+		for _, value := range node {
+			if containsString(value, want) {
+				return true
 			}
 		}
 	}
+	return false
+}
+
+// credentialValues returns the paths at which a credential's own field holds a string in a decoded
+// JSON document. The service's query_auth_token_enabled setting is a different key and does not
+// count.
+func credentialValues(v any, path string) []string {
+	var paths []string
+	switch node := v.(type) {
+	case map[string]any:
+		for key, value := range node {
+			here := path + "." + key
+			if key == "auth_token" || key == "secondary_auth_token" {
+				if s, ok := value.(string); ok && s != "" {
+					paths = append(paths, here)
+				}
+			}
+			paths = append(paths, credentialValues(value, here)...)
+		}
+	case []any:
+		for i, value := range node {
+			paths = append(paths, credentialValues(value, fmt.Sprintf("%s[%d]", path, i))...)
+		}
+	}
+	return paths
 }
 
 // serviceIDFromState returns the id the state file records for anyscale_service.test, and whether
