@@ -19,13 +19,9 @@ func newCloudResolverServer(t *testing.T, cloudNames ...string) (*httptest.Serve
 	var created atomic.Bool
 
 	mux := http.NewServeMux()
-	// BOTH the exact path and the subtree. createEphemeralTestCloud POSTs to
-	// "/api/v2/clouds" with NO trailing slash; registering only the subtree makes
-	// ServeMux 301-redirect it, and a redirected POST is downgraded to GET by the
-	// client - so the create branch silently never runs and the mock answers with
-	// an empty list instead. Whether that downgrade happens has varied by Go
-	// version, which is exactly the kind of environment-dependent difference a
-	// mock must not rely on - so register both and stay version-independent.
+	// One pattern serves the collection root and every path below it: the
+	// provider sends the registered "/api/v2/clouds/" form, and ServeMux's own
+	// redirect from a bare path would downgrade a POST to GET.
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodPost {
@@ -41,7 +37,6 @@ func newCloudResolverServer(t *testing.T, cloudNames ...string) (*httptest.Serve
 		}
 		_, _ = fmt.Fprintf(w, `{"results":[%s]}`, strings.Join(items, ","))
 	}
-	mux.HandleFunc("/api/v2/clouds", handler)
 	mux.HandleFunc("/api/v2/clouds/", handler)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

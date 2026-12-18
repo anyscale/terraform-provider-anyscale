@@ -227,7 +227,7 @@ func validateSubnetIDsSupported(computeStack string, awsConfig *AWSConfigModel) 
 // (nil for none). The error is returned unwrapped so each caller keeps its own
 // context.
 func listAllClouds(ctx context.Context, client *Client, params url.Values) ([]CloudResult, error) {
-	return PaginatedRequest(ctx, client, "/api/v2/clouds", params,
+	return PaginatedRequest(ctx, client, "/api/v2/clouds/", params,
 		func(body []byte) ([]CloudResult, *string, error) {
 			var cloudsResp CloudsListResponse
 			if err := json.Unmarshal(body, &cloudsResp); err != nil {

@@ -320,7 +320,7 @@ func TestCheckDestroy_403(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/api/v2/projects" {
+				if r.URL.Path == "/api/v2/projects/" {
 					w.WriteHeader(tc.listStatus)
 					_, _ = fmt.Fprint(w, tc.listBody)
 					return

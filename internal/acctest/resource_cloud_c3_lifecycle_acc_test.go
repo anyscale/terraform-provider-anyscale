@@ -39,7 +39,7 @@ func newStaticCloudMockServer(t *testing.T, cloudID, cloudJSON, resourcesJSON, a
 	t.Helper()
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		switch r.Method {
 		case http.MethodPost:

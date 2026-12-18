@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anyscale/terraform-provider-anyscale/internal/provider"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
@@ -21,7 +22,8 @@ func TestMain(m *testing.M) {
 	// precedent - it was documented as safe while nothing read it, because the
 	// check lived where each sweeper had to remember it (see isSweepDryRun
 	// below). One choke point cannot be forgotten.
-	if sweepRequested() {
+	sweep := sweepRequested()
+	if sweep {
 		flag.Parse()
 		if err := checkNameFilterScope(os.Getenv(sweepNameContainsEnv), lookupSweepRun()); err != nil {
 			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
@@ -31,8 +33,40 @@ func TestMain(m *testing.M) {
 			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
 			os.Exit(1)
 		}
+		// resource.TestMain runs the sweepers here and exits with their status,
+		// so there is nothing left to check afterwards.
+		resource.TestMain(m)
+		return
 	}
-	resource.TestMain(m)
+
+	// A real-API run that followed a slash-only redirect was sent to a
+	// non-canonical path: the backend redirected it to the route's registered
+	// form, costing a round trip and, behind a Host-rewriting proxy, losing the
+	// Authorization header. Fail the run so the literal gets fixed instead.
+	var mu sync.Mutex
+	var redirects []string
+	provider.ObserveSlashRedirects(func(method, from, to string) {
+		mu.Lock()
+		defer mu.Unlock()
+		redirects = append(redirects, method+" "+from+" -> "+to)
+	})
+
+	// The rest of resource.TestMain for a normal run, which it cannot do here
+	// because it exits before the check below can run.
+	flag.Parse()
+	exitCode := m.Run()
+
+	mu.Lock()
+	recorded := append([]string(nil), redirects...)
+	mu.Unlock()
+	if os.Getenv("TF_ACC") != "" && len(recorded) > 0 {
+		fmt.Fprintln(os.Stderr, "\n[acctest] NON-CANONICAL API PATH: the provider followed a slash-only redirect; send the registered form instead:")
+		for _, r := range recorded {
+			fmt.Fprintln(os.Stderr, "  "+r)
+		}
+		os.Exit(1)
+	}
+	os.Exit(exitCode)
 }
 
 // isSweepDryRun reports whether ANYSCALE_SWEEP_DRY_RUN is set. Every sweeper's

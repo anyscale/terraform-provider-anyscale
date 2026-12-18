@@ -161,7 +161,7 @@ func serviceSweepSelects(name, nameContains string) bool {
 }
 
 func listAllServicesForSweep(ctx context.Context, client *provider.Client) ([]sweepServiceResult, error) {
-	return provider.PaginatedRequest(ctx, client, "/api/v2/services-v2", url.Values{},
+	return provider.PaginatedRequest(ctx, client, "/api/v2/services-v2/", url.Values{},
 		func(body []byte) ([]sweepServiceResult, *string, error) {
 			var page sweepServiceListResponse
 			if err := json.Unmarshal(body, &page); err != nil {

@@ -43,7 +43,7 @@ func subnetFormsServer(t *testing.T, cloudID string) *httptest.Server {
 		_, _ = fmt.Fprintf(w, `{"results": %s, "metadata": {"total": 1, "next_paging_token": null}}`, resourcesJSON)
 	})
 	// A replacement recreates the cloud / resource; the mock accepts it and serves the same listing.
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			deleted.Store(false)
 			w.WriteHeader(http.StatusCreated)

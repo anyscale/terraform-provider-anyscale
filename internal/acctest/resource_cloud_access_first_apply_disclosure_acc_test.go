@@ -80,7 +80,7 @@ func newCloudAccessDisclosureMockServer(t *testing.T, memberEmail, memberUserID,
 			`"metadata":{"next_paging_token":null}}`, memberUserID)
 	})
 
-	mux.HandleFunc("/api/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		// Deliberately a different identity than memberEmail/memberUserID: the
 		// calling identity must never be reported as revoked, and this proves

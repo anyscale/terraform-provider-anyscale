@@ -72,7 +72,7 @@ func profileUserMockServer(t *testing.T, wantToken string) *httptest.Server {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/api/v2/userinfo":
+		case "/api/v2/userinfo/":
 			fmt.Fprint(w, `{"result": {
 				"id": "usr_profile000000000000001",
 				"email": "profile@example.com",
@@ -86,7 +86,7 @@ func profileUserMockServer(t *testing.T, wantToken string) *httptest.Server {
 					"public_identifier": "profile-org"
 				}]
 			}}`)
-		case "/api/v2/clouds":
+		case "/api/v2/clouds/":
 			fmt.Fprint(w, `{"results": [], "metadata": {}}`)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)

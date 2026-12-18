@@ -99,10 +99,10 @@ func (s *mockOrganizationUserOriginServer) handle(w http.ResponseWriter, r *http
 	// this route the GET hits the 404 below, the guard cannot determine
 	// sso_mode, and every test in this file silently exercises the fail-open
 	// branch rather than the origin behaviour it names.
-	case r.Method == http.MethodGet && path == "/api/v2/userinfo":
+	case r.Method == http.MethodGet && path == "/api/v2/userinfo/":
 		_, _ = fmt.Fprint(w, `{"result":{"organizations":[{"sso_mode":"off"}]}}`)
 
-	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators":
+	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/":
 		s.handleListCollaborators(w, r)
 
 	case r.Method == http.MethodGet && s.memberEmail != "" && path == "/api/v2/organization_collaborators/"+s.userID:
@@ -125,10 +125,10 @@ func (s *mockOrganizationUserOriginServer) handle(w http.ResponseWriter, r *http
 		s.evictionCalled = true
 		w.WriteHeader(http.StatusNoContent)
 
-	case r.Method == http.MethodGet && path == "/api/v2/organization_invitations":
+	case r.Method == http.MethodGet && path == "/api/v2/organization_invitations/":
 		s.handleListInvitations(w, r)
 
-	case r.Method == http.MethodPost && path == "/api/v2/organization_invitations":
+	case r.Method == http.MethodPost && path == "/api/v2/organization_invitations/":
 		s.handleCreateInvitation(w, r)
 
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/invalidate"):

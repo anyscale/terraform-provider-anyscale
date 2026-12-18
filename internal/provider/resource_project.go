@@ -219,7 +219,7 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		ctx,
 		r.client,
 		"POST",
-		"/api/v2/projects",
+		"/api/v2/projects/",
 		reqBody,
 		http.StatusCreated,
 		http.StatusOK,

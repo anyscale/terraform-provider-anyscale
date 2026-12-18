@@ -27,7 +27,7 @@ func adoptDerivedServer(t *testing.T, defaultResourceJSON string) *httptest.Serv
 	cloudJSON := fmt.Sprintf(`{"id": %q, "name": "adopt-derived", "provider": "AWS", "region": "us-east-2",
 		"status": "ready", "state": "ACTIVE", "compute_stack": "VM"}`, adoptDerivedCloudID)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			t.Errorf("unexpected POST /api/v2/clouds: the cloud must be adopted, not created")
 			w.WriteHeader(http.StatusBadRequest)

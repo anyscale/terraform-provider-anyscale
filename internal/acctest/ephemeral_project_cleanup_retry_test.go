@@ -13,7 +13,7 @@ func TestCreateEphemeralTestProjectForCloud_CleanupRetries403(t *testing.T) {
 	var deletes atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/projects":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/projects/":
 			_, _ = w.Write([]byte(`{"result":{"id":"prj_cleanup","name":"x"}}`))
 		case r.Method == http.MethodDelete && r.URL.Path == "/api/v2/projects/prj_cleanup":
 			if deletes.Add(1) == 1 {

@@ -40,7 +40,7 @@ func TestResolveCloudNameToIDPaginatesAcrossPages(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		token := r.URL.Query().Get("paging_token")
 		var results []map[string]any

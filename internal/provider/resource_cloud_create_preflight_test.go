@@ -104,10 +104,10 @@ func preflightServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	var posts atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/":
 			posts.Add(1)
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = fmt.Fprint(w, `{"error": {"detail": "mock refuses to create"}}`)
@@ -285,9 +285,9 @@ func TestCloudResourceCreate_ResponseBodyDebugLogsAreSanitized(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/":
 			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = fmt.Fprintf(w, `{"result": {"id": %q, "name": "log", "provider": "AWS", "region": "us-east-1", "credentials": %q, "compute_stack": "VM"}}`, cloudID, secretCredential)
 		case r.Method == http.MethodPut && r.URL.Path == "/api/v2/clouds/"+cloudID+"/add_resource":

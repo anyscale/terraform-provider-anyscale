@@ -59,7 +59,7 @@ func newIsPrivateCloudMockServer(t *testing.T, cloudID string) (*httptest.Server
 		}`, cloudID, m.name, m.provider, m.region, m.isPrivate, m.isPrivateService)
 	}
 
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodPost:
 			var body map[string]any

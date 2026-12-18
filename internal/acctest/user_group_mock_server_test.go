@@ -329,7 +329,7 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	const base = "/api/v2/user_groups"
 	path := r.URL.Path
 	switch {
-	case strings.HasPrefix(path, "/api/v2/organization_collaborators") && r.Method == http.MethodGet:
+	case strings.HasPrefix(path, "/api/v2/organization_collaborators/") && r.Method == http.MethodGet:
 		m.serveCollaborators(w, r)
 	case path == "/api/v2/iam_migration/release_state" && r.Method == http.MethodGet:
 		if m.releaseStateStatus != 0 {

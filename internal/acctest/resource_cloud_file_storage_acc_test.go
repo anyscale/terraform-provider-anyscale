@@ -72,7 +72,7 @@ func newFileStorageUpdateMockServer(
 		return string(b)
 	}
 
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		switch r.Method {
 		case http.MethodPost:

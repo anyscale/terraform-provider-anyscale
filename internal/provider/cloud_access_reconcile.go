@@ -247,7 +247,7 @@ func (c cloudAccessCallerIdentity) matches(m cloudAccessRemoteMember) bool {
 // trusted to match anyone. An empty email alone is not rejected: matches()
 // works by user ID first, and a missing email is not something to bet on.
 func fetchCloudAccessCallerIdentity(ctx context.Context, client *Client) (cloudAccessCallerIdentity, error) {
-	userResp, err := DoRequestAndParse[userInfoResponse](ctx, client, "GET", "/api/v2/userinfo", nil, http.StatusOK)
+	userResp, err := DoRequestAndParse[userInfoResponse](ctx, client, "GET", "/api/v2/userinfo/", nil, http.StatusOK)
 	if err != nil {
 		return cloudAccessCallerIdentity{}, err
 	}

@@ -90,7 +90,7 @@ func NewClientWithToken(baseURL, token string) *Client {
 		// long-running ones like add_resource) regardless of context, which
 		// is exactly the bug this shape previously had. DoRequest applies
 		// defaultRequestTimeout via context instead, which callers can override.
-		HTTPClient: &http.Client{},
+		HTTPClient: &http.Client{CheckRedirect: checkRedirect},
 	}
 }
 

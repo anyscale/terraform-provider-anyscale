@@ -72,7 +72,7 @@ func newServiceDSMockServer(t *testing.T, services []serviceDSMockService) (*htt
 	m := &serviceDSMock{services: services}
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/services-v2", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("unexpected method %s on /api/v2/services-v2", r.Method)
 			w.WriteHeader(http.StatusMethodNotAllowed)

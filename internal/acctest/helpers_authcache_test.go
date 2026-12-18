@@ -163,7 +163,7 @@ func TestGetAllConfiguredClouds_CachesAndDoesNotReprobe(t *testing.T) {
 	var listCalls int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/v2/clouds":
+		case "/api/v2/clouds/":
 			atomic.AddInt64(&listCalls, 1)
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results":[{"id":"cld_1","name":"test-cloud","provider":"AWS","compute_stack":"VM"}]}`))
@@ -205,7 +205,7 @@ func TestGetAllConfiguredClouds_TransientResourcesCheckFailureNotCached(t *testi
 	var resourcesCalls int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/v2/clouds":
+		case "/api/v2/clouds/":
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results":[{"id":"cld_1","name":"test-cloud","provider":"AWS","compute_stack":"VM"}]}`))
 		case "/api/v2/clouds/cld_1/resources":
@@ -253,7 +253,7 @@ func TestGetAllConfiguredClouds_ConfirmedUnhealthyCloudIsCached(t *testing.T) {
 	var resourcesCalls int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/v2/clouds":
+		case "/api/v2/clouds/":
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results":[{"id":"cld_1","name":"test-cloud","provider":"AWS","compute_stack":"VM"}]}`))
 		case "/api/v2/clouds/cld_1/resources":

@@ -61,7 +61,7 @@ func (m *pkgMockBackend) serve(w http.ResponseWriter, r *http.Request) {
 		m.servePut(w, r)
 	case pkgPresignPath.MatchString(r.URL.Path):
 		m.servePresign(w, r, pkgPresignPath.FindStringSubmatch(r.URL.Path)[1])
-	case m.services != nil && (strings.HasPrefix(r.URL.Path, "/api/v2/services-v2") || r.URL.Path == "/api/v2/tags/resource"):
+	case m.services != nil && (strings.HasPrefix(r.URL.Path, "/api/v2/services-v2/") || r.URL.Path == "/api/v2/tags/resource"):
 		m.services.serve(m.t, w, r)
 	default:
 		http.NotFound(w, r)
@@ -516,7 +516,7 @@ func (s *pkgMockService) serve(t *testing.T, w http.ResponseWriter, r *http.Requ
 		s.mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result": `+s.serviceJSON()+`}`)
-	case "/api/v2/services-v2":
+	case "/api/v2/services-v2/":
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	case "/api/v2/services-v2/" + pkgMockServiceID:
 		if r.Method == http.MethodDelete {

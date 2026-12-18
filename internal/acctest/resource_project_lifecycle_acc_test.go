@@ -72,7 +72,7 @@ func (s *mockProjectServer) handle(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.Path
 	switch {
-	case r.Method == http.MethodPost && path == "/api/v2/projects":
+	case r.Method == http.MethodPost && path == "/api/v2/projects/":
 		s.postCount++
 		s.handleCreate(w, r)
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/api/v2/projects/"):
