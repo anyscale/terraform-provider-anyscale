@@ -48,9 +48,10 @@ Two resources write grants, and you never use both on the same scope:
 | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md) | One grant | **No.** Additive. |
 | [`anyscale_iam_role_binding`](../resources/iam_role_binding.md) | **Every** direct grant on one scope | **Yes.** Anything not listed is revoked. |
 
-**Scopes inherit downward.** A grant on the organization reaches every cloud and project in it; a
-grant on a cloud reaches its projects; a grant on a project reaches only that project. Grant the
-narrowest scope that does the job.
+**Scopes inherit downward, not upward.** A grant on the organization reaches every cloud and
+project in it; a grant on a cloud reaches its projects; a grant on a project reaches only that
+project. A grant on a project gives nothing on its cloud, so bind `Viewer` on the cloud for people
+who work in its projects. Grant the narrowest scope that does the job.
 
 **Roles add up, and a deny wins.** Holding several roles gives the union of their permissions. A
 deny role carries no permissions of its own: it takes permissions away, and when an allow and a
@@ -77,19 +78,23 @@ role bindings feature flag.
 
 | Need | Roles and scopes | Example |
 |---|---|---|
-| A team works in its own project | `Project writer` on the project | [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access) |
-| Analysts read production and never change it | `Project reader` on the production project | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
-| Two teams share one cloud | `Cloud collaborator` on the cloud for the platform group; `Project writer` on each application project | [`shared-cloud`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/shared-cloud) |
+| A team works in its own project | `Project writer` on the project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access) |
+| Analysts read production and never change it | `Project reader` on the production project; `Viewer` on the cloud | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
+| Two teams share one cloud | `Cloud collaborator` on the cloud for the platform group; for the application group, `Project writer` on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization | [`shared-cloud`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/shared-cloud) |
 | Automation runs jobs and deploys compute | `Job operator` on the project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization | [`service-account-automation`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/service-account-automation) |
-| One group holds the same role on several projects | `Project writer` on each project, through one group | [`group-based-grants`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/group-based-grants) |
+| One group holds the same role on several projects | `Project writer` on each project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`group-based-grants`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/group-based-grants) |
 | Organization administrators | `Admin` on the organization, through a group you control | [`org-admin`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/org-admin) |
 
-Two rules apply to every pattern:
+Three rules apply to every pattern:
 
 - **Prefer groups.** Bind a role to a group once, then add and remove people by editing the
   group's member list. No grant changes when a person joins or leaves.
 - **Grant the narrowest scope.** A role on the organization reaches every cloud and project in
   it; a role on a cloud reaches its projects; a role on a project reaches only that project.
+- **Bind on both sides of the project boundary.** A project role gives nothing on its cloud. Add
+  `Viewer` on the cloud so the group can see it, and to run workloads add `Compute config deployer`
+  on the cloud and an image deployer on the organization. See
+  [Roles for running workloads](https://docs.anyscale.com/iam/access-control/access-patterns#run-workloads).
 
 The patterns use `anyscale_iam_role_grant`, which is additive. When one team should own every
 binding on a scope, use the authoritative `anyscale_iam_role_binding` instead and read
@@ -365,9 +370,10 @@ describes the migration wizard. This section covers what changes for Terraform.
    with no roles: it belongs to the All Service Accounts group, and joining grants it nothing.
 7. **Verify on the Users page.** Check each person's and service account's access, then run a job
    or workspace as a sample member. Running a workload typically needs an operator role
-   (`Workspace operator`, `Job operator` or `Service operator`) on the project, plus the deployer
-   roles for compute configs and images: `Compute config deployer` on the cloud, and an image
-   deployer role such as `Custom image deployer` on the organization.
+   (`Workspace operator`, `Job operator` or `Service operator`) on the project, `Viewer` on the
+   cloud so they can see it, `Compute config deployer` on the cloud, and permission to use the
+   image through `Base image deployer` or `Custom image deployer` on the organization. `Compute
+   config deployer` includes viewing the cloud, so its holders do not need `Viewer`.
 
 After conversion, writes through the collaborator permission resources are refused. Remove
 `anyscale_organization_user_role` from configuration (destroying it only warns), and use
