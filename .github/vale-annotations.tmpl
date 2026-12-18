@@ -1,0 +1,3 @@
+{{- /* GitHub Actions annotations for errors and warnings; used by check-doc-jargon.sh under CI. */ -}}
+{{- range .Files}}{{$p := .Path}}{{range .Alerts}}{{if ne .Severity "suggestion"}}::{{.Severity}} file={{$p}},line={{.Line}}::{{.Message}} [{{.Check}}]
+{{end}}{{end}}{{end -}}
