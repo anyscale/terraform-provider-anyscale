@@ -45,12 +45,8 @@ for you automatically since both come from the same variable.
 
 ## Running the example
 
-Follow the [standard run steps](../README.md#prerequisites-and-run-steps), or use the repo's
-Makefile wrapper, which also re-imports the cloud and checks that the plan is still empty:
-
-```bash
-make test-aws-vm-basic
-```
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), and run
+`terraform destroy` when you are done.
 
 Real AWS costs apply for as long as resources stay up - this example's compute configs define
 *what Ray clusters would look like* if launched against this cloud, but don't launch anything

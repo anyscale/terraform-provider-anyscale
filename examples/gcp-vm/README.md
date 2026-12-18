@@ -64,24 +64,15 @@ relationship that concept exists for on AWS.
 
 ## Running the example
 
-Follow the [standard run steps](../README.md#prerequisites-and-run-steps), or use the repo's
-Makefile wrapper. **The directory is `gcp-vm`, but the Makefile - and every wrapper target for
-this scenario - calls it "full"**, not "gcp-vm": there is no `make test-gcp-vm` target.
-
-```bash
-make test-gcp-vm-full
-```
-
-Unlike `gcp-vm-basic`'s wrapper (which only overrides `cloud_name`), `test-gcp-vm-full` also
-overrides `enable_filestore=true`, `enable_memorystore=true`, and
-`vpc_public_subnet_cidr=10.103.0.0/16` on top of `cloud_name`/`common_prefix` - so running it
-exercises the Filestore and Memorystore code paths by default, not just the toggles-off minimal
-path. The paired targets carry the same overrides.
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), and run
+`terraform destroy` when you are done. A plain `terraform apply` uses this example's own defaults -
+Filestore and Memorystore stay off (`enable_filestore = false`, `enable_memorystore = false`)
+unless you set them yourself. Set `enable_filestore = true` and `enable_memorystore = true` to
+exercise both code paths.
 
 Real GCP costs apply for as long as resources stay up - this example creates no compute configs
 and launches no Ray clusters itself, so the ongoing cost is the project/VPC/GCS infrastructure
-itself, plus the Filestore and Memorystore instances when their toggles are enabled (which they are
-by default under `make test-gcp-vm-full`).
+itself, plus the Filestore and Memorystore instances when their toggles are enabled.
 
 ## Key variables
 

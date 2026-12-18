@@ -70,12 +70,6 @@ to `terraform.tfvars` (already gitignored) and edit it, or pass them with `-var`
 Follow the [standard run steps](../README.md#prerequisites-and-run-steps), including destroying
 the example yourself when you are done.
 
-To run the whole cycle as a test instead, use `make test-aws-vm-basic-resource`: it applies with a
-unique `cloud_name`, checks that the plan is empty before and after re-importing the cloud and
-cloud resource, destroys, and confirms the cloud is gone, with a cleanup trap that destroys
-everything if a step fails. Supply your own variables first (via `terraform.tfvars` or `TF_VAR_*`).
-It is not part of the `make test-primary` matrix.
-
 Real AWS costs apply for as long as resources stay up - the compute configs created here define
 *what Ray clusters would look like* if launched against this cloud, but don't launch anything
 themselves, so the ongoing cost is the VPC/NAT/S3 infrastructure itself, not compute.

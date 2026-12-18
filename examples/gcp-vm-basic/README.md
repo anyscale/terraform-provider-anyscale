@@ -44,12 +44,8 @@ cross-account IAM trust relationship that concept exists for on AWS.
 
 ## Running the example
 
-Follow the [standard run steps](../README.md#prerequisites-and-run-steps), or use the repo's
-Makefile wrapper:
-
-```bash
-make test-gcp-vm-basic
-```
+Follow the [standard run steps](../README.md#prerequisites-and-run-steps), and run
+`terraform destroy` when you are done.
 
 Real GCP costs apply for as long as resources stay up - this example's compute configs define
 *what Ray clusters would look like* if launched against this cloud, but don't launch anything

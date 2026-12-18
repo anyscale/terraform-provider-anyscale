@@ -50,14 +50,9 @@ gitignored) and fill in your own project, or pass it explicitly with `-var-file`
 ## Running the example
 
 Copy `terraform.tfvars.example` to `terraform.tfvars`, edit `google_project_id`, then follow the
-[standard run steps](../README.md#prerequisites-and-run-steps). Or use the repo's Makefile
-wrapper, which applies with a unique `cloud_name`, applies again with `install_operator = true`,
-and checks that the plan is empty before and after re-importing the cloud; you still need your own
-`terraform.tfvars` in place first:
-
-```bash
-make test-gcp-gke-basic
-```
+[standard run steps](../README.md#prerequisites-and-run-steps). Installing the Anyscale Operator
+takes a second apply with `install_operator = true`, after the cluster exists. Run
+`terraform destroy` when you are done.
 
 Real GCP costs apply for as long as resources stay up. The CPU and GPU node pools all default to
 `min_count = 0` / `initial_node_count = 0` (except `default-node-pool`, which runs 2 nodes), so

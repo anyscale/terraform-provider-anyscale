@@ -62,11 +62,8 @@ gitignored) and fill in your own subscription, or pass it explicitly with `-var-
 ## Running the example
 
 Copy `terraform.tfvars.example` to `terraform.tfvars`, edit `azure_subscription_id`, then follow
-the [standard run steps](../README.md#prerequisites-and-run-steps).
-
-`make test-azure-aks-basic` is the maintainer-gated test target and refuses to start unless
-`ANYSCALE_TEST_AZURE_APPROVED=1` is set. Running the example in your own subscription is the normal
-`terraform init`/`plan`/`apply`, as with every example; it is not a substitute for that approval.
+the [standard run steps](../README.md#prerequisites-and-run-steps). Run `terraform destroy` when
+you are done.
 
 Real Azure costs apply for as long as resources stay up. The CPU and GPU node pools default to
 `min_count = 0` (except `default`, which runs 2 nodes), so you won't pay for that capacity until

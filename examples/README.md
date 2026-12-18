@@ -28,21 +28,7 @@ terraform apply
 `terraform destroy` removes what the apply created. Run it yourself: the repo's sweeper reaches
 only Anyscale-side resources, never the cloud provider infrastructure.
 
-Where an example's README names a `make test-<example>` target, the wrapper applies with a unique
-`cloud_name` suffix, checks that a second plan is empty, destroys, and checks that the cloud is
-gone, with a cleanup trap on failure. It still needs your own variables.
-
-The examples with paired targets are `aws-vm-basic`, `aws-vm` (under `full`), `gcp-vm-basic`,
-`gcp-vm` (under `full`), `aws-eks-basic` and `gcp-gke-basic`. Use the target names their READMEs
-give with a shared `SUFFIX` to run one half of the cycle:
-
-```bash
-make apply-<example> SUFFIX=dev1
-make destroy-<example> SUFFIX=dev1
-```
-
-Each example's README lists its required variables, any extra Makefile overrides, cost notes and
-troubleshooting.
+Each example's README lists its required variables, cost notes and troubleshooting.
 
 ## Available examples
 
@@ -108,7 +94,7 @@ every data source is in [`docs/data-sources/`](../docs/data-sources/).
 | [`resources/anyscale_system_cluster`](./resources/anyscale_system_cluster/) | Minimal `anyscale_system_cluster` configuration. |
 | [`resources/anyscale_warm_pool`](./resources/anyscale_warm_pool/) | Minimal `anyscale_warm_pool` configuration. |
 | [`resources/organization_user_workflow`](./resources/organization_user_workflow/) | Walkthrough: invite, wait for acceptance, import, then manage an organization member. |
-| [`resources/role_binding_workflow`](./resources/role_binding_workflow/) | Step-by-step role bindings walkthrough, one file per step; `make test-role-binding-workflow`. |
+| [`resources/role_binding_workflow`](./resources/role_binding_workflow/) | Step-by-step role bindings walkthrough, one file per step. |
 | [`resources/scheduler_config_composition`](./resources/scheduler_config_composition/) | Split a scheduler config across purpose-named files. |
 
 ### Ephemeral resources
