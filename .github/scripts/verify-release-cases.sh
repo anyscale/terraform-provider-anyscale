@@ -83,7 +83,7 @@ hash=${line%% *}
 name=${line##* }
 if [ "${hash:0:1}" = 0 ]; then digit=1; else digit=0; fi
 { printf '%s  %s\n' "$digit${hash:1}" "$name"; tail -n +2 "$dir/$SUMS"; } > "$dir/$SUMS.tmp"
-mv "$dir/$SUMS.tmp" "$dir/$SUMS"
+rm "$dir/$SUMS.tmp"
 expect_fail tampered-sums "$WORK/anyscale.asc" "$dir" 'no valid signature \(BADSIG\)'
 
 # 2. Another provider's key: refused at the pin, before any signature check.
