@@ -89,7 +89,7 @@ implicit extra one.
 ## What is included, gated, and excluded
 
 **Included.** Every resource in [What this creates](#what-this-creates) that is not marked opt-in
-applies by default; on top of those, Cloud B also gets:
+applies by default; on top of those, the extras below also apply:
 
 - `anyscale_runtime_env_package` packages `./app`, and `anyscale_service` runs it as a Ray Serve
   hello-world on the built image. Apply waits for `RUNNING`; destroy terminates the service.
@@ -121,9 +121,10 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 - `anyscale_cloud_access`, `anyscale_organization_user_role`, and `anyscale_cloud.auto_add_user` - the
   deprecated access resources and attributes.
 - Ephemeral `anyscale_service_credentials` - an example teaches, it does not test: an apply-time check
-  would need `curl` in a copied config and fail until the service is ready. Its acceptance tests,
-  `TestAccServiceCredentialsEphemeralResource` and its real-infra variant, prove that no token reaches
-  state; see [its own example](../ephemeral-resources/anyscale_service_credentials/).
+  would need `curl` in a copied config and fail until the service is ready. Terraform itself never
+  writes an ephemeral resource's values to state or plan, and its acceptance tests check that the
+  returned token is correct and authenticates against a real service; see
+  [its own example](../ephemeral-resources/anyscale_service_credentials/).
 
 ## Before you apply
 
@@ -186,17 +187,17 @@ For a step-by-step introduction to the role-binding types `enable_role_binding` 
 
 ## The one Terraform gotcha this example exists to show
 
-Every singular data source below (`anyscale_cloud.lookup_a`, `anyscale_compute_config.lookup`, etc.)
-looks up the resource created earlier in this same configuration **by referencing that resource's
-own attribute** - e.g. `name = anyscale_cloud.a.name` - not by repeating the same literal string in
-both places. That attribute reference is what gives Terraform a dependency edge: it defers the data
-source read until after the resource exists. Hardcode the same name in both blocks instead and
-there's no such edge - on a first apply, Terraform is free to read the data source before the
-resource is created, and the lookup 404s. The same rule is why `cc_a_eks` references
-`anyscale_cloud_resource.a_eks.name` instead of a literal string for `cloud_resource`: without that
-reference, Terraform has no reason to wait for `a_eks` to exist first. See the comment at the top
-of `data_sources.tf` for the list-lookup equivalent (`depends_on`, since there's no attribute to
-reference).
+The singular data sources below that look up a resource this configuration created - for example
+`anyscale_cloud.lookup_a` and `anyscale_compute_config.lookup` - do it **by referencing that
+resource's own attribute**, such as `name = anyscale_cloud.a.name`, not by repeating the same
+literal string in both places. That attribute reference is what gives Terraform a dependency edge:
+it defers the data source read until after the resource exists. Hardcode the same name in both
+blocks instead and there's no such edge - on a first apply, Terraform is free to read the data
+source before the resource is created, and the lookup 404s. The same rule is why `cc_a_eks`
+references `anyscale_cloud_resource.a_eks.name` instead of a literal string for `cloud_resource`:
+without that reference, Terraform has no reason to wait for `a_eks` to exist first. See the comment
+at the top of `data_sources.tf` for the list-lookup equivalent (`depends_on`, since there's no
+attribute to reference).
 
 ## Usage
 
