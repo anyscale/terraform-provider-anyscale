@@ -34,16 +34,17 @@ ephemeral "anyscale_service_credentials" "example" {
 }
 
 # Calls the service with its own token. The token and the service URL
-# arrive as environment variables of this one command: Terraform never
-# saves a provisioner's configuration, so neither value reaches the
-# console, the plan or the state file. A token the service rejects fails
-# the apply. Replace the request with your own.
+# arrive as environment variables of this one command, and the token
+# reaches curl on stdin rather than in an argument, so it stays out of
+# the console, the plan, the state file and the process list. A token
+# the service rejects fails the apply. Replace the request.
 resource "terraform_data" "call_service" {
   provisioner "local-exec" {
     command = <<-EOT
-      curl --fail --silent --show-error --output /dev/null \
-        --header "Authorization: Bearer $SERVICE_TOKEN" \
-        "$SERVICE_URL/"
+      printf 'header = "Authorization: Bearer %s"\n' \
+        "$SERVICE_TOKEN" |
+        curl --config - --fail --silent --show-error \
+          --output /dev/null "$SERVICE_URL/"
     EOT
 
     environment = {
