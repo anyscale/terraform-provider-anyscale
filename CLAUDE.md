@@ -217,9 +217,10 @@ skill, which may not be loaded.
   it down — don't touch the static cloud's own role, even temporarily.
   - **Child records are allowed.** A real-API check may create child records on a STATIC cloud
     (warm pools, compute configs, projects and similar API records) when each uses an
-    `acctest.UniqueName` throwaway name and is cleaned up. Never change the cloud's own
-    configuration, IAM role or trust policy, never delete or tear it down, and never leave anything
-    behind: confirm cleanup afterwards and run `make sweep-dry-run`.
+    `acctest.UniqueName` throwaway name, or a scenario target's run-unique `tfacc-…` name, and is
+    cleaned up. Never change the cloud's own configuration, IAM role or trust policy, never delete
+    or tear it down, and never leave anything behind: confirm cleanup afterwards and run
+    `make sweep-dry-run`.
 
 ### Real infrastructure is pre-authorized
 

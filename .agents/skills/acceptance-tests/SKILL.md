@@ -78,6 +78,14 @@ whatever that state holds, removes the `imports.tf` the run wrote, and prints a
 cover: a killed process runs no trap, and a failed cleanup destroy needs a person to follow up
 (`make sweep-dry-run`, then the state path the line names).
 
+Two targets, `test-container-image-compute-config` and `test-role-binding-workflow`, set
+`SCENARIO_NO_CLOUD=1` and work on an existing cloud, which may be the STATIC fixture. What they
+create is throwaway-named child records that the `EXIT` trap removes, which CLAUDE.md's "Child
+records are allowed" covers. `test-role-binding-workflow` changes real people's access if
+`team_member_emails` or `direct_member_email` is set: leave both empty (their defaults), or use only
+the dedicated test user fixture (`ANYSCALE_TEST_USER_EMAIL` and `ANYSCALE_TEST_ORG_NAME`, CLAUDE.md
+"User fixtures and approvals").
+
 ## Real-infra test gates and user fixtures
 
 No workflow sets these, so the tests they gate never run in CI; run them by hand (each test's header
@@ -123,9 +131,11 @@ pins every test's cloud.
 
 ## Naming and sweepers
 
-- All test-created resources MUST use `acctest.UniqueName(t, slug)` → `tfacc-<slug>-<rand>`. Never
-  hardcode literal names; concurrent CI runs collide. Legacy `tf-test-`/`tfprovider-` prefixes are
-  still swept for compatibility but must not be used in new code.
+- All test-created resources MUST use `acctest.UniqueName(t, slug)` → `tfacc-<slug>-<rand>` in Go
+  tests. The scenario targets name theirs `tfacc-<example>-<suffix>` from the Makefile's
+  `SCENARIO_SUFFIX`. Both carry the swept `tfacc-` prefix. Never hardcode literal names; concurrent
+  CI runs collide. Legacy `tf-test-`/`tfprovider-` prefixes are still swept for compatibility but
+  must not be used in new code.
 - Sweepers in `internal/acctest/sweeper_*.go` delete resources matching a sweepable prefix that are
   older than `ANYSCALE_SWEEP_MIN_AGE` (default 2h) — the age guard reduces the risk of racing live tests but does not
   rule it out. A daily job (`.github/workflows/sweep.yml`) runs `make sweep` at 03:00 UTC against the test org.
