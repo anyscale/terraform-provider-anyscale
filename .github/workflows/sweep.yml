@@ -57,7 +57,7 @@ jobs:
       - name: Run Sweep
         env:
           ANYSCALE_CLI_TOKEN: ${{ secrets.ANYSCALE_CLI_TOKEN }}
-        run: make sweep
+        run: make sweep ${{ matrix.does_not_exist }}
 
   # Opens (or comments on) one tracking issue when the run fails, so a red
   # nightly run is not only an email. The issues: write grant is scoped to this
