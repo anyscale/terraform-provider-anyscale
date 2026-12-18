@@ -46,9 +46,11 @@ already in `.changelog/`; the release just consolidates them.
 ## Cutting a release
 
 ### 0. Preconditions
-- A checkout of `main`, up to date, with a clean working tree. Step 1 needs that checkout; step 2 can
-  run from it too, or from a throwaway worktree detached at the `origin/main` tip (see
-  [step 2](#2-tag-the-release)).
+- A checkout of `main`, up to date, with a clean working tree — or, when `main` is checked out
+  somewhere else (an isolated agent worktree cannot check it out), a worktree already on
+  `changelog/vx.y.z` cut from the current `origin/main` (see [step 1](#1-finalize-the-changelog-via-a-reviewed-pr)).
+  Step 2 can run from that checkout too, or from a throwaway worktree detached at the `origin/main`
+  tip (see [step 2](#2-tag-the-release)).
 - Everything you intend to ship has merged, and each user-facing PR left a `.changelog/<PR#>.txt`
   fragment (enforced by `changelog-gate` — see below).
 - Optional local confidence check of the release machinery (CI also does this on every PR, see
@@ -64,7 +66,37 @@ make changelog-release VERSION=x.y.z
 ```
 This folds every pending fragment into a dated `## [x.y.z]` section in `CHANGELOG.md`, deletes the
 consumed fragments, commits to a `changelog/vx.y.z` branch, and opens a PR. It refuses to run unless
-you are on `main` with a clean tree and a semver-shaped `VERSION`.
+you are on `main` — or on the release branch, below — with a clean tree and a semver-shaped
+`VERSION`.
+
+When `main` is checked out elsewhere, run it from the release branch instead — an isolated agent
+worktree cannot check `main` out, and `git checkout -b` is blocked there:
+```bash
+git fetch origin '+refs/heads/main:refs/remotes/origin/main'
+git branch changelog/vx.y.z origin/main
+git worktree add ../tfp-changelog changelog/vx.y.z
+cd ../tfp-changelog
+make changelog-release VERSION=x.y.z
+```
+In that shape it is already on the release branch, so it skips creating it and leaves HEAD there.
+
+In both shapes it fetches `origin/main` itself, with the explicit refspec shown above, and refuses
+unless HEAD is exactly that fetched tip. A stale local `main`, a release branch cut from an older
+`main`, and a branch carrying any extra commit are all refused, so the release PR holds the finalize
+commit and nothing else.
+
+A refusal means nothing was finalized or discarded and HEAD has not moved, and it says whether what
+it found is behind `origin/main`, ahead of it, or both. Something that is only behind fast-forwards to
+the tip (a local `main` with `git pull --ff-only origin main`; a release branch holds nothing of its
+own, so it can be recreated at `origin/main`). Commits of your own are kept: save them on another
+branch first (for example `git branch <name>-keep HEAD`) before bringing `main` to the tip or
+recreating the release branch.
+
+`DRY_RUN=1` runs everything except the push and `gh pr create`, and says so — it is for checking the
+finalized `CHANGELOG.md` before opening a real release PR. It leaves the finalize commit on the
+release branch and stops there (the `main` shape does not switch back on a dry run), so delete that
+branch once you are off it: `git branch -D changelog/vx.y.z`, after removing its worktree if you
+used one.
 
 Review the PR like any other change and merge it. Because the entries were each reviewed as their
 own fragment PR, this review is mostly a sanity check on grouping/wording. See

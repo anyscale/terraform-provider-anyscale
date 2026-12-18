@@ -1,0 +1,39 @@
+# RBAC access patterns
+
+Runnable configurations for common access needs. Each subdirectory is a
+separate Terraform configuration; copy the one that matches your need.
+The [RBAC guide](../../../docs/guides/rbac.md) explains the model and
+links each pattern.
+
+| Directory | Grants |
+|---|---|
+| `team-project-access` | `Project writer` on one project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
+| `read-only-production` | `Project reader` on a production project; `Viewer` on the cloud. Adds read access; does not remove write access someone already holds |
+| `shared-cloud` | `Cloud collaborator` on a shared cloud for the platform group; for the application group, `Project writer` on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization |
+| `service-account-automation` | `Job operator` on a project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization |
+| `group-based-grants` | `Project writer` on several projects; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
+| `org-admin` | `Admin` on the organization, through a group you control |
+
+A project role grants nothing on its cloud. Every pattern that runs
+workloads in a project also binds the cloud roles the work needs and an
+image deployer on the organization; read-only access still needs `Viewer`
+on the cloud. See
+[Roles for running workloads](https://docs.anyscale.com/iam/access-control/access-patterns#run-workloads).
+
+`read-only-production` is additive. It grants read access and leaves any
+write role someone already holds in place, so check effective access on the
+Users page and remove other grants if you need a true read-only guarantee.
+The authoritative `anyscale_iam_role_binding` revokes every direct binding
+its policy does not name.
+
+## Before you apply
+
+- The organization must be converted to role bindings. Role grants and
+  role bindings are a Beta feature enabled per organization.
+- Every email must belong to someone who has already accepted their
+  invitation. Invite people first, then add them to a group.
+- Apply as an identity that can manage access at each scope you change.
+  An identity cannot grant a role to itself, so grant through a group
+  or apply as a different identity.
+- Set the variables each configuration declares, for example
+  `TF_VAR_cloud_name` and `TF_VAR_team_emails`.

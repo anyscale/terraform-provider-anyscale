@@ -27,6 +27,13 @@ type Client struct {
 	Token      string
 	HTTPClient *http.Client
 
+	// userAgent is sent on every control-plane request. NewClientWithToken
+	// defaults it; Configure overwrites it with the Terraform Core version it
+	// is told. It lives here rather than on HTTPClient as a RoundTripper
+	// because the same HTTPClient also PUTs to presigned bucket URLs, which
+	// must keep their minimal header set.
+	userAgent string
+
 	// attemptTimeout overrides defaultRequestTimeout per attempt; 0 means
 	// defaultRequestTimeout. sleep overrides the backoff wait; nil means a
 	// timer that returns early with ctx.Err() if ctx is done. Both exist so
@@ -91,6 +98,9 @@ func NewClientWithToken(baseURL, token string) *Client {
 		// is exactly the bug this shape previously had. DoRequest applies
 		// defaultRequestTimeout via context instead, which callers can override.
 		HTTPClient: &http.Client{CheckRedirect: checkRedirect},
+		// No Terraform Core version here: callers that are not Configure (the
+		// acceptance tests, the sweepers) have none. Configure adds it.
+		userAgent: buildUserAgent(Version, ""),
 	}
 }
 
@@ -388,6 +398,9 @@ func (c *Client) doAttempt(ctx context.Context, method, path string, body io.Rea
 	// Add authentication header
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
+	if c.userAgent != "" {
+		req.Header.Set("User-Agent", c.userAgent)
+	}
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {

@@ -425,12 +425,13 @@ func TestPackageObjectMissing(t *testing.T) {
 }
 
 func TestUploadToPresignedURL(t *testing.T) {
-	var gotAuth, gotType, gotTE string
+	var gotAuth, gotType, gotTE, gotUA string
 	var gotLen int64
 	var gotBody []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth, gotType, gotLen = r.Header.Get("Authorization"), r.Header.Get("Content-Type"), r.ContentLength
 		gotTE = strings.Join(r.TransferEncoding, ",")
+		gotUA = r.Header.Get("User-Agent")
 		gotBody, _ = io.ReadAll(r.Body)
 		if r.URL.Query().Get("fail") != "" {
 			w.WriteHeader(http.StatusForbidden)
@@ -448,11 +449,18 @@ func TestUploadToPresignedURL(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := uploadToPresignedURL(context.Background(), srv.Client(), srv.URL+"/k.zip?X-Amz-Signature=SECRETSIG", f, 8); err != nil {
+	// The provider's own HTTPClient: the bucket PUT must stay minimal even
+	// though that same client sends the provider User-Agent to the API. This
+	// is why the header is set per request in doAttempt, not on the transport.
+	apiClient := NewClientWithToken(srv.URL, "test-token")
+	if err := uploadToPresignedURL(context.Background(), apiClient.HTTPClient, srv.URL+"/k.zip?X-Amz-Signature=SECRETSIG", f, 8); err != nil {
 		t.Fatal(err)
 	}
 	if gotAuth != "" || gotType != "" || gotLen != 8 || gotTE != "" || string(gotBody) != "zipbytes" {
 		t.Fatalf("auth=%q type=%q len=%d te=%q body=%q", gotAuth, gotType, gotLen, gotTE, gotBody)
+	}
+	if strings.Contains(gotUA, "terraform-provider-anyscale") {
+		t.Errorf("bucket PUT carried the provider User-Agent %q", gotUA)
 	}
 
 	err = uploadToPresignedURL(context.Background(), srv.Client(), srv.URL+"/k.zip?fail=1&X-Amz-Signature=SECRETSIG", f, 8)

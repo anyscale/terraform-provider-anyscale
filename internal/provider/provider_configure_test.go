@@ -3,6 +3,7 @@ package provider
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -59,7 +60,8 @@ func runConfigureWith(t *testing.T, token, apiURL, profile any) configureResult 
 
 	resp := &provider.ConfigureResponse{}
 	p.Configure(ctx, provider.ConfigureRequest{
-		Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw},
+		TerraformVersion: "1.17.3",
+		Config:           tfsdk.Config{Schema: schemaResp.Schema, Raw: raw},
 	}, resp)
 
 	res := configureResult{resp: resp, logs: buf.String()}
@@ -142,6 +144,44 @@ func TestConfigure_TokenSources(t *testing.T) {
 			t.Fatalf("diags=%v client=%+v", res.resp.Diagnostics, res.client)
 		}
 	})
+}
+
+// Core reports its own version in ConfigureRequest; Configure puts it in the
+// User-Agent a configured client actually sends, so the API sees the whole
+// stack. Asserted on the wire, not on the client field: a header that never
+// reaches a request would still leave the field correct.
+func TestConfigure_UserAgentCarriesTerraformVersion(t *testing.T) {
+	isolateCredentials(t)
+	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
+	t.Setenv(appendUserAgentEnvVar, "")
+
+	var gotUA string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUA = r.Header.Get("User-Agent")
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	defer srv.Close()
+	t.Setenv("ANYSCALE_API_URL", srv.URL)
+
+	res := runConfigure(t, nil, nil)
+	if res.resp.Diagnostics.HasError() || res.client == nil {
+		t.Fatalf("diags=%v client=%v", res.resp.Diagnostics, res.client)
+	}
+	resp, err := res.client.DoRequest(context.Background(), http.MethodGet, "/api/v2/userinfo", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	for _, want := range []string{
+		"terraform-provider-anyscale/test",
+		"terraform-plugin-framework/",
+		"terraform/1.17.3",
+	} {
+		if !strings.Contains(gotUA, want) {
+			t.Errorf("wire User-Agent %q missing %q", gotUA, want)
+		}
+	}
 }
 
 // An explicit `token = ""` is treated as unset, matching api_url, so a module
