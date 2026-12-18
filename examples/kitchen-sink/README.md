@@ -101,7 +101,8 @@ applies by default; on top of those, Cloud B also gets:
 | Variable | Enables | Needs |
 | --- | --- | --- |
 | `enable_system_cluster` | `anyscale_system_cluster` (Cloud B) and its data source | Nothing extra. Destroying the cloud terminates the System Cluster; destroying only `anyscale_system_cluster` does not stop it |
-| `org_user_email` | `anyscale_iam_organization_user` and its data source | An existing member's email (a non-member gets a real invitation) |
+| `invite_email` | `anyscale_iam_organization_invitation` | An address you own or control - it receives a real invitation |
+| `org_user_email` | `anyscale_iam_organization_user`, and its data source's `.member` lookup. That data source's `.self` lookup is ungated - it always reads the identity running Terraform | An existing member's email (a non-member gets a real invitation) |
 | `enable_user_groups` | `anyscale_iam_user_group`, `anyscale_iam_user_group_members`, and the `anyscale_iam_user_group` / `anyscale_iam_user_groups` data sources | User groups enabled for your org (org-wide objects behind a feature flag). `user_group_member_emails` sets the membership, and each email must be an accepted org member |
 | `enable_role_binding` | `anyscale_iam_role_grant` (the group on Cloud B and on its project; `org_user_email`'s member on that project, when set), `anyscale_iam_role_binding` (every binding on Cloud A's project), and the `anyscale_iam_role` / `anyscale_iam_role_binding` data sources | `enable_user_groups`, and an org on role bindings (converted); orgs not yet converted answer `409`. `org_user_email` must not be the identity running Terraform, which cannot grant itself a role |
 
