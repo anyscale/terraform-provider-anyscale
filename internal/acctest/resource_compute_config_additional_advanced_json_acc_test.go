@@ -1,13 +1,18 @@
 package acctest
 
 // additional_resources[].advanced_instance_config and .flags are plain strings
-// nested in a list, so they have no schema-level JSON validation. A value that
-// was not a JSON object used to be silently dropped from the request (or, for
-// flags = "null", left a nil map that panicked when a flag was written):
-// nothing was sent, no error was returned, and because the fields are
+// nested in a list, so they have no schema-level JSON validation.
+//
+// advanced_instance_config was silently dropped from the request when it was
+// not a JSON object (the unmarshal error was ignored) and when it was an empty
+// string (skipped by an explicit empty-string check); because the field is
 // write-only state kept the configuration, so every later plan looked clean.
-// An empty string was skipped by an explicit empty-string check. All of these
-// must fail the apply with a parse error naming the field instead.
+//
+// flags already failed on malformed or non-object JSON, but an empty string
+// was skipped and a JSON null unmarshals to a nil map: it was silently omitted,
+// or panicked when enable_cross_zone_scaling wrote to the nil map.
+//
+// Both fields must fail the apply with a parse error naming the field instead.
 
 import (
 	"fmt"
