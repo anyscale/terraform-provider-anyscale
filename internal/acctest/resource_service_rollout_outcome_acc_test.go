@@ -216,10 +216,7 @@ func newOutcomeMock(t *testing.T, serviceID, name string, onApply func(n int, bo
 	})
 	mux.HandleFunc("/api/v2/builds/get_or_create_build_from_image_uri", m.serveGetOrCreateBuild)
 	mux.HandleFunc("/api/v2/builds/", m.serveGetBuild)
-	mux.HandleFunc("/api/v2/tags/resource", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, emptyTagsBody)
-	})
+	mux.HandleFunc("/api/v2/tags/resource", serveEmptyTags)
 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

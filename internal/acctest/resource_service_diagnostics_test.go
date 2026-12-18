@@ -43,8 +43,7 @@ func TestCaptureServiceDiagnosticsOnFailure_NoOpWhenCheckPasses(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-diagnostics-passing-check")
+	pointTestClientAt(t, server.URL, "fake-token-diagnostics-passing-check")
 	t.Setenv("ANYSCALE_TEST_KEEP", "1")
 
 	passingCheck := func(*terraform.State) error { return nil }
@@ -70,8 +69,7 @@ func TestCaptureServiceDiagnosticsOnFailure_NoOpWhenKeepUnset(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-diagnostics-keep-unset")
+	pointTestClientAt(t, server.URL, "fake-token-diagnostics-keep-unset")
 	t.Setenv("ANYSCALE_TEST_KEEP", "")
 
 	wantErr := errFixed("current_state was TERMINATED, want RUNNING")
@@ -119,8 +117,7 @@ func TestCaptureServiceDiagnosticsOnFailure_FetchesLiveOnFailureWhenKeepSet(t *t
 		})
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-diagnostics-keep-set")
+	pointTestClientAt(t, server.URL, "fake-token-diagnostics-keep-set")
 	t.Setenv("ANYSCALE_TEST_KEEP", "1")
 
 	wantErr := errFixed("current_state was UNHEALTHY, want RUNNING")
@@ -151,8 +148,7 @@ func TestCaptureServiceDiagnosticsOnFailure_NoIDInStateIsSafe(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "fake-token-diagnostics-no-id")
+	pointTestClientAt(t, server.URL, "fake-token-diagnostics-no-id")
 	t.Setenv("ANYSCALE_TEST_KEEP", "1")
 
 	emptyState := &terraform.State{Modules: []*terraform.ModuleState{{Path: []string{"root"}, Resources: map[string]*terraform.ResourceState{}}}}

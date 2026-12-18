@@ -99,12 +99,7 @@ func newPolicyMockServer(t *testing.T) *policyMockServer {
 }
 
 func (m *policyMockServer) providerBlock() string {
-	return fmt.Sprintf(`
-provider "anyscale" {
-  api_url = %q
-  token   = "mock-token"
-}
-`, m.URL)
+	return testAccProviderBlock(m.URL)
 }
 
 func (m *policyMockServer) with(f func()) {
@@ -244,18 +239,6 @@ func (b *policyMockBinding) json() map[string]any {
 	return out
 }
 
-func (m *policyMockServer) reply(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if body != nil {
-		_ = json.NewEncoder(w).Encode(body)
-	}
-}
-
-func (m *policyMockServer) fail(w http.ResponseWriter, status int, detail string) {
-	m.reply(w, status, map[string]any{"error": map[string]any{"detail": detail}})
-}
-
 func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	m.mu.Lock()
@@ -272,7 +255,7 @@ func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimSuffix(r.URL.Path, "/")
 	switch {
 	case path == "/api/v2/userinfo" && r.Method == http.MethodGet:
-		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{
 			"id": m.callerID, "email": "caller@example.com", "name": "Caller", "username": "caller",
 			"organization_ids": []string{"org_policymock000000000000000"},
 			"organizations":    []any{map[string]any{"id": "org_policymock000000000000000", "name": "mock"}},
@@ -292,15 +275,15 @@ func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 	const rbBase, rolesBase = "/api/v2/role_bindings", "/api/v2/roles"
 	if !strings.HasPrefix(path, rbBase) && !strings.HasPrefix(path, rolesBase) {
 		m.t.Errorf("mock: unexpected route %s %s", r.Method, r.URL.Path)
-		m.fail(w, http.StatusNotFound, "unexpected route")
+		writeMockFail(w, http.StatusNotFound, "unexpected route")
 		return
 	}
 	if m.flagOff {
-		m.fail(w, http.StatusNotFound, "Not found.")
+		writeMockFail(w, http.StatusNotFound, "Not found.")
 		return
 	}
 	if path == rolesBase && r.Method == http.MethodGet {
-		m.reply(w, http.StatusOK, map[string]any{
+		writeMockJSON(w, http.StatusOK, map[string]any{
 			"results":  []any{map[string]any{"id": "rol_probe", "name": "probe", "built_in": true}},
 			"metadata": map[string]any{"total": 1, "next_paging_token": nil},
 		})
@@ -314,14 +297,14 @@ func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if m.generateStatus != 0 {
-			m.fail(w, m.generateStatus, "mock generate failure")
+			writeMockFail(w, m.generateStatus, "mock generate failure")
 			return
 		}
 		m.serveGenerate(w, rest[0], rest[1])
 	case len(rest) == 3 && rest[2] == "policy" && r.Method == http.MethodPut:
 		// The conversion refusal is a router dependency, so it answers first.
 		if m.unconverted {
-			m.fail(w, http.StatusConflict, roleBindingMockNotConvertedDetail)
+			writeMockFail(w, http.StatusConflict, roleBindingMockNotConvertedDetail)
 			return
 		}
 		if m.refuseIAM(w, rest[0], rest[1]) {
@@ -334,19 +317,19 @@ func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		m.getCounts[rest[0]]++
 		if m.getCounts[rest[0]] <= m.getDenials {
-			m.fail(w, http.StatusForbidden, fmt.Sprintf("You may not read role binding '%s'.", rest[0]))
+			writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You may not read role binding '%s'.", rest[0]))
 			return
 		}
 		for _, b := range m.bindings {
 			if b.ID == rest[0] {
-				m.reply(w, http.StatusOK, map[string]any{"result": b.json()})
+				writeMockJSON(w, http.StatusOK, map[string]any{"result": b.json()})
 				return
 			}
 		}
-		m.fail(w, http.StatusForbidden, fmt.Sprintf("You may not read role binding '%s'.", rest[0]))
+		writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You may not read role binding '%s'.", rest[0]))
 	default:
 		m.t.Errorf("mock: unhandled role_bindings route %s %s", r.Method, r.URL.Path)
-		m.fail(w, http.StatusNotFound, "unhandled route")
+		writeMockFail(w, http.StatusNotFound, "unhandled route")
 	}
 }
 
@@ -356,18 +339,18 @@ func (m *policyMockServer) serve(w http.ResponseWriter, r *http.Request) {
 // same detail the apply route gives.
 func (m *policyMockServer) serveUserGroupRead(w http.ResponseWriter, id string) {
 	if m.groups[id] || m.invisibleGroups[id] {
-		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id, "name": "group_" + id}})
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id, "name": "group_" + id}})
 		return
 	}
-	m.fail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", id))
+	writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group '%s' not found.", id))
 }
 
 func (m *policyMockServer) serveScopeRead(w http.ResponseWriter, scopeType, id string) {
 	if !m.scopes[scopeType+"/"+id] {
-		m.fail(w, http.StatusForbidden, "Permission denied")
+		writeMockFail(w, http.StatusForbidden, "Permission denied")
 		return
 	}
-	m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id}})
+	writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"id": id}})
 }
 
 // refuseIAM answers the manage-IAM 403, which a deleted or nonexistent scope
@@ -377,7 +360,7 @@ func (m *policyMockServer) refuseIAM(w http.ResponseWriter, scopeType, id string
 	if m.scopes[key] && !m.noIAM[key] {
 		return false
 	}
-	m.fail(w, http.StatusForbidden, fmt.Sprintf("You do not manage IAM on %s '%s'.", scopeType, id))
+	writeMockFail(w, http.StatusForbidden, fmt.Sprintf("You do not manage IAM on %s '%s'.", scopeType, id))
 	return true
 }
 
@@ -397,7 +380,7 @@ func (m *policyMockServer) serveGenerate(w http.ResponseWriter, scopeType, scope
 	for _, id := range order {
 		roles = append(roles, map[string]any{"role_id": id, "principals": byRole[id]})
 	}
-	m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"roles": roles}})
+	writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"roles": roles}})
 }
 
 type policyMockKey struct{ PrincipalType, PrincipalID, RoleID string }
@@ -413,7 +396,7 @@ func (m *policyMockServer) serveApply(w http.ResponseWriter, scopeType, scopeID 
 		} `json:"roles"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil || req.Roles == nil {
-		m.fail(w, http.StatusUnprocessableEntity, "roles: Field required")
+		writeMockFail(w, http.StatusUnprocessableEntity, "roles: Field required")
 		return
 	}
 
@@ -429,17 +412,17 @@ func (m *policyMockServer) serveApply(w http.ResponseWriter, scopeType, scopeID 
 		for j, p := range role.Principals {
 			at := fmt.Sprintf("roles[%d].principals[%d]: ", i, j)
 			if !m.roles[role.RoleID] {
-				m.fail(w, http.StatusNotFound, at+"Role not found.")
+				writeMockFail(w, http.StatusNotFound, at+"Role not found.")
 				return
 			}
 			if p.PrincipalType == "user_group" && !m.groups[p.PrincipalID] {
-				m.fail(w, http.StatusNotFound, fmt.Sprintf("%sUser group '%s' not found.", at, p.PrincipalID))
+				writeMockFail(w, http.StatusNotFound, fmt.Sprintf("%sUser group '%s' not found.", at, p.PrincipalID))
 				return
 			}
 			key := policyMockKey{p.PrincipalType, p.PrincipalID, role.RoleID}
 			if _, ok := held[key]; !ok {
 				if p.PrincipalType == "user" && p.PrincipalID == m.callerID {
-					m.fail(w, http.StatusForbidden, at+"You cannot assign a role to yourself directly. Assign it to a user group you belong to.")
+					writeMockFail(w, http.StatusForbidden, at+"You cannot assign a role to yourself directly. Assign it to a user group you belong to.")
 					return
 				}
 				granted = append(granted, key)
@@ -455,16 +438,16 @@ func (m *policyMockServer) serveApply(w http.ResponseWriter, scopeType, scopeID 
 	}
 	for _, b := range revoked {
 		if b.Frozen {
-			m.fail(w, http.StatusConflict, fmt.Sprintf("This policy would revoke the frozen role binding '%s'. Name it in the policy to keep it.", b.ID))
+			writeMockFail(w, http.StatusConflict, fmt.Sprintf("This policy would revoke the frozen role binding '%s'. Name it in the policy to keep it.", b.ID))
 			return
 		}
 		if b.PrincipalType == "user" && b.PrincipalID == m.callerID {
-			m.fail(w, http.StatusForbidden, fmt.Sprintf("This policy would revoke your own role binding '%s'. Name it in the policy to keep it.", b.ID))
+			writeMockFail(w, http.StatusForbidden, fmt.Sprintf("This policy would revoke your own role binding '%s'. Name it in the policy to keep it.", b.ID))
 			return
 		}
 	}
 	if m.adminGroup && len(revoked) > 0 {
-		m.fail(w, http.StatusConflict, roleBindingMockAdminGroupRemovalDetail)
+		writeMockFail(w, http.StatusConflict, roleBindingMockAdminGroupRemovalDetail)
 		return
 	}
 
@@ -480,7 +463,7 @@ func (m *policyMockServer) serveApply(w http.ResponseWriter, scopeType, scopeID 
 				"resource_type": scopeType, "resource_id": scopeID,
 			})
 		}
-		m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"added": added, "removed": removed}})
+		writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"added": added, "removed": removed}})
 		return
 	}
 	gone := map[*policyMockBinding]bool{}
@@ -497,5 +480,5 @@ func (m *policyMockServer) serveApply(w http.ResponseWriter, scopeType, scopeID 
 	for _, k := range granted {
 		added = append(added, m.insert(k.PrincipalType, k.PrincipalID, k.RoleID, scopeType, scopeID, "declarative").json())
 	}
-	m.reply(w, http.StatusOK, map[string]any{"result": map[string]any{"added": added, "removed": removed}})
+	writeMockJSON(w, http.StatusOK, map[string]any{"result": map[string]any{"added": added, "removed": removed}})
 }

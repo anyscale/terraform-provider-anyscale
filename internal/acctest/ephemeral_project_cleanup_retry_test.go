@@ -28,8 +28,7 @@ func TestCreateEphemeralTestProjectForCloud_CleanupRetries403(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	t.Setenv("ANYSCALE_API_URL", server.URL)
-	t.Setenv("ANYSCALE_CLI_TOKEN", "test-token")
+	pointTestClientAt(t, server.URL, "test-token")
 	t.Setenv("ANYSCALE_TEST_KEEP", "")
 
 	// The subtest's end runs the fixture's t.Cleanup.
