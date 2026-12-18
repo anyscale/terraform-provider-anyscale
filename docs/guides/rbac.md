@@ -79,7 +79,7 @@ role bindings feature flag.
 | Need | Roles and scopes | Example |
 |---|---|---|
 | A team works in its own project | `Project writer` on the project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access) |
-| Analysts read production and never change it | `Project reader` on the production project; `Viewer` on the cloud | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
+| Analysts read production | `Project reader` on the production project; `Viewer` on the cloud. This grants read access; it does not remove write access someone already holds (see below) | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
 | Two teams share one cloud | `Cloud collaborator` on the cloud for the platform group; for the application group, `Project writer` on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization | [`shared-cloud`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/shared-cloud) |
 | Automation runs jobs and deploys compute | `Job operator` on the project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization | [`service-account-automation`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/service-account-automation) |
 | One group holds the same role on several projects | `Project writer` on each project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`group-based-grants`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/group-based-grants) |
@@ -96,9 +96,16 @@ Three rules apply to every pattern:
   on the cloud and an image deployer on the organization. See
   [Roles for running workloads](https://docs.anyscale.com/iam/access-control/access-patterns#run-workloads).
 
-The patterns use `anyscale_iam_role_grant`, which is additive. When one team should own every
-binding on a scope, use the authoritative `anyscale_iam_role_binding` instead and read
-[Managing every grant on a scope](#managing-every-grant-on-a-scope-anyscale_iam_role_binding).
+**A grant is additive, so a read-only pattern is not a restriction.** `anyscale_iam_role_grant`
+adds access and never removes it. If someone already holds a write role on the project, directly,
+through another group, or inherited from the cloud or organization, granting `Project reader`
+leaves that write access in place. To see what actually applies, look the principal up on the
+Users page or read the bindings with the
+[`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source. To remove other
+grants, use the authoritative `anyscale_iam_role_binding` resource: an apply revokes every direct
+binding its policy does not name, so read
+[Managing every grant on a scope](#managing-every-grant-on-a-scope-anyscale_iam_role_binding)
+before you use it.
 
 ## Which resource manages what
 
@@ -370,10 +377,10 @@ describes the migration wizard. This section covers what changes for Terraform.
    with no roles: it belongs to the All Service Accounts group, and joining grants it nothing.
 7. **Verify on the Users page.** Check each person's and service account's access, then run a job
    or workspace as a sample member. Running a workload typically needs an operator role
-   (`Workspace operator`, `Job operator` or `Service operator`) on the project, `Viewer` on the
-   cloud so they can see it, `Compute config deployer` on the cloud, and permission to use the
-   image through `Base image deployer` or `Custom image deployer` on the organization. `Compute
-   config deployer` includes viewing the cloud, so its holders do not need `Viewer`.
+   (`Workspace operator`, `Job operator` or `Service operator`) on the project, `Compute config
+   deployer` on the cloud (it includes viewing the cloud, so no separate `Viewer` grant is needed),
+   and permission to use the image through `Base image deployer` or `Custom image deployer` on the
+   organization. People who only read or browse a project still need `Viewer` on its cloud.
 
 After conversion, writes through the collaborator permission resources are refused. Remove
 `anyscale_organization_user_role` from configuration (destroying it only warns), and use

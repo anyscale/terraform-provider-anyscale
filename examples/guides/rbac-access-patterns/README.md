@@ -8,7 +8,7 @@ links each pattern.
 | Directory | Grants |
 |---|---|
 | `team-project-access` | `Project writer` on one project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
-| `read-only-production` | `Project reader` on a production project; `Viewer` on the cloud |
+| `read-only-production` | `Project reader` on a production project; `Viewer` on the cloud. Adds read access; does not remove write access someone already holds |
 | `shared-cloud` | `Cloud collaborator` on a shared cloud for the platform group; for the application group, `Project writer` on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization |
 | `service-account-automation` | `Job operator` on a project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization |
 | `group-based-grants` | `Project writer` on several projects; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
@@ -19,6 +19,12 @@ workloads in a project also binds the cloud roles the work needs and an
 image deployer on the organization; read-only access still needs `Viewer`
 on the cloud. See
 [Roles for running workloads](https://docs.anyscale.com/iam/access-control/access-patterns#run-workloads).
+
+`read-only-production` is additive. It grants read access and leaves any
+write role someone already holds in place, so check effective access and
+remove other grants if you need a true read-only guarantee. The
+authoritative `anyscale_iam_role_binding` revokes every direct binding its
+policy does not name.
 
 ## Before you apply
 

@@ -2,10 +2,19 @@
 # plus Viewer on its cloud.
 #
 # Project reader can read the project and its workspaces, jobs and
-# services, and cannot change them. It grants nothing on the cloud, so the
-# group also needs Viewer there to see the cloud the project sits in.
-# Grant read access on the production project only, never on the
-# organization.
+# services. It grants nothing on the cloud, so the group also needs
+# Viewer there to see the cloud the project sits in. Grant read access on
+# the production project only, never on the organization.
+#
+# ADDITIVE, NOT A RESTRICTION: these grants add read access and remove
+# nothing. Anyone who already holds a write role on the project,
+# directly, through another group, or inherited from the cloud or
+# organization, keeps it. Check effective access on the Users page or
+# with the anyscale_iam_role_binding data source, and remove other grants
+# if you need a true read-only guarantee. The authoritative
+# anyscale_iam_role_binding resource owns every direct binding on a
+# scope and revokes the ones its policy does not name; read its warnings
+# before you use it.
 
 data "anyscale_cloud" "this" {
   name = var.cloud_name
