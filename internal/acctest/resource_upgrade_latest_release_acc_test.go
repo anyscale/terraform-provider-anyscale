@@ -40,7 +40,7 @@ import (
 // version (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always
 // cover the upgrade users actually perform. The system cluster upgrade tests are pinned separately
 // (systemClusterPreTerminateOnDestroyVersion).
-const latestReleasedProviderVersion = "0.47.1"
+const latestReleasedProviderVersion = "0.48.0"
 
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
