@@ -160,9 +160,6 @@ func TestAccServiceCredentialsEphemeralResource_ExampleConsumption(t *testing.T)
 	if strings.Contains(string(state), token) {
 		t.Error("the state file contains the token's value")
 	}
-	if strings.Contains(string(state), "auth_token") {
-		t.Error("the state file names auth_token, so a credential is being recorded")
-	}
 	plan, err := run("plan", "-input=false", "-no-color", "-json")
 	if err != nil {
 		t.Fatalf("the plan after apply failed: %v\n%s", err, plan)
@@ -170,8 +167,14 @@ func TestAccServiceCredentialsEphemeralResource_ExampleConsumption(t *testing.T)
 	if strings.Contains(plan, token) {
 		t.Error("the plan output contains the token's value")
 	}
-	if strings.Contains(plan, "auth_token") {
-		t.Error("the plan output names auth_token, so a credential is being printed or planned")
+	// The service's own query_auth_token_enabled setting is recorded, so the search is for the
+	// credential's key, whose leading quote rules out that longer name, and for the value itself.
+	for name, document := range map[string]string{"state file": string(state), "plan output": plan} {
+		for _, key := range []string{`"auth_token":`, `"secondary_auth_token":`} {
+			if strings.Contains(document, key) {
+				t.Errorf("the %s records %s", name, key)
+			}
+		}
 	}
 }
 
