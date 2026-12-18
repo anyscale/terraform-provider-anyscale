@@ -193,7 +193,7 @@ func TestCloudDataSource_LookupByIDAndByName_ReturnIdenticalValues(t *testing.T)
 		t.Fatalf("by-id lookup: unexpected error: %v", err)
 	}
 
-	resolvedID, err := d.findCloudByName(context.Background(), "by-name-target")
+	resolvedID, err := findCloudIDByName(context.Background(), d.client, "by-name-target")
 	if err != nil {
 		t.Fatalf("by-name lookup: unexpected error: %v", err)
 	}
@@ -410,7 +410,7 @@ func TestFindCloudByName_PagesBeyondFirstPage(t *testing.T) {
 
 	d := &CloudDataSource{client: NewClientWithToken(server.URL, "test-token")}
 
-	id, err := d.findCloudByName(context.Background(), "target-cloud")
+	id, err := findCloudIDByName(context.Background(), d.client, "target-cloud")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -191,22 +193,6 @@ func cloudAccessDesiredMembers(ctx context.Context, member types.Map) (map[strin
 	return out, diags
 }
 
-// cloudAccessSortedMemberKeys returns desired's keys in a stable order.
-//
-// Go map iteration order is random, and grants are applied in this order, so
-// without it two identical applies would write the same members in different
-// orders. That matters for reading a failure: when a grant fails partway
-// through, a deterministic order makes which members were already written a
-// property of the configuration rather than of chance.
-func cloudAccessSortedMemberKeys(desired map[string]cloudAccessDesiredMember) []string {
-	keys := make([]string, 0, len(desired))
-	for k := range desired {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 // cloudAccessFoldEmail is the single definition of "the same person" for this
 // resource. Anyscale treats email identity as case-insensitive, so every
 // comparison between a configured email and an API-reported one goes through
@@ -290,44 +276,14 @@ type cloudAccessReconcileResult struct {
 	OrgConvertedRead error
 }
 
-// unmanagedGrantsList converts the result into the Computed attribute's value.
-// Always a list, never null and never unknown - a Computed list-of-objects left
-// unknown has crashed this provider before.
-func (res cloudAccessReconcileResult) unmanagedGrantsList() (types.List, diag.Diagnostics) {
-	elements := make([]attr.Value, 0, len(res.Unmanaged))
+// grantModelsList converts grants into the Computed attribute value. Always
+// a list, never null and never unknown - a Computed list-of-objects left
+// unknown has crashed this provider before, so an empty result renders as an
+// empty list, never null.
+func grantModelsList(grants []CloudAccessUnmanagedGrantModel) (types.List, diag.Diagnostics) {
+	elements := make([]attr.Value, 0, len(grants))
 	var diags diag.Diagnostics
-	for _, g := range res.Unmanaged {
-		obj, objDiags := types.ObjectValue(
-			map[string]attr.Type{
-				"email":      types.StringType,
-				"project_id": types.StringType,
-				"reason":     types.StringType,
-			},
-			map[string]attr.Value{
-				"email":      g.Email,
-				"project_id": g.ProjectID,
-				"reason":     g.Reason,
-			},
-		)
-		diags.Append(objDiags...)
-		if diags.HasError() {
-			return types.ListNull(cloudAccessUnmanagedGrantType()), diags
-		}
-		elements = append(elements, obj)
-	}
-	list, listDiags := types.ListValue(cloudAccessUnmanagedGrantType(), elements)
-	diags.Append(listDiags...)
-	return list, diags
-}
-
-// ungrantedMembersList converts Ungranted into the Computed attribute's value,
-// the grant-side twin of unmanagedGrantsList. Same never-null-never-unknown
-// discipline: a Computed list-of-objects left unknown has crashed this
-// provider before, so an empty result renders as an empty list, never null.
-func (res cloudAccessReconcileResult) ungrantedMembersList() (types.List, diag.Diagnostics) {
-	elements := make([]attr.Value, 0, len(res.Ungranted))
-	var diags diag.Diagnostics
-	for _, g := range res.Ungranted {
+	for _, g := range grants {
 		obj, objDiags := types.ObjectValue(
 			map[string]attr.Type{
 				"email":      types.StringType,
@@ -531,7 +487,13 @@ func reconcileCloudAccess(
 	// this apply DID manage to grant. A grant failure suppresses only the
 	// DESTRUCTIVE half below (project drops, cloud revokes), never the
 	// additive half.
-	for _, folded := range cloudAccessSortedMemberKeys(desired) {
+	// Sorted so a partial failure is deterministic: Go map order is random,
+	// and grants are applied in this order, so without it two identical
+	// applies would write the same members in different orders. That matters
+	// for reading a failure: when a grant fails partway through, a
+	// deterministic order makes which members were already written a
+	// property of the configuration rather than of chance.
+	for _, folded := range slices.Sorted(maps.Keys(desired)) {
 		m := desired[folded]
 		grantDiags, convertedErr := grantCloudAccessMember(ctx, client, cloudID, m)
 		if convertedErr != nil {

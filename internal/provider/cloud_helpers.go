@@ -238,6 +238,17 @@ func listAllClouds(ctx context.Context, client *Client, params url.Values) ([]Cl
 	)
 }
 
+// findCloudIDByName looks for a cloud with the given name across every page of
+// GET /api/v2/clouds. Cloud names are unique among non-deleted clouds, so at
+// most one matches; "" means none does.
+func findCloudIDByName(ctx context.Context, client *Client, name string) (string, error) {
+	results, err := listAllClouds(ctx, client, nil)
+	if err != nil {
+		return "", fmt.Errorf("failed to list clouds: %w", err)
+	}
+	return cloudIDByName(results, name), nil
+}
+
 // resolvableByName reports whether a cloud may be the answer to a lookup by name. A cloud in
 // DELETING or DELETED is going away or gone, so a name must not resolve to it: a lookup would
 // otherwise hand back an ID that is about to disappear. Every other state stays resolvable,

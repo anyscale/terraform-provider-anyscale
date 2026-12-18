@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -192,9 +193,9 @@ func planProjectRoles(
 	// Sorted so an identical re-apply issues identical requests in an identical
 	// order: which grants land before a failure then depends on the configuration
 	// rather than on Go's randomized map iteration.
-	for _, folded := range sortedFoldedEmails(desired) {
+	for _, folded := range slices.Sorted(maps.Keys(desired)) {
 		m := desired[folded]
-		for _, projectID := range sortedProjectIDs(m.Projects) {
+		for _, projectID := range slices.Sorted(maps.Keys(m.Projects)) {
 			level := m.Projects[projectID]
 			held, read := current[projectID]
 			if read {
@@ -210,7 +211,7 @@ func planProjectRoles(
 		}
 	}
 
-	for _, folded := range sortedFoldedKeys(priorProjects) {
+	for _, folded := range slices.Sorted(maps.Keys(priorProjects)) {
 		if cascaded[folded] {
 			continue
 		}
@@ -218,7 +219,7 @@ func planProjectRoles(
 		if m, declared := desired[folded]; declared {
 			wanted = m.Projects
 		}
-		for _, projectID := range sortedProjectIDs(priorProjects[folded]) {
+		for _, projectID := range slices.Sorted(maps.Keys(priorProjects[folded])) {
 			if _, still := wanted[projectID]; still {
 				continue
 			}
@@ -248,9 +249,9 @@ func cloudAccessUnplannedProjectShortfall(
 	cascaded map[string]bool,
 	reason string,
 ) (unmanaged []CloudAccessUnmanagedGrantModel, ungranted []CloudAccessUnmanagedGrantModel) {
-	for _, folded := range sortedFoldedEmails(desired) {
+	for _, folded := range slices.Sorted(maps.Keys(desired)) {
 		m := desired[folded]
-		for _, projectID := range sortedProjectIDs(m.Projects) {
+		for _, projectID := range slices.Sorted(maps.Keys(m.Projects)) {
 			ungranted = append(ungranted, CloudAccessUnmanagedGrantModel{
 				Email:     types.StringValue(m.Email),
 				ProjectID: types.StringValue(projectID),
@@ -259,7 +260,7 @@ func cloudAccessUnplannedProjectShortfall(
 		}
 	}
 
-	for _, folded := range sortedFoldedKeys(priorProjects) {
+	for _, folded := range slices.Sorted(maps.Keys(priorProjects)) {
 		if cascaded[folded] {
 			continue
 		}
@@ -267,7 +268,7 @@ func cloudAccessUnplannedProjectShortfall(
 		if m, declared := desired[folded]; declared {
 			wanted = m.Projects
 		}
-		for _, projectID := range sortedProjectIDs(priorProjects[folded]) {
+		for _, projectID := range slices.Sorted(maps.Keys(priorProjects[folded])) {
 			if _, still := wanted[projectID]; still {
 				// Already reported above as an ungranted entry - it is a grant to
 				// (re)confirm, not a drop, so it must not also appear as unmanaged.
@@ -282,33 +283,6 @@ func cloudAccessUnplannedProjectShortfall(
 	}
 
 	return unmanaged, ungranted
-}
-
-func sortedFoldedEmails(desired map[string]cloudAccessDesiredMember) []string {
-	out := make([]string, 0, len(desired))
-	for k := range desired {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func sortedFoldedKeys(m map[string]map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
-func sortedProjectIDs(m map[string]string) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // cloudAccessProjectWrite403Reason names both known causes of a 403 from a

@@ -807,6 +807,42 @@ func TestReconcileCloudAccess_GrantLoopContinuesPastAFailure(t *testing.T) {
 	}
 }
 
+// Grants run in a deterministic order (folded email) even though a Go map has
+// none, so which members were written before a failure is a property of the
+// configuration. The order shows in Ungranted when every grant fails.
+func TestReconcileCloudAccess_MemberOrderIsDeterministic(t *testing.T) {
+	const cloudID = "cld_order_deterministic"
+
+	mock := &cloudAccessReconcileMock{
+		callerUserID: "usr_caller", callerEmail: "operator@example.com",
+		members: map[string]cloudAccessMockMember{},
+		orgMembers: map[string]cloudAccessMockIdentity{
+			"alice@example.com": {IdentityID: "idn_a", UserID: "usr_a"},
+			"bob@example.com":   {IdentityID: "idn_b", UserID: "usr_b"},
+		},
+		failRoleWriteFor: map[string]bool{"alice@example.com": true, "bob@example.com": true},
+	}
+
+	result, diags := reconcileCloudAccess(context.Background(),
+		cloudAccessTestClient(t, mock.handler(t, cloudID)), cloudID,
+		cloudAccessDesired(
+			cloudAccessDesiredMember{Email: "bob@example.com", BaseRole: "writer"},
+			cloudAccessDesiredMember{Email: "alice@example.com", BaseRole: "writer"},
+		),
+		cloudAccessApplyOptions())
+	if diags.HasError() {
+		t.Fatalf("grant failures must not error: %v", diags)
+	}
+	if len(result.Ungranted) != 2 {
+		t.Fatalf("want 2 ungranted members, got: %+v", result.Ungranted)
+	}
+	if result.Ungranted[0].Email.ValueString() != "alice@example.com" ||
+		result.Ungranted[1].Email.ValueString() != "bob@example.com" {
+		t.Fatalf("grant order was [%s, %s], want folded-email order [alice@example.com, bob@example.com]",
+			result.Ungranted[0].Email.ValueString(), result.Ungranted[1].Email.ValueString())
+	}
+}
+
 // A declared service account that already holds its role is resolved like any other member:
 // nothing is recorded as ungranted, so removals of undeclared members still run. Before the
 // fix, the organization lookup hid service accounts, the account landed in ungranted_members on
