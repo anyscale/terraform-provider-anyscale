@@ -1033,7 +1033,7 @@ func listAllOrganizationCollaborators(ctx context.Context, client *Client, extra
 	}
 
 	return PaginatedRequest(
-		ctx, client, "/api/v2/organization_collaborators", params,
+		ctx, client, "/api/v2/organization_collaborators/", params,
 		func(body []byte) ([]OrganizationCollaboratorResult, *string, error) {
 			var listResp OrganizationCollaboratorsListResponse
 			if err := json.Unmarshal(body, &listResp); err != nil {
@@ -1090,7 +1090,7 @@ func getOrganizationInvitation(ctx context.Context, client *Client, invitationID
 // everywhere else in this provider and this keeps that consistent.
 func findPendingOrganizationInvitation(ctx context.Context, client *Client, email string) (*OrganizationInvitationResult, error) {
 	invitations, err := PaginatedRequest(
-		ctx, client, "/api/v2/organization_invitations",
+		ctx, client, "/api/v2/organization_invitations/",
 		url.Values{"count": []string{"50"}, "email": []string{email}},
 		func(body []byte) ([]OrganizationInvitationResult, *string, error) {
 			var listResp OrganizationInvitationsListResponse

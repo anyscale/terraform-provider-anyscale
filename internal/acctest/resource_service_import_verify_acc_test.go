@@ -114,7 +114,11 @@ func newServiceImportVerifyMockServer(t *testing.T, serviceID string) (*httptest
 		_, _ = fmt.Fprint(w, `{"result": `+m.serviceJSON(serviceID)+`}`)
 	})
 	// Create's adoption guard lists by name first; nothing exists yet.
-	mux.HandleFunc("/api/v2/services-v2", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})

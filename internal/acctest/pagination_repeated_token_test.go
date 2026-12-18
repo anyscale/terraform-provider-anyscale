@@ -122,14 +122,14 @@ func TestSearchComputeConfigsByContains_RepeatedPagingToken(t *testing.T) {
 func TestResolveCloudNameToIDCore_RepeatedPagingToken(t *testing.T) {
 	for _, tc := range acctestRepeatedTokenCases {
 		t.Run(tc.name, func(t *testing.T) {
-			server, requests := newAcctestPagingScriptServer(t, http.MethodGet, "/api/v2/clouds", tc.script)
+			server, requests := newAcctestPagingScriptServer(t, http.MethodGet, "/api/v2/clouds/", tc.script)
 			pointTestClientAt(t, server.URL, "test-token")
 			_, _, err := resolveCloudNameToIDCore("no-such-cloud")
 			assertAcctestRepeatedTokenError(t, err, requests, tc.requests)
 		})
 	}
 	t.Run("distinct_tokens_positive_control", func(t *testing.T) {
-		server, requests := newAcctestPagingScriptServer(t, http.MethodGet, "/api/v2/clouds", acctestDistinctTokensScript)
+		server, requests := newAcctestPagingScriptServer(t, http.MethodGet, "/api/v2/clouds/", acctestDistinctTokensScript)
 		pointTestClientAt(t, server.URL, "test-token")
 		// The only cloud named "item-pg-tok-A" is on the second page.
 		id, n, err := resolveCloudNameToIDCore("item-pg-tok-A")

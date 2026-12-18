@@ -66,7 +66,7 @@ func realPolicyFacts(t *testing.T, scopeType, scopeID string) []string {
 
 func realCallerUserID(t *testing.T) string {
 	t.Helper()
-	status, body := userGroupAPI(t, "GET", "/api/v2/userinfo", nil)
+	status, body := userGroupAPI(t, "GET", "/api/v2/userinfo/", nil)
 	if status != http.StatusOK {
 		t.Fatalf("userinfo: status %d: %s", status, truncateBody(string(body), 256))
 	}

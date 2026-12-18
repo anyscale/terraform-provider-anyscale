@@ -152,13 +152,13 @@ func TestCloudResourceCreate_LoneDeletingCloudIsNotAdopted(t *testing.T) {
 	postCreateCalled := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/":
 			w.Header().Set("Content-Type", "application/json")
 			resp := CloudsListResponse{Results: []CloudResult{
 				{ID: "cld_deleting", Name: name, State: "DELETING", CreatedAt: "2024-01-01T00:00:00Z"},
 			}}
 			_ = json.NewEncoder(w).Encode(resp)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/":
 			postCreateCalled = true
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
@@ -208,10 +208,10 @@ func TestCloudResourceCreate_AdoptLookupFailureFailsClosed(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/":
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = fmt.Fprint(w, `{"error": {"detail": "list clouds is down"}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/":
 			postCreateCalled = true
 			w.WriteHeader(http.StatusCreated)
 			_, _ = fmt.Fprintf(w, `{"result": {"id": "cld_new", "name": %q}}`, name)

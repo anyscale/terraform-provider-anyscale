@@ -114,7 +114,7 @@ func newCloudSettingsGateServer(t *testing.T) (*httptest.Server, *cloudSettingsG
 			w.WriteHeader(http.StatusNoContent)
 			s.mu.Unlock()
 			return
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds" && s.adoptList:
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/" && s.adoptList:
 			// findCloudByName finds the same cloud: Create adopts it.
 			w.WriteHeader(http.StatusOK)
 			_, _ = fmt.Fprintf(w, `{"results": [{"id": %q, "name": "createtime-mock"}], "metadata": {"total": 1, "next_paging_token": null}}`, s.cloudID)

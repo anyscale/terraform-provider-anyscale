@@ -28,7 +28,7 @@ func TestAccRuntimeEnvPackageResource_ProjectIDPresignContract(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	projects, err := provider.PaginatedRequest(ctx, client, "/api/v2/projects", url.Values{"parent_cloud_id": {cloud.ID}},
+	projects, err := provider.PaginatedRequest(ctx, client, "/api/v2/projects/", url.Values{"parent_cloud_id": {cloud.ID}},
 		func(body []byte) ([]string, *string, error) {
 			var page struct {
 				Results []struct {

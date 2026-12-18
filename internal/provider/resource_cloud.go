@@ -862,7 +862,7 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// Log sanitized request (redact sensitive fields like credentials)
 	tflog.Debug(ctx, "POST /api/v2/clouds", map[string]any{"request": SanitizeJSONForLog(string(jsonData))})
 
-	cloudResp, err := DoRequestAndParse[CloudResponse](ctx, r.client, "POST", "/api/v2/clouds",
+	cloudResp, err := DoRequestAndParse[CloudResponse](ctx, r.client, "POST", "/api/v2/clouds/",
 		strings.NewReader(string(jsonData)), http.StatusCreated, http.StatusOK)
 	if err != nil {
 		tflog.Error(ctx, "Failed to create cloud", map[string]any{"error": err.Error()})

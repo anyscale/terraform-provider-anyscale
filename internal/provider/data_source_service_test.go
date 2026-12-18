@@ -433,7 +433,7 @@ func TestServiceDataSourceRead_ByName(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/":
 			if got := r.URL.Query().Get("name"); got != "frontend" {
 				t.Errorf("name query param = %q, want %q", got, "frontend")
 			}
@@ -463,7 +463,7 @@ func TestServiceDataSourceRead_ByName(t *testing.T) {
 func TestServiceDataSourceRead_ByNameNotFound(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/" {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results": [], "metadata": {"total": 0}}`))
 			return
@@ -491,7 +491,7 @@ func TestServiceDataSourceRead_ByNameNotFound(t *testing.T) {
 func TestServiceDataSourceRead_ByNameAmbiguousErrors(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/" {
 			if _, has := r.URL.Query()["project_id"]; has {
 				t.Error("project_id should not be sent when the config does not set it")
 			}
@@ -525,7 +525,7 @@ func TestServiceDataSourceRead_ByNameWithProjectIDDisambiguates(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/":
 			if got := r.URL.Query().Get("project_id"); got != "prj_target" {
 				t.Errorf("project_id query param = %q, want prj_target", got)
 			}

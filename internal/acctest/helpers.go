@@ -62,7 +62,7 @@ func CreateEphemeralTestProjectForCloud(t *testing.T, parentCloudID string) (pro
 		return "", "", fmt.Errorf("failed to marshal create request: %w", err)
 	}
 
-	resp, err := client.DoRequest(context.Background(), "POST", "/api/v2/projects", bytes.NewReader(reqBody))
+	resp, err := client.DoRequest(context.Background(), "POST", "/api/v2/projects/", bytes.NewReader(reqBody))
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create project: %w", err)
 	}
@@ -231,7 +231,7 @@ func validateAuth(t authT) {
 		t.Skipf("No usable Anyscale credentials: %v", err)
 		return
 	}
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/clouds", nil)
+	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/clouds/", nil)
 	if err != nil {
 		t.Logf("Auth probe request error (continuing): %v", err)
 		return

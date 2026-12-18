@@ -34,7 +34,7 @@ func TestAccCloudResource_NonOrgExternalIDOmittedFromCreate(t *testing.T) {
 	var mu sync.Mutex
 	var createBodies []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds" {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/" {
 			raw, _ := io.ReadAll(r.Body)
 			r.Body = io.NopCloser(bytes.NewReader(raw))
 			var body map[string]any

@@ -95,7 +95,7 @@ func sweepInvitations(_ string) error {
 }
 
 func listAllInvitationsForSweep(ctx context.Context, client *provider.Client) ([]sweepInvitationResult, error) {
-	return provider.PaginatedRequest(ctx, client, "/api/v2/organization_invitations", url.Values{},
+	return provider.PaginatedRequest(ctx, client, "/api/v2/organization_invitations/", url.Values{},
 		func(body []byte) ([]sweepInvitationResult, *string, error) {
 			var page sweepInvitationListResponse
 			if err := json.Unmarshal(body, &page); err != nil {

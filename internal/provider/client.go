@@ -97,7 +97,7 @@ func NewClientWithToken(baseURL, token string) *Client {
 		// long-running ones like add_resource) regardless of context, which
 		// is exactly the bug this shape previously had. DoRequest applies
 		// defaultRequestTimeout via context instead, which callers can override.
-		HTTPClient: &http.Client{},
+		HTTPClient: &http.Client{CheckRedirect: checkRedirect},
 		// No Terraform Core version here: callers that are not Configure (the
 		// acceptance tests, the sweepers) have none. Configure adds it.
 		userAgent: buildUserAgent(Version, ""),

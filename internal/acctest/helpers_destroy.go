@@ -291,8 +291,8 @@ func extractArchivedValue(body []byte, jsonPath string) (bool, error) {
 // destroyListPaths are the list endpoints absentFromList can page through, by resource type.
 var destroyListPaths = map[string]string{
 	"anyscale_cloud":   cloudsListPath,
-	"anyscale_project": "/api/v2/projects",
-	"anyscale_service": "/api/v2/services-v2",
+	"anyscale_project": "/api/v2/projects/",
+	"anyscale_service": "/api/v2/services-v2/",
 }
 
 // absentFromList reports whether id is missing from every page of resourceType's list.

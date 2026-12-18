@@ -174,7 +174,7 @@ func TestCloudDataSource_LookupByIDAndByName_ReturnIdenticalValues(t *testing.T)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		switch r.URL.Path {
-		case "/api/v2/clouds":
+		case "/api/v2/clouds/":
 			_, _ = fmt.Fprint(w, `{"results": [{"id": "cloud-3", "name": "by-name-target", "created_at": "2024-01-01T00:00:00Z"}], "metadata": {"total": 1, "next_paging_token": null}}`)
 		case "/api/v2/clouds/cloud-3":
 			_, _ = fmt.Fprint(w, `{"result": {"id": "cloud-3", "name": "by-name-target", "provider": "GCP", "region": "us-central1", "auto_add_user": true, "lineage_tracking_enabled": true, "is_aggregated_logs_enabled": true}}`)

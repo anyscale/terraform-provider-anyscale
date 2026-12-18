@@ -156,7 +156,7 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusConflict)
 		_, _ = fmt.Fprint(w, `{"error":{"detail":"This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."}}`)
-	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators":
+	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/":
 		w.WriteHeader(http.StatusOK)
 		// In an unconverted organization base_role IS reliable on the list endpoint
 		// (live-verified against the real API: 107/107 real records populated) -
@@ -612,7 +612,7 @@ func newMockOrgUserRoleFlakyServer(t *testing.T, failOnCallNo int) (*httptest.Se
 }
 
 func (s *mockOrgUserRoleFlakyServer) handleFlaky(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet && r.URL.Path == "/api/v2/organization_collaborators" {
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v2/organization_collaborators/" {
 		s.mu.Lock()
 		s.listCalls++
 		callNo := s.listCalls

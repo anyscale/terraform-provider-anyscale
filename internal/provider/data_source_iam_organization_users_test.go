@@ -166,7 +166,7 @@ func TestOrganizationUsersDataSource_FiltersForwardedAndRolesBackfilled(t *testi
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/organization_collaborators":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/organization_collaborators/":
 			sawListParams = r.URL.Query()
 			_, _ = fmt.Fprint(w, `{
 				"results": [

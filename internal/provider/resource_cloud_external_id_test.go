@@ -27,10 +27,10 @@ func createBodyServer(t *testing.T) (*httptest.Server, func() []map[string]any) 
 	var bodies []map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/":
 			raw, _ := io.ReadAll(r.Body)
 			var body map[string]any
 			if err := json.Unmarshal(raw, &body); err != nil {

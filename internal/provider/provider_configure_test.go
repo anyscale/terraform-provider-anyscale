@@ -700,12 +700,12 @@ func TestClient_TrimsTrailingSlashFromBaseURL(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClientWithToken(srv.URL+"/", "tok")
-	resp, err := c.DoRequest(context.Background(), http.MethodGet, "/api/v2/userinfo", nil)
+	resp, err := c.DoRequest(context.Background(), http.MethodGet, "/api/v2/userinfo/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if gotPath != "/api/v2/userinfo" {
+	if gotPath != "/api/v2/userinfo/" {
 		t.Fatalf("request path = %q, want /api/v2/userinfo", gotPath)
 	}
 

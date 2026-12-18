@@ -114,7 +114,7 @@ var maskedCloudIDs sync.Map
 // cloudsListPath is the cloud list endpoint. listCloudsMasked is the only
 // caller of it in this package's helpers: a new listing must go through that
 // helper so every cloud ID it receives is masked before anything can use it.
-const cloudsListPath = "/api/v2/clouds"
+const cloudsListPath = "/api/v2/clouds/"
 
 // listCloudsMasked pages through every cloud and masks each ID in CI logs
 // before returning, so no caller can wake, log or select a cloud first.
@@ -449,7 +449,7 @@ func createEphemeralTestCloud(t *testing.T) (cloudID string, cloudName string, e
 		return "", "", fmt.Errorf("failed to marshal create request: %w", err)
 	}
 
-	resp, err := client.DoRequest(context.Background(), "POST", "/api/v2/clouds", bytes.NewReader(reqBody))
+	resp, err := client.DoRequest(context.Background(), "POST", "/api/v2/clouds/", bytes.NewReader(reqBody))
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create cloud: %w", err)
 	}
