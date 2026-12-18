@@ -32,8 +32,9 @@ Where an example's README names a `make test-<example>` target, the wrapper appl
 `cloud_name` suffix, checks that a second plan is empty, destroys, and checks that the cloud is
 gone, with a cleanup trap on failure. It still needs your own variables.
 
-The examples that have paired targets (the AWS and GCP VM and Kubernetes examples, under the
-target names their READMEs give) can run one half of the cycle with a shared `SUFFIX`:
+The examples with paired targets are `aws-vm-basic`, `aws-vm` (under `full`), `gcp-vm-basic`,
+`gcp-vm` (under `full`), `aws-eks-basic` and `gcp-gke-basic`. Use the target names their READMEs
+give with a shared `SUFFIX` to run one half of the cycle:
 
 ```bash
 make apply-<example> SUFFIX=dev1
