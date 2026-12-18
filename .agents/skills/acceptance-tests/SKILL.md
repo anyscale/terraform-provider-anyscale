@@ -63,14 +63,20 @@ CLAUDE.md, "Live-test safety".
 
 ## Scenario targets and their cleanup
 
-The scenario targets (`make test-primary*` and the per-example `make test-*` targets) are the smoke
-tests CLAUDE.md pre-approves. Each target calls `.github/scripts/scenario-test.sh`, whose header
-lists the five checks a run must pass. It also gives each run its own state file and installs a
-`trap cleanup EXIT` before its first step, so a failed step or ctrl-C still destroys whatever that
-state holds, removes the `imports.tf` the run wrote, and prints a `CLEANUP DESTROY FAILED` line with
-the state path when the destroy itself fails. What it cannot cover: a killed process runs no trap,
-and a failed cleanup destroy needs a person to follow up (`make sweep-dry-run`, then the state path
-the line names).
+The scenario targets - the ones that run `.github/scripts/scenario-test.sh`, meaning
+`make test-primary*` and the per-example `make test-*` targets - are the smoke tests CLAUDE.md
+pre-approves. `test-azure-aks-basic` is the exception: it still needs
+`ANYSCALE_TEST_AZURE_APPROVED=1` and the maintainer's approval.
+
+The script's header lists the five checks a run must pass: apply succeeds, a plan right after apply
+is empty, an import round-trip changes nothing (check 3), destroy succeeds, and every cloud the run
+created is gone (check 5). A target that sets `SCENARIO_NO_CLOUD=1` targets an existing cloud
+instead of creating one, so checks 3 and 5 are skipped. The script gives each run its own state file
+and installs a `trap cleanup EXIT` before its first step, so a failed step or ctrl-C still destroys
+whatever that state holds, removes the `imports.tf` the run wrote, and prints a
+`CLEANUP DESTROY FAILED` line with the state path when the destroy itself fails. What it cannot
+cover: a killed process runs no trap, and a failed cleanup destroy needs a person to follow up
+(`make sweep-dry-run`, then the state path the line names).
 
 ## Real-infra test gates and user fixtures
 

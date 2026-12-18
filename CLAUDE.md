@@ -104,7 +104,8 @@ pre-commit run --all-files
   unrelated reasons (locking another provider, fetching modules) — it installs every other provider
   normally and reports the overridden one as "not installed as part of init." This is why
   `ci.yml`/`scheduled-acctest.yml` pin the latest stable (currently `1.17.1`); see the comment on ci.yml's Setup Terraform step.
-- Rebuild (`make build`) before every `terraform plan`/`apply`.
+- Rebuild (`make build`) before every `terraform plan`/`apply`. The commands below are the
+  maintainer's local loop; agents run the `make test-*` scenario targets instead.
 
 ```bash
 make build
@@ -223,14 +224,15 @@ skill, which may not be loaded.
 ### Real infrastructure is pre-authorized
 
 **Smoke tests are pre-approved.** A real-API smoke check of an example or feature, and the scenario
-targets (`make test-primary` and its variants, plus every other `make test-*` target except
-`test-azure-aks-basic`), which run a real `terraform apply` and `destroy` over `examples/`, may be
-run without asking. Real EKS and GKE clouds and throwaway AWS and GCP VM clouds (and what they
-provision) may be created for acceptance and example testing whenever a test needs one, on these
-conditions:
+targets (`make test-primary` and its variants, plus each per-example target that runs
+`.github/scripts/scenario-test.sh`, except `test-azure-aks-basic`), which run a real `terraform
+apply` and `destroy` over `examples/`, may be run without asking. Real EKS and GKE clouds and
+throwaway AWS and GCP VM clouds (and what they provision) may be created for acceptance and example
+testing whenever a test needs one, on these conditions:
 
 - Check credentials, cloud quotas, and `crystl status` / `crystl usage` before a run.
-- Names come from `acctest.UniqueName`.
+- Names come from `acctest.UniqueName`, or, for the scenario targets, their run-unique
+  `tfacc-<example>-<suffix>` names, which the sweeper's `tfacc-` prefix covers.
 - Everything is torn down within **24 hours**. The scenario targets' `EXIT` trap destroys after a
   failed step; skill `acceptance-tests` says what that trap does and does not cover.
 - Log the AWS account or GCP project and the Anyscale cloud IDs on the workbench line, each with its
@@ -243,8 +245,9 @@ Create real infrastructure only through `go test`, `make testacc`, the `make tes
 API. A hand-typed `terraform apply` or `terraform destroy` stays denied. Real **AKS** infrastructure
 is **not** pre-authorized: `ANYSCALE_TEST_AZURE_APPROVED` stays a maintainer decision, and so do
 spending beyond this, org-wide state changes outside the `ANYSCALE_TEST_ORG_MUTATION` gate, and a
-new kind of real infrastructure. Adding a permanent or costly resource class to a shared example
-(say, a credentials check in kitchen-sink) is a design question, not a permission question.
+new kind of real infrastructure. Adding a new, permanent or costly resource class to a shared
+example (say, a credentials check in kitchen-sink) is a design question the maintainer decides,
+not a permission question.
 
 The 24-hour rule is for local testing, not Buildkite. The static fixture clouds the Buildkite e2e
 lane runs against (`tfp-test-<platform>-STATIC`, see `docs/decisions/e2e-coverage`) are long-lived
