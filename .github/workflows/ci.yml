@@ -536,11 +536,18 @@ jobs:
 
       - name: FAIL on tampered releases
         if: steps.diff.outputs.release-script == 'true'
-        # Thirteen cases, each asserted to print FAIL and exit 1 for its stated
-        # reason. Seven break the release (tampered SHA256SUMS, wrong key, extra
-        # primary key, pin-changed script copy, tampered archive, missing .sig,
-        # missing archive); the rest break what the script reads: another
-        # version's signed SUMS replayed under these names, three hostile file
-        # names in SUMS, a VALIDSIG line with no primary-key fingerprint, and a
-        # VERSION with a leading zero.
+        # Thirty-three cases, each asserted to print FAIL and exit 1 for its
+        # stated reason, so none can pass by failing for an unrelated error.
+        # Seven break the release (tampered SHA256SUMS, wrong key, extra primary
+        # key, pin-changed copy, tampered archive, missing .sig, missing zip).
+        # Then: v0.47.1's signed SUMS replayed, three hostile names, and a
+        # VALIDSIG with no primary fingerprint; the checksum parser's format (a
+        # third space, a trailing token, the '*' marker, a NUL, a CR, a last
+        # line with no newline, a duplicate, an entry naming SUMS or its .sig);
+        # a late bad line that must fail before any asset is read; symlinked
+        # local inputs; a VALIDSIG beside a BADSIG or ERRSIG; a non-zero gpgv
+        # exit beside a VALIDSIG; the --status-file seam without both local
+        # flags; and cleanup on a failure before the temporary GPG home exists.
+        # The gpgv-status and parser cases use the test-only --status-file seam
+        # because a real signature cannot produce those lines.
         run: .github/scripts/verify-release-cases.sh 0.48.0 "$RUNNER_TEMP/verify-release-cases"
