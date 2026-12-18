@@ -11,12 +11,12 @@
 # merged script.
 #
 # The hook only denies (exit 2); the allow still comes from settings.json. It
-# triggers on any occurrence of scripts/verify-release.sh anywhere in the raw
-# command -- including inside quotes, a commit message or a heredoc body. There
-# is no "data" exception: a heredoc or comment that opens a heredoc can hide a
-# command the shell still runs, so text that merely names the script must be
-# written through a file instead. When triggered, the whole command, byte for
-# byte, must be exactly:
+# triggers on any occurrence of verify-release anywhere in the raw input or the
+# decoded command -- including quotes, commit messages and heredoc bodies. There
+# is no "data" exception: a comment that opens a heredoc or a heredoc fed to
+# bash can hide a command the shell still runs, so text that merely names the
+# script must be written through a file instead. When triggered, the whole
+# command, byte for byte, must be exactly:
 #
 #   scripts/verify-release.sh X.Y.Z
 #
@@ -25,20 +25,29 @@
 # script's own version rule (no leading zeros). The local
 # --dir/--key/--status-file test seams are CI-only and are refused here.
 #
-# The working directory the shell will run in is read from the hook input and
-# must be a plain absolute path with no control characters; anything else is
-# refused rather than hashed, so a trailing newline cannot point the hash at one
-# directory while the command runs in another. On a trigger the file at
+# The command and the working directory are checked by jq, before bash decodes
+# them: each must be a plain string with no control character. bash silently
+# drops a NUL once jq has decoded it, so without that check an exact command or
+# the pinned path could carry a hidden NUL suffix. The working directory must
+# also be an absolute path, so a trailing newline cannot aim the hash at one
+# directory while the shell runs in another. On a trigger the file at
 # <cwd>/scripts/verify-release.sh must hash to PIN_SHA256.
 #
 # PIN_SHA256 is the sha256 of the merged script. Changing the script therefore
 # needs a matching change here, which is a maintainer-authorized .claude edit;
 # CI asserts the two still agree so drift fails loudly instead of silently
-# locking agents out. A concurrent process could swap the file between this
-# check and the exec; such a process is itself visible to the auto-mode check.
+# locking agents out.
 #
-# Fails closed: unparseable input, an unreadable command, a missing or unusable
-# working directory, a missing file or a missing shasum all block.
+# Fails closed: unparseable input, a command or working directory that is not a
+# plain control-character-free string, a missing file or a missing shasum all
+# block. An input with no command at all is left alone: the Bash tool then runs
+# nothing, so there is nothing to guard.
+#
+# Known residual risk, accepted and not addressed here: a shell function or an
+# alias defined in the user's own profile could shadow the exact command name
+# before it runs, and a process running concurrently could swap the file between
+# this hook's hash and the exec. Both need control of an environment this hook
+# cannot see.
 set -euo pipefail
 
 readonly PIN_SHA256=c4fc6bec6df7c48235a776af0b903ec065bc3fed4a164e61d09c0449c707a021
@@ -62,18 +71,28 @@ if ! printf '%s' "$input" | jq -e 'type == "object"' > /dev/null 2>&1; then
   deny "the hook input was not a JSON object, so the command could not be checked"
 fi
 
-# Read the command byte for byte. jq -j adds no newline, and the trailing
-# sentinel keeps command substitution from stripping any newline the value
-# itself ends with, so it is seen exactly rather than silently shortened.
-cmd="$(printf '%s' "$input" | jq -j '.tool_input.command, "\u0001"' 2>/dev/null)" \
-  || deny "the command could not be read from the hook input"
-cmd="${cmd%$'\x01'}"
-[[ -z "${cmd}" ]] && exit 0
-
-# Commands that never name the script are not this hook's business.
-if [[ "${cmd}" != *"${SCRIPT}"* ]]; then
+# Commands that cannot name the script are not this hook's business. Look at both
+# the raw text and the decoded command, so neither a NUL nor an escape in the
+# JSON can hide a mention from the other. No command at all runs nothing, so it
+# is left alone.
+probe="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
+if [[ "${input}" != *verify-release* && "${probe}" != *verify-release* ]]; then
   exit 0
 fi
+
+# jq checks the fields before bash sees them: each must be a plain string with
+# no control character. This is what stops a NUL suffix, which bash would drop.
+if ! printf '%s' "$input" | jq -e '
+  (.tool_input.command | type) == "string"
+  and ((.tool_input.command | explode | any(. < 32 or . == 127)) | not)
+  and (.cwd | type) == "string"
+  and ((.cwd | explode | any(. < 32 or . == 127)) | not)
+' > /dev/null 2>&1; then
+  deny "the command or working directory is missing, not a plain string, or contains a control character"
+fi
+
+cmd="$(printf '%s' "$input" | jq -r '.tool_input.command')"
+[[ -z "${cmd}" ]] && exit 0
 
 # The verdict is the whole command, byte for byte: no trimming, so a trailing
 # space, newline or CR cannot slip past.
@@ -81,13 +100,10 @@ if ! [[ "${cmd}" =~ ${CMD_RE} ]]; then
   deny "run it as exactly \"${SCRIPT} X.Y.Z\", from the repository root, with no cd, &&, ;, redirect, environment prefix, quotes, extra argument or trailing whitespace. To commit or write text that names the script, put the text in a file and use that file (for example git commit -F FILE) instead of typing it into the command"
 fi
 
-# The working directory has to be usable as given: a plain absolute path with no
-# control characters. Otherwise a trailing newline could aim the hash at a
-# different directory than the one the shell runs in.
-cwd="$(printf '%s' "$input" | jq -j '.cwd, "\u0001"' 2>/dev/null)" \
-  || deny "the hook input carried no usable working directory"
-cwd="${cwd%$'\x01'}"
-if [[ -z "${cwd}" || "${cwd}" != /* || "${cwd}" == *[[:cntrl:]]* ]]; then
+# jq already guaranteed an absolute path with no control characters; this only
+# rejects the remaining shape errors.
+cwd="$(printf '%s' "$input" | jq -r '.cwd')"
+if [[ "${cwd}" != /* ]]; then
   deny "the hook input's working directory is not a plain absolute path"
 fi
 

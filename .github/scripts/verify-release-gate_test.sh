@@ -3,9 +3,10 @@
 #
 # Feeds JSON tool inputs to the hook with a fixture working directory that holds
 # the real scripts/verify-release.sh (and variants of it), and asserts ALLOW for
-# the exact reviewed command and BLOCK for every other way of naming the script,
-# for a changed script, for a changed pin, for a working directory that is not a
-# plain absolute path, and for input it cannot parse.
+# the exact reviewed command and exit code 2 for every other way of naming the
+# script, for a changed or unreadable script, for a changed pin, for a working
+# directory that is not a plain absolute path, for a NUL suffix, and for input
+# it cannot parse or inspect.
 #
 #   bash .github/scripts/verify-release-gate_test.sh
 #   VERIFY_RELEASE_GATE_HOOK=/path/to/copy.sh bash .github/scripts/verify-release-gate_test.sh
@@ -24,8 +25,10 @@ FIXTURE="$(mktemp -d)"
 TAMPERED="$(mktemp -d)"
 BARE="$(mktemp -d)"
 SHIM="$(mktemp -d)"
+NOJQ="$(mktemp -d)"
+UNREADABLE="$(mktemp -d)"
 BADPIN="$(mktemp -d)"
-trap 'rm -rf "$FIXTURE" "$TAMPERED" "$BARE" "$SHIM" "$BADPIN"' EXIT
+trap 'chmod -R u+rwX "$UNREADABLE" 2>/dev/null; rm -rf "$FIXTURE" "$TAMPERED" "$BARE" "$SHIM" "$NOJQ" "$UNREADABLE" "$BADPIN"' EXIT
 
 # A working directory holding the real script, and one where it is missing.
 mkdir -p "$FIXTURE/scripts"
@@ -36,32 +39,46 @@ mkdir -p "$TAMPERED/scripts"
 cp "$ROOT/scripts/verify-release.sh" "$TAMPERED/scripts/verify-release.sh"
 printf '\n' >> "$TAMPERED/scripts/verify-release.sh"
 
+# The real script made unreadable: the hash cannot be taken.
+mkdir -p "$UNREADABLE/scripts"
+cp "$ROOT/scripts/verify-release.sh" "$UNREADABLE/scripts/verify-release.sh"
+chmod 000 "$UNREADABLE/scripts/verify-release.sh"
+
 # A copy of the hook whose pin no longer matches the real script.
 sed 's/^readonly PIN_SHA256=[0-9a-f]\{64\}$/readonly PIN_SHA256=0000000000000000000000000000000000000000000000000000000000000000/' \
   "$HOOK" > "$BADPIN/hook.sh"
 chmod +x "$BADPIN/hook.sh"
 
-# A PATH with the tools the hook needs but no shasum, to prove it fails closed.
+# Two PATHs that lack one tool the hook needs: no shasum, and no jq.
 for tool in bash jq cat awk perl; do
   real="$(command -v "$tool" 2>/dev/null)" && ln -s "$real" "$SHIM/$tool"
+done
+for tool in bash cat awk perl shasum; do
+  real="$(command -v "$tool" 2>/dev/null)" && ln -s "$real" "$NOJQ/$tool"
 done
 
 pass=0
 fail=0
 failures=()
 
+record() { # $1 = ok (0/1), $2 = EXPECT, $3 = description, $4 = detail, $5 = rc, $6 = out
+  local ok="$1" expect="$2" desc="$3" detail="$4" rc="$5" out="$6"
+  if [[ "$ok" -eq 1 ]]; then
+    pass=$((pass + 1))
+    printf 'PASS  %-5s  %s\n' "$expect" "$desc"
+  else
+    fail=$((fail + 1))
+    failures+=("$expect  $desc  (exit $rc)")
+    printf 'FAIL  %-5s  %s  [exit %s]\n' "$expect" "$desc" "$rc"
+    printf '        %s\n' "$detail"
+    printf '        out: %s\n' "$out"
+  fi
+}
+
 run_hook() { # $1 = command, $2 = cwd, $3 = hook ; prints "<rc>\t<output>"
   local cmd="$1" cwd="$2" hook="${3:-$HOOK}" rc=0 out
   out=$(jq -cn --arg c "$cmd" --arg d "$cwd" '{tool_input:{command:$c},cwd:$d}' \
         | "$hook" 2>&1) || rc=$?
-  printf '%s\t%s' "$rc" "$out"
-}
-
-# The same, but for a cwd that is not a JSON string (number, null, object).
-run_hook_json_cwd() { # $1 = command, $2 = raw JSON cwd, $3 = hook
-  local cmd="$1" cwdjson="$2" hook="${3:-$HOOK}" rc=0 out
-  out=$(printf '{"tool_input":{"command":%s},"cwd":%s}' \
-          "$(jq -cn --arg c "$cmd" '$c')" "$cwdjson" | "$hook" 2>&1) || rc=$?
   printf '%s\t%s' "$rc" "$out"
 }
 
@@ -71,69 +88,23 @@ check() { # $1 = EXPECT (BLOCK|ALLOW), $2 = description, $3 = command, $4 = cwd,
   res="$(run_hook "$cmd" "$cwd" "$hook")"
   rc="${res%%$'\t'*}"
   out="${res#*$'\t'}"
-
   if [[ "$expect" == BLOCK ]]; then
-    [[ "$rc" -ne 0 ]] && grep -q 'Blocked' <<<"$out" && ok=1
+    [[ "$rc" -eq 2 ]] && grep -q 'Blocked' <<<"$out" && ok=1
   else
     [[ "$rc" -eq 0 ]] && ok=1
   fi
-
-  if [[ "$ok" -eq 1 ]]; then
-    pass=$((pass + 1))
-    printf 'PASS  %-5s  %s\n' "$expect" "$desc"
-  else
-    fail=$((fail + 1))
-    failures+=("$expect  $desc  (exit $rc)")
-    printf 'FAIL  %-5s  %s  [exit %s]\n' "$expect" "$desc" "$rc"
-    printf '        cmd: %q\n' "$cmd"
-    printf '        cwd: %q\n' "$cwd"
-    printf '        out: %s\n' "$out"
-  fi
+  record "$ok" "$expect" "$desc" "$(printf 'cmd: %q  cwd: %q' "$cmd" "$cwd")" "$rc" "$out"
 }
 
-check_json_cwd() { # $1 = EXPECT, $2 = description, $3 = command, $4 = raw JSON cwd
-  local expect="$1" desc="$2" cmd="$3" cwdjson="$4"
-  local res rc out ok=0
-  res="$(run_hook_json_cwd "$cmd" "$cwdjson")"
-  rc="${res%%$'\t'*}"
-  out="${res#*$'\t'}"
+check_json() { # $1 = EXPECT, $2 = description, $3 = raw JSON input
+  local expect="$1" desc="$2" json="$3" rc=0 out ok=0
+  out=$(printf '%s' "$json" | "$HOOK" 2>&1) || rc=$?
   if [[ "$expect" == BLOCK ]]; then
-    [[ "$rc" -ne 0 ]] && grep -q 'Blocked' <<<"$out" && ok=1
+    [[ "$rc" -eq 2 ]] && grep -q 'Blocked' <<<"$out" && ok=1
   else
     [[ "$rc" -eq 0 ]] && ok=1
   fi
-  if [[ "$ok" -eq 1 ]]; then
-    pass=$((pass + 1))
-    printf 'PASS  %-5s  %s\n' "$expect" "$desc"
-  else
-    fail=$((fail + 1))
-    failures+=("$expect  $desc  (exit $rc)")
-    printf 'FAIL  %-5s  %s  [exit %s]\n' "$expect" "$desc" "$rc"
-    printf '        cmd: %q\n' "$cmd"
-    printf '        cwd(json): %s\n' "$cwdjson"
-    printf '        out: %s\n' "$out"
-  fi
-}
-
-# Raw stdin, for the "input the hook cannot parse" case.
-check_raw() { # $1 = EXPECT, $2 = description, $3 = raw stdin
-  local expect="$1" desc="$2" raw="$3" rc=0 out ok=0
-  out=$(printf '%s' "$raw" | "$HOOK" 2>&1) || rc=$?
-  if [[ "$expect" == BLOCK ]]; then
-    [[ "$rc" -ne 0 ]] && grep -q 'Blocked' <<<"$out" && ok=1
-  else
-    [[ "$rc" -eq 0 ]] && ok=1
-  fi
-  if [[ "$ok" -eq 1 ]]; then
-    pass=$((pass + 1))
-    printf 'PASS  %-5s  %s\n' "$expect" "$desc"
-  else
-    fail=$((fail + 1))
-    failures+=("$expect  $desc  (exit $rc)")
-    printf 'FAIL  %-5s  %s  [exit %s]\n' "$expect" "$desc" "$rc"
-    printf '        stdin: %q\n' "$raw"
-    printf '        out: %s\n' "$out"
-  fi
+  record "$ok" "$expect" "$desc" "$(printf 'json: %s' "$json")" "$rc" "$out"
 }
 
 echo "hook:    $HOOK"
@@ -146,6 +117,8 @@ check ALLOW "exact command"                 'scripts/verify-release.sh 0.48.0' "
 check ALLOW "exact command, older version"  'scripts/verify-release.sh 0.47.1' "$FIXTURE"
 check ALLOW "exact command, prerelease"     'scripts/verify-release.sh 0.48.0-rc.1' "$FIXTURE"
 check ALLOW "no mention at all"             'make test' "$FIXTURE"
+# No command at all runs nothing, so the hook leaves it alone.
+check_json ALLOW "empty object, no command" '{}'
 
 # ---------------------------------------------------------------------------
 # BLOCK: a mention that is not the exact reviewed command
@@ -167,7 +140,7 @@ check BLOCK "quoted path"                   "'scripts/verify-release.sh' 0.48.0"
 check BLOCK "via bash -c"                   "bash -c 'scripts/verify-release.sh 0.48.0'" "$FIXTURE"
 
 # ---------------------------------------------------------------------------
-# BLOCK: the exact command, but not byte for byte (whitespace matters now)
+# BLOCK: the exact command, but not byte for byte (whitespace matters)
 # ---------------------------------------------------------------------------
 check BLOCK "trailing newline"              $'scripts/verify-release.sh 0.48.0\n' "$FIXTURE"
 check BLOCK "trailing space"                'scripts/verify-release.sh 0.48.0 ' "$FIXTURE"
@@ -184,38 +157,55 @@ check BLOCK "command hidden after # <<EOF"  $'true # <<EOF\nscripts/verify-relea
 check BLOCK "heredoc fed to bash"           $'bash <<EOF\nscripts/verify-release.sh 1.2.3\nEOF' "$FIXTURE"
 
 # ---------------------------------------------------------------------------
+# BLOCK: a NUL suffix cannot hide behind bash dropping it
+# ---------------------------------------------------------------------------
+check_json BLOCK "exact command plus NUL" \
+  "$(printf '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0\\u0000"},"cwd":"%s"}' "$FIXTURE")"
+check_json BLOCK "pinned cwd plus NUL" \
+  "$(printf '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0"},"cwd":"%s\\u0000"}' "$FIXTURE")"
+
+# ---------------------------------------------------------------------------
 # BLOCK: a working directory that is not a plain absolute path
 # ---------------------------------------------------------------------------
 check BLOCK "cwd with trailing newline"     'scripts/verify-release.sh 0.48.0' "$FIXTURE"$'\n'
 check BLOCK "cwd relative"                  'scripts/verify-release.sh 0.48.0' 'repo'
 check BLOCK "cwd with control char"         'scripts/verify-release.sh 0.48.0' "/tmp/re"$'\x01'"po"
-check_json_cwd BLOCK "cwd is a number"      'scripts/verify-release.sh 0.48.0' '123'
-check_json_cwd BLOCK "cwd is null"          'scripts/verify-release.sh 0.48.0' 'null'
+check_json BLOCK "cwd is a number"          '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0"},"cwd":123}'
+check_json BLOCK "cwd is null"              '{"tool_input":{"command":"scripts/verify-release.sh 0.48.0"},"cwd":null}'
 
 # ---------------------------------------------------------------------------
 # BLOCK: the reviewed command, but the file it names is not the reviewed one
 # ---------------------------------------------------------------------------
 check BLOCK "one byte changed"              'scripts/verify-release.sh 0.48.0' "$TAMPERED"
 check BLOCK "missing script"                'scripts/verify-release.sh 0.48.0' "$BARE"
+check BLOCK "unreadable script"             'scripts/verify-release.sh 0.48.0' "$UNREADABLE"
 check BLOCK "changed pin in the hook"       'scripts/verify-release.sh 0.48.0' "$FIXTURE" "$BADPIN/hook.sh"
 
 # ---------------------------------------------------------------------------
-# BLOCK: something the hook cannot check, so it fails closed
+# BLOCK: input the hook cannot parse or inspect, so it fails closed
 # ---------------------------------------------------------------------------
-check_raw BLOCK "unparseable input"         'not json at all'
-check_raw BLOCK "empty input"               ''
-# No shasum on PATH: the exact command against the reviewed script must still be
-# refused rather than waved through unchecked.
-res="$(PATH="$SHIM" run_hook 'scripts/verify-release.sh 0.48.0' "$FIXTURE")"
-rc="${res%%$'\t'*}"
-if [[ "$rc" -ne 0 ]]; then
-  pass=$((pass + 1))
-  printf 'PASS  %-5s  %s\n' "BLOCK" "no shasum on PATH"
-else
-  fail=$((fail + 1))
-  failures+=("BLOCK  no shasum on PATH  (exit $rc)")
-  printf 'FAIL  %-5s  %s  [exit %s]\n' "BLOCK" "no shasum on PATH" "$rc"
-fi
+check_json BLOCK "unparseable input"        'not json at all'
+check_json BLOCK "empty input"              ''
+check_json BLOCK "JSON array"               '[]'
+check_json BLOCK "JSON string"              '"x"'
+check_json BLOCK "JSON number"              '1'
+check_json BLOCK "jq extraction error"      '{"tool_input":"verify-release","cwd":"/tmp"}'
+# A PATH without shasum or without jq: the exact command must still be refused
+# rather than waved through unchecked. The input is built first, with the normal
+# PATH, since the jq-missing case cannot build it.
+exact_json="$(jq -cn --arg c 'scripts/verify-release.sh 0.48.0' --arg d "$FIXTURE" \
+  '{tool_input:{command:$c},cwd:$d}')"
+for tool in shasum jq; do
+  case "$tool" in
+    shasum) path="$SHIM" ;;
+    jq)     path="$NOJQ" ;;
+  esac
+  rc=0
+  out=$(printf '%s' "$exact_json" | PATH="$path" "$HOOK" 2>&1) || rc=$?
+  ok=0
+  [[ "$rc" -eq 2 ]] && grep -q 'Blocked' <<<"$out" && ok=1
+  record "$ok" BLOCK "no $tool on PATH" "$(printf 'PATH=%s' "$path")" "$rc" "$out"
+done
 
 echo
 echo "pass=$pass fail=$fail"
