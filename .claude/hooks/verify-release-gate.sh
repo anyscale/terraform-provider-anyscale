@@ -11,18 +11,25 @@
 # merged script.
 #
 # The hook only denies (exit 2); the allow still comes from settings.json. It
-# triggers on any mention of scripts/verify-release.sh outside a heredoc body:
-# heredoc text is data (a commit message, a note written through `git commit -F
-# -`), so a message that names the script may pass only that way. Anywhere else
-# the command has to be the exact reviewed one:
+# triggers on any occurrence of scripts/verify-release.sh anywhere in the raw
+# command -- including inside quotes, a commit message or a heredoc body. There
+# is no "data" exception: a heredoc or comment that opens a heredoc can hide a
+# command the shell still runs, so text that merely names the script must be
+# written through a file instead. When triggered, the whole command, byte for
+# byte, must be exactly:
 #
 #   scripts/verify-release.sh X.Y.Z
 #
-# with no path prefix, `cd`, `&&`, `;`, redirect, environment prefix, quoting or
-# extra argument, and X.Y.Z matching the script's own version rule (no leading
-# zeros). The local --dir/--key/--status-file test seams are CI-only and are
-# refused here. On a trigger the file at <cwd>/scripts/verify-release.sh is
-# hashed with shasum and must equal PIN_SHA256 below.
+# with no path prefix, `cd`, `&&`, `;`, redirect, environment prefix, quoting,
+# extra argument, trailing whitespace or newline, and X.Y.Z matching the
+# script's own version rule (no leading zeros). The local
+# --dir/--key/--status-file test seams are CI-only and are refused here.
+#
+# The working directory the shell will run in is read from the hook input and
+# must be a plain absolute path with no control characters; anything else is
+# refused rather than hashed, so a trailing newline cannot point the hash at one
+# directory while the command runs in another. On a trigger the file at
+# <cwd>/scripts/verify-release.sh must hash to PIN_SHA256.
 #
 # PIN_SHA256 is the sha256 of the merged script. Changing the script therefore
 # needs a matching change here, which is a maintainer-authorized .claude edit;
@@ -30,14 +37,16 @@
 # locking agents out. A concurrent process could swap the file between this
 # check and the exec; such a process is itself visible to the auto-mode check.
 #
-# Fails closed: unparseable input, an unreadable command, a missing file or a
-# missing shasum all block.
+# Fails closed: unparseable input, an unreadable command, a missing or unusable
+# working directory, a missing file or a missing shasum all block.
 set -euo pipefail
 
 readonly PIN_SHA256=c4fc6bec6df7c48235a776af0b903ec065bc3fed4a164e61d09c0449c707a021
 readonly SCRIPT=scripts/verify-release.sh
 # The script's own VERSION rule, so the two cannot disagree about what a version
-# is: three plain decimals with no leading zero, and an optional -suffix.
+# is: three plain decimals with no leading zero, and an optional -suffix. This
+# matches the whole command; `$` does not match before a trailing newline, and
+# there is no wildcard for surrounding whitespace, so any extra byte fails.
 readonly CMD_RE='^scripts/verify-release\.sh (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.]+)?$'
 
 deny() {
@@ -52,141 +61,34 @@ input="$(cat)"
 if ! printf '%s' "$input" | jq -e 'type == "object"' > /dev/null 2>&1; then
   deny "the hook input was not a JSON object, so the command could not be checked"
 fi
-cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
+
+# Read the command byte for byte. jq -j adds no newline, and the trailing
+# sentinel keeps command substitution from stripping any newline the value
+# itself ends with, so it is seen exactly rather than silently shortened.
+cmd="$(printf '%s' "$input" | jq -j '.tool_input.command, "\u0001"' 2>/dev/null)" \
+  || deny "the command could not be read from the hook input"
+cmd="${cmd%$'\x01'}"
 [[ -z "${cmd}" ]] && exit 0
 
-# Commands that never name the script are not this hook's business. Check the
-# raw text first so the common case does no more work than that.
+# Commands that never name the script are not this hook's business.
 if [[ "${cmd}" != *"${SCRIPT}"* ]]; then
   exit 0
 fi
 
-# Strip heredoc bodies: a mention inside one is data, not an argument the shell
-# will run. The remainder keeps everything else, quotes included, so a mention
-# in a `-m` message or an echo argument still triggers.
-stripped="$(perl - "${cmd}" <<'PERL'
-use strict;
-use warnings;
-
-my $s = $ARGV[0] // '';
-my $n = length $s;
-my $out = '';
-my $i = 0;
-my @pending;
-
-sub copy { $out .= $_[0]; }
-
-while ($i < $n) {
-    my $c = substr($s, $i, 1);
-
-    if ($c eq "'") {
-        my $j = index($s, "'", $i + 1);
-        if ($j < 0) { print STDERR "unterminated single quote\n"; exit 3; }
-        copy(substr($s, $i, $j - $i + 1));
-        $i = $j + 1;
-        next;
-    }
-
-    if ($c eq '"') {
-        my $j = $i + 1;
-        while ($j < $n) {
-            my $d = substr($s, $j, 1);
-            if ($d eq '\\') { $j += 2; next; }
-            if ($d eq '"') { $j++; last; }
-            $j++;
-        }
-        if ($j > $n) { print STDERR "unterminated double quote\n"; exit 3; }
-        copy(substr($s, $i, $j - $i));
-        $i = $j;
-        next;
-    }
-
-    if ($c eq '\\') {
-        copy(substr($s, $i, 2));
-        $i += 2;
-        next;
-    }
-
-    if ($c eq '<' && substr($s, $i + 1, 1) eq '<') {
-        # <<< is a here-string: its word is an argument, not a heredoc body.
-        if (substr($s, $i + 2, 1) eq '<') {
-            copy('<<<');
-            $i += 3;
-            next;
-        }
-        my $j = $i + 2;
-        my $strip_tabs = 0;
-        if (substr($s, $j, 1) eq '-') { $strip_tabs = 1; $j++; }
-        while ($j < $n && substr($s, $j, 1) =~ /[ \t]/) { $j++; }
-        my $delim = '';
-        my $q = substr($s, $j, 1);
-        if ($q eq "'" || $q eq '"') {
-            my $k = index($s, $q, $j + 1);
-            if ($k < 0) { print STDERR "unterminated heredoc delimiter\n"; exit 3; }
-            $delim = substr($s, $j + 1, $k - $j - 1);
-            $j = $k + 1;
-        } else {
-            while ($j < $n && substr($s, $j, 1) =~ /[^\s;&|()<>]/) {
-                $delim .= substr($s, $j, 1);
-                $j++;
-            }
-        }
-        if ($delim eq '') { print STDERR "heredoc without a delimiter\n"; exit 3; }
-        copy(' ');
-        push @pending, { delim => $delim, strip => $strip_tabs };
-        $i = $j;
-        next;
-    }
-
-    if ($c eq "\n") {
-        copy($c);
-        $i++;
-        while (@pending) {
-            my $h = shift @pending;
-            my $found = 0;
-            while ($i < $n) {
-                my $nl = index($s, "\n", $i);
-                my $end = ($nl < 0) ? $n : $nl;
-                my $line = substr($s, $i, $end - $i);
-                my $cmp = $line;
-                $cmp =~ s/^\t+// if $h->{strip};
-                if ($cmp eq $h->{delim}) {
-                    $i = ($nl < 0) ? $n : $nl + 1;
-                    $found = 1;
-                    last;
-                }
-                $i = ($nl < 0) ? $n : $nl + 1;
-            }
-            if (!$found) { print STDERR "unterminated heredoc\n"; exit 3; }
-        }
-        next;
-    }
-
-    copy($c);
-    $i++;
-}
-
-print $out;
-PERL
-)" || deny "could not scan the command for heredocs"
-
-if [[ "${stripped}" != *"${SCRIPT}"* ]]; then
-  exit 0
+# The verdict is the whole command, byte for byte: no trimming, so a trailing
+# space, newline or CR cannot slip past.
+if ! [[ "${cmd}" =~ ${CMD_RE} ]]; then
+  deny "run it as exactly \"${SCRIPT} X.Y.Z\", from the repository root, with no cd, &&, ;, redirect, environment prefix, quotes, extra argument or trailing whitespace. To commit or write text that names the script, put the text in a file and use that file (for example git commit -F FILE) instead of typing it into the command"
 fi
 
-# Trim surrounding whitespace; an interior newline or separator stays, so it
-# cannot match the exact form below.
-trimmed="${cmd}"
-trimmed="${trimmed#"${trimmed%%[![:space:]]*}"}"
-trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
-
-if ! [[ "${trimmed}" =~ ${CMD_RE} ]]; then
-  deny "run it as exactly \"${SCRIPT} X.Y.Z\", from the repository root, with no cd, &&, ;, redirect, environment prefix, quotes or extra argument"
-fi
-
-cwd="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null || true)"
-if [[ -z "${cwd}" ]]; then
-  deny "the hook input carried no working directory, so the script could not be located"
+# The working directory has to be usable as given: a plain absolute path with no
+# control characters. Otherwise a trailing newline could aim the hash at a
+# different directory than the one the shell runs in.
+cwd="$(printf '%s' "$input" | jq -j '.cwd, "\u0001"' 2>/dev/null)" \
+  || deny "the hook input carried no usable working directory"
+cwd="${cwd%$'\x01'}"
+if [[ -z "${cwd}" || "${cwd}" != /* || "${cwd}" == *[[:cntrl:]]* ]]; then
+  deny "the hook input's working directory is not a plain absolute path"
 fi
 
 path="${cwd}/${SCRIPT}"
