@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // uaRecorder collects the User-Agent of every request a handler sees.
@@ -216,6 +217,33 @@ func TestBuildUserAgent(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The appended text rides on every request, so it is capped after sanitising.
+func TestBuildUserAgent_AppendedTextIsCapped(t *testing.T) {
+	t.Setenv(appendUserAgentEnvVar, "")
+	generated := buildUserAgent("0.49.0", "1.17.3")
+
+	t.Run("long ASCII value is truncated", func(t *testing.T) {
+		t.Setenv(appendUserAgentEnvVar, strings.Repeat("a", 400))
+		got := buildUserAgent("0.49.0", "1.17.3")
+		want := generated + " " + strings.Repeat("a", maxAppendedUserAgentLen)
+		if got != want {
+			t.Errorf("User-Agent is %d bytes, want the appended text capped at %d bytes", len(got)-len(generated)-1, maxAppendedUserAgentLen)
+		}
+	})
+
+	t.Run("the cut does not split a UTF-8 sequence", func(t *testing.T) {
+		// 3-byte runes, so 256 is not a rune boundary.
+		t.Setenv(appendUserAgentEnvVar, strings.Repeat("€", 100))
+		got := buildUserAgent("0.49.0", "1.17.3")
+		if !utf8.ValidString(got) {
+			t.Errorf("User-Agent is not valid UTF-8: %q", got)
+		}
+		if max := len(generated) + 1 + maxAppendedUserAgentLen; len(got) > max {
+			t.Errorf("User-Agent is %d bytes, want at most %d", len(got), max)
+		}
+	})
 }
 
 // An unsanitised TF_APPEND_USER_AGENT would make Go's transport reject the

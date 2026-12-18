@@ -5,12 +5,19 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 const (
 	userAgentProduct      = "terraform-provider-anyscale"
 	frameworkModulePath   = "github.com/hashicorp/terraform-plugin-framework"
 	appendUserAgentEnvVar = "TF_APPEND_USER_AGENT"
+
+	// maxAppendedUserAgentLen bounds TF_APPEND_USER_AGENT after sanitising. The
+	// value rides on every request; keeping it small keeps the header well
+	// inside any intermediary's limit, and a stray very long value cannot bloat
+	// every request.
+	maxAppendedUserAgentLen = 256
 )
 
 // frameworkVersion is the terraform-plugin-framework version this binary was
@@ -38,7 +45,11 @@ var frameworkVersion = sync.OnceValue(func() string {
 //
 // with terraform/<core> omitted when the caller has no Core version (a client
 // built outside Configure), and a sanitised TF_APPEND_USER_AGENT appended when
-// set. It carries versions only: no organization, user, token or host.
+// set.
+//
+// The generated part carries versions only: no organization, user, token or
+// host. The appended part is whatever the user chose to send, capped and
+// sanitised but otherwise passed through.
 func buildUserAgent(providerVersion, terraformVersion string) string {
 	if providerVersion == "" {
 		providerVersion = "unknown"
@@ -48,7 +59,7 @@ func buildUserAgent(providerVersion, terraformVersion string) string {
 		comment = append(comment, "terraform/"+terraformVersion)
 	}
 	ua := userAgentProduct + "/" + providerVersion + " (" + strings.Join(comment, "; ") + ")"
-	if add := sanitizeUserAgentToken(os.Getenv(appendUserAgentEnvVar)); add != "" {
+	if add := truncateUserAgentToken(sanitizeUserAgentToken(os.Getenv(appendUserAgentEnvVar))); add != "" {
 		ua += " " + add
 	}
 	return ua
@@ -66,4 +77,17 @@ func sanitizeUserAgentToken(s string) string {
 		return r
 	}, s)
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// truncateUserAgentToken caps s at maxAppendedUserAgentLen bytes without
+// splitting a UTF-8 sequence, and drops any trailing space the cut leaves.
+func truncateUserAgentToken(s string) string {
+	if len(s) <= maxAppendedUserAgentLen {
+		return s
+	}
+	cut := maxAppendedUserAgentLen
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return strings.TrimRight(s[:cut], " ")
 }
