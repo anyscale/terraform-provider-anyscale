@@ -1,9 +1,8 @@
 # Fetches live authentication credentials for a running
 # anyscale_service without ever writing them to Terraform state or plan
 # output; the value is fetched fresh every time this configuration runs.
-# auth_token and secondary_auth_token are null when the service does not
-# have bearer authentication enabled; secondary_auth_token is otherwise
-# null except during a token rotation.
+# auth_token is null when the service does not have bearer
+# authentication enabled.
 #
 # Terraform accepts an ephemeral value in a provider block or a
 # provisioner, and nowhere that is saved. This example passes it to a

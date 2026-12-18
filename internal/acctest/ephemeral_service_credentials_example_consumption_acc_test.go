@@ -43,8 +43,8 @@ resource "terraform_data" "call_service" {
         sleep 10
       done
       umask 077
-      echo "$status" > "$RESULT_FILE"
-      echo "$SERVICE_TOKEN" >> "$RESULT_FILE"
+      printf '%s\n' "$status" > "$RESULT_FILE"
+      printf '%s\n' "$SERVICE_TOKEN" >> "$RESULT_FILE"
     EOT
 
     environment = {
