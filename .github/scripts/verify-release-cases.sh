@@ -150,7 +150,7 @@ expect_usage() {
   cases=$((cases + 1))
   out=$(bash "$SCRIPT" "$@" 2>&1) || rc=$?
 
-  if [ "$rc" -ne 2 ] || ! grep -qE "$reason" <<< "$out"; then
+  if [ "$rc" -ne 2 ] || ! grep -qE -- "$reason" <<< "$out"; then
     printf 'CASE %-20s NOT REJECTED (rc=%s)\n%s\n' "$name" "$rc" "$out"
     failures=$((failures + 1))
     return
@@ -182,7 +182,7 @@ expect_clean() {
     bash "$SCRIPT" "$@" 2>&1) || rc=$?
   leftovers=$(find "$dir/tmp" -mindepth 1 2> /dev/null | sort)
 
-  if [ "$rc" -ne "$want_rc" ] || ! grep -qE "$reason" <<< "$out"; then
+  if [ "$rc" -ne "$want_rc" ] || ! grep -qE -- "$reason" <<< "$out"; then
     printf 'CASE %-20s NOT REJECTED (rc=%s)\n%s\n' "$name" "$rc" "$out"
     failures=$((failures + 1))
     return
@@ -449,15 +449,16 @@ dir=$(sums_case validsig-errsig)
 expect_fail validsig-errsig "$WORK/anyscale.asc" "$dir" 'no valid signature \(ERRSIG\)' \
   "$SCRIPT" --status-file "$WORK/status-errsig"
 
-# 28. A non-zero gpgv exit fails even when a VALIDSIG line is present. Appending
-# half of the real signature leaves one good packet and one truncated one, so
-# gpgv reports the good signature and then fails on the fragment.
-dir=$(new_case truncated-sig)
-size=$(wc -c < "$dir/$SIG" | tr -d ' ')
-cp "$dir/$SIG" "$dir/$SIG.tmp"
-head -c "$((size / 2))" "$dir/$SIG" >> "$dir/$SIG.tmp"
-mv "$dir/$SIG.tmp" "$dir/$SIG"
-expect_fail truncated-sig "$WORK/anyscale.asc" "$dir" 'gpgv exited [0-9]+|no valid signature'
+# 28. A non-zero gpgv exit fails even when a VALIDSIG line is present. A real
+# gpgv tolerates trailing bytes after a good signature, so the exit status is
+# injected through the seam's leading "exit N" line.
+{
+  printf 'exit 2\n'
+  cat "$WORK/status-good"
+} > "$WORK/status-exit"
+dir=$(sums_case validsig-nonzero-exit)
+expect_fail validsig-nonzero-exit "$WORK/anyscale.asc" "$dir" 'gpgv exited 2' \
+  "$SCRIPT" --status-file "$WORK/status-exit"
 
 # 29-30. The --status-file seam is a CI-only input. It is accepted only beside
 # both local inputs it stands in for.

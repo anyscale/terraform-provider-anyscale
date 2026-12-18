@@ -13,8 +13,9 @@
 # that form to run its tamper cases; a person checking a release does not.
 # --status-file additionally takes gpgv's output from FILE instead of running
 # gpgv, so CI can show how an unusable VALIDSIG line is treated; a real
-# signature cannot produce one. It is accepted only together with both --dir and
-# --key.
+# signature cannot produce one. An optional first line "exit N" stands in for
+# gpgv's exit status, which likewise cannot be injected any other way. Either
+# form is accepted only together with both --dir and --key.
 #
 # Prints one line and exits 0 or 1:
 #   PASS vX.Y.Z: VALIDSIG <fingerprint>, N/N files match
@@ -215,7 +216,15 @@ gpg --homedir "$T/g" --batch --no-options --no-autostart --dearmor -o "$T/key.gp
 gpgv_rc=0
 if [ -n "$STATUS_FILE" ]; then
   [ -f "$STATUS_FILE" ] || { printf 'error: missing status file: %s\n' "$STATUS_FILE" >&2; exit 2; }
-  cp "$STATUS_FILE" "$T/gpgv.status"
+  # A real gpgv exit status cannot be injected any other way, so a leading
+  # "exit N" line stands in for it while the rest of the file is the status.
+  status_exit=$(sed -n '1s/^exit \([0-9][0-9]*\)$/\1/p' "$STATUS_FILE")
+  if [ -n "$status_exit" ]; then
+    gpgv_rc=$status_exit
+    sed '1d' "$STATUS_FILE" > "$T/gpgv.status"
+  else
+    cp "$STATUS_FILE" "$T/gpgv.status"
+  fi
 else
   gpgv --status-fd 1 --keyring "$T/key.gpg" "$ASSETS/$SIG" "$ASSETS/$SUMS" \
     > "$T/gpgv.status" 2> "$T/gpgv.err" || gpgv_rc=$?
