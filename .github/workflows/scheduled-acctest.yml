@@ -76,38 +76,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: "go.mod"
+      - name: Setup toolchain
+        uses: $/.github/actions/setup-toolchain
 
-      - name: Setup Terraform
-        # Keep this version in sync with ci.yml's Setup Terraform step -- that
-        # workflow's comment explains why the latest stable pin specifically is required and
-        # sweep.yml pins an older 1.10.0 for a different, non-acctest code path
-        # (sweeper only, no real plan/apply) -- do not copy that pin here.
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.17.1"
-          terraform_wrapper: false
-
-      # Both steps below are intentional duplicates of ci.yml's "Acceptance
-      # Tests - Data Sources" / "Acceptance Tests - Resources" steps (minus
-      # the matrix, docs-only and withheld-credentials conditionals, which
-      # don't apply to a scheduled run; acctest-fork-pr.yml mirrors them too).
-      # Deliberately NOT factored into a shared reusable (workflow_call)
-      # workflow: the required-status-check context strings
+      # Not factored into a shared reusable (workflow_call) workflow with
+      # ci.yml: the required-status-check context strings
       # "ci (acctest-data)"/"ci (acctest-resource)" only exist because ci.yml
       # runs these as one matrixed job named `ci` -- splitting that job to
       # share logic here would change those context names and break branch
-      # protection until manually reconfigured. If the go test invocation
-      # (flags, timeout, filter regex) changes in one file, mirror it in the
-      # other by hand.
+      # protection until manually reconfigured.
       #
-      # Unlike ci.yml, each suite runs through acctest-with-hibernation-rerun.sh:
-      # it runs `go test -json` (rendering the usual -v log from it), and re-runs
-      # once only the tests that failed solely because the test cloud hibernated
-      # mid-run. The go test flags, timeout and filter regex are its arguments.
+      # Nor are they copies of ci.yml's steps: ci.yml runs `go test` directly
+      # (two processes for the resource shard), while each suite here runs
+      # through acctest-with-hibernation-rerun.sh, which runs `go test -json`
+      # (rendering the usual -v log from it) and re-runs once only the tests
+      # that failed solely because the test cloud hibernated mid-run. The go
+      # test flags, timeout and filter regex are its arguments.
       - name: Acceptance Tests - Data Sources
         id: data-sources
         env:

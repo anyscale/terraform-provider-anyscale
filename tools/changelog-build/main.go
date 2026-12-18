@@ -59,11 +59,8 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("extracting %s: %w", *extractVersion, err)
 		}
-		if err := os.MkdirAll(filepath.Dir(*notesOut), 0o755); err != nil {
-			return fmt.Errorf("creating %s: %w", filepath.Dir(*notesOut), err)
-		}
-		if err := os.WriteFile(*notesOut, []byte(notes+"\n"), 0o644); err != nil {
-			return fmt.Errorf("writing %s: %w", *notesOut, err)
+		if err := writeNotes(*notesOut, notes); err != nil {
+			return err
 		}
 		fmt.Printf("changelog-build: extracted [%s] section to %s\n", *extractVersion, *notesOut)
 		return nil
@@ -127,11 +124,8 @@ func run(args []string) error {
 	if err := os.WriteFile(*changelogPath, []byte(finalChangelog), 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", *changelogPath, err)
 	}
-	if err := os.MkdirAll(filepath.Dir(*notesOut), 0o755); err != nil {
-		return fmt.Errorf("creating %s: %w", filepath.Dir(*notesOut), err)
-	}
-	if err := os.WriteFile(*notesOut, []byte(releaseNotes+"\n"), 0o644); err != nil {
-		return fmt.Errorf("writing %s: %w", *notesOut, err)
+	if err := writeNotes(*notesOut, releaseNotes); err != nil {
+		return err
 	}
 	for _, f := range fragmentFiles(entries, *fragmentsDir) {
 		if err := os.Remove(f); err != nil {
@@ -139,6 +133,17 @@ func run(args []string) error {
 		}
 	}
 	fmt.Printf("changelog-build: finalized [%s] - %s, wrote %s, removed %d fragment(s)\n", *finalizeVersion, *date, *notesOut, countFragmentFiles(entries))
+	return nil
+}
+
+// writeNotes writes a release-notes body to path, creating its directory.
+func writeNotes(path, notes string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("creating %s: %w", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, []byte(notes+"\n"), 0o644); err != nil {
+		return fmt.Errorf("writing %s: %w", path, err)
+	}
 	return nil
 }
 
