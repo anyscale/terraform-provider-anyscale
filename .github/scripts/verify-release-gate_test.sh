@@ -30,7 +30,8 @@ SHIM="$(mktemp -d)"
 NOJQ="$(mktemp -d)"
 UNREADABLE="$(mktemp -d)"
 BADPIN="$(mktemp -d)"
-trap 'chmod -R u+rwX "$UNREADABLE" 2>/dev/null; rm -rf "$FIXTURE" "$TAMPERED" "$BARE" "$SHIM" "$NOJQ" "$UNREADABLE" "$BADPIN"' EXIT
+STUB="$(mktemp -d)"
+trap 'chmod -R u+rwX "$UNREADABLE" 2>/dev/null; rm -rf "$FIXTURE" "$TAMPERED" "$BARE" "$SHIM" "$NOJQ" "$UNREADABLE" "$BADPIN" "$STUB"' EXIT
 
 # A working directory holding the real script, and one where it is missing.
 mkdir -p "$FIXTURE/scripts"
@@ -109,6 +110,23 @@ check_json() { # $1 = EXPECT, $2 = description, $3 = raw JSON input
     [[ "$rc" -eq 0 ]] && ok=1
   fi
   record "$ok" "$expect" "$desc" "$(printf 'json: %s' "$json")" "$rc" "$out"
+}
+
+stub() { # $1 = tool name, $2 = script body ; installs $STUB/<tool>
+  rm -f "$STUB"/*
+  printf '#!/usr/bin/env bash\n%s\n' "$2" > "$STUB/$1"
+  chmod +x "$STUB/$1"
+}
+
+check_env() { # $1 = EXPECT, $2 = description, $3 = "VAR=VAL", $4 = raw JSON input
+  local expect="$1" desc="$2" kv="$3" json="$4" rc=0 out ok=0
+  out=$(printf '%s' "$json" | env "$kv" "$HOOK" 2>&1) || rc=$?
+  if [[ "$expect" == BLOCK ]]; then
+    [[ "$rc" -eq 2 ]] && grep -q 'Blocked' <<<"$out" && ok=1
+  else
+    [[ "$rc" -eq 0 ]] && ok=1
+  fi
+  record "$ok" "$expect" "$desc" "$(printf 'env: %s' "$kv")" "$rc" "$out"
 }
 
 check_bytes() { # $1 = EXPECT, $2 = description, $3 = printf format with one %s
@@ -265,6 +283,47 @@ for tool in shasum jq; do
   [[ "$rc" -eq 2 ]] && grep -q 'Blocked' <<<"$out" && ok=1
   record "$ok" BLOCK "no $tool on PATH" "$(printf 'PATH=%s' "$path")" "$rc" "$out"
 done
+
+# ---------------------------------------------------------------------------
+# Null and non-string commands: null is the same as missing (nothing runs); a
+# non-string is malformed and denies.
+# ---------------------------------------------------------------------------
+check_json ALLOW "command is null"          '{"tool_input":{"command":null}}'
+check_json ALLOW "tool_input is null"       '{"tool_input":null}'
+check_json BLOCK "command is a number"      '{"tool_input":{"command":123},"cwd":"/tmp"}'
+check_json BLOCK "command is an array"      '{"tool_input":{"command":["x"]},"cwd":"/tmp"}'
+check_json BLOCK "command is an object"     '{"tool_input":{"command":{"x":1}},"cwd":"/tmp"}'
+check_json BLOCK "command is true"          '{"tool_input":{"command":true},"cwd":"/tmp"}'
+
+# ---------------------------------------------------------------------------
+# A failing helper must still block: only exit 2 blocks, so a 0 or 1 exit would
+# let the command run unchecked. Each helper is stubbed to fail.
+# ---------------------------------------------------------------------------
+exact_fix_json="$(jq -cn --arg c 'scripts/verify-release.sh 0.48.0' --arg d "$FIXTURE" \
+  '{tool_input:{command:$c},cwd:$d}')"
+exact_mod_json="$(jq -cn --arg c 'scripts/verify-release.sh 0.48.0' --arg d "$TAMPERED" \
+  '{tool_input:{command:$c},cwd:$d}')"
+
+# mktemp cannot create its file under a bogus TMPDIR.
+check_env BLOCK "mktemp fails (bad TMPDIR)" "TMPDIR=/nonexistent-anyscale-tmpdir" "$exact_mod_json"
+
+# jq exits 5 (an error, not "false") on the command-presence query, where a false
+# would otherwise be read as "no command" and exit 0.
+real_jq="$(command -v jq)"
+stub jq "for a in \"\$@\"; do case \"\$a\" in *'tool_input.command != null'*) exit 5;; esac; done
+exec '$real_jq' \"\$@\""
+check_env BLOCK "jq errors on the presence query" "PATH=$STUB:$PATH" '{"tool_input":{}}'
+
+# cat, tr and shasum failing outright.
+real_cat="$(command -v cat)"
+stub cat "'$real_cat' > /dev/null; exit 1"
+check_env BLOCK "cat fails reading stdin" "PATH=$STUB:$PATH" "$exact_fix_json"
+
+stub tr 'exit 1'
+check_env BLOCK "tr fails" "PATH=$STUB:$PATH" "$exact_fix_json"
+
+stub shasum 'exit 1'
+check_env BLOCK "shasum fails" "PATH=$STUB:$PATH" "$exact_fix_json"
 
 echo
 echo "pass=$pass fail=$fail"
