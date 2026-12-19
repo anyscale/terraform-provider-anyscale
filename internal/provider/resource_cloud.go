@@ -682,17 +682,6 @@ func regionRequiredForCreateError(region string) (summary, detail string, hasErr
 	return "Region Could Not Be Determined", "region could not be determined; set region explicitly on the anyscale_cloud.", true
 }
 
-// findCloudByName looks for an existing cloud with the given name across every page of
-// GET /api/v2/clouds. Returns ("", nil) if no resolvable cloud has this name. Cloud names are
-// unique among non-deleted clouds, so at most one can match.
-func (r *CloudResource) findCloudByName(ctx context.Context, name string) (string, error) {
-	results, err := listAllClouds(ctx, r.client, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to list clouds: %w", err)
-	}
-	return cloudIDByName(results, name), nil
-}
-
 // Create creates the resource and sets the initial Terraform state.
 func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan CloudResourceModel
@@ -738,7 +727,7 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 	})
 
 	// Check if a cloud with this name already exists (handles interrupted creates)
-	existingCloudID, err := r.findCloudByName(ctx, name)
+	existingCloudID, err := findCloudIDByName(ctx, r.client, name)
 	if err != nil {
 		// Fail closed: creating without knowing whether a cloud with this name exists would
 		// turn a transient list failure into a duplicate cloud instead of an adoption.
@@ -1351,7 +1340,9 @@ func (r *CloudResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanR
 		if !resp.Diagnostics.HasError() {
 			var lookup cloudNameLookup
 			if r.client != nil {
-				lookup = r.findCloudByName
+				lookup = func(ctx context.Context, name string) (string, error) {
+					return findCloudIDByName(ctx, r.client, name)
+				}
 			}
 			resp.Diagnostics.Append(validateEmbeddedCreateConfig(ctx, &config, lookup)...)
 			resp.Diagnostics.Append(warnCreateExternalIDNotRecorded(ctx, &config)...)

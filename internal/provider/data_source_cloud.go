@@ -182,7 +182,7 @@ func (d *CloudDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		name := config.Name.ValueString()
 		tflog.Info(ctx, "Looking up cloud by name", map[string]any{"name": name})
 
-		cloudID, err = d.findCloudByName(ctx, name)
+		cloudID, err = findCloudIDByName(ctx, d.client, name)
 		if err != nil {
 			AddAPIError(&resp.Diagnostics, fmt.Sprintf("find cloud with name '%s'", name), err)
 			return
@@ -266,15 +266,4 @@ func (d *CloudDataSource) readCloudIntoModel(ctx context.Context, cloudID string
 	}
 
 	return nil
-}
-
-// findCloudByName looks for a cloud with the given name across every page of
-// GET /api/v2/clouds. Cloud names are unique among non-deleted clouds, so at most one matches;
-// "" means none does.
-func (d *CloudDataSource) findCloudByName(ctx context.Context, name string) (string, error) {
-	results, err := listAllClouds(ctx, d.client, nil)
-	if err != nil {
-		return "", fmt.Errorf("failed to list clouds: %w", err)
-	}
-	return cloudIDByName(results, name), nil
 }

@@ -98,12 +98,6 @@ func gcpConfigAttrTypes() map[string]attr.Type {
 	}
 }
 
-func azureConfigAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"tenant_id": types.StringType,
-	}
-}
-
 // kubernetesConfigAttrTypes is kubernetes_config's live (v1+) attribute
 // set: anyscale_operator_iam_identity/zones/redis_endpoint are the only
 // fields ever sent to or returned by the API. namespace/ingress_host/
@@ -298,8 +292,8 @@ func mergeGCPDerivedFields(gcpConfig types.Object, derived *GCPConfig) (types.Ob
 // K8S (matching aws_config/gcp_config's treatment there), so
 // requiredImportConfigBlocks' required-blocks-only design never recovers it
 // at import - the same reason aws_config/gcp_config have no flatten call
-// site of their own on the K8S branch. azureConfigAttrTypes() is still used
-// directly (e.g. to build a null Object) without needing a flatten function.
+// site of their own on the K8S branch. Tests build a null azure_config Object
+// with azureConfigAttrTypes, which lives with them in a _test.go file.
 
 // flattenKubernetesConfig populates kubernetes_config from the API's
 // KubernetesConfig. anyscale_operator_iam_identity/zones/redis_endpoint are

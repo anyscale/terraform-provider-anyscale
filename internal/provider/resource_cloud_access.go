@@ -653,12 +653,12 @@ func (r *CloudAccessResource) applyCloudAccess(
 	// reconcile errored: a revoke or grant that failed before the error is
 	// still worth recording, and dropping it because a later step failed would
 	// hide it.
-	unmanaged, listDiags := result.unmanagedGrantsList()
+	unmanaged, listDiags := grantModelsList(result.Unmanaged)
 	diags.Append(listDiags...)
 	if !listDiags.HasError() {
 		plan.UnmanagedGrants = unmanaged
 	}
-	ungranted, ungrantedListDiags := result.ungrantedMembersList()
+	ungranted, ungrantedListDiags := grantModelsList(result.Ungranted)
 	diags.Append(ungrantedListDiags...)
 	if !ungrantedListDiags.HasError() {
 		plan.UngrantedMembers = ungranted

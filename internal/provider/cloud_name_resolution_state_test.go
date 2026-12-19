@@ -45,10 +45,10 @@ func cloudNameMatchers() []cloudNameMatcher {
 			return ResolveCloudNameToID(context.Background(), c, "shared-name")
 		}},
 		{"CloudDataSource.findCloudByName", func(t *testing.T, c *Client) (string, error) {
-			return (&CloudDataSource{client: c}).findCloudByName(context.Background(), "shared-name")
+			return findCloudIDByName(context.Background(), c, "shared-name")
 		}},
 		{"CloudResource.findCloudByName", func(t *testing.T, c *Client) (string, error) {
-			return (&CloudResource{client: c}).findCloudByName(context.Background(), "shared-name")
+			return findCloudIDByName(context.Background(), c, "shared-name")
 		}},
 	}
 }

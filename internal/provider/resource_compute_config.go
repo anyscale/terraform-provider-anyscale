@@ -1249,42 +1249,21 @@ func (r *ComputeConfigResource) buildComputeConfigRequest(
 	}
 
 	if !plan.WorkerNodes.IsNull() {
-		workerNodeElements := plan.WorkerNodes.Elements()
-		workerConfigs := make([]map[string]interface{}, 0, len(workerNodeElements))
-		// Indices into workerConfigs whose "name" we derived ourselves
-		// (the user left it unset) - these are the only ones safe to rename
-		// on a collision. A name the user set explicitly must reach the API
-		// unchanged: name is Optional+Computed with UseNonNullStateForUnknown,
-		// which still requires an explicitly-configured value to survive
-		// verbatim, so silently renaming one would hit the same Core
-		// rejection as a fractional custom_resources value does.
-		var defaultedNameIndices []int
-
-		for _, workerNodeValue := range workerNodeElements {
-			workerNodeObj, ok := workerNodeValue.(types.Object)
-			if !ok {
-				AddConfigError(diags, "Invalid Worker Node", "Expected types.Object for worker node")
-				return nil, ""
-			}
-
-			workerConfig, err := workerNodeConfigToAPI(ctx, workerNodeObj)
-			if err != nil {
-				AddConfigError(diags, "Failed to Convert Worker Node", err.Error())
-				return nil, ""
-			}
-			if workerConfig != nil {
-				// A fresh Create leaves an omitted name UNKNOWN,
-				// not null (UseNonNullStateForUnknown has no prior state yet
-				// to fall back on) - IsNull() alone missed that case, so a
-				// worker whose name we're about to default (see
-				// workerNodeConfigToAPI above) was never recorded as
-				// defaulted here either, and disambiguateDefaultedWorkerNames
-				// never got a chance to rename it on collision.
-				if nameAttr, ok := workerNodeObj.Attributes()["name"].(types.String); ok && (nameAttr.IsNull() || nameAttr.IsUnknown()) {
-					defaultedNameIndices = append(defaultedNameIndices, len(workerConfigs))
-				}
-				workerConfigs = append(workerConfigs, workerConfig)
-			}
+		// Only indices whose "name" we derived ourselves (the user left it
+		// unset) are safe to rename on a collision. A name the user set
+		// explicitly must reach the API unchanged: name is Optional+Computed
+		// with UseNonNullStateForUnknown, which still requires an
+		// explicitly-configured value to survive verbatim, so silently
+		// renaming one would hit the same Core rejection as a fractional
+		// custom_resources value does.
+		workerConfigs, defaultedNameIndices, notObject, err := convertWorkerNodes(ctx, plan.WorkerNodes)
+		if notObject {
+			AddConfigError(diags, "Invalid Worker Node", "Expected types.Object for worker node")
+			return nil, ""
+		}
+		if err != nil {
+			AddConfigError(diags, "Failed to Convert Worker Node", err.Error())
+			return nil, ""
 		}
 
 		disambiguateDefaultedWorkerNames(workerConfigs, defaultedNameIndices)

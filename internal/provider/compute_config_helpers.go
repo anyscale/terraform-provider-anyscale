@@ -553,6 +553,33 @@ func findLiveComputeConfigLineage(ctx context.Context, client *Client, name, clo
 // min/max_resources+cross-zone-scaling folded into flags) - but reads
 // advanced_instance_config/flags as JSON STRINGS rather than Dynamic, since
 // this entry lives inside a list (same constraint as per-node fields).
+// convertWorkerNodes converts a worker_nodes list to its API form and reports
+// the indices whose name was left unset, so the caller can call
+// disambiguateDefaultedWorkerNames. notObject separates a non-object element
+// from a conversion error so each caller keeps its own diagnostic wording.
+func convertWorkerNodes(ctx context.Context, list types.List) (configs []map[string]interface{}, defaulted []int, notObject bool, err error) {
+	elements := list.Elements()
+	configs = make([]map[string]interface{}, 0, len(elements))
+	for _, workerNodeValue := range elements {
+		workerNodeObj, ok := workerNodeValue.(types.Object)
+		if !ok {
+			return nil, nil, true, nil
+		}
+		workerConfig, err := workerNodeConfigToAPI(ctx, workerNodeObj)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if workerConfig != nil {
+			// A fresh Create leaves an omitted name Unknown, not null.
+			if nameAttr, ok := workerNodeObj.Attributes()["name"].(types.String); ok && (nameAttr.IsNull() || nameAttr.IsUnknown()) {
+				defaulted = append(defaulted, len(configs))
+			}
+			configs = append(configs, workerConfig)
+		}
+	}
+	return configs, defaulted, false, nil
+}
+
 func additionalResourceToDeploymentConfig(ctx context.Context, entry AdditionalResourceModel) (cloudDeploymentComputeConfig, error) {
 	deploymentConfig := cloudDeploymentComputeConfig{
 		CloudDeployment: entry.CloudResource.ValueString(),
@@ -581,27 +608,12 @@ func additionalResourceToDeploymentConfig(ctx context.Context, entry AdditionalR
 	}
 
 	if !entry.WorkerNodes.IsNull() {
-		workerElements := entry.WorkerNodes.Elements()
-		workerConfigs := make([]map[string]interface{}, 0, len(workerElements))
-		var defaultedNameIndices []int
-		for _, workerNodeValue := range workerElements {
-			workerNodeObj, ok := workerNodeValue.(types.Object)
-			if !ok {
-				return deploymentConfig, fmt.Errorf("expected types.Object for an additional_resources worker node")
-			}
-			workerConfig, err := workerNodeConfigToAPI(ctx, workerNodeObj)
-			if err != nil {
-				return deploymentConfig, fmt.Errorf("failed to convert additional_resources worker node: %w", err)
-			}
-			if workerConfig != nil {
-				// Same IsUnknown gap as the primary path's copy
-				// of this logic (resource_compute_config.go) - a fresh
-				// Create leaves an omitted name Unknown, not null.
-				if nameAttr, ok := workerNodeObj.Attributes()["name"].(types.String); ok && (nameAttr.IsNull() || nameAttr.IsUnknown()) {
-					defaultedNameIndices = append(defaultedNameIndices, len(workerConfigs))
-				}
-				workerConfigs = append(workerConfigs, workerConfig)
-			}
+		workerConfigs, defaultedNameIndices, notObject, err := convertWorkerNodes(ctx, entry.WorkerNodes)
+		if notObject {
+			return deploymentConfig, fmt.Errorf("expected types.Object for an additional_resources worker node")
+		}
+		if err != nil {
+			return deploymentConfig, fmt.Errorf("failed to convert additional_resources worker node: %w", err)
 		}
 		disambiguateDefaultedWorkerNames(workerConfigs, defaultedNameIndices)
 		if len(workerConfigs) > 0 {
