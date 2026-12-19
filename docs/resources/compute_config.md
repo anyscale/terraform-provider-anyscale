@@ -199,28 +199,28 @@ Optional:
 
 Required:
 
-- `instance_type` (String) Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP). Use `custom` when `required_resources` is provided.
+- `instance_type` (String) Same as [`head_node.instance_type`](#nestedatt--head_node).
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
-- `cloud_deployment` (Attributes) Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment. (see [below for nested schema](#nestedatt--additional_resources--head_node--cloud_deployment))
-- `flags` (String) Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
-- `labels` (Map of String) Labels to associate the node with for scheduling purposes.
-- `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus).
-- `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--head_node--required_resources))
-- `resources` (Map of Number) The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.
-- `warm_pool` (String) Name of an [`anyscale_warm_pool`](../resources/warm_pool.md) that already exists in the same cloud; apply fails otherwise. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools).
+- `advanced_instance_config` (String) Same as [`head_node.advanced_instance_config`](#nestedatt--head_node).
+- `cloud_deployment` (Attributes) Same as [`head_node.cloud_deployment`](#nestedatt--head_node--cloud_deployment). (see [below for nested schema](#nestedatt--additional_resources--head_node--cloud_deployment))
+- `flags` (String) Same as [`head_node.flags`](#nestedatt--head_node).
+- `labels` (Map of String) Same as [`head_node.labels`](#nestedatt--head_node).
+- `required_labels` (Map of String) Same as [`head_node.required_labels`](#nestedatt--head_node).
+- `required_resources` (Attributes) Same as [`head_node.required_resources`](#nestedatt--head_node--required_resources). (see [below for nested schema](#nestedatt--additional_resources--head_node--required_resources))
+- `resources` (Map of Number) Same as [`head_node.resources`](#nestedatt--head_node).
+- `warm_pool` (String) Same as [`head_node.warm_pool`](#nestedatt--head_node).
 
 <a id="nestedatt--additional_resources--head_node--cloud_deployment"></a>
 ### Nested Schema for `additional_resources.head_node.cloud_deployment`
 
 Optional:
 
-- `id` (String) The target cloud resource's ID. Unlike the top-level `cloud_resource` attribute (which takes a name), this is matched by ID.
-- `machine_pool` (String) Machine pool name.
-- `provider` (String) Cloud provider name, e.g., `aws` or `gcp`.
-- `region` (String) Cloud provider region, e.g., `us-west-2`.
+- `id` (String) Same as [`head_node.cloud_deployment.id`](#nestedatt--head_node--cloud_deployment).
+- `machine_pool` (String) Same as [`head_node.cloud_deployment.machine_pool`](#nestedatt--head_node--cloud_deployment).
+- `provider` (String) Same as [`head_node.cloud_deployment.provider`](#nestedatt--head_node--cloud_deployment).
+- `region` (String) Same as [`head_node.cloud_deployment.region`](#nestedatt--head_node--cloud_deployment).
 
 
 <a id="nestedatt--additional_resources--head_node--required_resources"></a>
@@ -228,13 +228,13 @@ Optional:
 
 Optional:
 
-- `accelerator` (String) Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`).
-- `cpu` (Number) Number of CPUs to allocate.
-- `cpu_architecture` (String) CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.
-- `gpu` (Number) Number of GPUs to allocate.
-- `memory` (String) Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.
-- `tpu` (Number) Number of TPUs to allocate.
-- `tpu_hosts` (Number) Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).
+- `accelerator` (String) Same as [`head_node.required_resources.accelerator`](#nestedatt--head_node--required_resources).
+- `cpu` (Number) Same as [`head_node.required_resources.cpu`](#nestedatt--head_node--required_resources).
+- `cpu_architecture` (String) Same as [`head_node.required_resources.cpu_architecture`](#nestedatt--head_node--required_resources).
+- `gpu` (Number) Same as [`head_node.required_resources.gpu`](#nestedatt--head_node--required_resources).
+- `memory` (String) Same as [`head_node.required_resources.memory`](#nestedatt--head_node--required_resources).
+- `tpu` (Number) Same as [`head_node.required_resources.tpu`](#nestedatt--head_node--required_resources).
+- `tpu_hosts` (Number) Same as [`head_node.required_resources.tpu_hosts`](#nestedatt--head_node--required_resources).
 
 
 
@@ -243,32 +243,32 @@ Optional:
 
 Required:
 
-- `instance_type` (String) Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP). Use `custom` when `required_resources` is provided.
+- `instance_type` (String) Same as [`worker_nodes.instance_type`](#nestedatt--worker_nodes).
 
 Optional:
 
-- `advanced_instance_config` (String) Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
-- `cloud_deployment` (Attributes) Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment. (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--cloud_deployment))
-- `flags` (String) Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).
-- `labels` (Map of String) Labels to associate the node with for scheduling purposes.
-- `market_type` (String) The type of instances to use: `ON_DEMAND` (standard pricing), `SPOT` (discounted, interruptible), or `PREFER_SPOT` (prefer spot with on-demand fallback).
-- `max_nodes` (Number) Maximum number of nodes of this type that can be running in the cluster.
-- `min_nodes` (Number) Minimum number of nodes of this type that will be kept running in the cluster.
-- `name` (String) Unique name of this worker group. Defaults to the worker's `instance_type` when not set.
-- `required_labels` (Map of String) Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus).
-- `required_resources` (Attributes) Explicit hardware requirements for custom instance types (free pod shapes). (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--required_resources))
-- `resources` (Map of Number) The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.
-- `warm_pool` (String) Name of an [`anyscale_warm_pool`](../resources/warm_pool.md) that already exists in the same cloud; apply fails otherwise. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools).
+- `advanced_instance_config` (String) Same as [`worker_nodes.advanced_instance_config`](#nestedatt--worker_nodes).
+- `cloud_deployment` (Attributes) Same as [`worker_nodes.cloud_deployment`](#nestedatt--worker_nodes--cloud_deployment). (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--cloud_deployment))
+- `flags` (String) Same as [`worker_nodes.flags`](#nestedatt--worker_nodes).
+- `labels` (Map of String) Same as [`worker_nodes.labels`](#nestedatt--worker_nodes).
+- `market_type` (String) Same as [`worker_nodes.market_type`](#nestedatt--worker_nodes).
+- `max_nodes` (Number) Same as [`worker_nodes.max_nodes`](#nestedatt--worker_nodes).
+- `min_nodes` (Number) Same as [`worker_nodes.min_nodes`](#nestedatt--worker_nodes).
+- `name` (String) Same as [`worker_nodes.name`](#nestedatt--worker_nodes).
+- `required_labels` (Map of String) Same as [`worker_nodes.required_labels`](#nestedatt--worker_nodes).
+- `required_resources` (Attributes) Same as [`worker_nodes.required_resources`](#nestedatt--worker_nodes--required_resources). (see [below for nested schema](#nestedatt--additional_resources--worker_nodes--required_resources))
+- `resources` (Map of Number) Same as [`worker_nodes.resources`](#nestedatt--worker_nodes).
+- `warm_pool` (String) Same as [`worker_nodes.warm_pool`](#nestedatt--worker_nodes).
 
 <a id="nestedatt--additional_resources--worker_nodes--cloud_deployment"></a>
 ### Nested Schema for `additional_resources.worker_nodes.cloud_deployment`
 
 Optional:
 
-- `id` (String) The target cloud resource's ID. Unlike the top-level `cloud_resource` attribute (which takes a name), this is matched by ID.
-- `machine_pool` (String) Machine pool name.
-- `provider` (String) Cloud provider name, e.g., `aws` or `gcp`.
-- `region` (String) Cloud provider region, e.g., `us-west-2`.
+- `id` (String) Same as [`worker_nodes.cloud_deployment.id`](#nestedatt--worker_nodes--cloud_deployment).
+- `machine_pool` (String) Same as [`worker_nodes.cloud_deployment.machine_pool`](#nestedatt--worker_nodes--cloud_deployment).
+- `provider` (String) Same as [`worker_nodes.cloud_deployment.provider`](#nestedatt--worker_nodes--cloud_deployment).
+- `region` (String) Same as [`worker_nodes.cloud_deployment.region`](#nestedatt--worker_nodes--cloud_deployment).
 
 
 <a id="nestedatt--additional_resources--worker_nodes--required_resources"></a>
@@ -276,13 +276,13 @@ Optional:
 
 Optional:
 
-- `accelerator` (String) Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`).
-- `cpu` (Number) Number of CPUs to allocate.
-- `cpu_architecture` (String) CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.
-- `gpu` (Number) Number of GPUs to allocate.
-- `memory` (String) Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.
-- `tpu` (Number) Number of TPUs to allocate.
-- `tpu_hosts` (Number) Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).
+- `accelerator` (String) Same as [`worker_nodes.required_resources.accelerator`](#nestedatt--worker_nodes--required_resources).
+- `cpu` (Number) Same as [`worker_nodes.required_resources.cpu`](#nestedatt--worker_nodes--required_resources).
+- `cpu_architecture` (String) Same as [`worker_nodes.required_resources.cpu_architecture`](#nestedatt--worker_nodes--required_resources).
+- `gpu` (Number) Same as [`worker_nodes.required_resources.gpu`](#nestedatt--worker_nodes--required_resources).
+- `memory` (String) Same as [`worker_nodes.required_resources.memory`](#nestedatt--worker_nodes--required_resources).
+- `tpu` (Number) Same as [`worker_nodes.required_resources.tpu`](#nestedatt--worker_nodes--required_resources).
+- `tpu_hosts` (Number) Same as [`worker_nodes.required_resources.tpu_hosts`](#nestedatt--worker_nodes--required_resources).
 
 
 

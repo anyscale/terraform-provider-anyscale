@@ -190,13 +190,13 @@ func (d *ComputeConfigDataSource) Schema(ctx context.Context, req datasource.Sch
 			"head_node": schema.SingleNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Configuration for the head node of the cluster.",
-				Attributes:          dataSourceNodeAttributes(),
+				Attributes:          dataSourceNodeAttributes(""),
 			},
 			"worker_nodes": schema.ListNestedAttribute{
 				Computed:            true,
 				MarkdownDescription: "Configuration for the worker nodes of the cluster.",
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: dataSourceWorkerNodeAttributes(),
+					Attributes: dataSourceWorkerNodeAttributes(""),
 				},
 			},
 			"additional_resources": schema.ListNestedAttribute{
@@ -215,62 +215,62 @@ func (d *ComputeConfigDataSource) Schema(ctx context.Context, req datasource.Sch
 // source has no Optional/Required distinction, and datasource/schema types
 // are a distinct Go type from resource/schema even where structurally
 // identical, so the two cannot share a single schema.Attribute map.
-func dataSourceNodeAttributes() map[string]schema.Attribute {
+func dataSourceNodeAttributes(nestedUnder string) map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"warm_pool": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Name of the warm pool this node group's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "warm_pool", "Name of the warm pool this node group's nodes run on, matching the resource's `warm_pool` attribute. `null` when the node names none."),
 		},
 		"instance_type": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "instance_type", "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP)."),
 		},
 		"resources": schema.MapAttribute{
 			ElementType:         types.Float64Type,
 			Computed:            true,
-			MarkdownDescription: "Logical resources available on this node.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "resources", "Logical resources available on this node."),
 		},
 		"required_resources": schema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "Explicit hardware requirements for custom instance types (free pod shapes).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources", "Explicit hardware requirements for custom instance types (free pod shapes)."),
 			Attributes: map[string]schema.Attribute{
-				"cpu":              schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of CPUs allocated."},
-				"memory":           schema.StringAttribute{Computed: true, CustomType: MemoryQuantityType{}, MarkdownDescription: "Amount of memory allocated. The API only stores a raw byte count, so this reports that count as a string rather than reconstructing a unit-string like `4Gi`."},
-				"gpu":              schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of GPUs allocated."},
-				"accelerator":      schema.StringAttribute{Computed: true, MarkdownDescription: "Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`)."},
-				"tpu":              schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of TPUs allocated."},
-				"tpu_hosts":        schema.Int64Attribute{Computed: true, MarkdownDescription: "Number of TPU hosts."},
-				"cpu_architecture": schema.StringAttribute{Computed: true, MarkdownDescription: "CPU architecture, e.g. `x86_64` or `arm64`."},
+				"cpu":              schema.Int64Attribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.cpu", "Number of CPUs allocated.")},
+				"memory":           schema.StringAttribute{Computed: true, CustomType: MemoryQuantityType{}, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.memory", "Amount of memory allocated. The API only stores a raw byte count, so this reports that count as a string rather than reconstructing a unit-string like `4Gi`.")},
+				"gpu":              schema.Int64Attribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.gpu", "Number of GPUs allocated.")},
+				"accelerator":      schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.accelerator", "Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`).")},
+				"tpu":              schema.Int64Attribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.tpu", "Number of TPUs allocated.")},
+				"tpu_hosts":        schema.Int64Attribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.tpu_hosts", "Number of TPU hosts.")},
+				"cpu_architecture": schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.cpu_architecture", "CPU architecture, e.g. `x86_64` or `arm64`.")},
 			},
 		},
 		"labels": schema.MapAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "Labels associated with the node for scheduling purposes.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "labels", "Labels associated with the node for scheduling purposes."),
 		},
 		"required_labels": schema.MapAttribute{
 			ElementType:         AcceleratorLabelType{},
 			Computed:            true,
-			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "required_labels", "Required labels that must be present on the node for scheduling purposes, matching the resource's `required_labels` attribute."),
 		},
 		"advanced_instance_config": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
 			Computed:            true,
-			MarkdownDescription: "Advanced instance configuration passed through to the cloud provider, as a JSON string.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "advanced_instance_config", "Advanced instance configuration passed through to the cloud provider, as a JSON string."),
 		},
 		"flags": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
 			Computed:            true,
-			MarkdownDescription: "Node-level flags, as a JSON string.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "flags", "Node-level flags, as a JSON string."),
 		},
 		"cloud_deployment": schema.SingleNestedAttribute{
 			Computed:            true,
-			MarkdownDescription: "Cloud deployment selectors for this node.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment", "Cloud deployment selectors for this node."),
 			Attributes: map[string]schema.Attribute{
-				"provider":     schema.StringAttribute{Computed: true, MarkdownDescription: "Cloud provider name, e.g., `aws` or `gcp`."},
-				"region":       schema.StringAttribute{Computed: true, MarkdownDescription: "Cloud provider region, e.g., `us-west-2`."},
-				"machine_pool": schema.StringAttribute{Computed: true, MarkdownDescription: "Machine pool name."},
-				"id":           schema.StringAttribute{Computed: true, MarkdownDescription: "The target cloud resource's ID."},
+				"provider":     schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.provider", "Cloud provider name, e.g., `aws` or `gcp`.")},
+				"region":       schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.region", "Cloud provider region, e.g., `us-west-2`.")},
+				"machine_pool": schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.machine_pool", "Machine pool name.")},
+				"id":           schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.id", "The target cloud resource's ID.")},
 			},
 		},
 	}
@@ -279,12 +279,12 @@ func dataSourceNodeAttributes() map[string]schema.Attribute {
 // dataSourceWorkerNodeAttributes mirrors the resource's
 // workerNodeConfigAttributes: dataSourceNodeAttributes plus the
 // worker-specific fields.
-func dataSourceWorkerNodeAttributes() map[string]schema.Attribute {
-	attrs := dataSourceNodeAttributes()
-	attrs["name"] = schema.StringAttribute{Computed: true, MarkdownDescription: "Unique name of this worker group."}
-	attrs["min_nodes"] = schema.Int64Attribute{Computed: true, MarkdownDescription: "Minimum number of nodes of this type kept running."}
-	attrs["max_nodes"] = schema.Int64Attribute{Computed: true, MarkdownDescription: "Maximum number of nodes of this type."}
-	attrs["market_type"] = schema.StringAttribute{Computed: true, MarkdownDescription: "ON_DEMAND, SPOT, or PREFER_SPOT."}
+func dataSourceWorkerNodeAttributes(nestedUnder string) map[string]schema.Attribute {
+	attrs := dataSourceNodeAttributes(nestedUnder)
+	attrs["name"] = schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "name", "Unique name of this worker group.")}
+	attrs["min_nodes"] = schema.Int64Attribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "min_nodes", "Minimum number of nodes of this type kept running.")}
+	attrs["max_nodes"] = schema.Int64Attribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "max_nodes", "Maximum number of nodes of this type.")}
+	attrs["market_type"] = schema.StringAttribute{Computed: true, MarkdownDescription: nodeAttrDesc(nestedUnder, "market_type", "ON_DEMAND, SPOT, or PREFER_SPOT.")}
 	return attrs
 }
 
@@ -334,13 +334,13 @@ func dataSourceAdditionalResourceAttributes() map[string]schema.Attribute {
 		"head_node": schema.SingleNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Configuration for the head node launched on this entry's cloud resource.",
-			Attributes:          dataSourceNodeAttributes(),
+			Attributes:          dataSourceNodeAttributes("head_node"),
 		},
 		"worker_nodes": schema.ListNestedAttribute{
 			Computed:            true,
 			MarkdownDescription: "Configuration for the worker nodes launched on this entry's cloud resource.",
 			NestedObject: schema.NestedAttributeObject{
-				Attributes: dataSourceWorkerNodeAttributes(),
+				Attributes: dataSourceWorkerNodeAttributes("worker_nodes"),
 			},
 		},
 	}
