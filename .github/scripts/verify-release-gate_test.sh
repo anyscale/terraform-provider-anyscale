@@ -113,7 +113,7 @@ check_json() { # $1 = EXPECT, $2 = description, $3 = raw JSON input
 }
 
 stub() { # $1 = tool name, $2 = script body ; installs $STUB/<tool>
-  rm -f "$STUB"/*
+  rm -f "${STUB:?}"/*
   printf '#!/usr/bin/env bash\n%s\n' "$2" > "$STUB/$1"
   chmod +x "$STUB/$1"
 }
