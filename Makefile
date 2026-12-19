@@ -175,6 +175,11 @@ sweep-dry-run: ## List what sweepers would delete without actually deleting
 	@echo "==> Running sweepers in dry-run mode..."
 	TF_ACC=1 ANYSCALE_SWEEP_DRY_RUN=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
 
+.PHONY: build-all
+build-all: ## Compile every package without writing binaries (catches non-test code using test-only symbols)
+	@echo "==> Building all packages..."
+	$(GO) build ./...
+
 .PHONY: test-compile
 test-compile: ## Verify tests compile without running
 	@echo "==> Verifying test compilation..."
@@ -269,7 +274,7 @@ clean: ## Clean build artifacts
 # ============================================================================
 
 .PHONY: check
-check: fmt vet lint test-compile ## Run all checks (fmt, vet, lint, test-compile)
+check: fmt vet lint build-all test-compile ## Run all checks (fmt, vet, lint, build-all, test-compile)
 	@echo "==> All checks passed"
 
 .PHONY: ci
