@@ -166,8 +166,8 @@ resource "anyscale_compute_config" "advanced" {
 # default, since cloud_resource is left unset); each additional_resources
 # entry describes one more, targeted by its own required cloud_resource name.
 # See the Compute Config guide's "additional_resources" section for the
-# current limitations (no reorder-stability, cold-import primary/additional
-# split is not intent-based, and the data source does not expose this yet).
+# current limitations (no reorder-stability, and the cold-import
+# primary/additional split is not intent-based).
 
 # Uncomment if your cloud has more than one anyscale_cloud_resource configured
 # resource "anyscale_compute_config" "multi_resource" {

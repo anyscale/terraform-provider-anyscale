@@ -621,17 +621,24 @@ func additionalResourceToDeploymentConfig(ctx context.Context, entry AdditionalR
 		}
 	}
 
-	if !entry.AdvancedInstanceConfig.IsNull() && entry.AdvancedInstanceConfig.ValueString() != "" {
+	if !entry.AdvancedInstanceConfig.IsNull() && !entry.AdvancedInstanceConfig.IsUnknown() {
 		var advancedConfig map[string]interface{}
-		if err := json.Unmarshal([]byte(entry.AdvancedInstanceConfig.ValueString()), &advancedConfig); err == nil {
-			deploymentConfig.AdvancedConfigurationsJSON = advancedConfig
+		if err := json.Unmarshal([]byte(entry.AdvancedInstanceConfig.ValueString()), &advancedConfig); err != nil {
+			return deploymentConfig, fmt.Errorf("failed to parse additional_resources advanced_instance_config JSON: %w", err)
 		}
+		if advancedConfig == nil {
+			return deploymentConfig, fmt.Errorf("failed to parse additional_resources advanced_instance_config JSON: expected a JSON object")
+		}
+		deploymentConfig.AdvancedConfigurationsJSON = advancedConfig
 	}
 
 	flags := make(map[string]interface{})
-	if !entry.Flags.IsNull() && entry.Flags.ValueString() != "" {
+	if !entry.Flags.IsNull() && !entry.Flags.IsUnknown() {
 		if err := json.Unmarshal([]byte(entry.Flags.ValueString()), &flags); err != nil {
 			return deploymentConfig, fmt.Errorf("failed to parse additional_resources flags JSON: %w", err)
+		}
+		if flags == nil {
+			return deploymentConfig, fmt.Errorf("failed to parse additional_resources flags JSON: expected a JSON object")
 		}
 	}
 

@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_compute_config: Fail the apply with a parse error when `additional_resources[].advanced_instance_config` is empty or not a JSON object (previously dropped silently), and when `additional_resources[].flags` is an empty string (previously dropped) or JSON `null` (previously dropped, or crashed when `enable_cross_zone_scaling` was set); other malformed `flags` JSON already failed.
+```
