@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_compute_config: Creating or updating a compute config that names a warm pool created in the same apply no longer intermittently fails while the pool becomes available; the request retries briefly.
+```
