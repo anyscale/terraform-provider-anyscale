@@ -32,7 +32,7 @@ func withFastComputeConfigWarmPoolRetryBackoff(t *testing.T) {
 // for the real response.
 func warmPoolNotVisibleBody(poolName string) string {
 	detail := fmt.Sprintf(
-		`Validation Error: node group %q names warm pool %q, which does not exist in this cloud`,
+		`Validation Error: generate instance group configs: node group %q names warm pool %q, which does not exist in this cloud`,
 		"m5.xlarge", poolName,
 	)
 	body, err := json.Marshal(map[string]any{"error": map[string]any{"detail": detail}})
