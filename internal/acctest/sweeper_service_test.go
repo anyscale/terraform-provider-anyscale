@@ -7,11 +7,9 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,13 +53,6 @@ type sweepServiceResult struct {
 	Name         string `json:"name"`
 	CreatedAt    string `json:"created_at"`
 	CurrentState string `json:"current_state"`
-}
-
-type sweepServiceListResponse struct {
-	Results  []sweepServiceResult `json:"results"`
-	Metadata struct {
-		NextPagingToken *string `json:"next_paging_token"`
-	} `json:"metadata"`
 }
 
 // sweepServices deletes test services whose names start with a sweepable prefix and whose age
@@ -163,11 +154,7 @@ func serviceSweepSelects(name, nameContains string) bool {
 func listAllServicesForSweep(ctx context.Context, client *provider.Client) ([]sweepServiceResult, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/services-v2/", url.Values{},
 		func(body []byte) ([]sweepServiceResult, *string, error) {
-			var page sweepServiceListResponse
-			if err := json.Unmarshal(body, &page); err != nil {
-				return nil, nil, fmt.Errorf("parse services response: %w", err)
-			}
-			return page.Results, page.Metadata.NextPagingToken, nil
+			return parseSweepPage[sweepServiceResult](body, "services")
 		},
 	)
 }
@@ -176,39 +163,11 @@ func listAllServicesForSweep(ctx context.Context, client *provider.Client) ([]sw
 // next_paging_token across pages instead of silently truncating to page one - mirrors
 // TestListAllProjectsForSweep_MultiPage's guard for the identical class of bug.
 func TestListAllServicesForSweep_MultiPage(t *testing.T) {
-	var requestCount atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		call := requestCount.Add(1)
-		if call == 1 {
-			if got := r.URL.Query().Get("paging_token"); got != "" {
-				t.Errorf("first request should not carry a paging_token, got %q", got)
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = fmt.Fprint(w, `{"results":[{"id":"svc1","name":"tfacc-one","current_state":"RUNNING","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":"page2"}}`)
-			return
-		}
-		if got := r.URL.Query().Get("paging_token"); got != "page2" {
-			t.Errorf("second request should carry paging_token=page2 as a query param, got %q", got)
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, `{"results":[{"id":"svc2","name":"tfacc-two","current_state":"RUNNING","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":null}}`)
-	}))
-	defer server.Close()
-
-	client := provider.NewClientWithToken(server.URL, "test-token")
-	services, err := listAllServicesForSweep(context.Background(), client)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if requestCount.Load() != 2 {
-		t.Fatalf("expected 2 requests (one per page), got %d", requestCount.Load())
-	}
-	if len(services) != 2 {
-		t.Fatalf("expected 2 services across both pages, got %d (silent truncation would show up as a short result here)", len(services))
-	}
-	if services[0].ID != "svc1" || services[1].ID != "svc2" {
-		t.Fatalf("expected [svc1, svc2] in page order, got %+v", services)
-	}
+	assertTwoPageSweepList(t, "/api/v2/services-v2/",
+		[]sweepServiceResult{{ID: "svc1", Name: "tfacc-one", CurrentState: "RUNNING", CreatedAt: "2020-01-01T00:00:00Z"}},
+		[]sweepServiceResult{{ID: "svc2", Name: "tfacc-two", CurrentState: "RUNNING", CreatedAt: "2020-01-01T00:00:00Z"}},
+		listAllServicesForSweep,
+	)
 }
 
 // sweepDeleteServices terminates leaked test services, waits for them to reach TERMINATED (DELETE

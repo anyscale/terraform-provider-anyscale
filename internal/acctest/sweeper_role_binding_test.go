@@ -2,7 +2,6 @@ package acctest
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -93,16 +92,7 @@ func sweepRoleBindingsWithClient(ctx context.Context, client *provider.Client, c
 func listRoleBindingsForSweep(ctx context.Context, client *provider.Client, groupID string) ([]sweepRoleBindingSummary, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/role_bindings/principals/user_group/"+url.PathEscape(groupID), url.Values{"count": []string{"50"}},
 		func(body []byte) ([]sweepRoleBindingSummary, *string, error) {
-			var page struct {
-				Results  []sweepRoleBindingSummary `json:"results"`
-				Metadata struct {
-					NextPagingToken *string `json:"next_paging_token"`
-				} `json:"metadata"`
-			}
-			if err := json.Unmarshal(body, &page); err != nil {
-				return nil, nil, fmt.Errorf("parse role bindings response: %w", err)
-			}
-			return page.Results, page.Metadata.NextPagingToken, nil
+			return parseSweepPage[sweepRoleBindingSummary](body, "role bindings")
 		},
 	)
 }

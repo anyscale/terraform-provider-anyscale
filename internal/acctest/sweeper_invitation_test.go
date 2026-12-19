@@ -2,15 +2,11 @@ package acctest
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,13 +30,6 @@ type sweepInvitationResult struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
 	CreatedAt string `json:"created_at"`
-}
-
-type sweepInvitationListResponse struct {
-	Results  []sweepInvitationResult `json:"results"`
-	Metadata struct {
-		NextPagingToken *string `json:"next_paging_token"`
-	} `json:"metadata"`
 }
 
 func sweepInvitations(_ string) error {
@@ -97,11 +86,7 @@ func sweepInvitations(_ string) error {
 func listAllInvitationsForSweep(ctx context.Context, client *provider.Client) ([]sweepInvitationResult, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/organization_invitations/", url.Values{},
 		func(body []byte) ([]sweepInvitationResult, *string, error) {
-			var page sweepInvitationListResponse
-			if err := json.Unmarshal(body, &page); err != nil {
-				return nil, nil, fmt.Errorf("parse invitations response: %w", err)
-			}
-			return page.Results, page.Metadata.NextPagingToken, nil
+			return parseSweepPage[sweepInvitationResult](body, "invitations")
 		},
 	)
 }
@@ -111,39 +96,11 @@ func listAllInvitationsForSweep(ctx context.Context, client *provider.Client) ([
 // truncating to page one - a truncation bug here would not error, it would
 // just make the sweeper blind to leaked invitations on later pages.
 func TestListAllInvitationsForSweep_MultiPage(t *testing.T) {
-	var requestCount atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		call := requestCount.Add(1)
-		if call == 1 {
-			if got := r.URL.Query().Get("paging_token"); got != "" {
-				t.Errorf("first request should not carry a paging_token, got %q", got)
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = fmt.Fprint(w, `{"results":[{"id":"i1","email":"tfacc-invite-one@example.com","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":"page2"}}`)
-			return
-		}
-		if got := r.URL.Query().Get("paging_token"); got != "page2" {
-			t.Errorf("second request should carry paging_token=page2 as a query param, got %q", got)
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = fmt.Fprint(w, `{"results":[{"id":"i2","email":"tfacc-invite-two@example.com","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":null}}`)
-	}))
-	defer server.Close()
-
-	client := provider.NewClientWithToken(server.URL, "test-token")
-	invitations, err := listAllInvitationsForSweep(context.Background(), client)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if requestCount.Load() != 2 {
-		t.Fatalf("expected 2 requests (one per page), got %d", requestCount.Load())
-	}
-	if len(invitations) != 2 {
-		t.Fatalf("expected 2 invitations across both pages, got %d (silent truncation would show up as a short result here)", len(invitations))
-	}
-	if invitations[0].ID != "i1" || invitations[1].ID != "i2" {
-		t.Fatalf("expected [i1, i2] in page order, got %+v", invitations)
-	}
+	assertTwoPageSweepList(t, "/api/v2/organization_invitations/",
+		[]sweepInvitationResult{{ID: "i1", Email: "tfacc-invite-one@example.com", CreatedAt: "2020-01-01T00:00:00Z"}},
+		[]sweepInvitationResult{{ID: "i2", Email: "tfacc-invite-two@example.com", CreatedAt: "2020-01-01T00:00:00Z"}},
+		listAllInvitationsForSweep,
+	)
 }
 
 func sweepInvalidateInvitation(ctx context.Context, client *provider.Client, inv sweepInvitationResult) error {
