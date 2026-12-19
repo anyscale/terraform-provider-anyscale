@@ -56,7 +56,7 @@ func runServicesDataSourceRead(t *testing.T, d *ServicesDataSource, model Servic
 func TestServicesDataSourceRead_Basic(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/" {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results": [` +
 				fullServiceJSON("svc_1", "frontend") + `,` +
@@ -102,7 +102,7 @@ func TestServicesDataSourceRead_Basic(t *testing.T) {
 func TestServicesDataSourceRead_EmptyResult(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/" {
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results": [], "metadata": {"total": 0}}`))
 			return
@@ -134,7 +134,7 @@ func TestServicesDataSourceRead_FiltersSendCorrectQueryKeys(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/" {
 			gotQuery = r.URL.Query()
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"results": [], "metadata": {"total": 0}}`))
@@ -183,7 +183,7 @@ func TestServicesDataSourceRead_FiltersSendCorrectQueryKeys(t *testing.T) {
 func TestServicesDataSourceRead_FilterByProjectIDNarrows(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2" {
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v2/services-v2/" {
 			if got := r.URL.Query().Get("project_id"); got != "prj_target" {
 				t.Errorf("project_id query param = %q, want prj_target", got)
 			}
@@ -235,7 +235,7 @@ func TestServicesDataSourceRead_HitsServicesV2Endpoint(t *testing.T) {
 	if diags.HasError() {
 		t.Fatalf("unexpected error: %v", diags)
 	}
-	if gotPath != "/api/v2/services-v2" {
-		t.Errorf("request path = %q, want %q (services-v2, not services)", gotPath, "/api/v2/services-v2")
+	if gotPath != "/api/v2/services-v2/" {
+		t.Errorf("request path = %q, want %q (services-v2, not services)", gotPath, "/api/v2/services-v2/")
 	}
 }

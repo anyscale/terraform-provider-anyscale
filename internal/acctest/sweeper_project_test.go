@@ -211,7 +211,7 @@ func finalizeSweepResult(swept int, knownStuckFailures, unknownPermissionDeniedF
 }
 
 func listAllProjectsForSweep(ctx context.Context, client *provider.Client) ([]sweepProjectResult, error) {
-	return provider.PaginatedRequest(ctx, client, "/api/v2/projects", url.Values{},
+	return provider.PaginatedRequest(ctx, client, "/api/v2/projects/", url.Values{},
 		func(body []byte) ([]sweepProjectResult, *string, error) {
 			var page sweepProjectListResponse
 			if err := json.Unmarshal(body, &page); err != nil {

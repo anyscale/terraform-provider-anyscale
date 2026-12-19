@@ -682,7 +682,7 @@ func TestAccCloudAccessResource_ConvertedOrgFirstApplyDisclosureRefused(t *testi
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintf(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
 	})
-	convertedMux.HandleFunc("/api/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	convertedMux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"result":{"id":"usr_caller","email":"caller@example.com","name":"caller",`+
 			`"username":"caller","organization_permission_level":null,"organization_ids":[],"organizations":[]}}`)

@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Add the runtime environment packages guide to the Guides list on the provider index page.
+```

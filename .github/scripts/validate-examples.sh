@@ -85,6 +85,23 @@ for entry in "${skip_entries[@]+"${skip_entries[@]}"}"; do
   fi
 done
 
+# terraform init downloads modules and providers from the Registry; transient
+# "Failed to download module" errors are the known flake, so init is retried
+# (3 attempts, 5s then 10s backoff). terraform validate is not retried.
+init_dir() {
+  local dir=$1 attempt rc
+  for attempt in 1 2 3; do
+    rc=0
+    (cd "$dir" && terraform init -backend=false -input=false -no-color) || rc=$?
+    [ "$rc" -eq 0 ] && return 0
+    if [ "$attempt" -lt 3 ]; then
+      echo "terraform init failed for ${dir#"$ROOT"/} (attempt $attempt of 3, exit $rc); retrying in $((attempt * 5))s" >>"$ROOT/retry-notes"
+      sleep $((attempt * 5))
+    fi
+  done
+  return "$rc"
+}
+
 fail=0
 validated=0
 skipped=0
@@ -108,7 +125,11 @@ terraform {
 EOF
   fi
   rc=0
-  out=$( (cd "$m" && terraform init -backend=false -input=false -no-color && terraform validate -no-color) 2>&1) || rc=$?
+  out=$( { init_dir "$m" && (cd "$m" && terraform validate -no-color); } 2>&1 ) || rc=$?
+  if [ -s "$ROOT/retry-notes" ]; then
+    cat "$ROOT/retry-notes"
+    : > "$ROOT/retry-notes"
+  fi
   if [ -z "$override_line" ]; then
     override_line=$(printf '%s\n' "$out" | grep -m1 'anyscale/anyscale in' || true)
   fi

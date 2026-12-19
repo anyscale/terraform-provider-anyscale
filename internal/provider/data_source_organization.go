@@ -108,7 +108,7 @@ type organizationUserInfoResponse struct {
 // organizations (the token-scoped org), even though the field is typed as a
 // list. An empty list is treated as a real anomaly rather than a panic.
 func fetchCurrentOrganization(ctx context.Context, client *Client) (*OrganizationDataSourceModel, error) {
-	userInfo, err := DoRequestAndParse[organizationUserInfoResponse](ctx, client, "GET", "/api/v2/userinfo", nil, http.StatusOK)
+	userInfo, err := DoRequestAndParse[organizationUserInfoResponse](ctx, client, "GET", "/api/v2/userinfo/", nil, http.StatusOK)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch user info: %w", err)
 	}

@@ -120,7 +120,7 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		id := s.orgID
 		s.mu.Unlock()

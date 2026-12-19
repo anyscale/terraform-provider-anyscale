@@ -37,7 +37,11 @@ func newEmptyCloudMockFailing(t *testing.T, failList *atomic.Bool) (*httptest.Se
 			"status": "ready", "state": "ACTIVE", "compute_stack": "VM", "is_k8s": %t}`, id, name, isK8s)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/clouds/" {
+			http.NotFound(w, r)
+			return
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		switch r.Method {

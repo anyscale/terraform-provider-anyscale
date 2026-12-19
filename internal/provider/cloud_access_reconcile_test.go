@@ -136,7 +136,7 @@ func (m *cloudAccessReconcileMock) handler(t *testing.T, cloudID string) http.Ha
 	}
 	emptyMeta := map[string]interface{}{"next_paging_token": nil}
 
-	mux.HandleFunc("/api/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		if m.userinfoBody != "" {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(m.userinfoBody))
@@ -152,7 +152,7 @@ func (m *cloudAccessReconcileMock) handler(t *testing.T, cloudID string) http.Ha
 		}})
 	})
 
-	mux.HandleFunc("/api/v2/organization_collaborators", func(w http.ResponseWriter, r *http.Request) {
+	listCollaborators := func(w http.ResponseWriter, r *http.Request) {
 		// Filtered as the backend does; see handleList in resource_organization_user_role_test.go.
 		q := r.URL.Query()
 		wantUsers, wantServiceAccounts := true, false
@@ -190,7 +190,7 @@ func (m *cloudAccessReconcileMock) handler(t *testing.T, cloudID string) http.Ha
 			})
 		}
 		writeJSON(w, map[string]interface{}{"results": results, "metadata": emptyMeta})
-	})
+	}
 
 	// The singular GET, keyed by user_id - what cloudAccessLikelyOrgAdmin
 	// actually reads base_role from. Kept driven by the same PermissionLevel
@@ -198,6 +198,10 @@ func (m *cloudAccessReconcileMock) handler(t *testing.T, cloudID string) http.Ha
 	// test identity is enough to say "this person is an org admin", even though
 	// the two endpoints have different real-world staleness properties.
 	mux.HandleFunc("/api/v2/organization_collaborators/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/organization_collaborators/" {
+			listCollaborators(w, r)
+			return
+		}
 		userID := strings.TrimPrefix(r.URL.Path, "/api/v2/organization_collaborators/")
 		for _, id := range m.orgMembers {
 			if id.UserID != userID {
@@ -1594,7 +1598,7 @@ func TestCloudAccessRead_FailsWhenTheCallerCannotBeIdentified(t *testing.T) {
 	}
 	backend := mock.handler(t, cloudID)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v2/userinfo" {
+		if r.URL.Path == "/api/v2/userinfo/" {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}

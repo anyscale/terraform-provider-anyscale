@@ -72,7 +72,7 @@ func (s *mockCollaboratorLifecycleServer) handle(w http.ResponseWriter, r *http.
 
 	path := r.URL.Path
 	switch {
-	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators":
+	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/":
 		s.handleList(w)
 	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/"+s.userID:
 		s.handleSingular(w)

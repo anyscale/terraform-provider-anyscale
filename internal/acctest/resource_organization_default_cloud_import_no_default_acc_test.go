@@ -19,7 +19,7 @@ import (
 func newOrgNoDefaultCloudMockServer(t *testing.T, orgID, cloudID string, userinfoStatus int) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(userinfoStatus)
 		if userinfoStatus != http.StatusOK {
 			_, _ = fmt.Fprint(w, `{"error": {"detail": "mock upstream failure"}}`)

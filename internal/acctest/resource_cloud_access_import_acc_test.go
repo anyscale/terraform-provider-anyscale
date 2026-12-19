@@ -279,9 +279,9 @@ func (s *mockCloudAccessServer) handle(w http.ResponseWriter, r *http.Request) {
 	isRolesRead := collabRoot && r.Method == http.MethodGet && strings.HasSuffix(path, "/collaborators/roles") && !strings.Contains(path, "/users/")
 
 	switch {
-	case r.Method == http.MethodGet && path == "/api/v2/userinfo":
+	case r.Method == http.MethodGet && path == "/api/v2/userinfo/":
 		s.handleUserinfo(w)
-	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators":
+	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/":
 		s.handleOrgCollaborators(w, r)
 	case strings.HasPrefix(path, "/api/v2/projects/"):
 		s.handleProjects(w, r)

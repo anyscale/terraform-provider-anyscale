@@ -94,7 +94,7 @@ Read-Only:
 - `name` (String) The name of the service.
 - `primary_version` (Attributes) The primary version of this service. If the service is terminated, this refers to the most recently active version. Can be null if Anyscale has not returned one yet. (see [below for nested schema](#nestedatt--services--primary_version))
 - `project_id` (String) The project ID this service belongs to.
-- `service_observability_urls` (Attributes) Dashboard URLs for this service. The whole block is null while a service is still being processed (a confirmed real transitional state, e.g. a not-yet-healthy service that has not finished its first reconcile). Once present, each individual URL is separately null if Anyscale has none to report for it (e.g. before the service's first successful deploy). (see [below for nested schema](#nestedatt--services--service_observability_urls))
+- `service_observability_urls` (Attributes) Dashboard URLs for this service. Null until the service finishes its first reconcile; once present, each URL is null if Anyscale has none to report yet. (see [below for nested schema](#nestedatt--services--service_observability_urls))
 - `service_status_checklist` (Attributes) Per-component status breakdown derived from the most recent reconciler snapshot. Null for terminated services and during the brief window before the reconciler's first tick on a brand-new service. (see [below for nested schema](#nestedatt--services--service_status_checklist))
 
 <a id="nestedatt--services--canary_version"></a>

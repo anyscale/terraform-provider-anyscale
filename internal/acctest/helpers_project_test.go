@@ -31,7 +31,6 @@ func TestCreateEphemeralTestProjectForCloudUsesRequestedNameWhenNotEchoed(t *tes
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
-	mux.HandleFunc("/api/v2/projects", handler)
 	mux.HandleFunc("/api/v2/projects/", handler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

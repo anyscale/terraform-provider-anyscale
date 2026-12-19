@@ -275,7 +275,7 @@ func TestProjectDataSourceRead_ByName(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/projects":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/projects/":
 			w.WriteHeader(http.StatusOK)
 			_ = json.NewEncoder(w).Encode(ProjectsListResponse{Results: []ProjectResult{
 				{ID: "prj_old", Name: "my-project", ParentCloudID: strPtr("cld_1"), CreatedAt: "2023-01-01T00:00:00Z", DirectoryName: "d1"},

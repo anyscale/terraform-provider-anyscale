@@ -164,7 +164,7 @@ func authenticatedEmail(t *testing.T) string {
 	if err != nil {
 		return ""
 	}
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/userinfo", nil)
+	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/userinfo/", nil)
 	if err != nil {
 		return ""
 	}
@@ -197,7 +197,7 @@ func authenticatedOrgName(t *testing.T) string {
 	if err != nil {
 		return ""
 	}
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/userinfo", nil)
+	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/userinfo/", nil)
 	if err != nil {
 		return ""
 	}
@@ -279,7 +279,7 @@ func readLiveOrgRole(t *testing.T, email string) (member liveOrgMember, found bo
 
 	params := url.Values{"email": []string{email}, "count": []string{"50"}}
 	resp, err := client.DoRequest(context.Background(),
-		"GET", "/api/v2/organization_collaborators?"+params.Encode(), nil)
+		"GET", "/api/v2/organization_collaborators/?"+params.Encode(), nil)
 	if err != nil {
 		t.Fatalf("could not read %s back from the real API: %s", email, err)
 	}

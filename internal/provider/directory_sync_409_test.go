@@ -94,10 +94,10 @@ func TestCollaboratorErrorDiagnosticDetail_OtherConflictsUnchanged(t *testing.T)
 func TestOrganizationInvitationCreate_DirectorySyncedOrganization(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/v2/userinfo":
+		case "/api/v2/userinfo/":
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"result":{"organizations":[{"sso_mode":"off"}]}}`))
-		case "/api/v2/organization_invitations":
+		case "/api/v2/organization_invitations/":
 			w.WriteHeader(http.StatusConflict)
 			_, _ = w.Write([]byte(directorySyncedInvitation409))
 		default:

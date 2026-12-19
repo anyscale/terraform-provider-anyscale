@@ -86,7 +86,7 @@ func newOrgCollaboratorAccountTypeMock(t *testing.T, records ...orgCollaboratorR
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		const base = "/api/v2/organization_collaborators"
+		const base = "/api/v2/organization_collaborators/"
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == base:
 			q := r.URL.Query()
@@ -105,8 +105,8 @@ func newOrgCollaboratorAccountTypeMock(t *testing.T, records ...orgCollaboratorR
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"results": results, "metadata": map[string]any{"total": len(results), "next_paging_token": nil},
 			})
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/"):
-			userID := strings.TrimPrefix(r.URL.Path, base+"/")
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base):
+			userID := strings.TrimPrefix(r.URL.Path, base)
 			for _, rec := range records {
 				if rec.userID == userID {
 					_ = json.NewEncoder(w).Encode(map[string]any{"result": toResult(rec)})
