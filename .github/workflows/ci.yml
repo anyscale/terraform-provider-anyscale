@@ -315,6 +315,23 @@ jobs:
           TF_ACC=1 go test ./internal/acctest/ -v -timeout 20m -parallel 4 -run '^TestAcc[A-Za-z]+DataSource' 2>&1 | tee /tmp/acctest.log
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest.log "Acceptance Tests - Data Sources"
 
+      - name: Pre-warm released provider mirror
+        # The upgrade tests (ExternalProviders) start from released provider
+        # versions pinned in internal/acctest. Mirror those once here, with
+        # retries, so a GitHub download blip cannot fail the shard; the tests
+        # install from the mirror through ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR
+        # and re-check each zip against the SHA256SUMS stored with it.
+        #
+        # Trust boundary: the mirror is in this job's runner.temp only, never
+        # cached, uploaded as an artifact, or shared across runs. Anything that
+        # later caches it (actions/cache or an artifact) must re-verify the
+        # zips against the SHA256SUMS first.
+        if: matrix.shard == 'acctest-resource' && steps.diff-scope.outputs.requiresFullAcctest == 'true'
+        timeout-minutes: 15
+        env:
+          ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR: ${{ runner.temp }}/released-provider-mirror
+        run: .github/scripts/prewarm-released-providers.sh "$ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR"
+
       - name: Acceptance Tests - Resources
         # Same docs-only skip and hermetic mode as "Acceptance Tests - Data
         # Sources" above - see that step's comment.
@@ -331,6 +348,7 @@ jobs:
           # Goes into the real-API service names so the cleanup step below can
           # find exactly this run's services if the run is cancelled mid-test.
           ANYSCALE_TEST_RUN_TAG: r${{ github.run_id }}a${{ github.run_attempt }}
+          ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR: ${{ runner.temp }}/released-provider-mirror
         run: |
           set -o pipefail
           if [ "$CREDENTIALS_WITHHELD" = "true" ]; then export ANYSCALE_TEST_CREDENTIALS_WITHHELD=1; fi
