@@ -67,7 +67,7 @@ build: ## Build the provider binary
 	@echo "==> Build complete: $(BINARY_NAME)"
 
 .PHONY: install
-install: build ## Install the provider locally for dev_overrides
+install: build ## Build the provider and print its path for dev_overrides
 	@echo "==> Provider built. Using dev_overrides in ~/.terraformrc"
 	@echo "==> Provider location: $(shell pwd)/$(BINARY_NAME)"
 
@@ -103,8 +103,11 @@ test: ## Run unit tests
 #
 # Scope boundary, stated so it is not over-read: this guards the `make` targets
 # only. CI does not use them (ci.yml's "Acceptance Tests - *" steps call
-# `go test` directly, with their own correctly-scoped secret), and anyone invoking
-# `go test ./internal/acctest/` by hand still bypasses this entirely.
+# `go test` directly, with their own correctly-scoped secret). A hand-run
+# `go test` bypasses this Keychain logic, but the provider's test-binary guard
+# (localCredentialFilesAllowed in internal/provider/client.go) refuses the local
+# credentials file and profile token files there unless
+# ANYSCALE_TEST_REAL_CREDENTIALS=1 is set.
 # ----------------------------------------------------------------------------
 ACCTEST_TOKEN_SERVICE ?= anyscale-tfacc
 # Overridable ONLY so the test matrix can exercise the non-macOS branch from a Mac.
@@ -168,12 +171,12 @@ testacc-cover: ## Run acceptance tests with coverage (token from Keychain, fails
 .PHONY: sweep
 sweep: ## Run sweepers to clean up leaked test resources
 	@echo "==> Running sweepers..."
-	TF_ACC=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
+	TF_ACC=1 ANYSCALE_TEST_REAL_CREDENTIALS=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
 
 .PHONY: sweep-dry-run
 sweep-dry-run: ## List what sweepers would delete without actually deleting
 	@echo "==> Running sweepers in dry-run mode..."
-	TF_ACC=1 ANYSCALE_SWEEP_DRY_RUN=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
+	TF_ACC=1 ANYSCALE_TEST_REAL_CREDENTIALS=1 ANYSCALE_SWEEP_DRY_RUN=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
 
 .PHONY: build-all
 build-all: ## Compile every package without writing binaries (catches non-test code using test-only symbols)
@@ -219,7 +222,7 @@ validate-examples: build ## Validate every examples/ dir: terraform fmt, tflint,
 	@terraform fmt -check -recursive -diff examples/
 	@echo "==> Running tflint (repo config) across every examples/ subdirectory with .tf files..."
 	@fail=0; \
-	for d in $$(find examples -name "*.tf" -exec dirname {} \; | sort -u); do \
+	for d in $$(find examples -name "*.tf" -not -path "*/.terraform/*" -exec dirname {} \; | sort -u); do \
 		out=$$(cd "$$d" && tflint --config="$(CURDIR)/.tflint.hcl" 2>&1); \
 		if [ -n "$$out" ]; then echo "--- tflint: $$d ---"; echo "$$out"; fail=1; fi; \
 	done; \
@@ -374,7 +377,7 @@ apply-aws-vm-basic: build ## Apply AWS VM basic only (override SUFFIX=<id> to pa
 	  -state=$(CURDIR)/$(BUILD_DIR)/aws-vm-basic-$(SUFFIX).tfstate \
 	  $(AWS_VM_BASIC_TF_ARGS)
 
-AWS_VM_FULL_TF_ARGS := -var="cloud_name=tfacc-aws-vm-full-$(SUFFIX)" -var="common_prefix=aws-vm-full-$(SUFFIX)-" -var="enable_efs=true" -var="enable_memorydb=true" -var="vpc_cidr_block=172.27.0.0/16" -var='vpc_public_subnets=["172.27.21.0/24", "172.27.22.0/24", "172.27.23.0/24"]'
+AWS_VM_FULL_TF_ARGS := -var="cloud_name=tfacc-aws-vm-full-$(SUFFIX)" -var="common_prefix=avf-$(SUFFIX)-" -var="enable_efs=true" -var="enable_memorydb=true" -var="vpc_cidr_block=172.27.0.0/16" -var='vpc_public_subnets=["172.27.21.0/24", "172.27.22.0/24", "172.27.23.0/24"]'
 
 .PHONY: apply-aws-vm-full
 apply-aws-vm-full: build ## Apply AWS VM full only (override SUFFIX=<id> to pair with destroy)
@@ -442,10 +445,9 @@ test-gcp-vm-basic: build ## Test GCP VM basic (all-in-one pattern)
 test-gcp-vm-full: build ## Test GCP VM full (split pattern + Filestore + Memorystore)
 	@echo "==> Testing gcp-vm-full scenario..."
 	@SUFFIX=$(SCENARIO_SUFFIX); \
-	  if command -v shasum >/dev/null 2>&1; then HASHER=shasum; \
+	  if command -v shasum >/dev/null 2>&1; then HASHER="shasum -a 1"; \
 	  elif command -v sha1sum >/dev/null 2>&1; then HASHER=sha1sum; \
-	  elif command -v cksum >/dev/null 2>&1; then HASHER=cksum; \
-	  else echo "error: could not derive a per-run prefix: need shasum, sha1sum or cksum on PATH" >&2; exit 1; fi; \
+	  else echo "error: could not derive a per-run prefix: need shasum or sha1sum on PATH" >&2; exit 1; fi; \
 	  HASHOUT=$$(printf '%s' "$$SUFFIX" | $$HASHER) || { echo "error: $$HASHER failed while deriving a per-run prefix" >&2; exit 1; }; \
 	  HASH=$$(printf '%s' "$$HASHOUT" | cut -d' ' -f1 | cut -c1-8); \
 	  case "$$HASH" in ""|*[!0-9a-f]*) echo "error: $$HASHER gave no usable hash for the per-run prefix" >&2; exit 1;; esac; \
@@ -461,13 +463,27 @@ apply-gcp-vm-basic: build ## Apply GCP VM basic only (override SUFFIX=<id> to pa
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-basic-$(SUFFIX).tfstate \
 	  $(GCP_VM_BASIC_TF_ARGS)
 
-GCP_VM_FULL_TF_ARGS := -var="cloud_name=tfacc-gcp-vm-full-$(SUFFIX)" -var="common_prefix=gcp-vm-full-$(SUFFIX)-" -var="enable_filestore=true" -var="enable_memorystore=true" -var="vpc_public_subnet_cidr=10.103.0.0/16"
+# test-gcp-vm-full derives its common_prefix as gvf-<first 8 hex of a hash of
+# the suffix> to stay under the cloud-name length limit. apply and destroy
+# derive it the same way, so a pair addresses the resources it created.
+define gcp_vm_full_prefix
+  if command -v shasum >/dev/null 2>&1; then HASHER="shasum -a 1"; \
+  elif command -v sha1sum >/dev/null 2>&1; then HASHER=sha1sum; \
+  else echo "error: could not derive a per-run prefix: need shasum or sha1sum on PATH" >&2; exit 1; fi; \
+  HASHOUT=$$(printf '%s' "$(SUFFIX)" | $$HASHER) || { echo "error: $$HASHER failed while deriving a per-run prefix" >&2; exit 1; }; \
+  HASH=$$(printf '%s' "$$HASHOUT" | cut -d' ' -f1 | cut -c1-8); \
+  case "$$HASH" in ""|*[!0-9a-f]*) echo "error: $$HASHER gave no usable hash for the per-run prefix" >&2; exit 1;; esac; \
+  PREFIX="gvf-$$HASH-"
+endef
+
+GCP_VM_FULL_TF_ARGS := -var="cloud_name=tfacc-gcp-vm-full-$(SUFFIX)" -var="enable_filestore=true" -var="enable_memorystore=true" -var="vpc_public_subnet_cidr=10.103.0.0/16"
 
 .PHONY: apply-gcp-vm-full
 apply-gcp-vm-full: build ## Apply GCP VM full only (override SUFFIX=<id> to pair with destroy)
 	@mkdir -p $(BUILD_DIR)
-	cd examples/gcp-vm && terraform apply -auto-approve \
+	@$(gcp_vm_full_prefix); cd examples/gcp-vm && terraform apply -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-full-$(SUFFIX).tfstate \
+	  -var="common_prefix=$$PREFIX" \
 	  $(GCP_VM_FULL_TF_ARGS)
 
 .PHONY: destroy-gcp-vm-basic
@@ -478,8 +494,9 @@ destroy-gcp-vm-basic: ## Destroy GCP VM basic (must match SUFFIX used by apply)
 
 .PHONY: destroy-gcp-vm-full
 destroy-gcp-vm-full: ## Destroy GCP VM full (must match SUFFIX used by apply)
-	cd examples/gcp-vm && terraform destroy -auto-approve \
+	@$(gcp_vm_full_prefix); cd examples/gcp-vm && terraform destroy -auto-approve \
 	  -state=$(CURDIR)/$(BUILD_DIR)/gcp-vm-full-$(SUFFIX).tfstate \
+	  -var="common_prefix=$$PREFIX" \
 	  $(GCP_VM_FULL_TF_ARGS)
 
 # ============================================================================
@@ -620,15 +637,16 @@ define require_tool
 	fi
 endef
 
+# SemVer 2.0 for VERSION: core digits without leading zeros, pre-release
+# identifiers non-empty and numeric ones without leading zeros, build metadata
+# free.
 define require_semver_version
 	@if [ "$(origin VERSION)" != "command line" ] || [ "$(VERSION)" = "0.0.1" ]; then \
 		echo "ERROR: VERSION is required. Usage: make $(1) VERSION=0.1.0"; \
 		exit 1; \
 	fi
-	@case "$(VERSION)" in \
-		[0-9]*.[0-9]*.[0-9]*) ;; \
-		*) echo "ERROR: VERSION must look like a semantic version, e.g. 0.2.0 (got: $(VERSION))"; exit 1 ;; \
-	esac
+	@printf '%s' "$(VERSION)" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*))*))?([+][0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$$' || { \
+		echo "ERROR: VERSION must look like a semantic version, e.g. 0.2.0 (got: $(VERSION))"; exit 1; }
 endef
 
 # ============================================================================
@@ -804,10 +822,7 @@ tag: ## Create and push a release tag once CHANGELOG.md is finalized on main (us
 
 .PHONY: tag-delete
 tag-delete: ## Delete a release tag locally and remotely (usage: make tag-delete VERSION=0.1.0)
-	@if [ -z "$(VERSION)" ] || [ "$(VERSION)" = "0.0.1" ]; then \
-		echo "ERROR: VERSION is required. Usage: make tag-delete VERSION=0.1.0"; \
-		exit 1; \
-	fi
+	$(call require_semver_version,tag-delete)
 	@echo "==> Deleting tag v$(VERSION) locally..."
 	-git tag -d "v$(VERSION)"
 	@echo "==> Deleting tag v$(VERSION) remotely..."

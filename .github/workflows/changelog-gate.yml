@@ -74,8 +74,9 @@ jobs:
           fi
 
       - name: Changelog fragment content check
+        env:
+          PR_NUM: ${{ github.event.pull_request.number }}
         run: |
-          PR_NUM="${{ github.event.pull_request.number }}"
           FRAGMENT=".changelog/${PR_NUM}.txt"
           if [ -s "$FRAGMENT" ]; then
             CHECK_DIR=$(mktemp -d)

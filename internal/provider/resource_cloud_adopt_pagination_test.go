@@ -88,7 +88,7 @@ func TestFindCloudByName_ExactMatchOnPageTwo(t *testing.T) {
 
 	r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
 
-	id, err := r.findCloudByName(context.Background(), searchName)
+	id, err := findCloudIDByName(context.Background(), r.client, searchName)
 	if err != nil {
 		t.Fatalf("findCloudByName returned error: %v - exact match on page 2 was not found", err)
 	}
@@ -111,7 +111,7 @@ func TestFindCloudByName_NoMatchReturnsEmptyNilError(t *testing.T) {
 	defer server.Close()
 
 	r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
-	id, err := r.findCloudByName(context.Background(), "no-such-cloud")
+	id, err := findCloudIDByName(context.Background(), r.client, "no-such-cloud")
 	if err != nil {
 		t.Fatalf("expected nil error on no match, got %v", err)
 	}
@@ -134,7 +134,7 @@ func TestFindCloudByName_ExactlyOneMatchReturnsID(t *testing.T) {
 	defer server.Close()
 
 	r := &CloudResource{client: NewClientWithToken(server.URL, "test-token")}
-	id, err := r.findCloudByName(context.Background(), "tfacc-single-cloud")
+	id, err := findCloudIDByName(context.Background(), r.client, "tfacc-single-cloud")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

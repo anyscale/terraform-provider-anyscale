@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -96,7 +97,7 @@ func plannedSubnetUpdate(ctx context.Context, planAWS, stateAWS types.Object) (u
 			if d.HasError() {
 				return nil, false, d
 			}
-			if mapStringStringEqual(planMap, stateMap) {
+			if maps.Equal(planMap, stateMap) {
 				return u, false, d
 			}
 		}
@@ -181,18 +182,6 @@ func refreshSubnetDrift(ctx context.Context, awsConfig types.Object, live *Cloud
 		return awsConfig, d
 	}
 	return refreshed, d
-}
-
-func mapStringStringEqual(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if bv, ok := b[k]; !ok || bv != v {
-			return false
-		}
-	}
-	return true
 }
 
 // updateCloudResourceIfChanged issues ONE resources PUT whenever

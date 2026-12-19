@@ -50,27 +50,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitInput
 	}
 	if *basePath == "" || *headPath == "" {
-		fmt.Fprintln(stderr, "schema-diff: -base and -head are both required")
+		_, _ = fmt.Fprintln(stderr, "schema-diff: -base and -head are both required")
 		return exitInput
 	}
 
 	base, err := loadProvider(*basePath, *provider)
 	if err != nil {
-		fmt.Fprintf(stderr, "schema-diff: base: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "schema-diff: base: %v\n", err)
 		return exitInput
 	}
 	head, err := loadProvider(*headPath, *provider)
 	if err != nil {
-		fmt.Fprintf(stderr, "schema-diff: head: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "schema-diff: head: %v\n", err)
 		return exitInput
 	}
 
 	changes := Diff(base, head)
 	report := Render(*provider, changes)
-	fmt.Fprint(stdout, report)
+	_, _ = fmt.Fprint(stdout, report)
 	if *summaryPath != "" {
 		if err := appendFile(*summaryPath, report); err != nil {
-			fmt.Fprintf(stderr, "schema-diff: writing summary: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "schema-diff: writing summary: %v\n", err)
 			return exitInput
 		}
 	}

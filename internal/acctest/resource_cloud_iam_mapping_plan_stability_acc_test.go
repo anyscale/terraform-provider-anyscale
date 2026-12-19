@@ -220,7 +220,7 @@ resource "anyscale_cloud_iam_mapping" "test" {
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		var got struct {
 			Result struct {
 				Spec struct {

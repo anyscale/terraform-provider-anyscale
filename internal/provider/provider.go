@@ -70,8 +70,8 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 		Description: "The Anyscale provider is used to interact with Anyscale resources.",
 		Attributes: map[string]schema.Attribute{
 			"api_url": schema.StringAttribute{
-				Optional:    true,
-				Description: "The Anyscale API URL. Can also be set via ANYSCALE_API_URL, ANYSCALE_API_HOST, or ANYSCALE_HOST environment variables (checked in that order). Defaults to https://console.anyscale.com. Must be known at plan time.",
+				Optional:            true,
+				MarkdownDescription: "The Anyscale API URL. The first non-empty of this argument, `ANYSCALE_API_URL`, `ANYSCALE_API_HOST` and `ANYSCALE_HOST` is used; it must agree with a selected profile's host, or the call errors (see [Authentication](#authentication)). With none of those set, a selected profile's host is used, and otherwise the default `https://console.anyscale.com`. An empty value counts as unset. Must be known at plan time.",
 			},
 			"token": schema.StringAttribute{
 				Optional:            true,
@@ -93,6 +93,10 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 func addMissingCredentialsError(diags *diag.Diagnostics, err error) {
 	credentialsPath, _ := credentialsFilePath()
 	profilePath, _ := profileConfigPath()
+	if errors.Is(err, errLocalCredentialsRefused) {
+		diags.AddAttributeError(path.Root("token"), "Local Credentials Refused in Test Binary", err.Error())
+		return
+	}
 	if errors.Is(err, errCredentialsFileNotFound) {
 		diags.AddAttributeError(
 			path.Root("token"),

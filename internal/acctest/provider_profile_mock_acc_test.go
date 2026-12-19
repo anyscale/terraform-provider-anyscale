@@ -35,7 +35,7 @@ func profileUserMockServer(t *testing.T, wantToken string) *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v2/userinfo/":
-			fmt.Fprint(w, `{"result": {
+			_, _ = fmt.Fprint(w, `{"result": {
 				"id": "usr_profile000000000000001",
 				"email": "profile@example.com",
 				"name": "Profile User",
@@ -49,7 +49,7 @@ func profileUserMockServer(t *testing.T, wantToken string) *httptest.Server {
 				}]
 			}}`)
 		case "/api/v2/clouds/":
-			fmt.Fprint(w, `{"results": [], "metadata": {}}`)
+			_, _ = fmt.Fprint(w, `{"results": [], "metadata": {}}`)
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)

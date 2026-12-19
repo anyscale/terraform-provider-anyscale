@@ -198,7 +198,7 @@ func listChange(ctx context.Context, b map[string]inPlaceChange, plan, state typ
 		b[api] = inPlaceChange{}
 		return
 	}
-	if plan.IsUnknown() || listHasUnknownElement(plan) {
+	if !listElementsKnown(plan) {
 		b[api] = inPlaceChange{unknown: true}
 		return
 	}

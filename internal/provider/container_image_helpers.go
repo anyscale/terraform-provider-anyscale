@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -225,12 +224,8 @@ func fetchApplicationTemplate(ctx context.Context, client *Client, templateID st
 // context.
 func listApplicationTemplates(ctx context.Context, client *Client, params url.Values) ([]ApplicationTemplateResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/application_templates/", params,
-		func(body []byte) ([]ApplicationTemplateResult, *string, error) {
-			var listResp ApplicationTemplatesListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, err
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("", func(resp ApplicationTemplatesListResponse) ([]ApplicationTemplateResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }

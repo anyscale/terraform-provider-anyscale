@@ -143,7 +143,7 @@ func (r *RuntimeEnvPackageResource) ModifyPlan(ctx context.Context, req resource
 		return
 	}
 
-	if plan.SourceDir.IsUnknown() || listHasUnknown(plan.Excludes) {
+	if plan.SourceDir.IsUnknown() || !listElementsKnown(plan.Excludes) {
 		plan.ContentHash = types.StringUnknown()
 		plan.URI, plan.RelativePath, plan.ID = types.StringUnknown(), types.StringUnknown(), types.StringUnknown()
 		resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
@@ -368,19 +368,6 @@ func packageObjectMissing(info *CloudDataBucketPresignedURL) bool {
 // that packages the same content.
 func (r *RuntimeEnvPackageResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	tflog.Info(ctx, "Removing anyscale_runtime_env_package from state; the uploaded object is left in storage")
-}
-
-// listHasUnknown reports whether a list, or any of its elements, is unknown.
-func listHasUnknown(l types.List) bool {
-	if l.IsUnknown() {
-		return true
-	}
-	for _, e := range l.Elements() {
-		if e.IsUnknown() {
-			return true
-		}
-	}
-	return false
 }
 
 // stringListValues converts a known list of strings to a slice. Null yields nil.

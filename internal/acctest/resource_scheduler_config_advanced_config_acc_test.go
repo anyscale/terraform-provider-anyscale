@@ -195,7 +195,7 @@ func newMockSchedulerConfigServer(t *testing.T, readConfig string) *httptest.Ser
 			}
 			s.version++
 			s.config = body.Config
-			fmt.Fprintf(w, `{"result":{"version":%d}}`, s.version)
+			_, _ = fmt.Fprintf(w, `{"result":{"version":%d}}`, s.version)
 
 		case http.MethodGet:
 			if s.version == 0 {
@@ -204,7 +204,7 @@ func newMockSchedulerConfigServer(t *testing.T, readConfig string) *httptest.Ser
 				return
 			}
 			s.reads++
-			fmt.Fprintf(w, `{"result":{"version":%d,"is_active":true,"created_at":"2026-09-09T00:00:00Z","creator_id":"usr_mock","config":%s}}`, s.version, s.readConfig)
+			_, _ = fmt.Fprintf(w, `{"result":{"version":%d,"is_active":true,"created_at":"2026-09-09T00:00:00Z","creator_id":"usr_mock","config":%s}}`, s.version, s.readConfig)
 
 		default:
 			t.Errorf("unexpected method %s on /api/v2/scheduler/config", r.Method)

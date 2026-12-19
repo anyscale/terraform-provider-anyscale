@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -297,8 +296,7 @@ func (r *SystemClusterResource) Delete(ctx context.Context, req resource.DeleteR
 
 	tflog.Info(ctx, "Turning off System Cluster", map[string]any{"cloud_id": cloudID})
 	if err := enableSystemCluster(ctx, r.client, cloudID, false); err != nil {
-		var statusErr *UnexpectedStatusError
-		if errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound {
+		if isHTTPStatus(err, http.StatusNotFound) {
 			// The cloud is gone (deleted outside Terraform), so there is nothing to stop and
 			// nothing left to wait for; let destroy clear the stale resource.
 			tflog.Info(ctx, "Cloud no longer exists, nothing to turn off", map[string]any{"cloud_id": cloudID})
@@ -310,12 +308,11 @@ func (r *SystemClusterResource) Delete(ctx context.Context, req resource.DeleteR
 
 	tflog.Info(ctx, "Terminating System Cluster", map[string]any{"cloud_id": cloudID})
 	if err := terminateSystemCluster(ctx, r.client, cloudID); err != nil {
-		var statusErr *UnexpectedStatusError
 		switch {
-		case errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound:
+		case isHTTPStatus(err, http.StatusNotFound):
 			tflog.Info(ctx, "System Cluster does not exist, nothing to terminate", map[string]any{"cloud_id": cloudID})
 			return
-		case errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusConflict:
+		case isHTTPStatus(err, http.StatusConflict):
 			tflog.Info(ctx, "System Cluster is already terminated", map[string]any{"cloud_id": cloudID})
 		default:
 			AddAPIError(&resp.Diagnostics, "terminate system cluster", err)

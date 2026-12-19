@@ -228,14 +228,21 @@ func validateSubnetIDsSupported(computeStack string, awsConfig *AWSConfigModel) 
 // context.
 func listAllClouds(ctx context.Context, client *Client, params url.Values) ([]CloudResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/clouds/", params,
-		func(body []byte) ([]CloudResult, *string, error) {
-			var cloudsResp CloudsListResponse
-			if err := json.Unmarshal(body, &cloudsResp); err != nil {
-				return nil, nil, fmt.Errorf("failed to parse clouds response: %w", err)
-			}
-			return cloudsResp.Results, cloudsResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("failed to parse clouds response", func(resp CloudsListResponse) ([]CloudResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
+}
+
+// findCloudIDByName looks for a cloud with the given name across every page of
+// GET /api/v2/clouds. Cloud names are unique among non-deleted clouds, so at
+// most one matches; "" means none does.
+func findCloudIDByName(ctx context.Context, client *Client, name string) (string, error) {
+	results, err := listAllClouds(ctx, client, nil)
+	if err != nil {
+		return "", fmt.Errorf("failed to list clouds: %w", err)
+	}
+	return cloudIDByName(results, name), nil
 }
 
 // resolvableByName reports whether a cloud may be the answer to a lookup by name. A cloud in
