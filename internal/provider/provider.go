@@ -93,6 +93,10 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 func addMissingCredentialsError(diags *diag.Diagnostics, err error) {
 	credentialsPath, _ := credentialsFilePath()
 	profilePath, _ := profileConfigPath()
+	if errors.Is(err, errLocalCredentialsRefused) {
+		diags.AddAttributeError(path.Root("token"), "Local Credentials Refused in Test Binary", err.Error())
+		return
+	}
 	if errors.Is(err, errCredentialsFileNotFound) {
 		diags.AddAttributeError(
 			path.Root("token"),

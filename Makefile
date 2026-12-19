@@ -103,8 +103,11 @@ test: ## Run unit tests
 #
 # Scope boundary, stated so it is not over-read: this guards the `make` targets
 # only. CI does not use them (ci.yml's "Acceptance Tests - *" steps call
-# `go test` directly, with their own correctly-scoped secret), and anyone invoking
-# `go test ./internal/acctest/` by hand still bypasses this entirely.
+# `go test` directly, with their own correctly-scoped secret). A hand-run
+# `go test` bypasses this Keychain logic, but the provider's test-binary guard
+# (localCredentialFilesAllowed in internal/provider/client.go) refuses the local
+# credentials file and profile token files there unless
+# ANYSCALE_TEST_REAL_CREDENTIALS=1 is set.
 # ----------------------------------------------------------------------------
 ACCTEST_TOKEN_SERVICE ?= anyscale-tfacc
 # Overridable ONLY so the test matrix can exercise the non-macOS branch from a Mac.
@@ -168,12 +171,12 @@ testacc-cover: ## Run acceptance tests with coverage (token from Keychain, fails
 .PHONY: sweep
 sweep: ## Run sweepers to clean up leaked test resources
 	@echo "==> Running sweepers..."
-	TF_ACC=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
+	TF_ACC=1 ANYSCALE_TEST_REAL_CREDENTIALS=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
 
 .PHONY: sweep-dry-run
 sweep-dry-run: ## List what sweepers would delete without actually deleting
 	@echo "==> Running sweepers in dry-run mode..."
-	TF_ACC=1 ANYSCALE_SWEEP_DRY_RUN=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
+	TF_ACC=1 ANYSCALE_TEST_REAL_CREDENTIALS=1 ANYSCALE_SWEEP_DRY_RUN=1 $(GO) test ./internal/acctest/ -v -timeout 50m -sweep=anyscale -sweep-run=
 
 .PHONY: test-compile
 test-compile: ## Verify tests compile without running
