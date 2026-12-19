@@ -64,61 +64,61 @@ func main() {
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: acctest-rerun render < events.jsonl | classify events.jsonl | passed events.jsonl TestName")
+		_, _ = fmt.Fprintln(stderr, "usage: acctest-rerun render < events.jsonl | classify events.jsonl | passed events.jsonl TestName")
 		return exitInput
 	}
 	switch args[0] {
 	case "render":
 		if err := render(stdin, stdout); err != nil {
-			fmt.Fprintf(stderr, "acctest-rerun: render: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "acctest-rerun: render: %v\n", err)
 			return exitInput
 		}
 		return 0
 	case "classify":
 		if len(args) != 2 {
-			fmt.Fprintln(stderr, "usage: acctest-rerun classify events.jsonl")
+			_, _ = fmt.Fprintln(stderr, "usage: acctest-rerun classify events.jsonl")
 			return exitInput
 		}
 		f, err := os.Open(args[1])
 		if err != nil {
-			fmt.Fprintf(stderr, "acctest-rerun: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "acctest-rerun: %v\n", err)
 			return exitInput
 		}
 		defer func() { _ = f.Close() }()
 		v, err := classify(f)
 		if err != nil {
-			fmt.Fprintf(stderr, "acctest-rerun: classify: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "acctest-rerun: classify: %v\n", err)
 			return exitInput
 		}
 		if v.Reason != "" {
-			fmt.Fprintf(stderr, "no rerun: %s\n", v.Reason)
+			_, _ = fmt.Fprintf(stderr, "no rerun: %s\n", v.Reason)
 			return exitNoRerun
 		}
-		fmt.Fprintln(stdout, runPattern(v.Rerun))
+		_, _ = fmt.Fprintln(stdout, runPattern(v.Rerun))
 		return exitRerun
 	case "passed":
 		if len(args) != 3 {
-			fmt.Fprintln(stderr, "usage: acctest-rerun passed events.jsonl TestName")
+			_, _ = fmt.Fprintln(stderr, "usage: acctest-rerun passed events.jsonl TestName")
 			return exitInput
 		}
 		f, err := os.Open(args[1])
 		if err != nil {
-			fmt.Fprintf(stderr, "acctest-rerun: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "acctest-rerun: %v\n", err)
 			return exitInput
 		}
 		defer func() { _ = f.Close() }()
 		ok, err := passed(f, args[2])
 		if err != nil {
-			fmt.Fprintf(stderr, "acctest-rerun: passed: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "acctest-rerun: passed: %v\n", err)
 			return exitInput
 		}
 		if !ok {
-			fmt.Fprintf(stderr, "%s did not pass (skipped, failed, or did not run)\n", args[2])
+			_, _ = fmt.Fprintf(stderr, "%s did not pass (skipped, failed, or did not run)\n", args[2])
 			return 1
 		}
 		return 0
 	default:
-		fmt.Fprintf(stderr, "acctest-rerun: unknown command %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "acctest-rerun: unknown command %q\n", args[0])
 		return exitInput
 	}
 }

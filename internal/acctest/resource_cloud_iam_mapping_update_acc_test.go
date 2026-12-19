@@ -80,7 +80,7 @@ func checkMockIAMMappingFirstRuleValue(configURL, want string) resource.TestChec
 		if err != nil {
 			return fmt.Errorf("reading mock config: %w", err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		var body struct {
 			Result struct {

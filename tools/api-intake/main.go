@@ -177,14 +177,14 @@ func (e *errWriter) finish() error {
 
 func run(c config, stdout, stderr io.Writer) int {
 	if err := checkGitVersion(); err != nil {
-		fmt.Fprintln(stderr, "error:", err)
+		_, _ = fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
 	out := &errWriter{w: stdout}
 	code := runScan(c, out, stderr)
 	if code == 0 {
 		if err := out.finish(); err != nil {
-			fmt.Fprintln(stderr, "error: writing output:", err)
+			_, _ = fmt.Fprintln(stderr, "error: writing output:", err)
 			return 1
 		}
 	}
@@ -199,24 +199,24 @@ func runScan(c config, stdout *errWriter, stderr io.Writer) int {
 	// the checkpoint, so a moving ref cannot skew them.
 	headOut, err := git(c.Product, "rev-parse", "--verify", c.Ref+"^{commit}")
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
+		_, _ = fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
 	head := strings.TrimSpace(headOut)
 	dateOut, err := git(c.Product, "show", "-s", "--format=%cI", head)
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
+		_, _ = fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "product\t%s\t%s\t%s\n", head[:12], strings.TrimSpace(dateOut), c.Ref)
+	_, _ = fmt.Fprintf(stdout, "product\t%s\t%s\t%s\n", head[:12], strings.TrimSpace(dateOut), c.Ref)
 	read, err := newReader(c.Product, head)
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
+		_, _ = fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
 	m, err := buildMapping(read, c.Provider)
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
+		_, _ = fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
 	if c.MapOnly {
@@ -233,7 +233,7 @@ func runScan(c config, stdout *errWriter, stderr io.Writer) int {
 	if last != "" && last != head {
 		oldRead, oerr := newReader(c.Product, last)
 		if oerr != nil {
-			fmt.Fprintln(stderr, "error: reading baseline:", oerr)
+			_, _ = fmt.Fprintln(stderr, "error: reading baseline:", oerr)
 			return 1
 		}
 		oldM, merr := buildMapping(oldRead, c.Provider)
@@ -243,26 +243,26 @@ func runScan(c config, stdout *errWriter, stderr io.Writer) int {
 		case errors.Is(merr, errNotInRef):
 			// The registry did not exist at the baseline: nothing to merge.
 		default:
-			fmt.Fprintln(stderr, "error: reading baseline:", merr)
+			_, _ = fmt.Fprintln(stderr, "error: reading baseline:", merr)
 			return 1
 		}
 	}
 	rows, err := commitRows(c, scan, last, head, stderr)
 	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
+		_, _ = fmt.Fprintln(stderr, "error:", err)
 		return 1
 	}
 	for _, r := range rows {
-		fmt.Fprintln(stdout, r)
+		_, _ = fmt.Fprintln(stdout, r)
 	}
 	// Advance state only after every row was written and flushed.
 	if err := stdout.finish(); err != nil {
-		fmt.Fprintln(stderr, "error: writing output:", err)
+		_, _ = fmt.Fprintln(stderr, "error: writing output:", err)
 		return 1
 	}
 	if !c.DryRun {
 		if err := writeAtomic(filepath.Join(c.State, "last-seen"), []byte(head+"\n")); err != nil {
-			fmt.Fprintln(stderr, "error: writing last-seen:", err)
+			_, _ = fmt.Fprintln(stderr, "error: writing last-seen:", err)
 			return 1
 		}
 	}
@@ -312,13 +312,13 @@ func printMap(w io.Writer, m *Mapping) {
 		if r == "" {
 			r = "UNMAPPED"
 		}
-		fmt.Fprintf(w, "%s\t%s\n", ep, r)
+		_, _ = fmt.Fprintf(w, "%s\t%s\n", ep, r)
 	}
 }
 
 func commitRows(c config, m *Mapping, last, head string, stderr io.Writer) ([]string, error) {
 	if last == "" {
-		fmt.Fprintln(stderr, "no baseline: recording", head[:12], "as last-seen; use -since to scan history")
+		_, _ = fmt.Fprintln(stderr, "no baseline: recording", head[:12], "as last-seen; use -since to scan history")
 		return nil, nil
 	}
 	if last == head {

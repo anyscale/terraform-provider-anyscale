@@ -124,7 +124,7 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 		s.mu.Lock()
 		id := s.orgID
 		s.mu.Unlock()
-		fmt.Fprintf(w, `{"result":{"organizations":[{"id":%q,"name":"Mock Org","public_identifier":"mock-org","default_cloud_id":null}]}}`, id)
+		_, _ = fmt.Fprintf(w, `{"result":{"organizations":[{"id":%q,"name":"Mock Org","public_identifier":"mock-org","default_cloud_id":null}]}}`, id)
 	})
 
 	mux.HandleFunc("/api/v2/scheduler/config/validate", func(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +191,7 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 					s.readConfig = string(derived)
 				}
 			}
-			fmt.Fprintf(w, `{"result":{"version":%d}}`, s.version)
+			_, _ = fmt.Fprintf(w, `{"result":{"version":%d}}`, s.version)
 
 		case http.MethodGet:
 			if s.getStatus != 0 {
@@ -210,7 +210,7 @@ func newSchedulerConfigServer(t *testing.T, opts schedulerConfigServerOpts) (*ht
 			if readConfig == "" {
 				readConfig = "{}"
 			}
-			fmt.Fprintf(w, `{"result":{"version":%d,"is_active":true,"created_at":"2026-09-09T00:00:00Z","creator_id":"usr_mock","config":%s}}`, s.version, readConfig)
+			_, _ = fmt.Fprintf(w, `{"result":{"version":%d,"is_active":true,"created_at":"2026-09-09T00:00:00Z","creator_id":"usr_mock","config":%s}}`, s.version, readConfig)
 
 		default:
 			t.Errorf("unexpected method %s on /api/v2/scheduler/config", r.Method)
