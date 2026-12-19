@@ -188,7 +188,7 @@ func isStatusExpected(statusCode int, expectedStatuses []int) bool {
 //
 // Example usage:
 //
-//	items, err := PaginatedRequest(ctx, client, "/api/v2/projects", queryParams,
+//	items, err := PaginatedRequest(ctx, client, "/api/v2/projects/", queryParams,
 //	    func(body []byte) ([]ProjectResult, *string, error) {
 //	        var resp ProjectsListResponse
 //	        if err := json.Unmarshal(body, &resp); err != nil {
@@ -343,7 +343,7 @@ func PickMostRecentMatch[T any](
 //	if err != nil {
 //	    return err
 //	}
-//	resp, err := DoRequestAndParse[ProjectResponse](ctx, client, "POST", "/api/v2/projects", reqBody, http.StatusCreated)
+//	resp, err := DoRequestAndParse[ProjectResponse](ctx, client, "POST", "/api/v2/projects/", reqBody, http.StatusCreated)
 func MarshalRequestBody(v interface{}) (io.Reader, error) {
 	jsonBytes, err := marshalRequestJSON(v)
 	if err != nil {

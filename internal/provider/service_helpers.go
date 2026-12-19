@@ -356,7 +356,7 @@ func getServiceByID(ctx context.Context, client *Client, serviceID string) (*Ser
 // unchanged. The error is returned unwrapped so each caller keeps its own
 // context.
 func listServices(ctx context.Context, client *Client, params url.Values) ([]ServiceResult, error) {
-	return PaginatedRequest(ctx, client, "/api/v2/services-v2", params,
+	return PaginatedRequest(ctx, client, "/api/v2/services-v2/", params,
 		func(body []byte) ([]ServiceResult, *string, error) {
 			var listResp ServicesListResponse
 			if err := json.Unmarshal(body, &listResp); err != nil {

@@ -41,7 +41,11 @@ func newMockCloudCreateTimeServer(t *testing.T) (*httptest.Server, *mockCloudCre
 	s := &mockCloudCreateTimeServer{cloudID: "cld_createtime_mock"}
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/clouds", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/clouds/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/clouds/" {
+			http.NotFound(w, r)
+			return
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		w.WriteHeader(http.StatusOK)

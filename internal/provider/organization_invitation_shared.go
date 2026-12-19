@@ -59,7 +59,7 @@ type organizationSSOInfoResponse struct {
 // clean pass is the failure mode this whole session kept producing.
 func organizationRequiresSSO(ctx context.Context, client *Client) (required bool, determined bool) {
 	info, err := DoRequestAndParse[organizationSSOInfoResponse](
-		ctx, client, "GET", "/api/v2/userinfo", nil, http.StatusOK,
+		ctx, client, "GET", "/api/v2/userinfo/", nil, http.StatusOK,
 	)
 	if err != nil || len(info.Result.Organizations) == 0 {
 		return false, false
@@ -110,7 +110,7 @@ func createOrganizationInvitation(
 	}
 
 	resp, err := DoRequestAndParse[OrganizationInvitationResponse](
-		ctx, client, "POST", "/api/v2/organization_invitations", reqBody,
+		ctx, client, "POST", "/api/v2/organization_invitations/", reqBody,
 		http.StatusOK, http.StatusCreated,
 	)
 	if err != nil {

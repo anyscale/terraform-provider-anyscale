@@ -90,9 +90,9 @@ func userInfoMockServer(t *testing.T, userInfoJSON, cloudsJSON string) *httptest
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		switch r.URL.Path {
-		case "/api/v2/userinfo":
+		case "/api/v2/userinfo/":
 			_, _ = fmt.Fprint(w, userInfoJSON)
-		case "/api/v2/clouds":
+		case "/api/v2/clouds/":
 			_, _ = fmt.Fprint(w, cloudsJSON)
 		default:
 			t.Errorf("unexpected request path: %s", r.URL.Path)

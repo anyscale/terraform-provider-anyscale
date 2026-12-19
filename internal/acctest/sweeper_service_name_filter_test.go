@@ -197,7 +197,7 @@ type termMock struct {
 
 func (m *termMock) handler(ids ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2")
+		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2/")
 		id := strings.Trim(strings.TrimSuffix(path, "/terminate"), "/")
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -296,7 +296,7 @@ func TestSweepServices_RelistsForLateCreates(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2")
+		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2/")
 		id := strings.Trim(strings.TrimSuffix(path, "/terminate"), "/")
 		now := time.Now().UTC().Format(time.RFC3339)
 		item := func(i string) string {
@@ -401,7 +401,7 @@ func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
 	shortTerminateWait(t, wait, 5*time.Millisecond)
 	slow := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2")
+		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2/")
 		id := strings.Trim(strings.TrimSuffix(path, "/terminate"), "/")
 		now := time.Now().UTC().Format(time.RFC3339)
 		switch {
@@ -443,7 +443,7 @@ func TestSweepServices_RelistCanBeSkipped(t *testing.T) {
 	var lists int
 	var mu sync.Mutex
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2"), "/") == "" {
+		if r.Method == http.MethodGet && strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2/"), "/") == "" {
 			mu.Lock()
 			lists++
 			mu.Unlock()
@@ -468,7 +468,7 @@ func TestSweepServices_PollForbiddenOrNotFoundMeansGone(t *testing.T) {
 	for _, gone := range []int{http.StatusForbidden, http.StatusNotFound} {
 		shortTerminateWait(t, time.Second, 5*time.Millisecond)
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2")
+			path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2/")
 			switch {
 			case r.Method == http.MethodGet && strings.Trim(path, "/") == "":
 				now := time.Now().UTC().Format(time.RFC3339)

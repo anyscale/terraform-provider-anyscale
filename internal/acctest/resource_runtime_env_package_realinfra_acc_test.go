@@ -223,7 +223,7 @@ func checkForeignCloudResourceRefused(t *testing.T, ctx context.Context, client 
 		Results []struct {
 			ID string `json:"id"`
 		} `json:"results"`
-	}](ctx, client, http.MethodGet, "/api/v2/clouds?count=50", nil, http.StatusOK)
+	}](ctx, client, http.MethodGet, "/api/v2/clouds/?count=50", nil, http.StatusOK)
 	if err != nil {
 		t.Fatalf("list clouds: %v", err)
 	}
@@ -257,7 +257,7 @@ func probeOtherCloudKinds(t *testing.T, ctx context.Context, client *provider.Cl
 			ComputeStack string `json:"compute_stack"`
 			IsAioa       bool   `json:"is_aioa"`
 		} `json:"results"`
-	}](ctx, client, http.MethodGet, "/api/v2/clouds?count=50", nil, http.StatusOK)
+	}](ctx, client, http.MethodGet, "/api/v2/clouds/?count=50", nil, http.StatusOK)
 	if err != nil {
 		t.Logf("could not list clouds: %v", err)
 		return

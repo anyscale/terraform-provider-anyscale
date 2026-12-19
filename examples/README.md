@@ -1,351 +1,113 @@
 # Terraform provider for Anyscale - examples
 
-This directory contains example configurations demonstrating how to use the Anyscale Terraform Provider.
+Example configurations for the Anyscale Terraform provider. The generated reference for every
+resource and data source is under [`docs/`](../docs/).
+
+## Prerequisites and run steps
+
+Every example needs:
+
+- Terraform 1.10 or later.
+- Anyscale credentials: set `ANYSCALE_CLI_TOKEN`, or have `~/.anyscale/credentials.json` in the
+  format `anyscale login` writes.
+- Cloud provider credentials for the cloud the example creates (AWS, GCP or Azure). Each
+  example's README says what it needs.
+
+Variables with no default must be supplied. Copy the example's `terraform.tfvars.example` to
+`terraform.tfvars` (gitignored) and edit it, or pass values with `-var` or `TF_VAR_*`.
+
+From the example's directory, run:
+
+```bash
+cd examples/<example>
+terraform init
+terraform plan
+terraform apply
+```
+
+`terraform destroy` removes what the apply created. Run it yourself: the repo's sweeper reaches
+only Anyscale-side resources, never the cloud provider infrastructure.
+
+Each example's README lists its required variables, cost notes and troubleshooting.
 
 ## Available examples
 
-### Cloud Resources
+### Cloud resources
 
-#### [`aws-vm-basic`](./aws-vm-basic/)
+| Example | What it does |
+|---|---|
+| [`aws-vm-basic`](./aws-vm-basic/) | Minimal AWS VM cloud, all-in-one pattern: fresh VPC, IAM roles and S3 bucket via the cloud foundation module, no EFS or MemoryDB. |
+| [`aws-vm`](./aws-vm/) | Full AWS VM cloud, multi-resource pattern, with EFS and MemoryDB toggles. |
+| [`aws-vm-basic-resource`](./aws-vm-basic-resource/) | Minimal AWS VM cloud, multi-resource pattern: an empty cloud plus one `anyscale_cloud_resource`. |
+| [`gcp-vm-basic`](./gcp-vm-basic/) | Minimal GCP VM cloud, all-in-one, with no Filestore or Memorystore. |
+| [`gcp-vm`](./gcp-vm/) | Full GCP VM cloud, multi-resource pattern, with Filestore and Memorystore toggles. |
 
-Minimal AWS VM cloud example using the all-in-one deployment pattern. Provisions a *new* VPC,
-security group, S3 bucket, and IAM roles via Anyscale's cloud foundation module, then registers
-the result as an Anyscale Cloud with AWS VM compute stack - no EFS, no MemoryDB, the smallest
-working setup. (It does not attach to infrastructure you already have; see `aws-vm` for the
-fuller variant with EFS and MemoryDB enabled.)
+### Kubernetes
 
-**Use this when**: You want the fastest path to a working AWS VM cloud and don't need shared
-filesystem (EFS) or a managed Redis (MemoryDB), or you just want the smallest example to read
-first.
+| Example | What it does |
+|---|---|
+| [`aws-eks-basic`](./aws-eks-basic/) | AWS EKS cloud, all-in-one: creates a VPC, IAM roles and an EKS cluster, then installs Envoy Gateway and the Anyscale Operator. |
+| [`gcp-gke-basic`](./gcp-gke-basic/) | GCP GKE cloud, multi-resource: an empty cloud plus an `anyscale_cloud_resource` with a `kubernetes_config`. |
+| [`azure-aks-basic`](./azure-aks-basic/) | Azure AKS cloud, all-in-one. Validated, but not applied in this provider's test environment. |
 
-**What it demonstrates**:
-- Creating an `anyscale_cloud` resource with AWS VM configuration
-- Provisioning fresh AWS infrastructure (VPC, subnets, security group, IAM roles) via Anyscale's
-  cloud foundation module
-- Object storage configuration
-- Compute config and project creation
+### Advanced
 
-#### [`aws-vm`](./aws-vm/)
+| Example | What it does |
+|---|---|
+| [`kitchen-sink`](./kitchen-sink/) | Most resource and data source types in one applyable configuration, including two cloud resources on one VPC and EKS cluster. |
+| [`container-image-compute-config`](./container-image-compute-config/) | Build a container image and a compute config side by side, and use `name_version` as the job or service identifier. |
 
-Full AWS VM example with AWS Cloud Foundation modules. Creates both AWS infrastructure and Anyscale Cloud resources.
+### Guides
 
-**Use this when**: You want a complete end-to-end example that creates AWS infrastructure and registers it with Anyscale.
-
-**What it demonstrates**:
-- Creating AWS infrastructure using Anyscale Cloud Foundation modules
-- Registering the cloud with Anyscale
-- Full integration between AWS and Anyscale resources
-
-#### [`aws-vm-basic-resource`](./aws-vm-basic-resource/)
-
-AWS VM cloud using the multi-resource cloud pattern. Demonstrates creating an empty cloud first, then adding a resource deployment separately.
-
-**Use this when**: You want to use the multi-resource cloud pattern where the cloud and resource deployment are managed separately.
-
-**What it demonstrates**:
-- Creating an empty `anyscale_cloud` resource
-- Adding a resource deployment via `anyscale_cloud_resource`
-- Multi-resource cloud pattern workflow
-
-#### [`gcp-vm-basic`](./gcp-vm-basic/)
-
-Basic GCP VM cloud example. Creates an Anyscale Cloud with GCP VM compute stack.
-
-**Use this when**: You want the fastest path to a working GCP VM cloud, provisioned from scratch via
-Anyscale's cloud foundation module, and don't need Filestore or Memorystore - or you just want the
-smallest GCP example to read first.
-
-**What it demonstrates**:
-- Creating an `anyscale_cloud` resource with GCP VM configuration
-- GCP-specific configuration (project, VPC, subnets, service accounts)
-- Object storage configuration with GCS
-- Compute config creation
-
-#### [`gcp-vm`](./gcp-vm/)
-
-Full GCP VM example with GCP Cloud Foundation modules. Creates both GCP infrastructure and Anyscale Cloud resources.
-
-**Use this when**: You want a complete end-to-end example that creates GCP infrastructure and registers it with Anyscale.
-
-**What it demonstrates**:
-- Creating GCP infrastructure using Anyscale Cloud Foundation modules
-- Registering the cloud with Anyscale
-- Full integration between GCP and Anyscale resources
-
-### Kubernetes examples
-
-#### [`aws-eks-basic`](./aws-eks-basic/)
-
-AWS EKS (Kubernetes) cloud example, using the all-in-one deployment pattern. Creates a brand new
-VPC, S3 bucket, IAM roles, and EKS cluster, then registers the result with Anyscale as a K8S
-cloud in a single `anyscale_cloud` resource. Despite the "basic" name, this creates
-infrastructure via modules rather than assuming you already have a cluster to point at - see
-the [example README](./aws-eks-basic/README.md) for the full breakdown.
-
-**Use this when**: You want Terraform to stand up a new EKS cluster and register it with
-Anyscale in one apply. If you already have a cluster and want to register it without creating a
-second one, this isn't that example yet.
-
-**What it demonstrates**:
-- Creating a VPC, S3 bucket, IAM roles, and an EKS cluster (`terraform-aws-modules/eks` v21) via modules
-- Creating an `anyscale_cloud` resource with K8S compute stack and an embedded `kubernetes_config`
-- Object storage configuration
-
-#### [`gcp-gke-basic`](./gcp-gke-basic/)
-
-GCP GKE (Kubernetes) cloud example, using the multi-resource cloud pattern. Creates an empty Anyscale
-Cloud, then attaches a GCP GKE compute stack via a separate `anyscale_cloud_resource`.
-
-**Use this when**: You want to register a GCP GKE cluster with Anyscale, managing the cloud and its
-resource deployment separately.
-
-**What it demonstrates**:
-- Creating an empty `anyscale_cloud` resource
-- Attaching a K8S `anyscale_cloud_resource` with an embedded `kubernetes_config`
-- Object storage configuration
-
-#### [`azure-aks-basic`](./azure-aks-basic/)
-
-Azure AKS (Kubernetes) cloud example, using the all-in-one deployment pattern (the same pattern
-`aws-eks-basic` uses). Creates a resource group, network, AKS cluster, ADLS Gen2 storage account,
-and the Anyscale Operator's managed identity, then registers the result in one `anyscale_cloud`
-resource.
-
-**Use this when**: You want Terraform to stand up a new AKS cluster and register it with Anyscale
-in one apply.
-
-**What it demonstrates**:
-- Creating an AKS cluster and its supporting Azure infrastructure via modules
-- Creating an `anyscale_cloud` resource with K8S compute stack and an embedded `kubernetes_config`
-- ADLS Gen2 object storage configuration
-
-> [!NOTE]
-> Schema- and `terraform validate`-checked, but not yet applied against a real AKS cluster (no
-> Azure subscription in this provider's test environment) - see the
-> [example README](./azure-aks-basic/README.md) before relying on it.
-
-### Advanced examples
-
-#### [`kitchen-sink`](./kitchen-sink/)
-
-A multi-cloud build that wires most of this provider's resources and data sources into one
-applyable configuration, including multiple-resources-on-one-cloud and mixed VM+K8s coverage. Two
-Anyscale Clouds share one AWS VPC and one EKS cluster, built fresh via modules: Cloud A is a
-BYOC/multi-resource cloud carrying both a VM `anyscale_cloud_resource` and a K8S (EKS) `anyscale_cloud_resource`;
-Cloud B is a simpler all-in-one VM cloud. Compute configs (including one that targets the EKS
-deployment specifically via `cloud_resource`), container images, projects and a running Ray Serve
-service sit on top, and data sources read back what those resources just created.
-
-Some resources change org-wide IAM state - invitations, org membership, user groups, role bindings -
-and the System Cluster starts a real instance; all of them apply zero instances unless you set a
-variable. A few more are left out of the configuration entirely. The
-[kitchen-sink README](./kitchen-sink/README.md) lists both groups and why.
-
-> [!WARNING]
-> Building fresh via modules means this apply creates a real VPC and a real EKS cluster, not just
-> Anyscale-side resources - expect real AWS cost and a noticeably longer apply than the other
-> examples in this directory. See the [kitchen-sink README](./kitchen-sink/README.md) before
-> running it.
-
-**Use this when**: You want to see a broad cross-section of the provider working together, mixing a
-VM and a K8s compute stack on one cloud, or a create-then-read-back pattern for a resource/data-source
-pair you haven't used yet.
-
-**What it demonstrates**:
-- Most of the provider's resource and data source types in one coherent, applyable configuration,
-  with the gated and excluded ones called out
-- Multiple `anyscale_cloud_resource` deployments on a single BYOC cloud, mixing VM and K8S compute
-  stacks side by side - see the [Cloud Resources guide](../docs/guides/cloud-resources.md#multiple-resource-deployments-on-one-cloud)
-  for the cardinality rules this relies on
-- `anyscale_compute_config`'s `cloud_resource` attribute targeting a specific deployment within a
-  multi-resource cloud, instead of always landing on the primary
-- The attribute-reference dependency ordering a data source needs to safely read back a resource
-  created earlier in the same apply, instead of 404ing on a first apply
-- Why the org-changing resources (invitations, org membership, user groups and their members, role
-  grants and role bindings) and `anyscale_system_cluster` sit behind variables that default to off,
-  rather than applying on every run
-
-See the [kitchen-sink README](./kitchen-sink/README.md) for the full breakdown, including real
-AWS cost, apply time, and what it creates in your account and org before you apply it.
-
-### Container images
-
-#### [`container-image-compute-config`](./container-image-compute-config/)
-
-Builds a container image and defines a compute config side by side, then surfaces the
-`name_version` handles you'd hand to a job or service submission command.
-
-**Use this when**: You want to see how a container image (built from a Containerfile, or
-registered from an existing registry) and a compute config fit together for running Ray
-workloads - including why they're independent resources rather than one referencing the other.
-
-**What it demonstrates**:
-- Creating an `anyscale_container_image_build` resource (with a commented-out
-  `anyscale_container_image_registry` alternative)
-- Creating an `anyscale_compute_config` resource
-- Using `name_version` as the identifier for job/service submission, instead of `image_uri` or `id`
-
-See the [Container Images guide](../docs/guides/container-images.md) for the full explanation.
+| Example | What it does |
+|---|---|
+| [`guides/rbac-access-patterns`](./guides/rbac-access-patterns/) | Runnable configurations for common role-binding access needs; the [RBAC guide](../docs/guides/rbac.md) explains them. |
 
 ### Data sources
 
-#### [`data-sources`](./data-sources/)
-
-Examples demonstrating how to use Anyscale data sources to look up existing resources.
-
-**Use this when**: You need to reference existing Anyscale resources (clouds, compute configs, projects) in your Terraform configuration.
-
-**What it demonstrates**:
-- Using `anyscale_cloud` and `anyscale_clouds` data sources
-- Using `anyscale_compute_config` data source
-- Using `anyscale_container_image` and `anyscale_container_images` data sources
-- Using `anyscale_project` and `anyscale_projects` data sources
-- Using `anyscale_organization`, `anyscale_iam_organization_user`, and `anyscale_iam_organization_users` data sources
-- Using `anyscale_user` data source
-
-See the [data-sources README](./data-sources/README.md) for detailed documentation.
+Each data source has its own example under [`data-sources/`](./data-sources/). The reference for
+every data source is in [`docs/data-sources/`](../docs/data-sources/).
 
 ### Resource examples
 
-#### [resources/anyscale_cloud](./resources/anyscale_cloud/)
+| Example | What it does |
+|---|---|
+| [`resources/anyscale_cloud`](./resources/anyscale_cloud/) | Minimal `anyscale_cloud` configuration. |
+| [`resources/anyscale_cloud_access`](./resources/anyscale_cloud_access/) | Minimal `anyscale_cloud_access` configuration. |
+| [`resources/anyscale_cloud_iam_mapping`](./resources/anyscale_cloud_iam_mapping/) | Minimal `anyscale_cloud_iam_mapping` configuration. |
+| [`resources/anyscale_cloud_resource`](./resources/anyscale_cloud_resource/) | Minimal `anyscale_cloud_resource` configuration. |
+| [`resources/anyscale_compute_config`](./resources/anyscale_compute_config/) | Minimal `anyscale_compute_config` configuration. |
+| [`resources/anyscale_container_image_build`](./resources/anyscale_container_image_build/) | Build a container image from a Containerfile. |
+| [`resources/anyscale_container_image_registry`](./resources/anyscale_container_image_registry/) | Register an existing container image. |
+| [`resources/anyscale_iam_organization_invitation`](./resources/anyscale_iam_organization_invitation/) | Invite a new member to the organization. |
+| [`resources/anyscale_iam_organization_user`](./resources/anyscale_iam_organization_user/) | Adopt an existing organization member; no import required. |
+| [`resources/anyscale_iam_role_binding`](./resources/anyscale_iam_role_binding/) | Own every direct role binding on one scope. |
+| [`resources/anyscale_iam_role_grant`](./resources/anyscale_iam_role_grant/) | Grant one role to one user group or user on one scope. |
+| [`resources/anyscale_iam_user_group`](./resources/anyscale_iam_user_group/) | Create a user group. |
+| [`resources/anyscale_iam_user_group_members`](./resources/anyscale_iam_user_group_members/) | Set a user group's complete member list. |
+| [`resources/anyscale_organization_default_cloud`](./resources/anyscale_organization_default_cloud/) | Set the organization's default cloud. |
+| [`resources/anyscale_organization_user_role`](./resources/anyscale_organization_user_role/) | Set one member's organization role and deny roles (unconverted organizations). |
+| [`resources/anyscale_project`](./resources/anyscale_project/) | Minimal `anyscale_project` configuration. |
+| [`resources/anyscale_runtime_env_package`](./resources/anyscale_runtime_env_package/) | Upload a runtime environment package. |
+| [`resources/anyscale_scheduler_config`](./resources/anyscale_scheduler_config/) | Minimal `anyscale_scheduler_config` configuration. |
+| [`resources/anyscale_service`](./resources/anyscale_service/) | Minimal `anyscale_service` configuration. |
+| [`resources/anyscale_system_cluster`](./resources/anyscale_system_cluster/) | Minimal `anyscale_system_cluster` configuration. |
+| [`resources/anyscale_warm_pool`](./resources/anyscale_warm_pool/) | Minimal `anyscale_warm_pool` configuration. |
+| [`resources/organization_user_workflow`](./resources/organization_user_workflow/) | Walkthrough: invite, wait for acceptance, import, then manage an organization member. |
+| [`resources/role_binding_workflow`](./resources/role_binding_workflow/) | Step-by-step role bindings walkthrough, one file per step. |
+| [`resources/scheduler_config_composition`](./resources/scheduler_config_composition/) | Split a scheduler config across purpose-named files. |
 
-Minimal example showing just the `anyscale_cloud` resource configuration.
+### Ephemeral resources
 
-**Use this when**: You want a simple, focused example of the `anyscale_cloud` resource without additional infrastructure.
-
-#### [resources/anyscale_cloud_resource](./resources/anyscale_cloud_resource/)
-
-Minimal example showing just the `anyscale_cloud_resource` resource configuration.
-
-**Use this when**: You want a simple, focused example of the `anyscale_cloud_resource` resource.
-
-#### [resources/anyscale_compute_config](./resources/anyscale_compute_config/)
-
-Minimal example showing just the `anyscale_compute_config` resource configuration.
-
-**Use this when**: You want a simple, focused example of the `anyscale_compute_config` resource.
-
-#### [resources/anyscale_container_image_build](./resources/anyscale_container_image_build/)
-
-Minimal example showing just the `anyscale_container_image_build` resource configuration.
-
-**Use this when**: You want a simple, focused example of building a container image from a Containerfile.
-
-#### [resources/anyscale_container_image_registry](./resources/anyscale_container_image_registry/)
-
-Minimal example showing just the `anyscale_container_image_registry` resource configuration.
-
-**Use this when**: You want a simple, focused example of registering an existing container image.
-
-#### [resources/anyscale_project](./resources/anyscale_project/)
-
-Minimal example showing just the `anyscale_project` resource configuration.
-
-**Use this when**: You want a simple, focused example of the `anyscale_project` resource.
-
-#### [resources/anyscale_iam_organization_user](./resources/anyscale_iam_organization_user/)
-
-Minimal example showing the `anyscale_iam_organization_user` resource, which manages organization
-membership - declaring it with an existing member's email adopts them directly, no import
-required.
-
-**Use this when**: You want to bring an existing org member under Terraform management (for
-example, to guard them with `prevent_destroy`, or to pair with `anyscale_organization_user_role`
-for role management).
-
-#### [resources/anyscale_iam_organization_invitation](./resources/anyscale_iam_organization_invitation/)
-
-Minimal example showing just the `anyscale_iam_organization_invitation` resource configuration.
-
-**Use this when**: You want to invite a new member to your Anyscale organization via Terraform.
-
-#### [`resources/organization_user_workflow`](./resources/organization_user_workflow/)
-
-A walkthrough (not a single-shot apply) chaining invite → wait for acceptance → import → manage,
-since `anyscale_iam_organization_user` only supports import and the wait between invite and
-acceptance happens outside Terraform entirely.
-
-**Use this when**: You want to see how the invitation and collaborator resources fit together
-across the full member-onboarding lifecycle, not just in isolation.
-
-#### [`resources/role_binding_workflow`](./resources/role_binding_workflow/)
-
-A step-by-step introduction to role bindings for a converted organization, one file per step: look
-up roles, create a group, grant it roles on a project, a cloud and the organization, grant one user
-directly, own every grant on a project with `anyscale_iam_role_binding`, adopt existing grants with
-`import` blocks, and read back who holds what. The README explains the model (role, principal,
-scope, grant), prerequisites, built-in role names, expected output, day-2 changes and common errors.
-Tested end to end with `make test-role-binding-workflow`.
-
-**Use this when**: You are starting with role bindings, or moving an organization onto them.
-
-#### [`resources/scheduler_config_composition`](./resources/scheduler_config_composition/)
-
-Splits a single `anyscale_scheduler_config` resource across files (`flavors.tf`, `queues.tf`,
-`rules.tf`) instead of one large embedded block, for organizations with many flavors, queues, or
-rules. See the [Scheduler Configuration guide](../templates/guides/scheduler-config.md) for the
-composition rules this example follows.
-
-**Use this when**: A single `anyscale_scheduler_config.resource_flavors` /
-`.resource_queues` / `.scheduling_rules` block is getting hard to read and you want to compose it
-from smaller, purpose-named locals instead.
+| Example | What it does |
+|---|---|
+| [`ephemeral-resources/anyscale_service_credentials`](./ephemeral-resources/anyscale_service_credentials/) | Read a running service's credentials without writing them to state. |
 
 ### Provider configuration
 
-#### [`provider`](./provider/)
-
-Example showing basic provider configuration.
-
-**Use this when**: You want to see how to configure the Anyscale provider.
-
-## Getting started
-
-1. **Choose an example** based on your needs (see above)
-
-2. **Navigate to the example directory**:
-   ```bash
-   cd aws-vm-basic/  # or your chosen example
-   ```
-
-3. **Set up authentication**:
-
-   Either set the environment variable:
-   ```bash
-   export ANYSCALE_CLI_TOKEN="your-token-here"
-   ```
-
-   Or ensure you have `~/.anyscale/credentials.json` with:
-   ```json
-   {
-     "cli_token": "your-token-here"
-   }
-   ```
-
-   Or use:
-   ```json
-   {
-     "token": "your-token-here"
-   }
-   ```
-
-4. **Configure your variables**:
-   Create a `terraform.tfvars` file with your values (see example directory for required variables)
-
-5. **Run Terraform**:
-   ```bash
-   terraform init
-   terraform plan
-   terraform apply
-   ```
-
-## Prerequisites
-
-All examples require:
-
-- **Terraform**: >= 1.9
-- **Cloud Provider Credentials**: Configured for Terraform (AWS, GCP, etc.)
-- **Anyscale Authentication**: Via `ANYSCALE_CLI_TOKEN` env var or credentials file
-- **AWS VM examples**: `anyscale_external_id` must start with your organization ID (not needed on GCP)
+| Example | What it does |
+|---|---|
+| [`provider`](./provider/) | Basic provider configuration. |
 
 ## Example comparison
 
@@ -363,30 +125,26 @@ All examples require:
 
 ## Common variables
 
-Most examples use these common variables:
+Most examples use these variables:
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `cloud_name` | Name for the Anyscale Cloud | `"my-terraform-cloud"` |
-| `anyscale_external_id` | External ID for IAM; must start with your org ID | `"org_abc123xyz-ext"` |
-| `aws_region` / `gcp_region` / `azure_location` | Cloud provider region (the variable name differs by cloud - check that example's `variables.tf`) | `"us-east-2"` (AWS) or `"us-central1"` (GCP) |
+| `cloud_name` | Name for the Anyscale cloud | `"my-terraform-cloud"` |
+| `anyscale_external_id` | External ID for IAM; must start with your organization ID | `"org_abc123xyz-ext"` |
+| `aws_region` / `gcp_region` / `azure_location` | Cloud provider region (the name differs by cloud; check the example's `variables.tf`) | `"us-east-2"` (AWS) or `"us-central1"` (GCP) |
 
 ## Support
 
-For issues or questions:
-- Check the example's directory for specific README files
-- Refer to the [main provider README](../README.md)
-- Review the [Anyscale documentation](https://docs.anyscale.com/)
+- Check the example's own directory for its README.
+- Refer to the [main provider README](../README.md).
+- Review the [Anyscale documentation](https://docs.anyscale.com/).
 
 ## Contributing
 
 To add a new example:
 
-1. Create a new subdirectory under `examples/`
-2. Include at minimum:
-   - `main.tf` or resource-specific `.tf` files - Main configuration
-   - `variables.tf` - Variable definitions
-   - `outputs.tf` - Output definitions
-   - `versions.tf` - Provider requirements
-   - `README.md` - Usage instructions (recommended)
-3. Follow the naming convention: `*-basic` for simple examples, descriptive names for specific use cases
+1. Create a new subdirectory under `examples/`.
+2. Include at minimum `main.tf` (or resource-specific `.tf` files), `variables.tf`, `outputs.tf`
+   and `versions.tf`.
+3. Add a `README.md` with its required variables and run steps.
+4. Name it `*-basic` for simple examples, or a descriptive name for a specific use case.

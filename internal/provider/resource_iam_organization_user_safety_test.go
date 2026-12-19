@@ -76,10 +76,10 @@ func (s *mockOrgUserServer) handle(w http.ResponseWriter, r *http.Request) {
 	// this route the GET 404s, the guard cannot determine sso_mode, and every
 	// test here silently exercises the fail-open branch instead of the destroy
 	// behaviour it names.
-	case r.Method == http.MethodGet && reqPath == "/api/v2/userinfo":
+	case r.Method == http.MethodGet && reqPath == "/api/v2/userinfo/":
 		_, _ = w.Write([]byte(`{"result":{"organizations":[{"sso_mode":"off"}]}}`))
 
-	case r.Method == http.MethodGet && strings.HasPrefix(reqPath, "/api/v2/organization_collaborators"):
+	case r.Method == http.MethodGet && strings.HasPrefix(reqPath, "/api/v2/organization_collaborators/"):
 		s.handleCollaboratorList(w, r, reqPath)
 
 	case r.Method == http.MethodPost && strings.HasSuffix(reqPath, "/invalidate"):
@@ -89,7 +89,7 @@ func (s *mockOrgUserServer) handle(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"result":{"id":"inv_mock","email":"alice@example.com","organization_id":"org_1",` +
 			`"created_at":"2026-01-01T00:00:00.000000+00:00","expires_at":"2020-01-01T00:00:00.000000+00:00"}}`))
 
-	case r.Method == http.MethodGet && reqPath == "/api/v2/organization_invitations":
+	case r.Method == http.MethodGet && reqPath == "/api/v2/organization_invitations/":
 		// No pending invitations in these fixtures.
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"results":[],"metadata":{"total":0}}`))
@@ -100,7 +100,7 @@ func (s *mockOrgUserServer) handle(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"result":{"id":"inv_mock","email":"alice@example.com","organization_id":"org_1",` +
 			`"created_at":"2026-01-01T00:00:00.000000+00:00","expires_at":"2099-01-01T00:00:00.000000+00:00"}}`))
 
-	case r.Method == http.MethodPost && strings.HasPrefix(reqPath, "/api/v2/organization_invitations"):
+	case r.Method == http.MethodPost && strings.HasPrefix(reqPath, "/api/v2/organization_invitations/"):
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"result":{"id":"inv_mock"}}`))
 
@@ -118,7 +118,9 @@ func (s *mockOrgUserServer) handleCollaboratorList(w http.ResponseWriter, r *htt
 	// roles the real singular endpoint carries. An unconditional 404 would model a
 	// member that exists but cannot be read back, which the provider now reports
 	// as an error rather than as an undetermined deny-role list.
-	if strings.HasPrefix(reqPath, "/api/v2/organization_collaborators/") {
+	// The collection root now ends in "/" too, so it has this prefix: exclude it
+	// or the list call is answered as a singular lookup for an empty ID.
+	if reqPath != "/api/v2/organization_collaborators/" && strings.HasPrefix(reqPath, "/api/v2/organization_collaborators/") {
 		userID := strings.TrimPrefix(reqPath, "/api/v2/organization_collaborators/")
 		for _, m := range s.members {
 			if m.userID != userID {

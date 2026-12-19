@@ -216,7 +216,7 @@ func (d *ProjectsDataSource) fetchProjects(ctx context.Context, params url.Value
 // unchanged. The error is returned unwrapped so each caller keeps its own
 // context.
 func listProjects(ctx context.Context, client *Client, params url.Values) ([]ProjectResult, error) {
-	return PaginatedRequest(ctx, client, "/api/v2/projects", params,
+	return PaginatedRequest(ctx, client, "/api/v2/projects/", params,
 		func(body []byte) ([]ProjectResult, *string, error) {
 			var listResp ProjectsListResponse
 			if err := json.Unmarshal(body, &listResp); err != nil {

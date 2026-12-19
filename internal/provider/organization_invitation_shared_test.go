@@ -25,7 +25,7 @@ func newSSOModeServer(t *testing.T, ssoMode string) (*httptest.Server, func() bo
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/userinfo":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/userinfo/":
 			w.WriteHeader(http.StatusOK)
 			// sso_required is deliberately reported as TRUE for every mode here,
 			// including "off". The real API derives it as (sso_mode != off), so it
@@ -33,7 +33,7 @@ func newSSOModeServer(t *testing.T, ssoMode string) (*httptest.Server, func() bo
 			// in optional orgs that work fine. Sending an always-true value means
 			// any implementation that reads sso_required fails these tests.
 			_, _ = fmt.Fprintf(w, `{"result":{"organizations":[{"sso_mode":%q,"sso_required":true}]}}`, ssoMode)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/organization_invitations":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/organization_invitations/":
 			mu.Lock()
 			posted = true
 			mu.Unlock()
@@ -163,10 +163,10 @@ func newUnreadableSSOModeServer(t *testing.T) (*httptest.Server, func() bool) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/userinfo":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/userinfo/":
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = fmt.Fprint(w, `{"error":{"detail":"transient"}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/organization_invitations":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/organization_invitations/":
 			mu.Lock()
 			posted = true
 			mu.Unlock()

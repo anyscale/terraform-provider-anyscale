@@ -35,7 +35,6 @@ func newPagedCloudServer(t *testing.T, pages ...[]string) *httptest.Server {
 			strings.Join(rows, ","), len(pages[idx]), next)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v2/clouds", handler)
 	mux.HandleFunc("/api/v2/clouds/", handler)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

@@ -95,7 +95,7 @@ type liveOrganization struct {
 // userinfo types organizations as a list but always returns exactly the
 // token-scoped one.
 func readLiveOrganization() (liveOrganization, error) {
-	status, body, err := orgAPI("GET", "/api/v2/userinfo", nil)
+	status, body, err := orgAPI("GET", "/api/v2/userinfo/", nil)
 	if err != nil {
 		return liveOrganization{}, err
 	}

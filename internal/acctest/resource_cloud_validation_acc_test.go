@@ -737,11 +737,11 @@ func newFileStorageConflictMock(t *testing.T) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v2/clouds/":
 			posts.Add(1)
 		case strings.HasSuffix(r.URL.Path, "/add_resource"):
 			addResources.Add(1)
-		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds":
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/clouds/":
 			lookups.Add(1)
 		}
 		w.WriteHeader(http.StatusInternalServerError)

@@ -7,26 +7,18 @@
 # Usage: check-product-citations.sh FILE...
 set -euo pipefail
 
+# shellcheck disable=SC1091  # scanned sibling lib, not an external input
+. "$(dirname "$0")/lib/scan.sh"
+
 pattern='anyscale/product(#|@|/pull/|/commit/)|(product|monorepo)[ -]?(repo)?[ ]+(commit|PR|pull request)[ ]+(#?[0-9]{3,}|[0-9a-f]{7,40})|(product|monorepo)@[0-9a-f]{7,40}'
 
-status=0
+scan_init product-citations "state the API behavior or cite the backend symbol, not a product commit/PR."
+
 for f in "$@"; do
   case "$f" in
     .crystl/* | .claude/* | .agents/* | AGENTS.md | CLAUDE.md | CONTRIBUTING.md | .github/scripts/check-product-citations.sh) continue ;;
   esac
-  # grep exit 0 is a hit, 1 is no match, anything else (missing or unreadable
-  # file) is an error and fails the check.
-  rc=0
-  hits=$(grep -nE "$pattern" "$f") || rc=$?
-  if ((rc == 0)); then
-    printf '%s\n' "$hits" | sed "s|^|$f:|"
-    status=1
-  elif ((rc != 1)); then
-    echo "product-citations: cannot scan $f (grep exit $rc)" >&2
-    status=2
-  fi
+  scan "$pattern" "$f" "$f"
 done
-if ((status == 1)); then
-  echo "product-citations: state the API behavior or cite the backend symbol, not a product commit/PR." >&2
-fi
-exit "$status"
+
+scan_done

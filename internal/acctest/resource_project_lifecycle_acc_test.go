@@ -72,7 +72,9 @@ func (s *mockProjectServer) handle(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.Path
 	switch {
-	case r.Method == http.MethodPost && path == "/api/v2/projects":
+	// Both forms: the upgrade tests run a released provider binary, which still
+	// sends the collection path without the trailing slash.
+	case r.Method == http.MethodPost && (path == "/api/v2/projects" || path == "/api/v2/projects/"):
 		s.postCount++
 		s.handleCreate(w, r)
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/api/v2/projects/"):

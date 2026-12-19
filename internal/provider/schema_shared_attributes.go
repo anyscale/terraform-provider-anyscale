@@ -226,27 +226,27 @@ func serviceStatusChecklistItemAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"kind": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The kind of resource this checklist row represents (e.g. `SERVICE`, `SERVICE_VERSION`, `LOAD_BALANCER`).",
+			MarkdownDescription: serviceChecklistItemKindDescription,
 		},
 		"label": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "User-facing label for this resource (e.g. `Cluster`, `Load Balancer`).",
+			MarkdownDescription: serviceChecklistItemLabelDescription,
 		},
 		"state": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The state of this resource (e.g. `RUNNING`, `UNHEALTHY`, `STARTING`).",
+			MarkdownDescription: serviceChecklistItemStateDescription,
 		},
 		"message": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Reconciler-provided message describing the current state. Empty string, not null, when Anyscale has no message to report.",
+			MarkdownDescription: serviceStatusMessageDescription,
 		},
 		"version_id": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The service version this item belongs to. Null for items shared across versions (e.g. cloud networking).",
+			MarkdownDescription: serviceChecklistItemVersionDescription,
 		},
 		"observed_at": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "When this row's state was last observed by the cluster manager. Null when the snapshot is missing a timestamp (older event).",
+			MarkdownDescription: serviceChecklistItemUpdatedAtDescription,
 		},
 	}
 }
@@ -262,53 +262,53 @@ func serviceVersionAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The unique identifier of this service version.",
+			MarkdownDescription: serviceVersionIDDescription,
 		},
 		"created_at": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Timestamp when this version was created.",
+			MarkdownDescription: serviceVersionCreatedAtDescription,
 		},
 		"version": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The version string identifier for this version.",
+			MarkdownDescription: serviceVersionVersionStringDescription,
 		},
 		"current_state": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The current state of this service version (e.g. `RUNNING`, `STARTING`, `UNHEALTHY`).",
+			MarkdownDescription: serviceVersionCurrentStateDescription,
 		},
 		"weight": schema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "The configured traffic weight currently stored for this version, 0-100. During rollouts this may be an intermediate desired load-balancer weight rather than the live figure - see `current_weight`.",
+			MarkdownDescription: serviceVersionConfiguredWeightDescription,
 		},
 		"current_weight": schema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "The current percentage of live traffic observed for this version, 0-100. Null if not currently observed.",
+			MarkdownDescription: serviceVersionCurrentWeightDescription,
 		},
 		"target_weight": schema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "The intended final traffic weight for this version, 0-100, when known. Null otherwise.",
+			MarkdownDescription: serviceVersionTargetWeightDescription,
 		},
 		"build_id": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The ID of the cluster environment build (container image) this version runs.",
+			MarkdownDescription: serviceVersionContainerImageIDDescription,
 		},
 		"compute_config_id": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The ID of the compute configuration this version uses.",
+			MarkdownDescription: serviceVersionComputeConfigIDDescription,
 		},
 		"production_job_ids": schema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "The production job IDs associated with this service version. Empty (not null) if none.",
+			MarkdownDescription: serviceVersionProductionJobIDsDescription,
 		},
 		"connection_ids": schema.ListAttribute{
 			ElementType:         types.StringType,
 			Computed:            true,
-			MarkdownDescription: "The connection IDs associated with this service version. Null if the API does not report connections for this version.",
+			MarkdownDescription: serviceVersionConnectionIDsDescription,
 		},
 		"ray_serve_config": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The Ray Serve config for this version, as a JSON string. Use `jsondecode()` to read its fields.",
+			MarkdownDescription: serviceVersionRayServeConfigDescription,
 		},
 	}
 }
@@ -343,27 +343,27 @@ func serviceSharedAttributes() map[string]schema.Attribute {
 		},
 		"creator_id": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The ID of the user who created the service.",
+			MarkdownDescription: serviceCreatorIDDescription,
 		},
 		"created_at": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Timestamp when the service was created.",
+			MarkdownDescription: serviceCreatedAtDescription,
 		},
 		"ended_at": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Timestamp when the service was terminated. Null while the service is active.",
+			MarkdownDescription: serviceEndedAtDescription,
 		},
 		"hostname": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The hostname of the service.",
+			MarkdownDescription: serviceHostnameDescription,
 		},
 		"base_url": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The base URL of this service.",
+			MarkdownDescription: serviceBaseURLDescription,
 		},
 		"current_state": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The current state of this service (e.g. `RUNNING`, `UNHEALTHY`, `TERMINATED`).",
+			MarkdownDescription: serviceCurrentStateDescription,
 		},
 		"goal_state": schema.StringAttribute{
 			Computed:            true,
@@ -371,7 +371,7 @@ func serviceSharedAttributes() map[string]schema.Attribute {
 		},
 		"auto_rollout_enabled": schema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "Whether this service uses automatic rollout.",
+			MarkdownDescription: serviceAutoRolloutEnabledDescription,
 		},
 		"is_multi_version": schema.BoolAttribute{
 			Computed:            true,
@@ -379,28 +379,27 @@ func serviceSharedAttributes() map[string]schema.Attribute {
 		},
 		"error_message": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Error message from processing the most recent API request against this service, if any. Null otherwise.",
+			MarkdownDescription: serviceErrorMessageDescription,
 		},
 		"service_observability_urls": schema.SingleNestedAttribute{
-			Computed: true,
-			MarkdownDescription: "Dashboard URLs for this service. The whole block is null while a service is still being processed (a confirmed real transitional state, e.g. a not-yet-healthy service that has not finished its first reconcile). " +
-				"Once present, each individual URL is separately null if Anyscale has none to report for it (e.g. before the service's first successful deploy).",
+			Computed:            true,
+			MarkdownDescription: serviceObservabilityURLsDescription,
 			Attributes: map[string]schema.Attribute{
 				"service_dashboard_url": schema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "URL to a dashboard with graphs about the entire service.",
+					MarkdownDescription: serviceDashboardURLDescription,
 				},
 				"service_dashboard_embedding_url": schema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Embeddable variant of `service_dashboard_url`.",
+					MarkdownDescription: serviceDashboardEmbeddingURLDescription,
 				},
 				"serve_deployment_dashboard_url": schema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "URL to a dashboard with graphs about a single deployment or replica of the service.",
+					MarkdownDescription: serveDeploymentDashboardURLDescription,
 				},
 				"serve_deployment_dashboard_embedding_url": schema.StringAttribute{
 					Computed:            true,
-					MarkdownDescription: "Embeddable variant of `serve_deployment_dashboard_url`.",
+					MarkdownDescription: serveDeploymentDashboardEmbeddingURLDescription,
 				},
 			},
 		},
@@ -420,23 +419,23 @@ func serviceSharedAttributes() map[string]schema.Attribute {
 			Attributes: map[string]schema.Attribute{
 				"shared": schema.ListNestedAttribute{
 					Computed:            true,
-					MarkdownDescription: "Components shared across all versions (load balancer, listener rule, DNS, TLS certificate). Empty (not null) if none.",
+					MarkdownDescription: serviceChecklistSharedDescription,
 					NestedObject: schema.NestedAttributeObject{
 						Attributes: serviceStatusChecklistItemAttributes(),
 					},
 				},
 				"per_version": schema.ListNestedAttribute{
 					Computed:            true,
-					MarkdownDescription: "Per-version components (cluster, application, target group), one entry per active service version. Empty (not null) if none.",
+					MarkdownDescription: serviceChecklistPerVersionDescription,
 					NestedObject: schema.NestedAttributeObject{
 						Attributes: map[string]schema.Attribute{
 							"version_id": schema.StringAttribute{
 								Computed:            true,
-								MarkdownDescription: "The service version these checklist items belong to.",
+								MarkdownDescription: serviceChecklistItemsVersionDescription,
 							},
 							"items": schema.ListNestedAttribute{
 								Computed:            true,
-								MarkdownDescription: "Per-component statuses for this version. Empty (not null) if none.",
+								MarkdownDescription: serviceChecklistVersionItemsDescription,
 								NestedObject: schema.NestedAttributeObject{
 									Attributes: serviceStatusChecklistItemAttributes(),
 								},

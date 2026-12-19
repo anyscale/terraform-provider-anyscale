@@ -74,7 +74,7 @@ func TestProjectResourceCreate_RequestBody(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/projects" {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/projects/" {
 			if err := json.NewDecoder(r.Body).Decode(&capturedBody); err != nil {
 				t.Fatalf("failed to decode create request body: %v", err)
 			}

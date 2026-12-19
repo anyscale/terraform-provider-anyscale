@@ -23,7 +23,7 @@ func TestResolveCloudNameToID(t *testing.T) {
 
 	t.Run("single matching cloud", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/api/v2/clouds" {
+			if r.URL.Path != "/api/v2/clouds/" {
 				t.Errorf("unexpected path: %s", r.URL.Path)
 			}
 

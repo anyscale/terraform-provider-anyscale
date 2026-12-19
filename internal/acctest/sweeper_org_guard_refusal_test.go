@@ -45,12 +45,12 @@ func TestSweepOrgGuardRefusesWhenFixtureAbsent(t *testing.T) {
 	var cloudsCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case strings.HasPrefix(r.URL.Path, "/api/v2/clouds"):
+		case strings.HasPrefix(r.URL.Path, "/api/v2/clouds/"):
 			cloudsCalls.Add(1)
 			// Empty list: the pinned fixture cloud does not exist here.
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
-		case r.URL.Path == "/api/v2/userinfo":
+		case r.URL.Path == "/api/v2/userinfo/":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprint(w, `{"result":{"email":"nobody@example.com","organizations":[{"id":"org_x","name":"Definitely Not The Acctest Org"}]}}`)
 		default:

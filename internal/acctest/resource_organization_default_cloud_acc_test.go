@@ -56,7 +56,7 @@ func newOrgDefaultCloudMockServer(t *testing.T, orgID, cloudID string, knownClou
 	m := &orgDefaultCloudMockServer{isDefault: false}
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("/api/v2/userinfo", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/userinfo/{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintf(w, `{"result": {"organizations": [{"id": %[1]q, "name": "mock-org", "public_identifier": "mock-org", "default_cloud_id": %[2]q}]}}`, orgID, cloudID)
 	})
@@ -68,7 +68,7 @@ func newOrgDefaultCloudMockServer(t *testing.T, orgID, cloudID string, knownClou
 	// sites this sweep touched, this handler cannot just be re-registered
 	// as-is: it recovers the requested id by slicing r.URL.Path at a fixed
 	// offset sized for the "/api/v2/clouds/" prefix, which would panic
-	// (slice bounds out of range) if ever invoked for the bare "/api/v2/clouds"
+	// (slice bounds out of range) if ever invoked for the bare "/api/v2/clouds/"
 	// path (14 chars, shorter than the 15-char prefix). TrimPrefix is a no-op
 	// (leaves requestedID empty) when the prefix isn't present instead of
 	// panicking, and an empty requestedID cleanly falls into the existing
@@ -94,7 +94,6 @@ func newOrgDefaultCloudMockServer(t *testing.T, orgID, cloudID string, knownClou
 		}}`, requestedID, isDefault)
 	}
 	mux.HandleFunc("/api/v2/clouds/", cloudHandler)
-	mux.HandleFunc("/api/v2/clouds", cloudHandler)
 
 	mux.HandleFunc("/api/v2/organizations/update_default_cloud", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {

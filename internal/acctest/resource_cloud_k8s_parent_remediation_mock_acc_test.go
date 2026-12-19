@@ -49,7 +49,7 @@ func newK8SRemediationMock(t *testing.T) (*httptest.Server, *k8sRemediationMock)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		path := strings.TrimPrefix(r.URL.Path, "/api/v2/clouds")
+		path := strings.TrimPrefix(r.URL.Path, "/api/v2/clouds/")
 		if path == "" {
 			if r.Method == http.MethodPost {
 				var body map[string]any

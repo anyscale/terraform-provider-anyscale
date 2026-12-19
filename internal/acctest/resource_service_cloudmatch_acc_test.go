@@ -52,7 +52,11 @@ func TestAccServiceResource_CloudMatchRejectsMismatch(t *testing.T) {
 	// Only reached if the validator fails to reject at plan time (i.e. under mutation) - present
 	// so a broken validator fails on "expected error not found", not an unrelated 404 from the
 	// adopt-guard's own list-by-name call.
-	mux.HandleFunc("/api/v2/services-v2", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -121,7 +125,11 @@ func TestAccServiceResource_CloudMatchAllowsMatch(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceRolloutJSON(serviceID, "cloudmatch-match",
 			"prj_match", "STARTING", "svcver_v1", "v1")+`}`)
 	})
-	mux.HandleFunc("/api/v2/services-v2", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -198,7 +206,11 @@ func TestAccServiceResource_CloudMatchSkipsOnOmittedProjectID(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"result": `+serviceRolloutJSON(serviceID, "cloudmatch-omitted-project",
 			"prj_backend_default", "STARTING", "svcver_v1", "v1")+`}`)
 	})
-	mux.HandleFunc("/api/v2/services-v2", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})
@@ -218,7 +230,6 @@ func TestAccServiceResource_CloudMatchSkipsOnOmittedProjectID(t *testing.T) {
 		_, _ = fmt.Fprint(w, serviceCloudMatchProjectJSON("prj_backend_default", &cloudAlpha))
 	}
 	mux.HandleFunc("/api/v2/projects/", projectsHandler)
-	mux.HandleFunc("/api/v2/projects", projectsHandler)
 	mux.HandleFunc("/api/v2/services-v2/"+serviceID, func(w http.ResponseWriter, r *http.Request) {
 		state := "RUNNING"
 		if terminated.Load() {
@@ -357,7 +368,11 @@ func TestAccServiceResource_CloudMatchSkipsOnUnknownComputeConfigID(t *testing.T
 		_, _ = fmt.Fprint(w, `{"result": `+serviceRolloutJSON(serviceID, "cloudmatch-unknown-cc",
 			"prj_unknown_cc", "STARTING", "svcver_v1", "v1")+`}`)
 	})
-	mux.HandleFunc("/api/v2/services-v2", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v2/services-v2/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/services-v2/" {
+			http.NotFound(w, r)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprint(w, `{"results": [], "metadata": {"total": 0, "next_paging_token": null}}`)
 	})

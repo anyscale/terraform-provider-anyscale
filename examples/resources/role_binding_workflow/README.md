@@ -174,5 +174,5 @@ what it will revoke, and **"Role Bindings Kept on Destroy"**, naming your own Ad
 API never lets you revoke. The project is deleted right after, so nothing is left. Destroying a
 grant on a scope you keep revokes only that grant.
 
-This directory is tested end to end against a converted organization with
-`make test-role-binding-workflow` (apply, an empty re-plan, destroy).
+To check it yourself against a converted organization, apply, run `terraform plan` again to
+confirm the plan is empty, then destroy.

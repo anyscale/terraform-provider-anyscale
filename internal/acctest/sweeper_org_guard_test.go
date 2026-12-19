@@ -78,7 +78,7 @@ func currentOrgNameForDiagnostics() string {
 	if err != nil {
 		return ""
 	}
-	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/userinfo", nil)
+	resp, err := client.DoRequest(context.Background(), "GET", "/api/v2/userinfo/", nil)
 	if err != nil {
 		return ""
 	}

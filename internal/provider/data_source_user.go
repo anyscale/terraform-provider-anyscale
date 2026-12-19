@@ -160,7 +160,7 @@ func (d *UserDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	// Adopt DoRequestAndParse, matching anyscale_organization's
 	// fetchCurrentOrganization, instead of hand-rolling the request/read/parse
 	// sequence. Same empty-organizations guard as that data source too.
-	userResp, err := DoRequestAndParse[userInfoResponse](ctx, d.client, "GET", "/api/v2/userinfo", nil, http.StatusOK)
+	userResp, err := DoRequestAndParse[userInfoResponse](ctx, d.client, "GET", "/api/v2/userinfo/", nil, http.StatusOK)
 	if err != nil {
 		tflog.Error(ctx, "Failed to fetch user info", map[string]any{"error": err.Error()})
 		AddAPIError(&resp.Diagnostics, "fetch user info", err)

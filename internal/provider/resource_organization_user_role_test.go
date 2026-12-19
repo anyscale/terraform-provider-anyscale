@@ -150,28 +150,28 @@ func (s *mockOrgUserRoleServer) handle(w http.ResponseWriter, r *http.Request) {
 	reqPath := r.URL.Path
 	s.callLog = append(s.callLog, fmt.Sprintf("%s %s", r.Method, reqPath))
 
-	const collabBase = "/api/v2/organization_collaborators"
+	const collabBase = "/api/v2/organization_collaborators/"
 
 	switch {
 	case r.Method == http.MethodGet && reqPath == collabBase:
 		s.handleList(w, r)
-	case r.Method == http.MethodGet && strings.HasPrefix(reqPath, collabBase+"/"):
-		s.handleSingular(w, strings.TrimPrefix(reqPath, collabBase+"/"))
-	case r.Method == http.MethodPut && s.converted && strings.HasPrefix(reqPath, collabBase+"/"):
+	case r.Method == http.MethodGet && strings.HasPrefix(reqPath, collabBase):
+		s.handleSingular(w, strings.TrimPrefix(reqPath, collabBase))
+	case r.Method == http.MethodPut && s.converted && strings.HasPrefix(reqPath, collabBase):
 		// A converted organization refuses every legacy access write with this 409
 		// (LEGACY_PERMISSION_WRITE_REFUSED in converted_organizations.py).
 		w.WriteHeader(http.StatusConflict)
 		_, _ = fmt.Fprint(w, `{"error":{"detail":"This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."}}`)
-	case r.Method == http.MethodPut && strings.HasPrefix(reqPath, collabBase+"/") && strings.HasSuffix(reqPath, "/roles"):
-		s.handleSetRoles(w, r, strings.TrimSuffix(strings.TrimPrefix(reqPath, collabBase+"/"), "/roles"))
-	case r.Method == http.MethodPut && strings.HasPrefix(reqPath, collabBase+"/"):
-		s.handleSetPermissionLevel(w, r, strings.TrimPrefix(reqPath, collabBase+"/"))
-	case r.Method == http.MethodDelete && strings.HasPrefix(reqPath, collabBase+"/"):
+	case r.Method == http.MethodPut && strings.HasPrefix(reqPath, collabBase) && strings.HasSuffix(reqPath, "/roles"):
+		s.handleSetRoles(w, r, strings.TrimSuffix(strings.TrimPrefix(reqPath, collabBase), "/roles"))
+	case r.Method == http.MethodPut && strings.HasPrefix(reqPath, collabBase):
+		s.handleSetPermissionLevel(w, r, strings.TrimPrefix(reqPath, collabBase))
+	case r.Method == http.MethodDelete && strings.HasPrefix(reqPath, collabBase):
 		// Answered 204, deliberately. If this endpoint returned an error the
 		// tests below could pass for the wrong reason - a Delete that wrongly
 		// evicted the member would fail on the error rather than on the fact
 		// that it called this at all. The assertion is on the call log.
-		s.handleMemberDelete(w, strings.TrimPrefix(reqPath, collabBase+"/"))
+		s.handleMemberDelete(w, strings.TrimPrefix(reqPath, collabBase))
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = fmt.Fprintf(w, `{"error":{"detail":"not found: %s %s"}}`, r.Method, reqPath)
