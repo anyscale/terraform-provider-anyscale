@@ -28,7 +28,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -87,54 +86,80 @@ func useReleasedProviderFromRegistry(t *testing.T) {
 	t.Setenv("TF_PLUGIN_CACHE_DIR", "")
 }
 
-// verifyPrewarmedMirror checks every zip prewarm mirrored for this platform against the
-// SHA256SUMS-<version> file stored beside it. The mirror lives in runner.temp for one job and
-// is never cached or shared across runs; the check is what makes a zip swapped after pre-warm
-// fail the test instead of being installed.
+// verifyPrewarmedMirror checks every entry in the mirror against the SHA256SUMS-<version> files
+// stored beside them: every packed zip must be listed for its version and hash to that listed
+// value, a zip with no sums file fails, and any other entry (an unpacked provider directory, a
+// file that is not mirror metadata) fails too. The mirror lives in runner.temp for one job and
+// is never cached or shared across runs; the check is what makes anything swapped into or added
+// to the mirror after pre-warm fail the test instead of being installed.
 func verifyPrewarmedMirror(t *testing.T, dir string) {
 	t.Helper()
-	sumsPaths, err := filepath.Glob(filepath.Join(dir, "SHA256SUMS-*"))
+	providerDir := filepath.Join(dir, "registry.terraform.io", "anyscale", "anyscale")
+	entries, err := os.ReadDir(providerDir)
 	if err != nil {
-		t.Fatalf("looking for SHA256SUMS files in %s: %v", dir, err)
+		t.Fatalf("reading pre-warmed provider mirror %s: %v", providerDir, err)
 	}
-	if len(sumsPaths) == 0 {
-		t.Fatalf("pre-warmed provider mirror %s has no SHA256SUMS-* files", dir)
+	if len(entries) == 0 {
+		t.Fatalf("pre-warmed provider mirror %s is empty", providerDir)
 	}
-	for _, sumsPath := range sumsPaths {
-		version := strings.TrimPrefix(filepath.Base(sumsPath), "SHA256SUMS-")
-		sums, err := os.ReadFile(sumsPath)
-		if err != nil {
-			t.Fatalf("reading %s: %v", sumsPath, err)
-		}
-		zipName := fmt.Sprintf("terraform-provider-anyscale_%s_%s_%s.zip", version, runtime.GOOS, runtime.GOARCH)
-		want := ""
-		for _, line := range strings.Split(string(sums), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) == 2 && fields[1] == zipName {
-				want = fields[0]
-				break
+	for _, entry := range entries {
+		name := entry.Name()
+		switch {
+		case name == "index.json" || strings.HasSuffix(name, ".json"):
+			if entry.IsDir() {
+				t.Fatalf("unexpected directory %s in pre-warmed mirror %s", name, providerDir)
 			}
+		case strings.HasPrefix(name, "terraform-provider-anyscale_") && strings.HasSuffix(name, ".zip"):
+			if entry.IsDir() {
+				t.Fatalf("unexpected directory %s in pre-warmed mirror %s", name, providerDir)
+			}
+			verifyPrewarmedZip(t, dir, name)
+		default:
+			t.Fatalf("unexpected entry %s in pre-warmed mirror %s; only packed zips verified by SHA256SUMS may be installed", name, providerDir)
 		}
-		if want == "" {
-			t.Fatalf("%s does not list %s", sumsPath, zipName)
+	}
+}
+
+// verifyPrewarmedZip checks one packed zip against the SHA256SUMS file for its version.
+func verifyPrewarmedZip(t *testing.T, mirrorDir, zipName string) {
+	t.Helper()
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(zipName, "terraform-provider-anyscale_"), ".zip"), "_")
+	if len(parts) != 3 {
+		t.Fatalf("unexpected zip name in pre-warmed mirror: %s", zipName)
+	}
+	version := parts[0]
+	sumsPath := filepath.Join(mirrorDir, "SHA256SUMS-"+version)
+	sums, err := os.ReadFile(sumsPath)
+	if err != nil {
+		t.Fatalf("pre-warmed %s has no readable %s: %v", zipName, sumsPath, err)
+	}
+	want := ""
+	for _, line := range strings.Split(string(sums), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[1] == zipName {
+			want = fields[0]
+			break
 		}
-		zipPath := filepath.Join(dir, "registry.terraform.io", "anyscale", "anyscale", zipName)
-		f, err := os.Open(zipPath)
-		if err != nil {
-			t.Fatalf("opening pre-warmed %s: %v", zipPath, err)
-		}
-		h := sha256.New()
-		_, copyErr := io.Copy(h, f)
-		closeErr := f.Close()
-		if copyErr != nil {
-			t.Fatalf("hashing pre-warmed %s: %v", zipPath, copyErr)
-		}
-		if closeErr != nil {
-			t.Fatalf("closing pre-warmed %s: %v", zipPath, closeErr)
-		}
-		if got := fmt.Sprintf("%x", h.Sum(nil)); got != want {
-			t.Fatalf("pre-warmed %s sha256 %s does not match %s (%s)", zipName, got, sumsPath, want)
-		}
+	}
+	if want == "" {
+		t.Fatalf("%s does not list %s", sumsPath, zipName)
+	}
+	zipPath := filepath.Join(mirrorDir, "registry.terraform.io", "anyscale", "anyscale", zipName)
+	f, err := os.Open(zipPath)
+	if err != nil {
+		t.Fatalf("opening pre-warmed %s: %v", zipPath, err)
+	}
+	h := sha256.New()
+	_, copyErr := io.Copy(h, f)
+	closeErr := f.Close()
+	if copyErr != nil {
+		t.Fatalf("hashing pre-warmed %s: %v", zipPath, copyErr)
+	}
+	if closeErr != nil {
+		t.Fatalf("closing pre-warmed %s: %v", zipPath, closeErr)
+	}
+	if got := fmt.Sprintf("%x", h.Sum(nil)); got != want {
+		t.Fatalf("pre-warmed %s sha256 %s does not match %s (%s)", zipName, got, sumsPath, want)
 	}
 }
 
