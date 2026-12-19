@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -144,7 +145,11 @@ func searchContainerImagesByContains(ctx context.Context, client *provider.Clien
 
 	return provider.PaginatedRequest(ctx, client, "/api/v2/application_templates/", params,
 		func(body []byte) ([]provider.ApplicationTemplateResult, *string, error) {
-			return parseSweepPage[provider.ApplicationTemplateResult](body, "application templates")
+			var page provider.ApplicationTemplatesListResponse
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, err
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 }

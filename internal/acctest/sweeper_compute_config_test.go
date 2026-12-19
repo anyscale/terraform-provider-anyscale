@@ -32,6 +32,14 @@ type sweepComputeConfigResult struct {
 	ArchivedAt *string `json:"archived_at"`
 }
 
+type sweepComputeConfigListResponse struct {
+	Results  []sweepComputeConfigResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+		Total           *int64  `json:"total"`
+	} `json:"metadata"`
+}
+
 // logComputeSearchGap logs when a search returned fewer rows than metadata.total counted. The
 // backend omits a compute config it can no longer load (it still counts in total), so the sweep
 // cannot see, and cannot archive, those rows. A no-op when total is absent or matches.
@@ -171,9 +179,9 @@ func searchComputeConfigsByContains(ctx context.Context, client *provider.Client
 		ctx, client, "POST", "/api/v2/compute_templates/search",
 		url.Values{"count": []string{"100"}}, body,
 		func(respBody []byte) ([]sweepComputeConfigResult, *string, error) {
-			page, err := decodeSweepPage[sweepComputeConfigResult](respBody, "compute config search")
-			if err != nil {
-				return nil, nil, err
+			var page sweepComputeConfigListResponse
+			if err := json.Unmarshal(respBody, &page); err != nil {
+				return nil, nil, fmt.Errorf("parse compute config search response: %w", err)
 			}
 			total = page.Metadata.Total
 			return page.Results, page.Metadata.NextPagingToken, nil

@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -54,6 +55,13 @@ type sweepProjectResult struct {
 	Name      string `json:"name"`
 	IsDefault bool   `json:"is_default"`
 	CreatedAt string `json:"created_at"`
+}
+
+type sweepProjectListResponse struct {
+	Results  []sweepProjectResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
 }
 
 func sweepProjects(_ string) error {
@@ -202,7 +210,11 @@ func finalizeSweepResult(swept int, knownStuckFailures, unknownPermissionDeniedF
 func listAllProjectsForSweep(ctx context.Context, client *provider.Client) ([]sweepProjectResult, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/projects/", url.Values{},
 		func(body []byte) ([]sweepProjectResult, *string, error) {
-			return parseSweepPage[sweepProjectResult](body, "projects")
+			var page sweepProjectListResponse
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, fmt.Errorf("parse projects response: %w", err)
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 }
@@ -213,8 +225,10 @@ func listAllProjectsForSweep(ctx context.Context, client *provider.Client) ([]sw
 // just make the sweeper blind to leaked projects on later pages.
 func TestListAllProjectsForSweep_MultiPage(t *testing.T) {
 	assertTwoPageSweepList(t, "/api/v2/projects/",
-		[]sweepProjectResult{{ID: "p1", Name: "tfacc-one", IsDefault: false, CreatedAt: "2020-01-01T00:00:00Z"}},
-		[]sweepProjectResult{{ID: "p2", Name: "tfacc-two", IsDefault: false, CreatedAt: "2020-01-01T00:00:00Z"}},
+		`{"results":[{"id":"p1","name":"tfacc-one","is_default":false,"created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":"page2"}}`,
+		`{"results":[{"id":"p2","name":"tfacc-two","is_default":false,"created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":null}}`,
+		[2]string{"p1", "p2"},
+		func(p sweepProjectResult) string { return p.ID },
 		listAllProjectsForSweep,
 	)
 }

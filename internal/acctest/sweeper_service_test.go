@@ -55,6 +55,13 @@ type sweepServiceResult struct {
 	CurrentState string `json:"current_state"`
 }
 
+type sweepServiceListResponse struct {
+	Results  []sweepServiceResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
+}
+
 // sweepServices deletes test services whose names start with a sweepable prefix and whose age
 // exceeds the minimum threshold - mirrors sweepProjects/sweepClouds' shape (list all, filter
 // client-side by prefix+age, since this endpoint has no name_contains-style server-side filter
@@ -154,7 +161,11 @@ func serviceSweepSelects(name, nameContains string) bool {
 func listAllServicesForSweep(ctx context.Context, client *provider.Client) ([]sweepServiceResult, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/services-v2/", url.Values{},
 		func(body []byte) ([]sweepServiceResult, *string, error) {
-			return parseSweepPage[sweepServiceResult](body, "services")
+			var page sweepServiceListResponse
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, fmt.Errorf("parse services response: %w", err)
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 }
@@ -164,8 +175,10 @@ func listAllServicesForSweep(ctx context.Context, client *provider.Client) ([]sw
 // TestListAllProjectsForSweep_MultiPage's guard for the identical class of bug.
 func TestListAllServicesForSweep_MultiPage(t *testing.T) {
 	assertTwoPageSweepList(t, "/api/v2/services-v2/",
-		[]sweepServiceResult{{ID: "svc1", Name: "tfacc-one", CurrentState: "RUNNING", CreatedAt: "2020-01-01T00:00:00Z"}},
-		[]sweepServiceResult{{ID: "svc2", Name: "tfacc-two", CurrentState: "RUNNING", CreatedAt: "2020-01-01T00:00:00Z"}},
+		`{"results":[{"id":"svc1","name":"tfacc-one","current_state":"RUNNING","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":"page2"}}`,
+		`{"results":[{"id":"svc2","name":"tfacc-two","current_state":"RUNNING","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":null}}`,
+		[2]string{"svc1", "svc2"},
+		func(s sweepServiceResult) string { return s.ID },
 		listAllServicesForSweep,
 	)
 }

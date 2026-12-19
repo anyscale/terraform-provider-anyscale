@@ -376,7 +376,16 @@ func resolveCloudNameToIDCore(cloudName string) (string, int, error) {
 	}
 	clouds, err := listCloudsMasked(context.Background(), client, func(c cloudSummary) string { return c.ID },
 		func(body []byte) ([]cloudSummary, *string, error) {
-			return parseSweepPage[cloudSummary](body, "clouds")
+			var page struct {
+				Results  []cloudSummary `json:"results"`
+				Metadata struct {
+					NextPagingToken *string `json:"next_paging_token"`
+				} `json:"metadata"`
+			}
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, fmt.Errorf("failed to parse clouds response: %w", err)
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 	if err != nil {
@@ -552,7 +561,16 @@ type testCloudRow struct {
 func listAllTestClouds(ctx context.Context, client *provider.Client) ([]testCloudRow, error) {
 	return listCloudsMasked(ctx, client, func(r testCloudRow) string { return r.ID },
 		func(body []byte) ([]testCloudRow, *string, error) {
-			return parseSweepPage[testCloudRow](body, "clouds")
+			var resp struct {
+				Results  []testCloudRow `json:"results"`
+				Metadata struct {
+					NextPagingToken *string `json:"next_paging_token"`
+				} `json:"metadata"`
+			}
+			if err := json.Unmarshal(body, &resp); err != nil {
+				return nil, nil, err
+			}
+			return resp.Results, resp.Metadata.NextPagingToken, nil
 		})
 }
 
@@ -779,7 +797,16 @@ func GetAllConfiguredClouds(t *testing.T) []CloudInfo {
 	// with many clouds.
 	results, err := listCloudsMasked(context.Background(), client, func(c listedCloud) string { return c.ID },
 		func(body []byte) ([]listedCloud, *string, error) {
-			return parseSweepPage[listedCloud](body, "clouds")
+			var page struct {
+				Results  []listedCloud `json:"results"`
+				Metadata struct {
+					NextPagingToken *string `json:"next_paging_token"`
+				} `json:"metadata"`
+			}
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, err
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		})
 	if err != nil {
 		t.Fatalf("GetAllConfiguredClouds: failed to list clouds: %v", err)

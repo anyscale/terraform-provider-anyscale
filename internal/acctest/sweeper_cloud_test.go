@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -30,6 +31,13 @@ type sweepableCloudResult struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type sweepableCloudsListResponse struct {
+	Results  []sweepableCloudResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
+}
+
 // listAllCloudsForSweep pages through every cloud in the org. GET /api/v2/clouds
 // paginates the same way every other collection endpoint this provider calls
 // does (paging_token in, next_paging_token out) - a single unpaginated GET
@@ -39,7 +47,11 @@ type sweepableCloudResult struct {
 func listAllCloudsForSweep(ctx context.Context, client *provider.Client) ([]sweepableCloudResult, error) {
 	return listCloudsMasked(ctx, client, func(c sweepableCloudResult) string { return c.ID },
 		func(body []byte) ([]sweepableCloudResult, *string, error) {
-			return parseSweepPage[sweepableCloudResult](body, "clouds")
+			var page sweepableCloudsListResponse
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, fmt.Errorf("parse clouds response: %w", err)
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 }

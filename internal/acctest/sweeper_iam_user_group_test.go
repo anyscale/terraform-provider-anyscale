@@ -35,6 +35,13 @@ type sweepUserGroupResult struct {
 	CreatedAt string  `json:"created_at"`
 }
 
+type sweepUserGroupListResponse struct {
+	Results  []sweepUserGroupResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
+}
+
 type sweepUserGroupMembershipsResponse struct {
 	Result struct {
 		Groups []struct {
@@ -128,7 +135,11 @@ func sweepUserGroupsWithClient(ctx context.Context, client *provider.Client, cut
 func listAllUserGroupsForSweep(ctx context.Context, client *provider.Client) ([]sweepUserGroupResult, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/user_groups/", url.Values{"count": []string{"50"}},
 		func(body []byte) ([]sweepUserGroupResult, *string, error) {
-			return parseSweepPage[sweepUserGroupResult](body, "user groups")
+			var page sweepUserGroupListResponse
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, fmt.Errorf("parse user groups response: %w", err)
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 }

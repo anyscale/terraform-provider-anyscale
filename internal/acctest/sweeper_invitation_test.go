@@ -2,6 +2,7 @@ package acctest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -30,6 +31,13 @@ type sweepInvitationResult struct {
 	ID        string `json:"id"`
 	Email     string `json:"email"`
 	CreatedAt string `json:"created_at"`
+}
+
+type sweepInvitationListResponse struct {
+	Results  []sweepInvitationResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
 }
 
 func sweepInvitations(_ string) error {
@@ -86,7 +94,11 @@ func sweepInvitations(_ string) error {
 func listAllInvitationsForSweep(ctx context.Context, client *provider.Client) ([]sweepInvitationResult, error) {
 	return provider.PaginatedRequest(ctx, client, "/api/v2/organization_invitations/", url.Values{},
 		func(body []byte) ([]sweepInvitationResult, *string, error) {
-			return parseSweepPage[sweepInvitationResult](body, "invitations")
+			var page sweepInvitationListResponse
+			if err := json.Unmarshal(body, &page); err != nil {
+				return nil, nil, fmt.Errorf("parse invitations response: %w", err)
+			}
+			return page.Results, page.Metadata.NextPagingToken, nil
 		},
 	)
 }
@@ -97,8 +109,10 @@ func listAllInvitationsForSweep(ctx context.Context, client *provider.Client) ([
 // just make the sweeper blind to leaked invitations on later pages.
 func TestListAllInvitationsForSweep_MultiPage(t *testing.T) {
 	assertTwoPageSweepList(t, "/api/v2/organization_invitations/",
-		[]sweepInvitationResult{{ID: "i1", Email: "tfacc-invite-one@example.com", CreatedAt: "2020-01-01T00:00:00Z"}},
-		[]sweepInvitationResult{{ID: "i2", Email: "tfacc-invite-two@example.com", CreatedAt: "2020-01-01T00:00:00Z"}},
+		`{"results":[{"id":"i1","email":"tfacc-invite-one@example.com","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":"page2"}}`,
+		`{"results":[{"id":"i2","email":"tfacc-invite-two@example.com","created_at":"2020-01-01T00:00:00Z"}],"metadata":{"next_paging_token":null}}`,
+		[2]string{"i1", "i2"},
+		func(i sweepInvitationResult) string { return i.ID },
 		listAllInvitationsForSweep,
 	)
 }
