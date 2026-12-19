@@ -101,14 +101,18 @@ jobs:
           .github/scripts/acctest-with-hibernation-rerun.sh "Acceptance Tests - Data Sources" 20m '^TestAcc[A-Za-z]+DataSource' /tmp/acctest-data.log
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest-data.log "Acceptance Tests - Data Sources"
 
-      - name: Pre-warm released provider cache
+      - name: Pre-warm released provider mirror
         # Upgrade tests (ExternalProviders) start from released provider
-        # versions pinned in internal/acctest; download them once here with
-        # retries so a GitHub blip cannot fail the suite.
+        # versions pinned in internal/acctest; mirror them once here with
+        # retries so a GitHub blip cannot fail the suite. The tests install
+        # from the mirror and re-check each zip against its SHA256SUMS.
+        #
+        # Trust boundary: runner.temp for this job only, never cached, uploaded
+        # or shared across runs; any future cache of it must re-verify.
         timeout-minutes: 15
         env:
-          ANYSCALE_TEST_RELEASED_PLUGIN_DIR: ${{ runner.temp }}/released-plugin-cache
-        run: .github/scripts/prewarm-released-providers.sh "$ANYSCALE_TEST_RELEASED_PLUGIN_DIR"
+          ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR: ${{ runner.temp }}/released-provider-mirror
+        run: .github/scripts/prewarm-released-providers.sh "$ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR"
 
       - name: Acceptance Tests - Resources
         id: resources
@@ -116,7 +120,7 @@ jobs:
           ANYSCALE_CLI_TOKEN: ${{ secrets.ANYSCALE_CLI_TOKEN }}
           ANYSCALE_TEST_CREATE_CLOUD: 1
           ANYSCALE_TEST_FORCE_RERUN_CONTROL: ${{ inputs.force_rerun_control != 'none' && inputs.force_rerun_control || '' }}
-          ANYSCALE_TEST_RELEASED_PLUGIN_DIR: ${{ runner.temp }}/released-plugin-cache
+          ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR: ${{ runner.temp }}/released-provider-mirror
         run: |
           .github/scripts/acctest-with-hibernation-rerun.sh "Acceptance Tests - Resources" 30m '^TestAcc[A-Za-z]+Resource' /tmp/acctest-resources.log
           .github/scripts/summarize-acctest-skips.sh /tmp/acctest-resources.log "Acceptance Tests - Resources"

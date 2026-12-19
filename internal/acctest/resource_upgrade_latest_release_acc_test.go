@@ -23,9 +23,13 @@
 package acctest
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/compare"
@@ -42,26 +46,29 @@ import (
 // (systemClusterPreTerminateOnDestroyVersion).
 const latestReleasedProviderVersion = "0.48.1"
 
-// prewarmedPluginDirEnv names a directory the CI pre-warm step filled with the released
-// providers in the Terraform plugin-cache layout, which is also an unpacked filesystem mirror.
-// When set, the tests install from that directory without any network access; when unset they
-// fetch from the Registry as before.
-const prewarmedPluginDirEnv = "ANYSCALE_TEST_RELEASED_PLUGIN_DIR"
+// prewarmedMirrorEnv names a packed Terraform filesystem mirror the CI pre-warm step filled
+// with the released providers and the registry's SHA256SUMS for each. When set, the tests
+// install from that mirror without any network access; when unset they fetch from the
+// Registry as before.
+const prewarmedMirrorEnv = "ANYSCALE_TEST_RELEASED_PROVIDER_MIRROR"
 
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
 // (~/.terraformrc) would otherwise substitute the local build for the released one, so step 1
 // would run the build under test and the test would pass whatever version it names; implied
 // filesystem mirrors could likewise supply a cached copy. An explicit CLI config with only
-// direct installation rules both out. When prewarmedPluginDirEnv names a directory the workflow
-// just filled from the Registry, the config is a filesystem mirror limited to that directory
+// direct installation rules both out. When prewarmedMirrorEnv names a mirror the workflow just
+// filled from the Registry, the config is a filesystem mirror limited to that directory
 // instead: init needs no network, so a GitHub download blip cannot fail the test, and a version
-// missing from the directory fails closed rather than silently falling back to a download.
+// missing from the mirror fails closed rather than silently falling back to a download. In that
+// mode every zip is re-hashed against the SHA256SUMS prewarm recorded before the config is
+// written, so the bytes the test installs are the bytes verified when the mirror was populated.
 // Tests using it must not run in parallel (t.Setenv).
 func useReleasedProviderFromRegistry(t *testing.T) {
 	t.Helper()
 	installation := "provider_installation {\n  direct {}\n}\n"
-	if dir := os.Getenv(prewarmedPluginDirEnv); dir != "" {
+	if dir := os.Getenv(prewarmedMirrorEnv); dir != "" {
+		verifyPrewarmedMirror(t, dir)
 		installation = fmt.Sprintf(`provider_installation {
   filesystem_mirror {
     path    = %q
@@ -69,7 +76,7 @@ func useReleasedProviderFromRegistry(t *testing.T) {
   }
 }
 `, dir)
-		t.Logf("released provider installed from pre-warmed directory %s", dir)
+		t.Logf("released provider installed from pre-warmed mirror %s (zips match SHA256SUMS)", dir)
 	}
 	cfg := filepath.Join(t.TempDir(), "terraform.rc")
 	if err := os.WriteFile(cfg, []byte(installation), 0o600); err != nil {
@@ -78,6 +85,57 @@ func useReleasedProviderFromRegistry(t *testing.T) {
 	t.Setenv("TF_CLI_CONFIG_FILE", cfg)
 	// An inherited plugin cache would be honored and populated by the test run.
 	t.Setenv("TF_PLUGIN_CACHE_DIR", "")
+}
+
+// verifyPrewarmedMirror checks every zip prewarm mirrored for this platform against the
+// SHA256SUMS-<version> file stored beside it. The mirror lives in runner.temp for one job and
+// is never cached or shared across runs; the check is what makes a zip swapped after pre-warm
+// fail the test instead of being installed.
+func verifyPrewarmedMirror(t *testing.T, dir string) {
+	t.Helper()
+	sumsPaths, err := filepath.Glob(filepath.Join(dir, "SHA256SUMS-*"))
+	if err != nil {
+		t.Fatalf("looking for SHA256SUMS files in %s: %v", dir, err)
+	}
+	if len(sumsPaths) == 0 {
+		t.Fatalf("pre-warmed provider mirror %s has no SHA256SUMS-* files", dir)
+	}
+	for _, sumsPath := range sumsPaths {
+		version := strings.TrimPrefix(filepath.Base(sumsPath), "SHA256SUMS-")
+		sums, err := os.ReadFile(sumsPath)
+		if err != nil {
+			t.Fatalf("reading %s: %v", sumsPath, err)
+		}
+		zipName := fmt.Sprintf("terraform-provider-anyscale_%s_%s_%s.zip", version, runtime.GOOS, runtime.GOARCH)
+		want := ""
+		for _, line := range strings.Split(string(sums), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) == 2 && fields[1] == zipName {
+				want = fields[0]
+				break
+			}
+		}
+		if want == "" {
+			t.Fatalf("%s does not list %s", sumsPath, zipName)
+		}
+		zipPath := filepath.Join(dir, "registry.terraform.io", "anyscale", "anyscale", zipName)
+		f, err := os.Open(zipPath)
+		if err != nil {
+			t.Fatalf("opening pre-warmed %s: %v", zipPath, err)
+		}
+		h := sha256.New()
+		_, copyErr := io.Copy(h, f)
+		closeErr := f.Close()
+		if copyErr != nil {
+			t.Fatalf("hashing pre-warmed %s: %v", zipPath, copyErr)
+		}
+		if closeErr != nil {
+			t.Fatalf("closing pre-warmed %s: %v", zipPath, closeErr)
+		}
+		if got := fmt.Sprintf("%x", h.Sum(nil)); got != want {
+			t.Fatalf("pre-warmed %s sha256 %s does not match %s (%s)", zipName, got, sumsPath, want)
+		}
+	}
 }
 
 // releasedProvider is the last released provider, installed from the Registry.
