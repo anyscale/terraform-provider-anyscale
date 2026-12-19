@@ -79,7 +79,7 @@ IFS=';' read -r -a skip_entries <<<"${VALIDATE_EXAMPLES_SKIP:-}"
 for entry in "${skip_entries[@]+"${skip_entries[@]}"}"; do
   dir=$(echo "${entry%%|*}" | xargs)
   [ -z "$dir" ] && continue
-  if ! printf '%s\n' "$dirs" | grep -qxF "$dir"; then
+  if ! grep -qxF "$dir" <<<"$dirs"; then
     echo "validate-examples: VALIDATE_EXAMPLES_SKIP names $dir, which has no *.tf files" >&2
     exit 1
   fi
@@ -131,7 +131,7 @@ EOF
     : > "$ROOT/retry-notes"
   fi
   if [ -z "$override_line" ]; then
-    override_line=$(printf '%s\n' "$out" | grep -m1 'anyscale/anyscale in' || true)
+    override_line=$(grep -m1 'anyscale/anyscale in' <<<"$out" || true)
   fi
   if [ $rc -ne 0 ]; then
     echo "FAILED: $d"
