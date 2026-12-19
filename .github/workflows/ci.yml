@@ -210,6 +210,13 @@ jobs:
         if: matrix.shard == 'lint-and-unit'
         run: make docs-validate
 
+      - name: Build all packages
+        if: matrix.shard == 'lint-and-unit'
+        # `go test` compiles the test variant, and vet/golangci-lint do not do
+        # the plain package build, so a non-test file calling a helper defined
+        # only in a _test.go file slipped through; `go build ./...` catches it.
+        run: make build-all
+
       - name: Test
         if: matrix.shard == 'lint-and-unit'
         run: make test
