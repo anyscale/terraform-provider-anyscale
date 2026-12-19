@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: The RBAC guide now opens with a start-here roadmap and the role, principal, scope and binding model, adds six runnable access-pattern examples under examples/guides/rbac-access-patterns, and adds a section for organizations moving from the collaborator permission model.
-```
