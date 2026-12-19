@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -357,12 +356,6 @@ func getServiceByID(ctx context.Context, client *Client, serviceID string) (*Ser
 // context.
 func listServices(ctx context.Context, client *Client, params url.Values) ([]ServiceResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/services-v2/", params,
-		func(body []byte) ([]ServiceResult, *string, error) {
-			var listResp ServicesListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, err
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage[ServiceResult](""),
 	)
 }

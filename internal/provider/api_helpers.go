@@ -180,6 +180,32 @@ func isStatusExpected(statusCode int, expectedStatuses []int) bool {
 	return slices.Contains(expectedStatuses, statusCode)
 }
 
+// listPage is the paginated envelope shared by the list endpoints: a results
+// array and a metadata block carrying next_paging_token. Other metadata fields
+// (such as total) are ignored by the parse function.
+type listPage[T any] struct {
+	Results  []T `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
+}
+
+// parseListPage returns a PaginatedRequest parse function that decodes a body
+// shaped like listPage[T]. wrap keeps each call site's error prefix; an empty
+// wrap returns the unmarshal error unwrapped.
+func parseListPage[T any](wrap string) func(body []byte) ([]T, *string, error) {
+	return func(body []byte) ([]T, *string, error) {
+		var page listPage[T]
+		if err := json.Unmarshal(body, &page); err != nil {
+			if wrap == "" {
+				return nil, nil, err
+			}
+			return nil, nil, fmt.Errorf("%s: %w", wrap, err)
+		}
+		return page.Results, page.Metadata.NextPagingToken, nil
+	}
+}
+
 // PaginatedRequest handles automatic pagination for list endpoints that use
 // the Anyscale API pagination pattern (next_paging_token).
 //

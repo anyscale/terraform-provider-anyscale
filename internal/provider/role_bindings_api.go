@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -59,15 +58,6 @@ type roleBindingSummary struct {
 	Origin       *string `json:"origin"`
 }
 
-type pagedListMetadata struct {
-	NextPagingToken *string `json:"next_paging_token"`
-}
-
-type roleBindingSummaryListResponse struct {
-	Results  []roleBindingSummary `json:"results"`
-	Metadata pagedListMetadata    `json:"metadata"`
-}
-
 type createRoleBindingRequest struct {
 	PrincipalType string `json:"principal_type"`
 	PrincipalID   string `json:"principal_id"`
@@ -83,11 +73,6 @@ type roleResult struct {
 	Description *string `json:"description"`
 	BuiltIn     bool    `json:"built_in"`
 	ArchivedAt  *string `json:"archived_at"`
-}
-
-type roleListResponse struct {
-	Results  []roleResult      `json:"results"`
-	Metadata pagedListMetadata `json:"metadata"`
 }
 
 // isRoleBindingsDisabled reports a 404, which every roles and role_bindings
@@ -266,13 +251,7 @@ func listRoleBindingsForPrincipal(ctx context.Context, client *Client, resourceT
 		url.PathEscape(resourceType), url.PathEscape(resourceID), url.PathEscape(principalType), url.PathEscape(principalID))
 	return PaginatedRequest(
 		ctx, client, path, url.Values{"count": []string{"50"}},
-		func(body []byte) ([]roleBindingSummary, *string, error) {
-			var listResp roleBindingSummaryListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage[roleBindingSummary]("error parsing response"),
 	)
 }
 
@@ -329,13 +308,7 @@ func listRolesByName(ctx context.Context, client *Client, name string) ([]roleRe
 	}
 	return PaginatedRequest(
 		ctx, client, rolesBasePath+"/", params,
-		func(body []byte) ([]roleResult, *string, error) {
-			var listResp roleListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage[roleResult]("error parsing response"),
 	)
 }
 

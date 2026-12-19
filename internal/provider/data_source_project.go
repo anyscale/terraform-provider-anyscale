@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 
@@ -250,13 +249,7 @@ func (d *ProjectDataSource) getCollaborators(ctx context.Context, projectID stri
 	// next_paging_token, so a count would silently truncate the list.
 	results, err := PaginatedRequest(
 		ctx, d.client, fmt.Sprintf("/api/v2/projects/%s/collaborators/users", projectID), nil,
-		func(body []byte) ([]ProjectCollaboratorResult, *string, error) {
-			var listResp ProjectCollaboratorListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("failed to unmarshal collaborators response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage[ProjectCollaboratorResult]("failed to unmarshal collaborators response"),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get collaborators: %w", err)

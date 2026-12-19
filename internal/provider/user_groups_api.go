@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -60,13 +59,6 @@ type userGroupOrganizationPermsAPI struct {
 
 type userGroupResponse struct {
 	Result userGroupResult `json:"result"`
-}
-
-type userGroupListResponse struct {
-	Results  []userGroupResult `json:"results"`
-	Metadata struct {
-		NextPagingToken *string `json:"next_paging_token"`
-	} `json:"metadata"`
 }
 
 type userGroupMemberAPI struct {
@@ -184,13 +176,7 @@ func addUserGroupUnmanageableError(diags *diag.Diagnostics, groupID string, writ
 func listUserGroups(ctx context.Context, client *Client) ([]userGroupResult, error) {
 	groups, err := PaginatedRequest(
 		ctx, client, userGroupsBasePath+"/", url.Values{"count": []string{"50"}},
-		func(body []byte) ([]userGroupResult, *string, error) {
-			var listResp userGroupListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage[userGroupResult]("error parsing response"),
 	)
 	if err != nil {
 		return nil, err
