@@ -42,16 +42,37 @@ import (
 // (systemClusterPreTerminateOnDestroyVersion).
 const latestReleasedProviderVersion = "0.48.1"
 
+// prewarmedPluginDirEnv names a directory the CI pre-warm step filled with the released
+// providers in the Terraform plugin-cache layout, which is also an unpacked filesystem mirror.
+// When set, the tests install from that directory without any network access; when unset they
+// fetch from the Registry as before.
+const prewarmedPluginDirEnv = "ANYSCALE_TEST_RELEASED_PLUGIN_DIR"
+
 // useReleasedProviderFromRegistry makes ExternalProviders install the released provider from the
 // Registry for the calling test. A dev_overrides block in the developer's Terraform CLI config
 // (~/.terraformrc) would otherwise substitute the local build for the released one, so step 1
 // would run the build under test and the test would pass whatever version it names; implied
 // filesystem mirrors could likewise supply a cached copy. An explicit CLI config with only
-// direct installation rules both out. Tests using it must not run in parallel (t.Setenv).
+// direct installation rules both out. When prewarmedPluginDirEnv names a directory the workflow
+// just filled from the Registry, the config is a filesystem mirror limited to that directory
+// instead: init needs no network, so a GitHub download blip cannot fail the test, and a version
+// missing from the directory fails closed rather than silently falling back to a download.
+// Tests using it must not run in parallel (t.Setenv).
 func useReleasedProviderFromRegistry(t *testing.T) {
 	t.Helper()
+	installation := "provider_installation {\n  direct {}\n}\n"
+	if dir := os.Getenv(prewarmedPluginDirEnv); dir != "" {
+		installation = fmt.Sprintf(`provider_installation {
+  filesystem_mirror {
+    path    = %q
+    include = ["registry.terraform.io/anyscale/anyscale"]
+  }
+}
+`, dir)
+		t.Logf("released provider installed from pre-warmed directory %s", dir)
+	}
 	cfg := filepath.Join(t.TempDir(), "terraform.rc")
-	if err := os.WriteFile(cfg, []byte("provider_installation {\n  direct {}\n}\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfg, []byte(installation), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TF_CLI_CONFIG_FILE", cfg)
