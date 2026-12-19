@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: Point the `additional_resources` node attribute descriptions on the `anyscale_compute_config` resource and data source at the top-level `head_node` and `worker_nodes` schema instead of repeating the text.
+```

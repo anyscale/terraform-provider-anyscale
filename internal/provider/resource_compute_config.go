@@ -331,13 +331,13 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			"head_node": schema.SingleNestedAttribute{
 				Required:            true,
 				MarkdownDescription: "Configuration for the head node of the cluster.",
-				Attributes:          nodeConfigAttributes(),
+				Attributes:          nodeConfigAttributes(""),
 			},
 			"worker_nodes": schema.ListNestedAttribute{
 				Optional:            true,
 				MarkdownDescription: "Configuration for the worker nodes of the cluster. If not provided, the cluster has no worker nodes (head node only). See `auto_select_worker_config` for a way to request an organization-managed worker pool instead of listing worker node types explicitly here.",
 				NestedObject: schema.NestedAttributeObject{
-					Attributes: workerNodeConfigAttributes(),
+					Attributes: workerNodeConfigAttributes(""),
 				},
 			},
 			"additional_resources": schema.ListNestedAttribute{
@@ -400,111 +400,132 @@ func additionalResourceAttributes() map[string]schema.Attribute {
 		"head_node": schema.SingleNestedAttribute{
 			Required:            true,
 			MarkdownDescription: "Configuration for the head node launched on this entry's cloud resource.",
-			Attributes:          nodeConfigAttributes(),
+			Attributes:          nodeConfigAttributes("head_node"),
 		},
 		"worker_nodes": schema.ListNestedAttribute{
 			Optional:            true,
 			MarkdownDescription: "Configuration for the worker nodes launched on this entry's cloud resource. If not provided, this entry has no worker nodes (head node only).",
 			NestedObject: schema.NestedAttributeObject{
-				Attributes: workerNodeConfigAttributes(),
+				Attributes: workerNodeConfigAttributes("worker_nodes"),
 			},
 		},
 	}
 }
 
+// nodeAttrDesc returns full for the primary node copy at the top of the page.
+// For the copy nested under additional_resources (nestedUnder is "head_node"
+// or "worker_nodes"), it returns a one-line pointer to that primary copy, using
+// the anchor tfplugindocs emits for the containing nested schema.
+func nodeAttrDesc(nestedUnder, attr, full string) string {
+	if nestedUnder == "" {
+		return full
+	}
+	section := "nestedatt--" + nestedUnder
+	for _, nested := range []string{"required_resources", "cloud_deployment"} {
+		if attr == nested || strings.HasPrefix(attr, nested+".") {
+			section += "--" + nested
+			break
+		}
+	}
+	return fmt.Sprintf("Same as [`%s.%s`](#%s).", nestedUnder, attr, section)
+}
+
 // nodeConfigAttributes returns the schema attributes for a node configuration.
-func nodeConfigAttributes() map[string]schema.Attribute {
+// nestedUnder is empty for the top-level head_node/worker_nodes copy and names
+// the parent ("head_node" or "worker_nodes") for the additional_resources copy,
+// whose descriptions become pointers to the top-level copy.
+func nodeConfigAttributes(nestedUnder string) map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"instance_type": schema.StringAttribute{
 			Required:            true,
-			MarkdownDescription: "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP). Use `custom` when `required_resources` is provided.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "instance_type", "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP). Use `custom` when `required_resources` is provided."),
 		},
 		"warm_pool": schema.StringAttribute{
 			Optional:            true,
-			MarkdownDescription: "Name of an [`anyscale_warm_pool`](../resources/warm_pool.md) that already exists in the same cloud; apply fails otherwise. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "warm_pool", "Name of an [`anyscale_warm_pool`](../resources/warm_pool.md) that already exists in the same cloud; apply fails otherwise. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools)."),
 		},
 		"resources": schema.MapAttribute{
 			// Optional only: the backend never fills it in when omitted, so
 			// omitting it means "use the instance's capacity".
 			ElementType:         types.Float64Type,
 			Optional:            true,
-			MarkdownDescription: "The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "resources", "The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware."),
 		},
 		"required_resources": schema.SingleNestedAttribute{
 			Optional:            true,
-			MarkdownDescription: "Explicit hardware requirements for custom instance types (free pod shapes).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources", "Explicit hardware requirements for custom instance types (free pod shapes)."),
 			Attributes: map[string]schema.Attribute{
 				"cpu": schema.Int64Attribute{
 					Optional:            true,
-					MarkdownDescription: "Number of CPUs to allocate.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.cpu", "Number of CPUs to allocate."),
 				},
 				"memory": schema.StringAttribute{
 					Optional:            true,
 					CustomType:          MemoryQuantityType{},
-					MarkdownDescription: "Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.memory", "Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff."),
 				},
 				"gpu": schema.Int64Attribute{
 					Optional:            true,
-					MarkdownDescription: "Number of GPUs to allocate.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.gpu", "Number of GPUs to allocate."),
 				},
 				"accelerator": schema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`).",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.accelerator", "Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`)."),
 				},
 				"tpu": schema.Int64Attribute{
 					Optional:            true,
-					MarkdownDescription: "Number of TPUs to allocate.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.tpu", "Number of TPUs to allocate."),
 				},
 				"tpu_hosts": schema.Int64Attribute{
 					Optional:            true,
-					MarkdownDescription: "Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.tpu_hosts", "Number of TPU hosts (for `anyscale/tpu_hosts` custom resource)."),
 				},
 				"cpu_architecture": schema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "required_resources.cpu_architecture", "CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset."),
 				},
 			},
 		},
 		"labels": schema.MapAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			MarkdownDescription: "Labels to associate the node with for scheduling purposes.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "labels", "Labels to associate the node with for scheduling purposes."),
 		},
 		"required_labels": schema.MapAttribute{
 			ElementType:         AcceleratorLabelType{},
 			Optional:            true,
 			PlanModifiers:       []planmodifier.Map{keepEquivalentAcceleratorLabels{}},
-			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "required_labels", "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus)."),
 		},
 		"advanced_instance_config": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
 			Optional:            true,
-			MarkdownDescription: "Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "advanced_instance_config", "Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node)."),
 		},
 		"flags": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
 			Optional:            true,
-			MarkdownDescription: "Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "flags", "Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node)."),
 		},
 		"cloud_deployment": schema.SingleNestedAttribute{
 			Optional:            true,
-			MarkdownDescription: "Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment.",
+			MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment", "Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment."),
 			Attributes: map[string]schema.Attribute{
 				"provider": schema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Cloud provider name, e.g., `aws` or `gcp`.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.provider", "Cloud provider name, e.g., `aws` or `gcp`."),
 				},
 				"region": schema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Cloud provider region, e.g., `us-west-2`.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.region", "Cloud provider region, e.g., `us-west-2`."),
 				},
 				"machine_pool": schema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "Machine pool name.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.machine_pool", "Machine pool name."),
 				},
 				"id": schema.StringAttribute{
 					Optional:            true,
-					MarkdownDescription: "The target cloud resource's ID. Unlike the top-level `cloud_resource` attribute (which takes a name), this is matched by ID.",
+					MarkdownDescription: nodeAttrDesc(nestedUnder, "cloud_deployment.id", "The target cloud resource's ID. Unlike the top-level `cloud_resource` attribute (which takes a name), this is matched by ID."),
 				},
 			},
 		},
@@ -512,14 +533,15 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 }
 
 // workerNodeConfigAttributes returns the schema attributes for a worker node configuration.
-func workerNodeConfigAttributes() map[string]schema.Attribute {
-	attrs := nodeConfigAttributes()
+// nestedUnder has the same meaning as in nodeConfigAttributes.
+func workerNodeConfigAttributes(nestedUnder string) map[string]schema.Attribute {
+	attrs := nodeConfigAttributes(nestedUnder)
 
 	// Add worker-specific fields
 	attrs["name"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
-		MarkdownDescription: "Unique name of this worker group. Defaults to the worker's `instance_type` when not set.",
+		MarkdownDescription: nodeAttrDesc(nestedUnder, "name", "Unique name of this worker group. Defaults to the worker's `instance_type` when not set."),
 		PlanModifiers: []planmodifier.String{
 			// Reuses the prior name only for the same worker group at this
 			// index; a shifted or brand-new element stays unknown and takes the
@@ -531,19 +553,19 @@ func workerNodeConfigAttributes() map[string]schema.Attribute {
 		Optional:            true,
 		Computed:            true,
 		Default:             int64default.StaticInt64(0),
-		MarkdownDescription: "Minimum number of nodes of this type that will be kept running in the cluster.",
+		MarkdownDescription: nodeAttrDesc(nestedUnder, "min_nodes", "Minimum number of nodes of this type that will be kept running in the cluster."),
 	}
 	attrs["max_nodes"] = schema.Int64Attribute{
 		Optional:            true,
 		Computed:            true,
 		Default:             int64default.StaticInt64(10),
-		MarkdownDescription: "Maximum number of nodes of this type that can be running in the cluster.",
+		MarkdownDescription: nodeAttrDesc(nestedUnder, "max_nodes", "Maximum number of nodes of this type that can be running in the cluster."),
 	}
 	attrs["market_type"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
 		Default:             stringdefault.StaticString("ON_DEMAND"),
-		MarkdownDescription: "The type of instances to use: `ON_DEMAND` (standard pricing), `SPOT` (discounted, interruptible), or `PREFER_SPOT` (prefer spot with on-demand fallback).",
+		MarkdownDescription: nodeAttrDesc(nestedUnder, "market_type", "The type of instances to use: `ON_DEMAND` (standard pricing), `SPOT` (discounted, interruptible), or `PREFER_SPOT` (prefer spot with on-demand fallback)."),
 		// The wire has no market_type field, only the use_spot/fallback_to_ondemand
 		// pair workerNodeConfigToAPI derives from these three values. Anything else
 		// would send neither, read back as ON_DEMAND, and fail the apply as an
