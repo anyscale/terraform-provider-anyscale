@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-jsontypes/jsontypes"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -702,8 +703,8 @@ func apiDeploymentConfigToAdditionalResource(ctx context.Context, entry cloudDep
 		"min_resources":             types.MapNull(types.Float64Type),
 		"max_resources":             types.MapNull(types.Float64Type),
 		"enable_cross_zone_scaling": types.BoolValue(false),
-		"advanced_instance_config":  types.StringNull(),
-		"flags":                     types.StringNull(),
+		"advanced_instance_config":  jsontypes.NewNormalizedNull(),
+		"flags":                     jsontypes.NewNormalizedNull(),
 		"auto_select_worker_config": types.BoolValue(entry.AutoSelectWorkerConfig),
 		"head_node":                 types.ObjectNull(nodeConfigAttrTypes()),
 		"worker_nodes":              types.ListNull(types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}),
@@ -764,12 +765,12 @@ func apiDeploymentConfigToAdditionalResource(ctx context.Context, entry cloudDep
 	if forImport {
 		if entry.AdvancedConfigurationsJSON != nil {
 			if jsonBytes, err := json.Marshal(entry.AdvancedConfigurationsJSON); err == nil {
-				attrs["advanced_instance_config"] = types.StringValue(string(jsonBytes))
+				attrs["advanced_instance_config"] = jsontypes.NewNormalizedValue(string(jsonBytes))
 			}
 		}
 		if userFlags := userFlagsFrom(entry.Flags); len(userFlags) > 0 {
 			if jsonBytes, err := json.Marshal(userFlags); err == nil {
-				attrs["flags"] = types.StringValue(string(jsonBytes))
+				attrs["flags"] = jsontypes.NewNormalizedValue(string(jsonBytes))
 			}
 		}
 	} else if priorEntry != nil {

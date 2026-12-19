@@ -1,0 +1,4 @@
+```
+release-note:changed
+resource/anyscale_compute_config: `additional_resources[].flags` and `additional_resources[].advanced_instance_config` are compared as JSON, so a differently formatted but equivalent JSON string plans no change (including after import), and malformed, empty or non-object JSON is rejected at plan time.
+```
