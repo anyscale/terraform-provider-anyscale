@@ -1395,10 +1395,7 @@ func (r *ComputeConfigResource) Create(ctx context.Context, req resource.CreateR
 
 	log.Printf("[DEBUG] POST /api/v2/compute_templates/ - Creating compute config")
 
-	apiResult, err := DoRequestAndParse[computeTemplateResponse](
-		ctx, r.client, "POST", "/api/v2/compute_templates/", reqBody,
-		http.StatusOK, http.StatusCreated,
-	)
+	apiResult, err := postComputeTemplateWithWarmPoolRetry(ctx, r.client, reqBody, warmPoolNamesInComputeTemplateRequest(createRequest))
 	if err != nil {
 		// The name is taken, and the live-lineage lookup above found nothing. Either an
 		// archived lineage holds it (it keeps its name, and cannot be imported), or
@@ -1959,10 +1956,7 @@ func (r *ComputeConfigResource) Update(ctx context.Context, req resource.UpdateR
 
 	log.Printf("[DEBUG] POST /api/v2/compute_templates/ - Creating new version of compute config")
 
-	apiResult, err := DoRequestAndParse[computeTemplateResponse](
-		ctx, r.client, "POST", "/api/v2/compute_templates/", reqBody,
-		http.StatusOK, http.StatusCreated,
-	)
+	apiResult, err := postComputeTemplateWithWarmPoolRetry(ctx, r.client, reqBody, warmPoolNamesInComputeTemplateRequest(updateRequest))
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "update compute config (create new version)", err)
 		return
