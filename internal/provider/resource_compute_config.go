@@ -222,7 +222,6 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				Description:         "The unique identifier of the compute config (same as name, stable across versions).",
 				MarkdownDescription: "The unique identifier of the compute config (same as name, stable across versions).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
@@ -230,17 +229,14 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"config_id": schema.StringAttribute{
 				Computed:            true,
-				Description:         "The version-specific API ID of the compute config. Changes with each version update.",
 				MarkdownDescription: "The version-specific API ID of the compute config. Changes with each version update.",
 			},
 			"name_version": schema.StringAttribute{
 				Computed:            true,
-				Description:         "The compute config name and version formatted as 'name:version' for use with Anyscale APIs.",
 				MarkdownDescription: "The compute config name and version formatted as `name:version` for use with Anyscale APIs.",
 			},
 			"name": schema.StringAttribute{
 				Required:            true,
-				Description:         "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see the Compute Config: Creating Under an Existing Name guide). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
 				MarkdownDescription: "The name of the compute config, unique within its cloud. Creating one under a name that already exists fails: import its latest version, edit it, and apply to publish the next one (see [Compute Config: Creating Under an Existing Name](../guides/compute-config-existing-name.md)). Destroying it archives every version, and the name cannot be reused. Changing this replaces the resource.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -248,38 +244,32 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"cloud_id": schema.StringAttribute{
 				Required:            true,
-				Description:         "The ID of the Anyscale cloud to use for launching clusters. The cloud is immutable once set: changing it to a genuinely different cloud is rejected at apply time. To reference a cloud by name instead of by id, look it up with the anyscale_cloud data source (cloud_id = data.anyscale_cloud.example.id).",
 				MarkdownDescription: "The ID of the Anyscale cloud to use for launching clusters. The cloud is immutable once set: changing it to a genuinely different cloud is rejected at apply time. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).",
 			},
 			"cloud_resource": schema.StringAttribute{
 				Optional:            true,
-				Description:         "The cloud resource to use for this workload. Defaults to the primary cloud resource of the Cloud. Use this to target a specific deployment within a cloud that has multiple resources.",
 				MarkdownDescription: "The cloud resource to use for this workload. Defaults to the primary cloud resource of the Cloud. Use this to target a specific deployment within a cloud that has multiple resources.",
 			},
 
 			"zones": schema.ListAttribute{
 				ElementType:         types.StringType,
 				Optional:            true,
-				Description:         "Availability zones to consider for this cluster. Defaults to all zones in the cloud's region.",
 				MarkdownDescription: "Availability zones to consider for this cluster. Defaults to all zones in the cloud's region.",
 			},
 			"min_resources": schema.MapAttribute{
 				ElementType:         types.Float64Type,
 				Optional:            true,
-				Description:         "Total minimum logical resources across all nodes in the cluster (e.g., {\"CPU\": 4, \"GPU\": 1}).",
 				MarkdownDescription: "Total minimum logical resources across all nodes in the cluster (e.g., `{\"CPU\": 4, \"GPU\": 1}`).",
 			},
 			"max_resources": schema.MapAttribute{
 				ElementType:         types.Float64Type,
 				Optional:            true,
-				Description:         "Total maximum logical resources across all nodes in the cluster (e.g., {\"CPU\": 100, \"GPU\": 8}).",
 				MarkdownDescription: "Total maximum logical resources across all nodes in the cluster (e.g., `{\"CPU\": 100, \"GPU\": 8}`).",
 			},
 			"enable_cross_zone_scaling": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				Description:         "Allow instances in the cluster to be run across multiple zones. Defaults to false. Recommended for production services.",
 				MarkdownDescription: "Allow instances in the cluster to be run across multiple zones. Defaults to `false`. Recommended for production services.",
 			},
 			"idle_termination_minutes": schema.Int64Attribute{
@@ -301,7 +291,6 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Validators: []validator.Int64{
 					int64validator.AtLeast(0),
 				},
-				Description:         "Number of minutes after which idle clusters using this compute config will be terminated. 0 disables idle termination. If never set, Anyscale's default (120) applies. Removing it from configuration later keeps the current value; set 120 explicitly to restore the default.",
 				MarkdownDescription: "Number of minutes after which idle clusters using this compute config will be terminated. `0` disables idle termination. If never set, Anyscale's default (120) applies. Removing it from configuration later keeps the current value; set `120` explicitly to restore the default.",
 			},
 			"maximum_uptime_minutes": schema.Int64Attribute{
@@ -311,50 +300,41 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 				Validators: []validator.Int64{
 					int64validator.AtLeast(1),
 				},
-				Description:         "Maximum uptime in minutes before clusters using this compute config are forcibly terminated. Unset means no maximum; removing it from configuration removes the maximum on the next apply.",
 				MarkdownDescription: "Maximum uptime in minutes before clusters using this compute config are forcibly terminated. Unset means no maximum; removing it from configuration removes the maximum on the next apply.",
 			},
 			"advanced_instance_config": schema.DynamicAttribute{
 				Optional:            true,
-				Description:         "Advanced instance configurations for this compute config to pass to the cloud provider when launching instances. Supports nested objects and mixed types.",
 				MarkdownDescription: "Advanced instance configurations for this compute config to pass to the cloud provider when launching instances. Supports nested objects and mixed types.",
 			},
 			"auto_select_worker_config": schema.BoolAttribute{
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(false),
-				Description:         "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, not from `worker_nodes`. The pool is not tailored to this workload and is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
 				MarkdownDescription: "Defaults to `false`. When `true`, Anyscale chooses worker node groups at cluster launch from an organization-level pool it manages outside this compute config, not from `worker_nodes`. The pool is not tailored to this workload and is empty unless your organization configured one, so the cluster can launch with no workers. The chosen groups are never written back into `worker_nodes`.",
 			},
 			"flags": schema.DynamicAttribute{
 				Optional:            true,
-				Description:         "A set of advanced cluster-level flags that can be used to configure a particular workload. Supports strings, numbers, and booleans.",
 				MarkdownDescription: "A set of advanced cluster-level flags that can be used to configure a particular workload. Supports strings, numbers, and booleans.",
 			},
 			"version": schema.Int64Attribute{
 				Computed:            true,
-				Description:         "The version number of this compute config.",
 				MarkdownDescription: "The version number of this compute config.",
 			},
 			"created_at": schema.StringAttribute{
 				Computed:            true,
-				Description:         "The timestamp when the compute config was created.",
 				MarkdownDescription: "The timestamp when the compute config was created.",
 			},
 			"last_modified_at": schema.StringAttribute{
 				Computed:            true,
-				Description:         "The timestamp when the compute config was last modified.",
 				MarkdownDescription: "The timestamp when the compute config was last modified.",
 			},
 			"head_node": schema.SingleNestedAttribute{
 				Required:            true,
-				Description:         "Configuration for the head node of the cluster.",
 				MarkdownDescription: "Configuration for the head node of the cluster.",
 				Attributes:          nodeConfigAttributes(),
 			},
 			"worker_nodes": schema.ListNestedAttribute{
 				Optional:            true,
-				Description:         "Configuration for the worker nodes of the cluster. If not provided, the cluster has no worker nodes (head node only). See auto_select_worker_config for a way to request an organization-managed worker pool instead of listing worker node types explicitly here.",
 				MarkdownDescription: "Configuration for the worker nodes of the cluster. If not provided, the cluster has no worker nodes (head node only). See `auto_select_worker_config` for a way to request an organization-managed worker pool instead of listing worker node types explicitly here.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: workerNodeConfigAttributes(),
@@ -362,7 +342,6 @@ func (r *ComputeConfigResource) Schema(ctx context.Context, req resource.SchemaR
 			},
 			"additional_resources": schema.ListNestedAttribute{
 				Optional:            true,
-				Description:         "Extra cloud resources this compute config can also launch clusters on, beyond the primary one the top-level attributes describe. Each entry is a full, independent configuration keyed by `cloud_resource`. Omit it for the usual single-resource case. See the compute config guide, section Targeting more than one cloud resource.",
 				MarkdownDescription: "Extra cloud resources this compute config can also launch clusters on, beyond the primary one the top-level attributes describe. Each entry is a full, independent configuration keyed by `cloud_resource`. Omit it for the usual single-resource case. See [Targeting more than one cloud resource](../guides/compute-config.md#targeting-more-than-one-cloud-resource-additional_resources).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: additionalResourceAttributes(),
@@ -381,60 +360,50 @@ func additionalResourceAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"cloud_resource": schema.StringAttribute{
 			Required:            true,
-			Description:         "The cloud resource this entry targets. Must be unique across additional_resources, and distinct from the top-level cloud_resource when that is also explicitly set (validated at plan time). If the top-level cloud_resource is left unset, this is not checked against the cloud's implicit default resource, and a collision would only surface as an error from Anyscale at apply.",
 			MarkdownDescription: "The cloud resource this entry targets. Must be unique across `additional_resources`, and distinct from the top-level `cloud_resource` when that is also explicitly set (validated at plan time). If the top-level `cloud_resource` is left unset, this is not checked against the cloud's implicit default resource, and a collision would only surface as an error from Anyscale at apply.",
 		},
 		"zones": schema.ListAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			Description:         "Availability zones to consider for this entry. Defaults to all zones in the cloud's region.",
 			MarkdownDescription: "Availability zones to consider for this entry. Defaults to all zones in the cloud's region.",
 		},
 		"min_resources": schema.MapAttribute{
 			ElementType:         types.Float64Type,
 			Optional:            true,
-			Description:         "Total minimum logical resources across all nodes launched on this entry's cloud resource.",
 			MarkdownDescription: "Total minimum logical resources across all nodes launched on this entry's cloud resource.",
 		},
 		"max_resources": schema.MapAttribute{
 			ElementType:         types.Float64Type,
 			Optional:            true,
-			Description:         "Total maximum logical resources across all nodes launched on this entry's cloud resource.",
 			MarkdownDescription: "Total maximum logical resources across all nodes launched on this entry's cloud resource.",
 		},
 		"enable_cross_zone_scaling": schema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
 			Default:             booldefault.StaticBool(false),
-			Description:         "Allow instances launched on this entry's cloud resource to run across multiple zones. Defaults to false.",
 			MarkdownDescription: "Allow instances launched on this entry's cloud resource to run across multiple zones. Defaults to `false`.",
 		},
 		"advanced_instance_config": schema.StringAttribute{
 			Optional:            true,
-			Description:         "Advanced instance configurations for this entry, passed through to the cloud provider, as a JSON string. Use jsonencode() for HCL objects. Unlike the top-level advanced_instance_config, this can't be a native/dynamic value: additional_resources is a list, and Terraform doesn't support a dynamic type nested inside a list.",
-			MarkdownDescription: "Advanced instance configurations for this entry, passed through to the cloud provider, as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: `additional_resources` is a list, and Terraform doesn't support a dynamic type nested inside a list.",
+			MarkdownDescription: "Advanced instance configurations for this entry, passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
 		},
 		"flags": schema.StringAttribute{
 			Optional:            true,
-			Description:         "Advanced cluster-level flags for this entry, as a JSON string. Use jsonencode() for HCL objects. Unlike the top-level flags, this can't be a native/dynamic value, for the same reason as advanced_instance_config above.",
-			MarkdownDescription: "Advanced cluster-level flags for this entry, as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value, for the same reason as `advanced_instance_config` above.",
+			MarkdownDescription: "Advanced cluster-level flags for this entry, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
 		},
 		"auto_select_worker_config": schema.BoolAttribute{
 			Optional:            true,
 			Computed:            true,
 			Default:             booldefault.StaticBool(false),
-			Description:         "If set to true, worker node groups for this entry are chosen automatically based on workload, instead of from this entry's worker_nodes.",
 			MarkdownDescription: "If set to true, worker node groups for this entry are chosen automatically based on workload, instead of from this entry's `worker_nodes`.",
 		},
 		"head_node": schema.SingleNestedAttribute{
 			Required:            true,
-			Description:         "Configuration for the head node launched on this entry's cloud resource.",
 			MarkdownDescription: "Configuration for the head node launched on this entry's cloud resource.",
 			Attributes:          nodeConfigAttributes(),
 		},
 		"worker_nodes": schema.ListNestedAttribute{
 			Optional:            true,
-			Description:         "Configuration for the worker nodes launched on this entry's cloud resource. If not provided, this entry has no worker nodes (head node only).",
 			MarkdownDescription: "Configuration for the worker nodes launched on this entry's cloud resource. If not provided, this entry has no worker nodes (head node only).",
 			NestedObject: schema.NestedAttributeObject{
 				Attributes: workerNodeConfigAttributes(),
@@ -448,12 +417,10 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"instance_type": schema.StringAttribute{
 			Required:            true,
-			Description:         "Cloud provider instance type (e.g., m5.2xlarge on AWS, n2-standard-8 on GCP). Use 'custom' when required_resources is provided.",
 			MarkdownDescription: "Cloud provider instance type (e.g., `m5.2xlarge` on AWS, `n2-standard-8` on GCP). Use `custom` when `required_resources` is provided.",
 		},
 		"warm_pool": schema.StringAttribute{
 			Optional:            true,
-			Description:         "Name of an anyscale_warm_pool that already exists in the same cloud; apply fails otherwise. Set instance_type to the pool's instance type. See Warm pools in the Compute Config guide.",
 			MarkdownDescription: "Name of an [`anyscale_warm_pool`](../resources/warm_pool.md) that already exists in the same cloud; apply fails otherwise. Set `instance_type` to the pool's instance type. See [Warm pools](../guides/compute-config.md#warm-pools).",
 		},
 		"resources": schema.MapAttribute{
@@ -461,48 +428,39 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 			// omitting it means "use the instance's capacity".
 			ElementType:         types.Float64Type,
 			Optional:            true,
-			Description:         "The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.",
 			MarkdownDescription: "The logical resources Ray schedules against for this node group (CPU, GPU, memory, and custom resources). Leave it unset to fall back to the instance's actual capacity; set it to override what Ray sees, independent of the instance's real hardware.",
 		},
 		"required_resources": schema.SingleNestedAttribute{
 			Optional:            true,
-			Description:         "Explicit hardware requirements for custom instance types (free pod shapes).",
 			MarkdownDescription: "Explicit hardware requirements for custom instance types (free pod shapes).",
 			Attributes: map[string]schema.Attribute{
 				"cpu": schema.Int64Attribute{
 					Optional:            true,
-					Description:         "Number of CPUs to allocate.",
 					MarkdownDescription: "Number of CPUs to allocate.",
 				},
 				"memory": schema.StringAttribute{
 					Optional:            true,
 					CustomType:          MemoryQuantityType{},
-					Description:         "Amount of memory to allocate. Can be specified as bytes (int) or as a string with units (e.g., '4Gi', '1024Mi'). State may show this in either form (a plain byte count after import, or your own unit-string on the next apply) - both are treated as the same value, so this never produces a plan diff on its own.",
-					MarkdownDescription: "Amount of memory to allocate. Can be specified as bytes (int) or as a string with units (e.g., `4Gi`, `1024Mi`). State may show this in either form (a plain byte count after import, or your own unit-string on the next apply) - both are treated as the same value, so this never produces a plan diff on its own.",
+					MarkdownDescription: "Amount of memory to allocate, as bytes or a string with units (e.g., `4Gi`, `1024Mi`). State may show either form and is treated as the same value, so it never causes a plan diff.",
 				},
 				"gpu": schema.Int64Attribute{
 					Optional:            true,
-					Description:         "Number of GPUs to allocate.",
 					MarkdownDescription: "Number of GPUs to allocate.",
 				},
 				"accelerator": schema.StringAttribute{
 					Optional:            true,
-					Description:         "Type of accelerator (e.g., 'T4', 'L4', 'A100', 'H100', 'TPU-V6E').",
 					MarkdownDescription: "Type of accelerator (e.g., `T4`, `L4`, `A100`, `H100`, `TPU-V6E`).",
 				},
 				"tpu": schema.Int64Attribute{
 					Optional:            true,
-					Description:         "Number of TPUs to allocate.",
 					MarkdownDescription: "Number of TPUs to allocate.",
 				},
 				"tpu_hosts": schema.Int64Attribute{
 					Optional:            true,
-					Description:         "Number of TPU hosts (for anyscale/tpu_hosts custom resource).",
 					MarkdownDescription: "Number of TPU hosts (for `anyscale/tpu_hosts` custom resource).",
 				},
 				"cpu_architecture": schema.StringAttribute{
 					Optional:            true,
-					Description:         "CPU architecture to select, e.g. x86_64 or arm64. Defaults to x86_64 when unset.",
 					MarkdownDescription: "CPU architecture to select, e.g. `x86_64` or `arm64`. Defaults to `x86_64` when unset.",
 				},
 			},
@@ -510,51 +468,42 @@ func nodeConfigAttributes() map[string]schema.Attribute {
 		"labels": schema.MapAttribute{
 			ElementType:         types.StringType,
 			Optional:            true,
-			Description:         "Labels to associate the node with for scheduling purposes.",
 			MarkdownDescription: "Labels to associate the node with for scheduling purposes.",
 		},
 		"required_labels": schema.MapAttribute{
 			ElementType:         AcceleratorLabelType{},
 			Optional:            true,
 			PlanModifiers:       []planmodifier.Map{keepEquivalentAcceleratorLabels{}},
-			Description:         "Required labels that must be present on the node for scheduling purposes. Only 'ray.io/accelerator-type' and 'ray.io/tpu-topology' are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See the Accelerators and GPUs section of the compute config guide.",
 			MarkdownDescription: "Required labels that must be present on the node for scheduling purposes. Only `ray.io/accelerator-type` and `ray.io/tpu-topology` are supported; any other key is rejected. An accelerator type and a GPU or TPU count require each other. See [Accelerators and GPUs](../guides/compute-config.md#accelerators-and-gpus).",
 		},
 		"advanced_instance_config": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
 			Optional:            true,
-			Description:         "Advanced instance configurations that will be passed through to the cloud provider as a JSON string. Use jsonencode() for HCL objects. Unlike the top-level advanced_instance_config, this can't be a native/dynamic value: it's also used inside the worker_nodes list, and Terraform doesn't support a dynamic type nested inside a list.",
-			MarkdownDescription: "Advanced instance configurations that will be passed through to the cloud provider as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `advanced_instance_config`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.",
+			MarkdownDescription: "Advanced instance configurations passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
 		},
 		"flags": schema.StringAttribute{
 			CustomType:          jsontypes.NormalizedType{},
 			Optional:            true,
-			Description:         "Node-level flags specifying advanced or experimental options as a JSON string. Use jsonencode() for HCL objects. Unlike the top-level flags, this can't be a native/dynamic value: it's also used inside the worker_nodes list, and Terraform doesn't support a dynamic type nested inside a list.",
-			MarkdownDescription: "Node-level flags specifying advanced or experimental options as a JSON string. Use `jsonencode()` for HCL objects. Unlike the top-level `flags`, this can't be a native/dynamic value: it's also used inside the `worker_nodes` list, and Terraform doesn't support a dynamic type nested inside a list.",
+			MarkdownDescription: "Node-level flags specifying advanced or experimental options, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
 		},
 		"cloud_deployment": schema.SingleNestedAttribute{
 			Optional:            true,
-			Description:         "Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment.",
 			MarkdownDescription: "Cloud deployment selectors for this node; one or more selectors may be passed to target a specific deployment.",
 			Attributes: map[string]schema.Attribute{
 				"provider": schema.StringAttribute{
 					Optional:            true,
-					Description:         "Cloud provider name, e.g., aws or gcp.",
 					MarkdownDescription: "Cloud provider name, e.g., `aws` or `gcp`.",
 				},
 				"region": schema.StringAttribute{
 					Optional:            true,
-					Description:         "Cloud provider region, e.g., us-west-2.",
 					MarkdownDescription: "Cloud provider region, e.g., `us-west-2`.",
 				},
 				"machine_pool": schema.StringAttribute{
 					Optional:            true,
-					Description:         "Machine pool name.",
 					MarkdownDescription: "Machine pool name.",
 				},
 				"id": schema.StringAttribute{
 					Optional:            true,
-					Description:         "The target cloud resource's ID. Unlike the top-level cloud_resource attribute (which takes a name), this is matched by ID.",
 					MarkdownDescription: "The target cloud resource's ID. Unlike the top-level `cloud_resource` attribute (which takes a name), this is matched by ID.",
 				},
 			},
@@ -570,7 +519,6 @@ func workerNodeConfigAttributes() map[string]schema.Attribute {
 	attrs["name"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
-		Description:         "Unique name of this worker group. Defaults to the worker's instance_type when not set.",
 		MarkdownDescription: "Unique name of this worker group. Defaults to the worker's `instance_type` when not set.",
 		PlanModifiers: []planmodifier.String{
 			// Reuses the prior name only for the same worker group at this
@@ -583,21 +531,18 @@ func workerNodeConfigAttributes() map[string]schema.Attribute {
 		Optional:            true,
 		Computed:            true,
 		Default:             int64default.StaticInt64(0),
-		Description:         "Minimum number of nodes of this type that will be kept running in the cluster.",
 		MarkdownDescription: "Minimum number of nodes of this type that will be kept running in the cluster.",
 	}
 	attrs["max_nodes"] = schema.Int64Attribute{
 		Optional:            true,
 		Computed:            true,
 		Default:             int64default.StaticInt64(10),
-		Description:         "Maximum number of nodes of this type that can be running in the cluster.",
 		MarkdownDescription: "Maximum number of nodes of this type that can be running in the cluster.",
 	}
 	attrs["market_type"] = schema.StringAttribute{
 		Optional:            true,
 		Computed:            true,
 		Default:             stringdefault.StaticString("ON_DEMAND"),
-		Description:         "The type of instances to use: ON_DEMAND (standard pricing), SPOT (discounted, interruptible), or PREFER_SPOT (prefer spot with on-demand fallback).",
 		MarkdownDescription: "The type of instances to use: `ON_DEMAND` (standard pricing), `SPOT` (discounted, interruptible), or `PREFER_SPOT` (prefer spot with on-demand fallback).",
 		// The wire has no market_type field, only the use_spot/fallback_to_ondemand
 		// pair workerNodeConfigToAPI derives from these three values. Anything else

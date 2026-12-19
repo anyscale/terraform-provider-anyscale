@@ -14,6 +14,9 @@
 # the scripts/court-*.sh launchers are skipped: they name the agents on purpose.
 set -euo pipefail
 
+# shellcheck disable=SC1091  # scanned sibling lib, not an external input
+. "$(dirname "$0")/lib/scan.sh"
+
 p="tfp"
 roles="architect|forge|assayer|scribe|shipwright|hand|crossreview"
 # Names such as tfp-<role>, and crystl/<shard> branch names (but not the
@@ -27,40 +30,24 @@ skip() {
   return 1
 }
 
-status=0
-# scan LABEL FILE: grep exit 0 is a hit, 1 is no match, anything else (missing
-# or unreadable file, bad pattern) is an error and fails the check.
-scan() {
-  local rc=0 hits
-  hits=$(grep -nE "$pattern" "$2") || rc=$?
-  if ((rc == 0)); then
-    printf '%s\n' "$hits" | sed "s|^|$1:|"
-    status=1
-  elif ((rc != 1)); then
-    echo "agent-names: cannot scan $2 (grep exit $rc)" >&2
-    status=2
-  fi
-}
+scan_init agent-names "remove agent/shard names (keep the reasoning, drop the attribution)."
 
 case "${1:-}" in
   --msg)
     # Every line is scanned, comment lines included: `git commit -m` keeps
     # lines starting with # (cleanup defaults to whitespace there).
     [[ $# -eq 2 ]] || { echo "usage: --msg FILE" >&2; exit 2; }
-    scan "commit message" "$2"
+    scan "$pattern" "commit message" "$2"
     ;;
   --stdin)
-    scan "commit messages" /dev/stdin
+    scan "$pattern" "commit messages" /dev/stdin
     ;;
   *)
     for f in "$@"; do
       skip "$f" && continue
-      scan "$f" "$f"
+      scan "$pattern" "$f" "$f"
     done
     ;;
 esac
 
-if ((status == 1)); then
-  echo "agent-names: remove agent/shard names (keep the reasoning, drop the attribution)." >&2
-fi
-exit "$status"
+scan_done

@@ -80,7 +80,7 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 			},
 			"profile": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. A profile supplies both the token and the API host, so a host setting (`api_url` or an `ANYSCALE_*` variable) that disagrees with it is an error. Falls back to the `ANYSCALE_PROFILE` environment variable; an empty value counts as unset. Cannot be combined with `token` or `ANYSCALE_CLI_TOKEN`. Must be known at plan time.",
+				MarkdownDescription: "The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. When unset, the provider uses `ANYSCALE_PROFILE`; an empty value counts as unset. Must be known at plan time. See [Authentication](#authentication) for conflicts with other settings.",
 			},
 		},
 	}
