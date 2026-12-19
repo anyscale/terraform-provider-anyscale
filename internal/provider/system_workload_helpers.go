@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -215,13 +214,9 @@ func findSystemWorkloadCluster(ctx context.Context, client *Client, cloudID stri
 
 	candidates, err := PaginatedRequest[DecoratedSessionResult](
 		ctx, client, "/api/v2/decorated_sessions/", queryParams,
-		func(body []byte) ([]DecoratedSessionResult, *string, error) {
-			var resp DecoratedSessionsListResponse
-			if err := json.Unmarshal(body, &resp); err != nil {
-				return nil, nil, err
-			}
-			return resp.Results, resp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("", func(resp DecoratedSessionsListResponse) ([]DecoratedSessionResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to search for existing system cluster session: %w", err)

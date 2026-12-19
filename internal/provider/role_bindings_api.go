@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -67,7 +66,6 @@ type roleBindingSummaryListResponse struct {
 	Results  []roleBindingSummary `json:"results"`
 	Metadata pagedListMetadata    `json:"metadata"`
 }
-
 type createRoleBindingRequest struct {
 	PrincipalType string `json:"principal_type"`
 	PrincipalID   string `json:"principal_id"`
@@ -266,13 +264,9 @@ func listRoleBindingsForPrincipal(ctx context.Context, client *Client, resourceT
 		url.PathEscape(resourceType), url.PathEscape(resourceID), url.PathEscape(principalType), url.PathEscape(principalID))
 	return PaginatedRequest(
 		ctx, client, path, url.Values{"count": []string{"50"}},
-		func(body []byte) ([]roleBindingSummary, *string, error) {
-			var listResp roleBindingSummaryListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("error parsing response", func(resp roleBindingSummaryListResponse) ([]roleBindingSummary, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -329,13 +323,9 @@ func listRolesByName(ctx context.Context, client *Client, name string) ([]roleRe
 	}
 	return PaginatedRequest(
 		ctx, client, rolesBasePath+"/", params,
-		func(body []byte) ([]roleResult, *string, error) {
-			var listResp roleListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("error parsing response", func(resp roleListResponse) ([]roleResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 

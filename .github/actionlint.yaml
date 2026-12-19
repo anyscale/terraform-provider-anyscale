@@ -1,0 +1,8 @@
+# actionlint 1.7.12 (the latest release) does not know GitHub's $/ self-repository
+# prefix for same-repository actions yet (rhysd/actionlint#711, #732, #780 are
+# open). Ignore only that one message for this one action; any other invalid
+# `uses:` line is still reported.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/setup-toolchain" in invalid format because ref is missing'

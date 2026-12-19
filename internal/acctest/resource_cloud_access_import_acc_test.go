@@ -411,8 +411,8 @@ func (s *mockCloudAccessServer) handleBootstrapMembership(w http.ResponseWriter,
 
 // handleRolesRead backs GET /api/v2/clouds/{cloud_id}/collaborators/roles,
 // the granular per-user role read listCloudAccessMembers joins onto the
-// search results. Real shape: cloudUserRolesListResponse
-// ({results: [{user_id, base_roles, deny_roles}], metadata}).
+// search results. Real shape:
+// {results: [{user_id, base_roles, deny_roles}], metadata}.
 func (s *mockCloudAccessServer) handleRolesRead(w http.ResponseWriter) {
 	results := make([]map[string]any, 0, len(s.members))
 	for _, m := range s.members {
