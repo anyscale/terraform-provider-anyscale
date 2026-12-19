@@ -320,10 +320,12 @@ func dataSourceAdditionalResourceAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "Whether instances launched on this entry's cloud resource can run across multiple zones.",
 		},
 		"advanced_instance_config": schema.StringAttribute{
+			CustomType:          jsontypes.NormalizedType{},
 			Computed:            true,
 			MarkdownDescription: "Advanced instance configurations for this entry, as a JSON string.",
 		},
 		"flags": schema.StringAttribute{
+			CustomType:          jsontypes.NormalizedType{},
 			Computed:            true,
 			MarkdownDescription: "Advanced cluster-level flags for this entry, as a JSON string.",
 		},

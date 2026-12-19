@@ -207,8 +207,8 @@ func additionalEntry(t *testing.T, head *NodeConfigModel, workers ...WorkerNodeC
 		MinResources:           types.MapNull(types.Float64Type),
 		MaxResources:           types.MapNull(types.Float64Type),
 		EnableCrossZoneScaling: types.BoolNull(),
-		AdvancedInstanceConfig: types.StringNull(),
-		Flags:                  types.StringNull(),
+		AdvancedInstanceConfig: jsontypes.NewNormalizedNull(),
+		Flags:                  jsontypes.NewNormalizedNull(),
 		AutoSelectWorkerConfig: types.BoolNull(),
 		HeadNode:               types.ObjectNull(nodeConfigAttrTypes()),
 		WorkerNodes:            types.ListNull(types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}),
@@ -688,6 +688,8 @@ func zeroOf(typ attr.Type) attr.Value {
 		return types.ListNull(typ.ElemType)
 	case basetypes.BoolType:
 		return types.BoolNull()
+	case jsontypes.NormalizedType:
+		return jsontypes.NewNormalizedNull()
 	default:
 		return types.StringNull()
 	}

@@ -81,16 +81,16 @@ type ComputeConfigResourceModel struct {
 // entry has its OWN head_node/worker_nodes, which is where NodeConfigModel
 // actually applies).
 type AdditionalResourceModel struct {
-	CloudResource          types.String `tfsdk:"cloud_resource"`
-	Zones                  types.List   `tfsdk:"zones"`
-	MinResources           types.Map    `tfsdk:"min_resources"`
-	MaxResources           types.Map    `tfsdk:"max_resources"`
-	EnableCrossZoneScaling types.Bool   `tfsdk:"enable_cross_zone_scaling"`
-	AdvancedInstanceConfig types.String `tfsdk:"advanced_instance_config"` // JSON string, not Dynamic (nested in a list)
-	Flags                  types.String `tfsdk:"flags"`                    // JSON string, not Dynamic (nested in a list)
-	AutoSelectWorkerConfig types.Bool   `tfsdk:"auto_select_worker_config"`
-	HeadNode               types.Object `tfsdk:"head_node"`    // Single NodeConfigModel
-	WorkerNodes            types.List   `tfsdk:"worker_nodes"` // List of WorkerNodeConfigModel
+	CloudResource          types.String         `tfsdk:"cloud_resource"`
+	Zones                  types.List           `tfsdk:"zones"`
+	MinResources           types.Map            `tfsdk:"min_resources"`
+	MaxResources           types.Map            `tfsdk:"max_resources"`
+	EnableCrossZoneScaling types.Bool           `tfsdk:"enable_cross_zone_scaling"`
+	AdvancedInstanceConfig jsontypes.Normalized `tfsdk:"advanced_instance_config"` // JSON string, compared semantically (nested in a list)
+	Flags                  jsontypes.Normalized `tfsdk:"flags"`                    // JSON string, compared semantically (nested in a list)
+	AutoSelectWorkerConfig types.Bool           `tfsdk:"auto_select_worker_config"`
+	HeadNode               types.Object         `tfsdk:"head_node"`    // Single NodeConfigModel
+	WorkerNodes            types.List           `tfsdk:"worker_nodes"` // List of WorkerNodeConfigModel
 }
 
 // NodeConfigModel describes a node configuration.
@@ -384,11 +384,17 @@ func additionalResourceAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "Allow instances launched on this entry's cloud resource to run across multiple zones. Defaults to `false`.",
 		},
 		"advanced_instance_config": schema.StringAttribute{
+			CustomType:          jsontypes.NormalizedType{},
 			Optional:            true,
+			Validators:          []validator.String{jsonObjectValidator{}},
+			PlanModifiers:       []planmodifier.String{normalizedJSONSemanticEqualPlanModifier{}},
 			MarkdownDescription: "Advanced instance configurations for this entry, passed through to the cloud provider, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
 		},
 		"flags": schema.StringAttribute{
+			CustomType:          jsontypes.NormalizedType{},
 			Optional:            true,
+			Validators:          []validator.String{jsonObjectValidator{}},
+			PlanModifiers:       []planmodifier.String{normalizedJSONSemanticEqualPlanModifier{}},
 			MarkdownDescription: "Advanced cluster-level flags for this entry, as a JSON string. An HCL object is not accepted here; use `jsonencode()`. See [Flags and `advanced_instance_config`](../guides/compute-config.md#flags-and-advanced_instance_config-write-only-at-the-top-level-masked-per-node).",
 		},
 		"auto_select_worker_config": schema.BoolAttribute{
@@ -2735,8 +2741,8 @@ func additionalResourceAttrTypes() map[string]attr.Type {
 		"min_resources":             types.MapType{ElemType: types.Float64Type},
 		"max_resources":             types.MapType{ElemType: types.Float64Type},
 		"enable_cross_zone_scaling": types.BoolType,
-		"advanced_instance_config":  types.StringType,
-		"flags":                     types.StringType,
+		"advanced_instance_config":  jsontypes.NormalizedType{},
+		"flags":                     jsontypes.NormalizedType{},
 		"auto_select_worker_config": types.BoolType,
 		"head_node":                 types.ObjectType{AttrTypes: nodeConfigAttrTypes()},
 		"worker_nodes":              types.ListType{ElemType: types.ObjectType{AttrTypes: workerNodeConfigAttrTypes()}},

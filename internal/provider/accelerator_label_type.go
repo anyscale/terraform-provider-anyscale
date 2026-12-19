@@ -239,9 +239,10 @@ func (r *ComputeConfigResource) ModifyPlan(ctx context.Context, req resource.Mod
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.Plan.Raw.Equal(req.State.Raw) {
 		return
 	}
-	// Act only when some node's required_labels is a respelling of the stored set; any other
-	// plan keeps its unknown computed attributes.
-	if !respelledRequiredLabels(ctx, req.Config, req.State) {
+	// Act only when some node's required_labels is a respelling of the stored set, or an
+	// additional_resources entry's flags/advanced_instance_config is the same JSON spelled
+	// differently; any other plan keeps its unknown computed attributes.
+	if !respelledRequiredLabels(ctx, req.Config, req.State) && !additionalEntryJSONRespelled(ctx, req.Config, req.State) {
 		return
 	}
 	var planAttrs, state, cfg map[string]tftypes.Value

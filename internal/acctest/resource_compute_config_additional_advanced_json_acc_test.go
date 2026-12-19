@@ -1,18 +1,13 @@
 package acctest
 
-// additional_resources[].advanced_instance_config and .flags are plain strings
-// nested in a list, so they have no schema-level JSON validation.
+// additional_resources[].advanced_instance_config and .flags are JSON strings
+// compared semantically (jsontypes.Normalized) and must decode to a JSON
+// object. Malformed JSON and non-object JSON (arrays, strings, numbers,
+// booleans, null) are rejected at plan time.
 //
-// advanced_instance_config was silently dropped from the request when it was
-// not a JSON object (the unmarshal error was ignored) and when it was an empty
-// string (skipped by an explicit empty-string check); because the field is
-// write-only state kept the configuration, so every later plan looked clean.
-//
-// flags already failed on malformed or non-object JSON, but an empty string
-// was skipped and a JSON null unmarshals to a nil map: it was silently omitted,
-// or panicked when enable_cross_zone_scaling wrote to the nil map.
-//
-// Both fields must fail the apply with a parse error naming the field instead.
+// Before this, advanced_instance_config was silently dropped when it was not
+// a JSON object or was an empty string, and flags = "null" was silently
+// omitted or panicked when enable_cross_zone_scaling wrote to the nil map.
 
 import (
 	"fmt"
@@ -57,7 +52,8 @@ func TestAccComputeConfigResource_AdditionalAdvancedInstanceConfigNotObjectRejec
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
 			Config:      additionalResourceEntryConfig(server.URL, "cc-addl-advanced-json", `      advanced_instance_config = "[1, 2]"`),
-			ExpectError: regexp.MustCompile(`failed to parse additional_resources advanced_instance_config JSON`),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(`Expected a JSON Object`),
 		}},
 	})
 }
@@ -74,22 +70,32 @@ func TestAccComputeConfigResource_AdditionalEntryEmptyOrNullJSONRejected_MockSer
 		{
 			name:    "advanced_instance_config empty string",
 			attrs:   `      advanced_instance_config = ""`,
-			wantErr: `failed to parse additional_resources advanced_instance_config JSON`,
+			wantErr: `Invalid JSON String Value`,
 		},
 		{
 			name:    "advanced_instance_config JSON null",
 			attrs:   `      advanced_instance_config = "null"`,
-			wantErr: `failed to parse additional_resources advanced_instance_config JSON: expected\s+a JSON object`,
+			wantErr: `Expected a JSON Object`,
 		},
 		{
 			name:    "flags empty string",
 			attrs:   `      flags = ""`,
-			wantErr: `failed to parse additional_resources flags JSON`,
+			wantErr: `Invalid JSON String Value`,
+		},
+		{
+			name:    "advanced_instance_config malformed JSON",
+			attrs:   `      advanced_instance_config = "not json"`,
+			wantErr: `Invalid JSON String Value`,
+		},
+		{
+			name:    "flags malformed JSON",
+			attrs:   `      flags = "not json"`,
+			wantErr: `Invalid JSON String Value`,
 		},
 		{
 			name:    "flags JSON null with cross-zone scaling",
 			attrs:   "      flags = \"null\"\n      enable_cross_zone_scaling = true",
-			wantErr: `failed to parse additional_resources flags JSON: expected\s+a JSON object`,
+			wantErr: `Expected a JSON Object`,
 		},
 	}
 	for _, tc := range cases {
@@ -99,6 +105,7 @@ func TestAccComputeConfigResource_AdditionalEntryEmptyOrNullJSONRejected_MockSer
 				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 				Steps: []resource.TestStep{{
 					Config:      additionalResourceEntryConfig(server.URL, "cc-addl-json", tc.attrs),
+					PlanOnly:    true,
 					ExpectError: regexp.MustCompile(tc.wantErr),
 				}},
 			})
