@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -104,13 +103,9 @@ func searchCloudCollaborators(ctx context.Context, client *Client, cloudID strin
 	return PaginatedRequestWithBody(
 		ctx, client, "POST", fmt.Sprintf("/api/v2/clouds/%s/collaborators/users/search", cloudID),
 		url.Values{"count": []string{"50"}}, []byte("{}"),
-		func(body []byte) ([]cloudCollaboratorSearchResult, *string, error) {
-			var page cloudCollaboratorSearchResponse
-			if err := json.Unmarshal(body, &page); err != nil {
-				return nil, nil, fmt.Errorf("failed to parse cloud collaborator search response: %w", err)
-			}
-			return page.Results, page.Metadata.NextPagingToken, nil
-		},
+		parseListPage("failed to parse cloud collaborator search response", func(resp cloudCollaboratorSearchResponse) ([]cloudCollaboratorSearchResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -118,13 +113,9 @@ func searchCloudCollaborators(ctx context.Context, client *Client, cloudID strin
 func listCloudRoles(ctx context.Context, client *Client, cloudID string) ([]cloudUserRolesResult, error) {
 	return PaginatedRequest(
 		ctx, client, fmt.Sprintf("/api/v2/clouds/%s/collaborators/roles", cloudID), url.Values{"count": []string{"50"}},
-		func(body []byte) ([]cloudUserRolesResult, *string, error) {
-			var listResp cloudUserRolesListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("failed to parse cloud roles response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("failed to parse cloud roles response", func(resp cloudUserRolesListResponse) ([]cloudUserRolesResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -239,13 +230,9 @@ func listProjectCollaborators(ctx context.Context, client *Client, projectID str
 	// next_paging_token, so a count would silently truncate the list.
 	return PaginatedRequest(
 		ctx, client, fmt.Sprintf("/api/v2/projects/%s/collaborators/users", projectID), nil,
-		func(body []byte) ([]ProjectCollaboratorResult, *string, error) {
-			var listResp ProjectCollaboratorListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("failed to parse project collaborators response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("failed to parse project collaborators response", func(resp ProjectCollaboratorListResponse) ([]ProjectCollaboratorResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 

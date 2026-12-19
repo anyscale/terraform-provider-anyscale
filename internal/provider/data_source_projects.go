@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"encoding/json"
 	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -217,12 +216,8 @@ func (d *ProjectsDataSource) fetchProjects(ctx context.Context, params url.Value
 // context.
 func listProjects(ctx context.Context, client *Client, params url.Values) ([]ProjectResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/projects/", params,
-		func(body []byte) ([]ProjectResult, *string, error) {
-			var listResp ProjectsListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, err
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("", func(resp ProjectsListResponse) ([]ProjectResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }

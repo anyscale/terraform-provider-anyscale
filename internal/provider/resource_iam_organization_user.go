@@ -1034,13 +1034,9 @@ func listAllOrganizationCollaborators(ctx context.Context, client *Client, extra
 
 	return PaginatedRequest(
 		ctx, client, "/api/v2/organization_collaborators/", params,
-		func(body []byte) ([]OrganizationCollaboratorResult, *string, error) {
-			var listResp OrganizationCollaboratorsListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("error parsing response", func(resp OrganizationCollaboratorsListResponse) ([]OrganizationCollaboratorResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -1092,13 +1088,9 @@ func findPendingOrganizationInvitation(ctx context.Context, client *Client, emai
 	invitations, err := PaginatedRequest(
 		ctx, client, "/api/v2/organization_invitations/",
 		url.Values{"count": []string{"50"}, "email": []string{email}},
-		func(body []byte) ([]OrganizationInvitationResult, *string, error) {
-			var listResp OrganizationInvitationsListResponse
-			if err := json.Unmarshal(body, &listResp); err != nil {
-				return nil, nil, fmt.Errorf("error parsing response: %w", err)
-			}
-			return listResp.Results, listResp.Metadata.NextPagingToken, nil
-		},
+		parseListPage("error parsing response", func(resp OrganizationInvitationsListResponse) ([]OrganizationInvitationResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 	if err != nil {
 		return nil, err

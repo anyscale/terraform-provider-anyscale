@@ -180,6 +180,26 @@ func isStatusExpected(statusCode int, expectedStatuses []int) bool {
 	return slices.Contains(expectedStatuses, statusCode)
 }
 
+// parseListPage returns a PaginatedRequest parse function that decodes body
+// into the endpoint's own response type and extracts its items and next paging
+// token through access. Decoding into the named type keeps every metadata field
+// type-checked and makes json errors name that type, exactly as each former
+// per-site closure did. wrap keeps each call site's error prefix; an empty wrap
+// returns the unmarshal error unwrapped.
+func parseListPage[T any, E any](wrap string, access func(E) ([]T, *string)) func(body []byte) ([]T, *string, error) {
+	return func(body []byte) ([]T, *string, error) {
+		var resp E
+		if err := json.Unmarshal(body, &resp); err != nil {
+			if wrap == "" {
+				return nil, nil, err
+			}
+			return nil, nil, fmt.Errorf("%s: %w", wrap, err)
+		}
+		items, next := access(resp)
+		return items, next, nil
+	}
+}
+
 // PaginatedRequest handles automatic pagination for list endpoints that use
 // the Anyscale API pagination pattern (next_paging_token).
 //
