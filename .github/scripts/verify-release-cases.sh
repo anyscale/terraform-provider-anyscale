@@ -28,12 +28,17 @@ REGISTRY_URL="https://registry.terraform.io/v1/providers"
 SUMS="terraform-provider-anyscale_${VERSION}_SHA256SUMS"
 SIG="${SUMS}.sig"
 
+# Release assets are under 10 MB; the Registry JSON is a few KB. 3 retries 5s
+# apart, a 10s connect timeout and a 120s cap per attempt keep a stalled
+# download from eating the job.
 fetch() {
-  curl -fsSL --retry 3 --retry-delay 2 -o "$2" "$1"
+  curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 \
+    --connect-timeout 10 --max-time 120 -o "$2" "$1"
 }
 
 registry_armor() {
-  curl -fsSL --retry 3 --retry-delay 2 "$1" | jq -er '.signing_keys.gpg_public_keys[].ascii_armor'
+  curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 \
+    --connect-timeout 10 --max-time 120 "$1" | jq -er '.signing_keys.gpg_public_keys[].ascii_armor'
 }
 
 # The pin, read once. The VALIDSIG fixtures below have to name it in both the

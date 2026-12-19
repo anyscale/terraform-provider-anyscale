@@ -193,7 +193,12 @@ jobs:
           VALE_SHA256: 2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252
         run: |
           set -euo pipefail
-          curl -fsSL -o "$RUNNER_TEMP/vale.tar.gz" \
+          # Bounded per attempt: 3 retries 5s apart, a 10s connect timeout and a
+          # 120s cap per attempt, so a stalled download cannot eat the job. The
+          # pinned SHA-256 check below is separate and is never retried.
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 10 --max-time 120 \
+            -o "$RUNNER_TEMP/vale.tar.gz" \
             "https://github.com/vale-cli/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
           echo "${VALE_SHA256}  $RUNNER_TEMP/vale.tar.gz" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/vale-bin"
