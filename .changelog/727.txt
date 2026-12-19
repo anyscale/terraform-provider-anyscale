@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: Six collection endpoints are now called at their canonical paths, which saves one round trip per call and per page. When `api_url` points at a reverse proxy that rewrites the `Host` header, these calls no longer fail with 401.
-```

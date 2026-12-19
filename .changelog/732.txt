@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: Reword the `api_url` description: the first non-empty of `api_url`, `ANYSCALE_API_URL`, `ANYSCALE_API_HOST` and `ANYSCALE_HOST` is used and must agree with a selected profile's host; otherwise the selected profile's host is used, otherwise the default console URL. An empty value counts as unset (no behavior change, docs only).
-```
