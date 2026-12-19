@@ -1034,7 +1034,9 @@ func listAllOrganizationCollaborators(ctx context.Context, client *Client, extra
 
 	return PaginatedRequest(
 		ctx, client, "/api/v2/organization_collaborators/", params,
-		parseListPage[OrganizationCollaboratorResult]("error parsing response"),
+		parseListPage("error parsing response", func(resp OrganizationCollaboratorsListResponse) ([]OrganizationCollaboratorResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -1086,7 +1088,9 @@ func findPendingOrganizationInvitation(ctx context.Context, client *Client, emai
 	invitations, err := PaginatedRequest(
 		ctx, client, "/api/v2/organization_invitations/",
 		url.Values{"count": []string{"50"}, "email": []string{email}},
-		parseListPage[OrganizationInvitationResult]("error parsing response"),
+		parseListPage("error parsing response", func(resp OrganizationInvitationsListResponse) ([]OrganizationInvitationResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 	if err != nil {
 		return nil, err

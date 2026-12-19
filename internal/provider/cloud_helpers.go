@@ -228,7 +228,9 @@ func validateSubnetIDsSupported(computeStack string, awsConfig *AWSConfigModel) 
 // context.
 func listAllClouds(ctx context.Context, client *Client, params url.Values) ([]CloudResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/clouds/", params,
-		parseListPage[CloudResult]("failed to parse clouds response"),
+		parseListPage("failed to parse clouds response", func(resp CloudsListResponse) ([]CloudResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 

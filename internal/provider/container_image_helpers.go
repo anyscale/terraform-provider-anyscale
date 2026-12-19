@@ -224,6 +224,8 @@ func fetchApplicationTemplate(ctx context.Context, client *Client, templateID st
 // context.
 func listApplicationTemplates(ctx context.Context, client *Client, params url.Values) ([]ApplicationTemplateResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/application_templates/", params,
-		parseListPage[ApplicationTemplateResult](""),
+		parseListPage("", func(resp ApplicationTemplatesListResponse) ([]ApplicationTemplateResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }

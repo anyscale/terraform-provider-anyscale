@@ -61,6 +61,12 @@ type userGroupResponse struct {
 	Result userGroupResult `json:"result"`
 }
 
+type userGroupListResponse struct {
+	Results  []userGroupResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
+}
 type userGroupMemberAPI struct {
 	UserID    string `json:"user_id"`
 	UserEmail string `json:"user_email"`
@@ -176,7 +182,9 @@ func addUserGroupUnmanageableError(diags *diag.Diagnostics, groupID string, writ
 func listUserGroups(ctx context.Context, client *Client) ([]userGroupResult, error) {
 	groups, err := PaginatedRequest(
 		ctx, client, userGroupsBasePath+"/", url.Values{"count": []string{"50"}},
-		parseListPage[userGroupResult]("error parsing response"),
+		parseListPage("error parsing response", func(resp userGroupListResponse) ([]userGroupResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 	if err != nil {
 		return nil, err

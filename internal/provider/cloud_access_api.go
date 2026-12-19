@@ -46,6 +46,13 @@ type cloudCollaboratorSearchResult struct {
 	} `json:"value"`
 }
 
+type cloudCollaboratorSearchResponse struct {
+	Results  []cloudCollaboratorSearchResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
+}
+
 // cloudUserRolesResult is one entry of GET /clouds/{cloud_id}/collaborators/roles.
 //
 // BaseRoles is a LIST even though this provider only ever writes exactly one.
@@ -55,6 +62,13 @@ type cloudUserRolesResult struct {
 	UserID    string   `json:"user_id"`
 	BaseRoles []string `json:"base_roles"`
 	DenyRoles []string `json:"deny_roles"`
+}
+
+type cloudUserRolesListResponse struct {
+	Results  []cloudUserRolesResult `json:"results"`
+	Metadata struct {
+		NextPagingToken *string `json:"next_paging_token"`
+	} `json:"metadata"`
 }
 
 // cloudAccessRemoteMember is one member of a cloud as the API reports them, after the
@@ -89,7 +103,9 @@ func searchCloudCollaborators(ctx context.Context, client *Client, cloudID strin
 	return PaginatedRequestWithBody(
 		ctx, client, "POST", fmt.Sprintf("/api/v2/clouds/%s/collaborators/users/search", cloudID),
 		url.Values{"count": []string{"50"}}, []byte("{}"),
-		parseListPage[cloudCollaboratorSearchResult]("failed to parse cloud collaborator search response"),
+		parseListPage("failed to parse cloud collaborator search response", func(resp cloudCollaboratorSearchResponse) ([]cloudCollaboratorSearchResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -97,7 +113,9 @@ func searchCloudCollaborators(ctx context.Context, client *Client, cloudID strin
 func listCloudRoles(ctx context.Context, client *Client, cloudID string) ([]cloudUserRolesResult, error) {
 	return PaginatedRequest(
 		ctx, client, fmt.Sprintf("/api/v2/clouds/%s/collaborators/roles", cloudID), url.Values{"count": []string{"50"}},
-		parseListPage[cloudUserRolesResult]("failed to parse cloud roles response"),
+		parseListPage("failed to parse cloud roles response", func(resp cloudUserRolesListResponse) ([]cloudUserRolesResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 
@@ -212,7 +230,9 @@ func listProjectCollaborators(ctx context.Context, client *Client, projectID str
 	// next_paging_token, so a count would silently truncate the list.
 	return PaginatedRequest(
 		ctx, client, fmt.Sprintf("/api/v2/projects/%s/collaborators/users", projectID), nil,
-		parseListPage[ProjectCollaboratorResult]("failed to parse project collaborators response"),
+		parseListPage("failed to parse project collaborators response", func(resp ProjectCollaboratorListResponse) ([]ProjectCollaboratorResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
 

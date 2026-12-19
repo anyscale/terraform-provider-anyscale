@@ -214,7 +214,9 @@ func findSystemWorkloadCluster(ctx context.Context, client *Client, cloudID stri
 
 	candidates, err := PaginatedRequest[DecoratedSessionResult](
 		ctx, client, "/api/v2/decorated_sessions/", queryParams,
-		parseListPage[DecoratedSessionResult](""),
+		parseListPage("", func(resp DecoratedSessionsListResponse) ([]DecoratedSessionResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to search for existing system cluster session: %w", err)

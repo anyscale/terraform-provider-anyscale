@@ -356,6 +356,8 @@ func getServiceByID(ctx context.Context, client *Client, serviceID string) (*Ser
 // context.
 func listServices(ctx context.Context, client *Client, params url.Values) ([]ServiceResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/services-v2/", params,
-		parseListPage[ServiceResult](""),
+		parseListPage("", func(resp ServicesListResponse) ([]ServiceResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }

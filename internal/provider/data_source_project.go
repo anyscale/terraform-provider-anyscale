@@ -249,7 +249,9 @@ func (d *ProjectDataSource) getCollaborators(ctx context.Context, projectID stri
 	// next_paging_token, so a count would silently truncate the list.
 	results, err := PaginatedRequest(
 		ctx, d.client, fmt.Sprintf("/api/v2/projects/%s/collaborators/users", projectID), nil,
-		parseListPage[ProjectCollaboratorResult]("failed to unmarshal collaborators response"),
+		parseListPage("failed to unmarshal collaborators response", func(resp ProjectCollaboratorListResponse) ([]ProjectCollaboratorResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get collaborators: %w", err)

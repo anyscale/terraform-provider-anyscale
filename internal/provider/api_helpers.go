@@ -180,29 +180,23 @@ func isStatusExpected(statusCode int, expectedStatuses []int) bool {
 	return slices.Contains(expectedStatuses, statusCode)
 }
 
-// listPage is the paginated envelope shared by the list endpoints: a results
-// array and a metadata block carrying next_paging_token. Other metadata fields
-// (such as total) are ignored by the parse function.
-type listPage[T any] struct {
-	Results  []T `json:"results"`
-	Metadata struct {
-		NextPagingToken *string `json:"next_paging_token"`
-	} `json:"metadata"`
-}
-
-// parseListPage returns a PaginatedRequest parse function that decodes a body
-// shaped like listPage[T]. wrap keeps each call site's error prefix; an empty
-// wrap returns the unmarshal error unwrapped.
-func parseListPage[T any](wrap string) func(body []byte) ([]T, *string, error) {
+// parseListPage returns a PaginatedRequest parse function that decodes body
+// into the endpoint's own response type and extracts its items and next paging
+// token through access. Decoding into the named type keeps every metadata field
+// type-checked and makes json errors name that type, exactly as each former
+// per-site closure did. wrap keeps each call site's error prefix; an empty wrap
+// returns the unmarshal error unwrapped.
+func parseListPage[T any, E any](wrap string, access func(E) ([]T, *string)) func(body []byte) ([]T, *string, error) {
 	return func(body []byte) ([]T, *string, error) {
-		var page listPage[T]
-		if err := json.Unmarshal(body, &page); err != nil {
+		var resp E
+		if err := json.Unmarshal(body, &resp); err != nil {
 			if wrap == "" {
 				return nil, nil, err
 			}
 			return nil, nil, fmt.Errorf("%s: %w", wrap, err)
 		}
-		return page.Results, page.Metadata.NextPagingToken, nil
+		items, next := access(resp)
+		return items, next, nil
 	}
 }
 

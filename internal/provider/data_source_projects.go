@@ -216,6 +216,8 @@ func (d *ProjectsDataSource) fetchProjects(ctx context.Context, params url.Value
 // context.
 func listProjects(ctx context.Context, client *Client, params url.Values) ([]ProjectResult, error) {
 	return PaginatedRequest(ctx, client, "/api/v2/projects/", params,
-		parseListPage[ProjectResult](""),
+		parseListPage("", func(resp ProjectsListResponse) ([]ProjectResult, *string) {
+			return resp.Results, resp.Metadata.NextPagingToken
+		}),
 	)
 }
