@@ -25,6 +25,8 @@ type writeRetryPolicy struct {
 	retryable func(error) bool
 	// warnMessage is logged before each retry.
 	warnMessage string
+	// warnFields, when set, adds fields to the warning logged before each retry.
+	warnFields func(error) map[string]any
 }
 
 // doWriteWithRetry sends one request through DoRequestRaw, retrying failures
@@ -55,9 +57,15 @@ func doWriteWithRetry(
 			return lastResp, lastErr
 		}
 
-		tflog.Warn(ctx, policy.warnMessage, map[string]any{
+		fields := map[string]any{
 			"method": method, "path": path, "attempt": attempt, "backoff": backoff.String(),
-		})
+		}
+		if policy.warnFields != nil {
+			for k, v := range policy.warnFields(lastErr) {
+				fields[k] = v
+			}
+		}
+		tflog.Warn(ctx, policy.warnMessage, fields)
 		select {
 		case <-ctx.Done():
 			// Named explicitly rather than returning lastErr bare: this is the
