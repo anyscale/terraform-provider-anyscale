@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.49.0] - 2026-12-19
+
+### Added
+
+- provider: Requests to the Anyscale API now send a `User-Agent` naming the provider, plugin framework and Terraform versions, for example `terraform-provider-anyscale/0.49.0 (terraform-plugin-framework/1.19.0; terraform/1.17.3)`. The provider's own part carries versions only. Set `TF_APPEND_USER_AGENT` to append up to 256 bytes of your own text; it is sent with every request and may be recorded in Anyscale's logs, so use a non-sensitive label only.
+
+### Changed
+
+- provider: The RBAC guide now opens with a start-here roadmap and the role, principal, scope and binding model, adds six runnable access-pattern examples under examples/guides/rbac-access-patterns, and adds a section for organizations moving from the collaborator permission model.
+- provider: Trim the compute config `flags`, `advanced_instance_config` and `memory` descriptions and link the guide from the nested flags fields; share one `service_observability_urls` text across the service resource and data sources, and shorten the provider `profile` description.
+- provider: Add the runtime environment packages guide to the Guides list on the provider index page.
+- provider: Six collection endpoints are now called at their canonical paths, which saves one round trip per call and per page. When `api_url` points at a reverse proxy that rewrites the `Host` header, these calls no longer fail with 401.
+- provider: Reword the `api_url` description: the first non-empty of `api_url`, `ANYSCALE_API_URL`, `ANYSCALE_API_HOST` and `ANYSCALE_HOST` is used and must agree with a selected profile's host; otherwise the selected profile's host is used, otherwise the default console URL. An empty value counts as unset (no behavior change, docs only).
+- provider: Point the `additional_resources` node attribute descriptions on the `anyscale_compute_config` resource and data source at the top-level `head_node` and `worker_nodes` schema instead of repeating the text.
+- resource/anyscale_compute_config: `additional_resources[].flags` and `additional_resources[].advanced_instance_config` are compared as JSON, so a differently formatted but equivalent JSON string plans no change (including after import), and malformed, empty or non-object JSON is rejected at plan time.
+
+### Fixed
+
+- resource/anyscale_compute_config: Fail the apply with a parse error when `additional_resources[].advanced_instance_config` is empty or not a JSON object (previously dropped silently), and when `additional_resources[].flags` is an empty string (previously dropped) or JSON `null` (previously dropped, or crashed when `enable_cross_zone_scaling` was set); other malformed `flags` JSON already failed.
+- resource/anyscale_compute_config: Creating or updating a compute config that names a warm pool created in the same apply no longer intermittently fails while the pool becomes available; the request retries briefly.
+
 ## [0.48.1] - 2026-12-18
 
 ### Changed
@@ -1665,7 +1686,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.48.1...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.49.0
 [0.48.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.1
 [0.48.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.0
 [0.47.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.47.1
