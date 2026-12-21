@@ -324,6 +324,21 @@ label on every PR. Full policy and fragment format:
   need a fragment; it folds into the next version bump at release time.
 - Unsure? Add a fragment — that's the safe default.
 
+### Release sign-off
+
+Merging the changelog-finalization PR for version X (`chore: finalize CHANGELOG.md for vX`,
+opened by `make changelog-release`) is the maintainer's sign-off to tag exactly vX and to open
+the follow-up `latestReleasedProviderVersion` bump PR. No separate "tag X" confirmation is
+needed. The release officer then runs `make tag VERSION=X` when all of these hold:
+
+- the maintainer merged that PR, and its title names exactly X — show
+  `gh pr view <n> --json mergedBy,state,title` in the session just before running `make tag`;
+- main CI is completed and green on that merge commit, and `release-acctest-gate.sh` passes;
+- `make tag` runs at the origin/main tip (it refuses otherwise).
+
+This covers that one version only. A different version, a retag, a prerelease, or editing or
+deleting a published release still needs the maintainer's direct message.
+
 ### Deprecation / migration guides
 
 When a change deprecates or removes a user-facing attribute, resource, or data source, decide
