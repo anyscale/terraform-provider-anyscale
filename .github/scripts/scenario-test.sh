@@ -69,8 +69,9 @@ if [ -z "${ANYSCALE_CLI_TOKEN:-}" ] &&
   { [ -n "${ANYSCALE_PROFILE:-}" ] || [ -e "$HOME/.anyscale/config.yaml" ]; }; then
   echo "scenario-test.sh: refusing to run without ANYSCALE_CLI_TOKEN." >&2
   echo "  ANYSCALE_PROFILE is set or $HOME/.anyscale/config.yaml exists, so the provider could authenticate with a different organization than this script's cloud checks." >&2
-  echo "  Export ANYSCALE_CLI_TOKEN with the test organization's token, or run with ANYSCALE_PROFILE unset and no ~/.anyscale/config.yaml." >&2
-  exit 1
+  echo "  Unset ANYSCALE_PROFILE and export ANYSCALE_CLI_TOKEN with the test organization's token." >&2
+  echo "  Or unset ANYSCALE_PROFILE and remove ~/.anyscale/config.yaml to use ~/.anyscale/credentials.json for both." >&2
+  exit 2
 fi
 
 mkdir -p "$(dirname "$state")"
