@@ -642,11 +642,34 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			wantErr: []string{"does not read profile pins yet"},
 		},
 		{
-			name: "an .anyscale folder owned by another user is skipped and the walk continues",
+			name: "an .anyscale folder owned by another user with a visible pin is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				ancestorPin(t, root)
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+"\n")
+				foreignFolder := filepath.Join(work, ".anyscale")
+				foreignPin := filepath.Join(foreignFolder, "profile")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignFolder {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, foreignPin, nil
+			},
+			wantErr:    []string{"owned by another user", "Change its owner"},
+			notWantErr: []string{pinToken},
+		},
+		{
+			name: "an .anyscale folder owned by another user with no pin is skipped and the walk continues",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
 				work := mkWork(t, root)
-				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+"\n")
+				if err := os.MkdirAll(filepath.Join(work, ".anyscale"), 0o700); err != nil {
+					t.Fatal(err)
+				}
 				foreignFolder := filepath.Join(work, ".anyscale")
 				orig := pinOwnedByUser
 				t.Cleanup(func() { pinOwnedByUser = orig })
@@ -658,13 +681,38 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				}
 				return work, pin, nil
 			},
-			wantErr:    []string{"does not read profile pins yet"},
-			notWantErr: []string{pinToken},
+			wantErr: []string{"does not read profile pins yet"},
 		},
 		{
-			name: "a pin owned by another user is skipped and the walk continues",
+			name: "an .anyscale folder owned by another user that cannot be searched is skipped and the walk continues",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				foreignFolder := filepath.Join(work, ".anyscale")
+				if err := os.MkdirAll(foreignFolder, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(foreignFolder, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(foreignFolder, 0o700) })
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignFolder {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pin, nil
+			},
+			wantErr:               []string{"does not read profile pins yet"},
+			needsPermissionDenial: true,
+		},
+		{
+			name: "a pin owned by another user is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				ancestorPin(t, root)
 				work := mkWork(t, root)
 				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+"\n")
 				foreignPin := filepath.Join(work, ".anyscale", "profile")
@@ -676,18 +724,37 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 					}
 					return orig(path, info)
 				}
-				return work, pin, nil
+				return work, foreignPin, nil
 			},
-			wantErr:    []string{"does not read profile pins yet"},
+			wantErr:    []string{"owned by another user", "Change its owner"},
+			notWantErr: []string{pinToken, "does not read profile pins yet"},
+		},
+		{
+			name: "a pin owned by another user with no other pin above it is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+"\n")
+				foreignPin := filepath.Join(work, ".anyscale", "profile")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignPin {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, foreignPin, nil
+			},
+			wantErr:    []string{"owned by another user", "Change its owner"},
 			notWantErr: []string{pinToken},
 		},
 		{
-			name: "a symlinked pin owned by another user is skipped and the walk continues",
+			name: "a symlinked pin owned by another user is an error",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
-				pin := ancestorPin(t, root)
+				ancestorPin(t, root)
 				work := mkWork(t, root)
 				target := filepath.Join(work, "pin-target")
-				if err := os.WriteFile(target, []byte("a\n"), 0o600); err != nil {
+				if err := os.WriteFile(target, []byte(pinToken+"\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.MkdirAll(filepath.Join(work, ".anyscale"), 0o700); err != nil {
@@ -705,9 +772,10 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 					}
 					return orig(path, info)
 				}
-				return work, pin, nil
+				return work, foreignPin, nil
 			},
-			wantErr:       []string{"does not read profile pins yet"},
+			wantErr:       []string{"owned by another user", "Change its owner"},
+			notWantErr:    []string{pinToken, "does not read profile pins yet", "is a symbolic link"},
 			needsSymlinks: true,
 		},
 	}
@@ -751,7 +819,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 					t.Errorf("error should mention %q, got: %s", want, err)
 				}
 			}
-			for _, unwanted := range append([]string{pinToken, defaultToken}, tc.notWantErr...) {
+			for _, unwanted := range append([]string{pinToken, defaultToken, "ANYSCALE_CLI_TOKEN"}, tc.notWantErr...) {
 				if strings.Contains(err.Error(), unwanted) {
 					t.Errorf("error must not echo %q, got: %s", unwanted, err)
 				}

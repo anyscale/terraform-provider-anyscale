@@ -657,9 +657,13 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 // there is none. $HOME itself is skipped, both as given and symlink-resolved,
 // as the CLI skips it. A pin the provider cannot accept is an error rather
 // than "no pin": treating it as absent would let the default profile silently
-// authenticate as a different identity. A pin or .anyscale folder owned by
-// another user is skipped, as the CLI skips it, so a shared parent directory
-// such as /tmp cannot break the run.
+// authenticate as a different identity. A pin owned by another user, or under
+// another user's .anyscale folder with a visible profile entry, is also an
+// error. The CLI skips those; this provider errors on purpose, because
+// skipping could silently select another organization, and an error can be
+// relaxed later. A missing folder, a non-directory, and another user's folder
+// with no visible profile entry or that cannot be searched are skipped, so a
+// shared parent such as /tmp cannot break the run.
 func findProfilePin() (string, error) {
 	// syscall.Getwd ignores $PWD, as the CLI's os.getcwd does; os.Getwd would
 	// follow a shell alias instead of the physical directory.
@@ -701,11 +705,15 @@ func findProfilePin() (string, error) {
 // name after an optional leading UTF-8 byte order mark.
 //
 // It returns false, nil when there is no pin at path, or when the .anyscale
-// folder or the pin is owned by another user, which the CLI skips. Any other
-// unusable pin is an error rather than "no pin": treating it as absent would
-// let the default profile silently authenticate as a different identity. An
-// error names the path, the problem and the fix, and never repeats the file's
-// content, which may be a pasted token.
+// folder belongs to another user and has no visible profile entry or cannot
+// be searched. A pin owned by another user, or under another user's .anyscale
+// folder with a visible profile entry, is an error and is never opened or
+// followed. The CLI skips those; this provider errors on purpose because
+// skipping could silently select another organization, and an error can be
+// relaxed later. Any other unusable pin is an error rather than "no pin":
+// treating it as absent would let the default profile silently authenticate
+// as a different identity. An error names the path, the problem and the fix,
+// and never repeats the file's content, which may be a pasted token.
 func readProfilePin(path string) (bool, error) {
 	folder := filepath.Dir(path)
 
@@ -718,9 +726,9 @@ func readProfilePin(path string) (bool, error) {
 		}
 		return false, profilePinReadError(path, err)
 	}
-	// Another user can create .anyscale in a shared folder such as /tmp; skip
-	// it and keep walking up, as the CLI does.
-	if !pinOwnedByUser(folder, folderInfo) {
+	folderOwned := pinOwnedByUser(folder, folderInfo)
+	if isSymlink(folderInfo) && !folderOwned {
+		// Never follow a symlinked .anyscale folder owned by another user.
 		return false, nil
 	}
 
@@ -729,17 +737,26 @@ func readProfilePin(path string) (bool, error) {
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			return false, nil
 		}
+		// Another user's .anyscale folder can live in a shared folder such as
+		// /tmp and be unsearchable; skip it and keep walking up.
+		if !folderOwned && errors.Is(err, fs.ErrPermission) {
+			return false, nil
+		}
 		return false, profilePinReadError(path, err)
 	}
 
-	pinOwned := pinOwnedByUser(path, info)
-	// A checkout must not make the provider read a file outside the project. A
-	// pin owned by another user is skipped next, as the CLI skips it.
-	if isSymlink(folderInfo) || (pinOwned && isSymlink(info)) {
+	if isSymlink(folderInfo) {
 		return false, profilePinProblemError(path, "is a symbolic link")
 	}
-	if !pinOwned {
-		return false, nil
+	// Never open or follow a pin owned by another user, or a pin under another
+	// user's .anyscale folder with a visible profile entry. The CLI skips
+	// these; this provider errors on purpose because skipping could silently
+	// select another organization, and an error can be relaxed later.
+	if !folderOwned || !pinOwnedByUser(path, info) {
+		return false, profilePinOwnershipError(path)
+	}
+	if isSymlink(info) {
+		return false, profilePinProblemError(path, "is a symbolic link")
 	}
 	if !info.Mode().IsRegular() {
 		return false, profilePinProblemError(path, "is not a regular file")
@@ -790,7 +807,7 @@ var pinOwnedByUser = func(_ string, info fs.FileInfo) bool {
 }
 
 // isSymlink reports whether info describes a symbolic link without following
-// it, so a linked .anyscale folder or pin is refused.
+// it, so a linked .anyscale folder or pin is handled without dereferencing it.
 func isSymlink(info fs.FileInfo) bool {
 	return info.Mode()&fs.ModeSymlink != 0
 }
@@ -802,6 +819,19 @@ func profilePinProblemError(path, problem string) error {
 	return newProfileError(
 		"The profile pin %s %s. A profile pin must be a regular file that holds one profile name. %s",
 		path, problem, profilePinFix)
+}
+
+// profilePinOwnershipError reports a profile pin owned by another user, or
+// under an .anyscale folder owned by another user. Its content is never read,
+// so it is never repeated. The fix names only options that work when a
+// default_profile is present: ANYSCALE_CLI_TOKEN plus default_profile is
+// itself an error in this version, so it is not offered.
+func profilePinOwnershipError(path string) error {
+	return newProfileError(
+		"The profile pin %s or its .anyscale folder is owned by another user. "+
+			"This version of the provider does not skip it. "+
+			"Change its owner to yourself, or set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want.",
+		path)
 }
 
 // profilePinReadError reports a profile pin that could not be inspected or
