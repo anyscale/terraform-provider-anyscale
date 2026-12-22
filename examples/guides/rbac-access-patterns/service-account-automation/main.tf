@@ -10,10 +10,14 @@ data "anyscale_iam_organization_users" "automation" {
   is_service_account = true
 }
 
-# one() fails the plan unless exactly one service account matches, so a
-# typo in the email stops the apply instead of granting nobody.
+# The email filter is a partial match, so keep only the exact address
+# (ignoring case). No exact match gives null, and reading user_id from it
+# fails the plan instead of granting another account.
 locals {
-  service_account = one(data.anyscale_iam_organization_users.automation.users)
+  service_account = one([
+    for u in data.anyscale_iam_organization_users.automation.users :
+    u if lower(u.email) == lower(var.service_account_email)
+  ])
 }
 
 data "anyscale_organization" "current" {}
