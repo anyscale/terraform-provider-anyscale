@@ -6,16 +6,16 @@
 # the full list. A misspelled or archived name fails the plan with
 # "not found".
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
-data "anyscale_iam_role" "project_writer" {
-  name = "Project writer"
+data "anyscale_iam_role" "job_operator" {
+  name = "Job operator"
 }
 
-data "anyscale_iam_role" "cloud_collaborator" {
-  name = "Cloud collaborator"
+data "anyscale_iam_role" "compute_config_deployer" {
+  name = "Compute config deployer"
 }
 
 data "anyscale_iam_role" "billing_reader" {

@@ -6,10 +6,14 @@
 # scope_type is organization, cloud or project; principal_type is user
 # or user_group. The grant's own ID (rb_...) also works.
 #
-# Converting an organization to role bindings creates grants for the
-# access people already had, so this is the usual first step after
-# conversion. Uncomment, fill in the IDs, and run terraform plan to see
-# what would be imported.
+# Converting an organization to role bindings creates grants for
+# the access people already had, with the role they had then. Match
+# the role the existing binding holds when you build the import ID.
+# The code below adopts a Reader grant; for a converted grant, look
+# up the role it holds instead. See the migration section of the
+# RBAC guide (docs/guides/rbac.md, "Migrating from the
+# collaborator permission model"). Uncomment, fill in the IDs, and
+# run terraform plan to see what would be imported.
 #
 # locals {
 #   existing = {
@@ -24,7 +28,7 @@
 #   for_each = local.existing
 #
 #   user_group_id = each.value.group
-#   role_id       = data.anyscale_iam_role.project_reader.id
+#   role_id       = data.anyscale_iam_role.reader.id
 #   project_id    = each.value.project
 # }
 #
@@ -34,7 +38,7 @@
 #   id = join("/", [
 #     "project", each.value.project,
 #     "user_group", each.value.group,
-#     data.anyscale_iam_role.project_reader.id,
+#     data.anyscale_iam_role.reader.id,
 #   ])
 # }
 #

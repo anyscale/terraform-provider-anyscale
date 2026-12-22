@@ -50,7 +50,7 @@ func (d *IAMRoleDataSource) Schema(ctx context.Context, req datasource.SchemaReq
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The role name, matched exactly, including case, for example `Project reader`. Names can change; a binding refers to the role by `id`, so a rename does not affect existing bindings. The built-in role being renamed from `Organization owner` to `Admin` resolves by either name in every organization; use `Admin`.",
+				MarkdownDescription: "The role name, matched exactly, including case, for example `Reader`. Names can change; a binding refers to the role by `id`, so a rename does not affect existing bindings. The built-in role being renamed from `Organization owner` to `Admin` resolves by either name in every organization; use `Admin`.",
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"id": schema.StringAttribute{

@@ -3,14 +3,14 @@
 page_title: "anyscale_iam_organization_invitation Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Non-authoritative. Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose status reads accepted, so there is no need to remove it from your configuration.
+  Non-authoritative. Sends an email invitation to join the organization. Once the recipient accepts, they are a member. In a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited; grant more with anyscale_iam_role_grant. In an unconverted organization they get default collaborator permissions. An accepted invitation is a harmless record whose status reads accepted, so there is no need to remove it from your configuration.
   ~> Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member. To remove a member, use the Anyscale console, or your identity provider if the organization uses directory sync; inviting an existing member fails.
   Re-invitation, rate limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync.
 ---
 
 # anyscale_iam_organization_invitation (Resource)
 
-Non-authoritative. Sends an email invitation to join the organization. Once the recipient accepts, they are a member with default collaborator permissions. An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.
+Non-authoritative. Sends an email invitation to join the organization. Once the recipient accepts, they are a member. In a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited; grant more with `anyscale_iam_role_grant`. In an unconverted organization they get default collaborator permissions. An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.
 
 ~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member, use the Anyscale console, or your identity provider if the organization uses directory sync; inviting an existing member fails.
 
@@ -19,10 +19,14 @@ Re-invitation, rate limits, single sign-on and directory sync are in the [RBAC g
 ## Example Usage
 
 ```terraform
-# Send an invitation to a new user. Every invitation grants default
-# collaborator access once accepted -- there's no role argument here,
-# because the invitations API has no way to set one at invite time. To
-# grant a different role (e.g. owner), invite the user, wait for them to
+# Send an invitation to a new user. There's no role argument here,
+# because the invitations API has no way to set one at invite time.
+# In a converted organization, a new member gets only what the All
+# Users group holds, plus any roles and groups chosen for them in the
+# console when they were invited; grant more with
+# anyscale_iam_role_grant.
+# In an unconverted organization, an accepted invitation grants default
+# collaborator access. To grant a different role there, wait for them to
 # accept, then set anyscale_organization_user_role.base_role for them
 # (see its own example, or organization_user_workflow for the full
 # lifecycle).

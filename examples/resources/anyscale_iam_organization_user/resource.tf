@@ -1,8 +1,12 @@
 # anyscale_iam_organization_user manages MEMBERSHIP only - whether
 # someone is in the organization. Its only writable attributes are
 # email and reinvite_if_expired.
-# To manage what a member can DO, use anyscale_organization_user_role,
-# which owns base_role and deny_roles.
+# In an unconverted organization, to manage what a member can DO, use
+# anyscale_organization_user_role, which owns base_role and deny_roles.
+# In a converted organization, a new member gets only what the All
+# Users group holds, plus any roles and groups chosen for them in the
+# console when they were invited; grant more with
+# anyscale_iam_role_grant.
 #
 # The split is deliberate: only one resource ever writes a member's
 # role.
@@ -33,7 +37,8 @@ resource "anyscale_iam_organization_user" "admin" {
   }
 }
 
-# Set the member's role with the companion resource:
+# In an unconverted organization, set the member's role with the
+# companion resource:
 resource "anyscale_organization_user_role" "existing_user" {
   email     = anyscale_iam_organization_user.existing_user.email
   base_role = "collaborator"

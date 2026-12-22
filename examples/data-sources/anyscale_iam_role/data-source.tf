@@ -4,11 +4,11 @@
 #
 # Step-by-step walkthrough of every role-binding type:
 # examples/resources/role_binding_workflow
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
-output "project_reader_role_id" {
+output "reader_role_id" {
   description = "Pass to anyscale_iam_role_grant.role_id"
-  value       = data.anyscale_iam_role.project_reader.id
+  value       = data.anyscale_iam_role.reader.id
 }

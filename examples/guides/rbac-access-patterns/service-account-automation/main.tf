@@ -1,9 +1,10 @@
 # Service account for automation: grant it the roles its jobs need.
 #
 # A service account is a principal like a user, so grants take its
-# user_id, not its email. It starts with no roles: grant exactly what the
-# automation does. The roles below let it run jobs, deploy compute
-# configs on the cloud, and deploy custom images.
+# user_id, not its email. It starts with only what the All Service
+# Accounts group holds. Grant exactly what the automation does. The roles
+# below let it run jobs, deploy compute configs on the cloud, and deploy
+# custom images.
 
 data "anyscale_iam_organization_users" "automation" {
   email              = var.service_account_email

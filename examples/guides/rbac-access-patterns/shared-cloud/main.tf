@@ -1,9 +1,14 @@
-# Shared cloud: a platform group manages the cloud, application groups
-# work inside their own projects.
+# Shared cloud: a platform group reads the cloud, application groups work
+# inside their own projects.
 #
 # A cloud-scope grant reaches every project on the cloud. A project-scope
 # grant reaches only that project, and gives nothing on the cloud. Give
 # each team the narrowest scope its work needs, in both places.
+#
+# The platform group gets Reader on the cloud: it sees the cloud and
+# every project on it, and changes nothing directly. Projects, compute
+# configs and access change through Terraform, so whoever can run or
+# approve this configuration has the access of the identity it runs as.
 
 data "anyscale_organization" "current" {}
 
@@ -11,16 +16,26 @@ data "anyscale_cloud" "shared" {
   name = var.cloud_name
 }
 
-data "anyscale_iam_role" "cloud_collaborator" {
-  name = "Cloud collaborator"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
-data "anyscale_iam_role" "project_writer" {
-  name = "Project writer"
+# Delete any of the three operator roles the application team does not
+# need; keep at least one. To swap one for another later, add the new
+# role, apply, then remove the old one: the names are for_each keys, so
+# swapping them in place destroys one grant and creates another with no
+# order between them.
+locals {
+  project_roles = toset([
+    "Workspace operator",
+    "Job operator",
+    "Service operator",
+  ])
 }
 
-data "anyscale_iam_role" "viewer" {
-  name = "Viewer"
+data "anyscale_iam_role" "project_operator" {
+  for_each = local.project_roles
+  name     = each.value
 }
 
 data "anyscale_iam_role" "compute_config_deployer" {
@@ -31,8 +46,8 @@ data "anyscale_iam_role" "base_image_deployer" {
   name = "Base image deployer"
 }
 
-# Platform: manages compute configs and creates projects on the cloud.
-# Cloud collaborator includes viewing the cloud.
+# Platform: reads the cloud and every project on it, including the
+# application team's, and changes nothing directly.
 resource "anyscale_iam_user_group" "platform" {
   name = "platform"
 }
@@ -42,14 +57,18 @@ resource "anyscale_iam_user_group_members" "platform" {
   members       = var.platform_emails
 }
 
-resource "anyscale_iam_role_grant" "platform_manages_cloud" {
+resource "anyscale_iam_role_grant" "platform_reads_cloud" {
   user_group_id = anyscale_iam_user_group.platform.id
-  role_id       = data.anyscale_iam_role.cloud_collaborator.id
+  role_id       = data.anyscale_iam_role.reader.id
   cloud_id      = data.anyscale_cloud.shared.id
 }
 
-# Application team: writes in its own project, and gets the cloud roles a
-# project grant cannot supply.
+# Application team: runs workloads in its own project, and gets the cloud
+# role a project grant cannot supply.
+#
+# The identity running Terraform gets Admin on this project, as its
+# creator. No compute config is created here: instance types depend on
+# the cloud; see anyscale_compute_config.
 resource "anyscale_project" "app" {
   name     = var.app_project_name
   cloud_id = data.anyscale_cloud.shared.id
@@ -64,9 +83,10 @@ resource "anyscale_iam_user_group_members" "app" {
   members       = var.app_emails
 }
 
-resource "anyscale_iam_role_grant" "app_writes_project" {
+resource "anyscale_iam_role_grant" "app_runs_workloads" {
+  for_each      = data.anyscale_iam_role.project_operator
   user_group_id = anyscale_iam_user_group.app.id
-  role_id       = data.anyscale_iam_role.project_writer.id
+  role_id       = each.value.id
   project_id    = anyscale_project.app.id
 
   lifecycle {
@@ -74,14 +94,8 @@ resource "anyscale_iam_role_grant" "app_writes_project" {
   }
 }
 
-# Cloud scope: see the cloud the project sits in.
-resource "anyscale_iam_role_grant" "app_views_cloud" {
-  user_group_id = anyscale_iam_user_group.app.id
-  role_id       = data.anyscale_iam_role.viewer.id
-  cloud_id      = data.anyscale_cloud.shared.id
-}
-
-# Cloud scope: deploy the cloud's compute configs when running workloads.
+# Cloud scope: deploy the cloud's compute configs for its workloads;
+# this includes viewing the cloud.
 resource "anyscale_iam_role_grant" "app_deploys_compute" {
   user_group_id = anyscale_iam_user_group.app.id
   role_id       = data.anyscale_iam_role.compute_config_deployer.id

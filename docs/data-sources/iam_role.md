@@ -22,13 +22,13 @@ Looks up a role that can be granted with `anyscale_iam_role_grant`: a built-in r
 #
 # Step-by-step walkthrough of every role-binding type:
 # examples/resources/role_binding_workflow
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
-output "project_reader_role_id" {
+output "reader_role_id" {
   description = "Pass to anyscale_iam_role_grant.role_id"
-  value       = data.anyscale_iam_role.project_reader.id
+  value       = data.anyscale_iam_role.reader.id
 }
 ```
 
@@ -37,7 +37,7 @@ output "project_reader_role_id" {
 
 ### Required
 
-- `name` (String) The role name, matched exactly, including case, for example `Project reader`. Names can change; a binding refers to the role by `id`, so a rename does not affect existing bindings. The built-in role being renamed from `Organization owner` to `Admin` resolves by either name in every organization; use `Admin`.
+- `name` (String) The role name, matched exactly, including case, for example `Reader`. Names can change; a binding refers to the role by `id`, so a rename does not affect existing bindings. The built-in role being renamed from `Organization owner` to `Admin` resolves by either name in every organization; use `Admin`.
 
 ### Read-Only
 

@@ -40,8 +40,8 @@ variable "org_role_name" {
   type        = string
 }
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader" # exact, case-sensitive
+data "anyscale_iam_role" "reader" {
+  name = "Reader" # exact, case-sensitive
 }
 
 resource "anyscale_iam_user_group" "analysts" {
@@ -58,11 +58,10 @@ resource "anyscale_iam_user_group_members" "analysts" {
   ]
 }
 
-# What the group may do: every member gets Project reader on this
-# project.
-resource "anyscale_iam_role_grant" "analysts_project_reader" {
+# What the group may do: every member gets Reader on this project.
+resource "anyscale_iam_role_grant" "analysts_reads_project" {
   user_group_id = anyscale_iam_user_group.analysts.id
-  role_id       = data.anyscale_iam_role.project_reader.id
+  role_id       = data.anyscale_iam_role.reader.id
   # exactly one of cloud_id, project_id, organization_id
   project_id = var.project_id
 
@@ -98,9 +97,9 @@ data "anyscale_iam_organization_user" "carol" {
   email = "carol@example.com"
 }
 
-resource "anyscale_iam_role_grant" "carol_project_reader" {
+resource "anyscale_iam_role_grant" "carol_reads_project" {
   user_id    = data.anyscale_iam_organization_user.carol.user_id
-  role_id    = data.anyscale_iam_role.project_reader.id
+  role_id    = data.anyscale_iam_role.reader.id
   project_id = var.project_id
 }
 ```
@@ -139,9 +138,9 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 #   scope_type is organization, cloud or project; principal_type is user
 #   or user_group. Fails, and creates nothing, if no such binding
 #   exists.
-terraform import anyscale_iam_role_grant.analysts_project_reader project/prj_abc123/user_group/ug_abc123/rol_abc123
+terraform import anyscale_iam_role_grant.analysts_reads_project project/prj_abc123/user_group/ug_abc123/rol_abc123
 
 # Or by the role binding ID (rb_...), for a binding held by a user group
 # or by a user.
-terraform import anyscale_iam_role_grant.analysts_project_reader rb_abc123
+terraform import anyscale_iam_role_grant.analysts_reads_project rb_abc123
 ```

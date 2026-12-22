@@ -39,8 +39,8 @@ data "anyscale_iam_role" "admin" {
   name = "Admin"
 }
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
 data "anyscale_cloud" "this" {
@@ -66,8 +66,8 @@ resource "anyscale_iam_role_binding" "project" {
 
   roles = {
     # Keep the binding this identity received by creating the
-    # project, under the role it actually holds (Admin today;
-    # Project owner on projects created earlier). The API refuses
+    # project, under the role it actually holds (Admin today; older
+    # projects may carry a different role). The API refuses
     # to revoke it. Apply as the project's creator:
     # data.anyscale_user.me follows whoever applies, and an
     # identity cannot grant itself a role, so anyone else's apply
@@ -76,7 +76,7 @@ resource "anyscale_iam_role_binding" "project" {
     (data.anyscale_iam_role.admin.id) = {
       user_ids = [data.anyscale_user.me.id]
     }
-    (data.anyscale_iam_role.project_reader.id) = {
+    (data.anyscale_iam_role.reader.id) = {
       user_group_ids = [anyscale_iam_user_group.analysts.id]
     }
   }

@@ -1,10 +1,10 @@
-# Read-only production access: the Project reader role on one project,
-# plus Viewer on its cloud.
+# Read-only production access: the Reader role on one project, plus
+# Viewer on its cloud.
 #
-# Project reader can read the project and its workspaces, jobs and
-# services. It grants nothing on the cloud, so the group also needs
-# Viewer there to see the cloud the project sits in. Grant read access on
-# the production project only, never on the organization.
+# Reader can read the project and its workspaces, jobs and services. It
+# grants nothing on the cloud, so the group also needs Viewer there to
+# see the cloud the project sits in. Grant read access on the production
+# project only, never on the organization.
 #
 # ADDITIVE, NOT A RESTRICTION: these grants add read access and remove
 # nothing. Anyone who already holds a write role on the project,
@@ -25,8 +25,8 @@ data "anyscale_project" "production" {
   cloud_name = var.cloud_name
 }
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
 data "anyscale_iam_role" "viewer" {
@@ -44,7 +44,7 @@ resource "anyscale_iam_user_group_members" "analysts" {
 
 resource "anyscale_iam_role_grant" "analysts_read_production" {
   user_group_id = anyscale_iam_user_group.analysts.id
-  role_id       = data.anyscale_iam_role.project_reader.id
+  role_id       = data.anyscale_iam_role.reader.id
   project_id    = data.anyscale_project.production.id
 }
 

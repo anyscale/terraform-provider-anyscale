@@ -6,7 +6,7 @@ description: |-
   Non-authoritative. Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. Otherwise it sends an invitation.
   ~> A successful apply means access was requested, not granted. The person must accept the emailed link before they have access; read the anyscale_iam_organization_user data source to see where they are.
   ~> Destroying this resource never removes a member. It cancels only a still-pending invitation it sent. Members (adopted, imported or since accepted) keep full access, and the apply warns. An imported pending invitation stays redeemable until you cancel it separately. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
-  Invitation limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync; roles are separate, managed by anyscale_organization_user_role.
+  Invitation limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync. In an unconverted organization, roles are separate, managed by anyscale_organization_user_role; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with anyscale_iam_role_grant.
 ---
 
 # anyscale_iam_organization_user (Resource)
@@ -17,7 +17,7 @@ Non-authoritative. Declares that a person **should have access** to the Anyscale
 
 ~> **Destroying this resource never removes a member.** It cancels only a still-pending invitation it sent. Members (adopted, imported or since accepted) keep full access, and the apply warns. An imported pending invitation stays redeemable until you cancel it separately. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
 
-Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync); roles are separate, managed by `anyscale_organization_user_role`.
+Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). In an unconverted organization, roles are separate, managed by `anyscale_organization_user_role`; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with `anyscale_iam_role_grant`.
 
 ## Example Usage
 
@@ -25,8 +25,12 @@ Invitation limits, single sign-on and directory sync are in the [RBAC guide](../
 # anyscale_iam_organization_user manages MEMBERSHIP only - whether
 # someone is in the organization. Its only writable attributes are
 # email and reinvite_if_expired.
-# To manage what a member can DO, use anyscale_organization_user_role,
-# which owns base_role and deny_roles.
+# In an unconverted organization, to manage what a member can DO, use
+# anyscale_organization_user_role, which owns base_role and deny_roles.
+# In a converted organization, a new member gets only what the All
+# Users group holds, plus any roles and groups chosen for them in the
+# console when they were invited; grant more with
+# anyscale_iam_role_grant.
 #
 # The split is deliberate: only one resource ever writes a member's
 # role.
@@ -57,7 +61,8 @@ resource "anyscale_iam_organization_user" "admin" {
   }
 }
 
-# Set the member's role with the companion resource:
+# In an unconverted organization, set the member's role with the
+# companion resource:
 resource "anyscale_organization_user_role" "existing_user" {
   email     = anyscale_iam_organization_user.existing_user.email
   base_role = "collaborator"

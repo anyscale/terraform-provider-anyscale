@@ -58,12 +58,12 @@ data "anyscale_iam_user_groups" "all" {
 # --- anyscale_iam_role_grant (gated by enable_role_binding) ---------------------------------------
 # Beta. Only organizations converted to role bindings accept it; others answer 409. Additive: each
 # grant adds one role for one principal on one scope and never removes other grants.
-# Every member of the group gets Project reader on Cloud B's project...
+# Every member of the group gets Reader on Cloud B's project...
 resource "anyscale_iam_role_grant" "team_project_reader" {
   count = var.enable_role_binding ? 1 : 0
 
   user_group_id = anyscale_iam_user_group.team[0].id
-  role_id       = data.anyscale_iam_role.project_reader[0].id
+  role_id       = data.anyscale_iam_role.reader[0].id
   project_id    = anyscale_project.b.id
 
   # A grant cannot be edited; this keeps the group's access while role_id changes.
@@ -72,12 +72,12 @@ resource "anyscale_iam_role_grant" "team_project_reader" {
   }
 }
 
-# ...and Cloud collaborator on Cloud B itself.
+# ...and Viewer on Cloud B itself.
 resource "anyscale_iam_role_grant" "team_cloud_b" {
   count = var.enable_role_binding ? 1 : 0
 
   user_group_id = anyscale_iam_user_group.team[0].id
-  role_id       = data.anyscale_iam_role.cloud_collaborator[0].id
+  role_id       = data.anyscale_iam_role.viewer[0].id
   cloud_id      = anyscale_cloud.b.id
 }
 
@@ -88,7 +88,7 @@ resource "anyscale_iam_role_grant" "member_project_reader" {
   count = var.enable_role_binding && var.org_user_email != "" ? 1 : 0
 
   user_id    = data.anyscale_iam_organization_user.member[0].user_id
-  role_id    = data.anyscale_iam_role.project_reader[0].id
+  role_id    = data.anyscale_iam_role.reader[0].id
   project_id = anyscale_project.b.id
 }
 
@@ -106,7 +106,7 @@ resource "anyscale_iam_role_binding" "project_a" {
     (data.anyscale_iam_role.admin[0].id) = {
       user_ids = [data.anyscale_user.current.id]
     }
-    (data.anyscale_iam_role.project_writer[0].id) = {
+    (data.anyscale_iam_role.job_operator[0].id) = {
       user_group_ids = [anyscale_iam_user_group.team[0].id]
     }
   }
