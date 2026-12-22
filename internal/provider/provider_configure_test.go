@@ -71,11 +71,13 @@ func runConfigureWith(t *testing.T, token, apiURL, profile any) configureResult 
 	return res
 }
 
-// isolateCredentials clears every env var Configure reads and points HOME at
-// an empty temp dir, so a developer's real credentials never leak into a test.
-// It returns the credentials.json path Configure will look at.
+// isolateCredentials clears every env var Configure reads, points HOME at an
+// empty temp dir and moves to an isolated working directory, so a developer's
+// real credentials and pins never leak into a test. It returns the
+// credentials.json path Configure will look at.
 func isolateCredentials(t *testing.T) string {
 	t.Helper()
+	t.Chdir(t.TempDir())
 	for _, k := range []string{"ANYSCALE_CLI_TOKEN", "ANYSCALE_API_URL", "ANYSCALE_API_HOST", "ANYSCALE_HOST"} {
 		t.Setenv(k, "")
 	}

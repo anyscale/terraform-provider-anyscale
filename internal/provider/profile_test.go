@@ -9,11 +9,13 @@ import (
 	"testing"
 )
 
-// isolateProfileEnv clears everything profile resolution reads and points HOME
-// at an empty temp directory, so a developer's own profiles and credentials
-// never leak into a test.
+// isolateProfileEnv clears everything profile resolution reads, points HOME at
+// an empty temp directory and moves to an isolated working directory, so a
+// developer's own profiles, credentials and a pin above the checkout never
+// leak into a test.
 func isolateProfileEnv(t *testing.T) string {
 	t.Helper()
+	t.Chdir(t.TempDir())
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		if name == "ANYSCALE_CLI_TOKEN" || name == profileEnvVar || strings.HasPrefix(name, profileTokenEnvVarPrefix) {

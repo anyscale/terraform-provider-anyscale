@@ -13,11 +13,13 @@ import (
 // check that it takes a profile's token and host together and refuses the same
 // conflicts Configure refuses.
 
-// isolateCredentialResolutionEnv clears everything credential resolution reads
-// and points HOME at an empty temp directory, so a developer's own profiles and
-// credentials never decide these outcomes.
+// isolateCredentialResolutionEnv clears everything credential resolution reads,
+// points HOME at an empty temp directory and moves to an isolated working
+// directory, so a developer's own profiles, credentials and a pin above the
+// checkout never decide these outcomes.
 func isolateCredentialResolutionEnv(t *testing.T) string {
 	t.Helper()
+	t.Chdir(t.TempDir())
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		if name == "ANYSCALE_CLI_TOKEN" || name == "ANYSCALE_PROFILE" || strings.HasPrefix(name, "ANYSCALE_TOKEN__") {
