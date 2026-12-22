@@ -13,7 +13,7 @@ links each pattern.
 | `team-project-access` | `Project writer` (`legacy`, deprecated) on one project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
 | `read-only-production` | `Project reader` (`legacy`, deprecated) on a production project; `Viewer` on the cloud. Adds read access; does not remove write access someone already holds |
 | `one-person` | One person reads one project: `Reader` on the project; `Viewer` on its cloud. A user grant takes `user_id` from the email lookup |
-| `shared-cloud` | `Cloud collaborator` on a shared cloud for the platform group; for the application group, `Project writer` (`legacy`, deprecated) on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization |
+| `shared-cloud` | `Cloud collaborator` (`legacy`, deprecated) on a shared cloud for the platform group; for the application group, `Project writer` (`legacy`, deprecated) on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization |
 | `service-account-automation` | `Job operator` on a project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization |
 | `group-based-grants` | `Project writer` (`legacy`, deprecated) on several projects; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
 | `org-admin` | `Admin` on the organization, through a group you control |

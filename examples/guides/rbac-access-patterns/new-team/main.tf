@@ -26,7 +26,9 @@ data "anyscale_iam_role" "base_image_deployer" {
 }
 
 # Delete any of the three operator roles the team does not need; keep at
-# least one.
+# least one. To swap one for another later, add the new role, apply, then
+# remove the old one: the names are for_each keys, so swapping them in
+# place destroys one grant and creates another with no order between them.
 locals {
   project_roles = toset([
     "Workspace operator",
