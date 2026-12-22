@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.0] - 2026-12-22
+
+### Added
+
+- provider: A `.anyscale/profile` file in the directory Terraform runs in, or its nearest parent, now selects the Anyscale CLI profile it names, ahead of `default_profile`; it was an error before. Set `profile` or `ANYSCALE_PROFILE` to override it.
+
+### Changed
+
+- provider: Requests to the Anyscale API now send the `X-Anyscale-Client: Terraform` header, and the `User-Agent` starts with `Terraform/<core> ` before the provider version, for example `Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (terraform-plugin-framework/1.19.0; terraform/1.17.3)`. A log filter matching the start of `User-Agent` against `terraform-provider-anyscale/` must now match `terraform-provider-anyscale/` anywhere in the value.
+- provider: `ANYSCALE_CLI_TOKEN` now takes precedence over a `.anyscale/profile` file and over `~/.anyscale/config.yaml`; setting it together with a `default_profile` or an invalid `config.yaml` was an error before.
+
+### Fixed
+
+- provider: A `.anyscale/profile` file that the provider cannot use now reports an error instead of silently authenticating as the `default_profile` in `~/.anyscale/config.yaml`. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name. A file that belongs to another user, or is in another user's `.anyscale` directory, is never read and reports an error. The provider now searches upward from the real path of the working directory, as the Anyscale CLI does, not from the path through a symlink.
+- provider: Profile errors now say what selected the profile, and a token file whose `host` has no host name is rejected.
+
 ## [0.49.0] - 2026-12-19
 
 ### Added
@@ -1686,7 +1702,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.0
 [0.49.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.49.0
 [0.48.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.1
 [0.48.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.0
