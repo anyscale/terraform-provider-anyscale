@@ -130,6 +130,7 @@ Resolution order, used by the provider **and** acceptance tests:
 5. `default_profile` in `~/.anyscale/config.yaml`, same condition
 6. `~/.anyscale/credentials.json` (Anyscale CLI format, from `anyscale login`)
 
+Combining `profile` or `ANYSCALE_PROFILE` with `token` or `ANYSCALE_CLI_TOKEN` is an error.
 Resolution is centralized in `resolveCredentials` / `resolveProfile`
 (`internal/provider/client.go`, `internal/provider/profile.go`), which acceptance tests call too.
 Initialize one shared API client, and attach it to both `resp.ResourceData` and

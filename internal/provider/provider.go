@@ -105,7 +105,7 @@ func addMissingCredentialsError(diags *diag.Diagnostics, err error) {
 				"  1. the `token` argument of the provider block (unset or empty)\n"+
 				"  2. the `profile` argument or the ANYSCALE_PROFILE environment variable (unset or empty)\n"+
 				"  3. the ANYSCALE_CLI_TOKEN environment variable (unset or empty)\n"+
-				"  4. a `.anyscale/profile` file or the default profile in "+profilePath+" (no such file, or it defines no profile)\n"+
+				"  4. a `.anyscale/profile` file or the default profile in "+profilePath+" (no such file, or nothing in it or in a pin selects a profile)\n"+
 				"  5. the credentials file "+credentialsPath+" (does not exist)\n"+
 				"Set one of them, or run `anyscale login` to create the credentials file. "+
 				"See https://docs.anyscale.com/auth/api-keys to generate an API key.",

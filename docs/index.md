@@ -70,6 +70,7 @@ when `~/.anyscale/config.yaml` defines a profile.
 
 A `.anyscale/profile` file holds one profile name. The provider looks for it in the directory
 Terraform runs in (the `-chdir` directory, if you use that option), then in each parent directory.
+A `.anyscale/profile` file in your home directory is ignored, even when Terraform runs there.
 Running from another directory, or editing the file, can therefore select another organization,
 where Terraform finds none of your resources and plans to create them again. To choose the
 organization regardless of directory, set `profile` or `ANYSCALE_PROFILE`. In automation, set

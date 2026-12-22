@@ -292,7 +292,7 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 		return nil, profileNotDefinedError(name, selectedBy, config)
 	}
 
-	tokenFile, err := readProfileTokenFile(name)
+	tokenFile, err := readProfileTokenFile(name, selectedBy, definition.environment)
 	if err != nil {
 		return nil, err
 	}
@@ -373,9 +373,9 @@ func profileHost(name, selectedBy, environment string, file profileTokenFile) (s
 		if file.Exists {
 			if !isProfileOrigin(file.Host) {
 				return "", newProfileError(
-					"The host in %s is not a valid API host. It must be an https:// address with no path, query or credentials. "+
-						"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q (selected by %s) instead.",
-					file.Path, name, selectedBy)
+					"The host in %s is not a valid API host (profile %q selected by %s). It must be an https:// address with no path, query or credentials. "+
+						"Fix that file, or remove it and set %s instead.",
+					file.Path, name, selectedBy, profileTokenEnvVar(name))
 			}
 			if !sameHost(file.Host, builtin) {
 				// The environment name and the host are fixed strings here: the
@@ -401,13 +401,13 @@ func profileHost(name, selectedBy, environment string, file profileTokenFile) (s
 		// names are fixed strings, so they stand in for it.
 		return "", newProfileError(
 			"The profile %q (selected by %s) sets an environment that is not one of Anyscale's built-in environments (%s), so its API host must come from %s, and that file does not exist. "+
-				"Create it holding a \"cli_token\" and the \"host\" it belongs to, or set an ANYSCALE_TOKEN__ variable for that profile.",
+				"Create it holding a \"cli_token\" and the \"host\" it belongs to.",
 			name, selectedBy, builtinEnvironmentNames(), file.Path)
 	}
 	if !isProfileOrigin(file.Host) {
 		return "", newProfileError(
-			"The host in %s is not a valid API host. It must be an https:// address with no path, query or credentials. "+
-				"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q (selected by %s) instead.",
+			"The host in %s is not a valid API host (profile %q selected by %s). It must be an https:// address with no path, query or credentials. "+
+				"Fix that file.",
 			file.Path, name, selectedBy)
 	}
 	return file.Host, nil
@@ -601,20 +601,25 @@ func parseProfileConfig(data []byte) (profiles map[string]profileDefinition, def
 
 // readProfileTokenFile reads and validates ~/.anyscale/tokens/<name>.json. A
 // missing file is not an error; exists reports whether there was one. Neither
-// error message quotes a value from the file.
-func readProfileTokenFile(name string) (profileTokenFile, error) {
+// error message quotes a value from the file. The profile's token variable
+// cannot bypass a broken file: the file is read first, and only a built-in
+// environment can drop it and use the variable (a custom environment still
+// needs the file for its host).
+func readProfileTokenFile(name, selectedBy, environment string) (profileTokenFile, error) {
 	path, err := profileTokenPath(name)
 	if err != nil {
 		return profileTokenFile{}, err
 	}
+	_, builtin := builtinEnvironmentHosts[environment]
+	envVar := profileTokenEnvVar(name)
 	if !localCredentialFilesAllowed() {
-		if os.Getenv(profileTokenEnvVar(name)) != "" {
+		if os.Getenv(envVar) != "" {
 			// An explicit env token needs no local file (and for a built-in
 			// environment, neither does the host); report it refused without
 			// reading it, so a custom environment can name the opt-in.
 			return profileTokenFile{Path: path, Refused: true}, nil
 		}
-		return profileTokenFile{}, newProfileError("%v: refusing to read %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, path, realCredentialsOptInEnv)
+		return profileTokenFile{}, newProfileError("%v: refusing to read %s for profile %q (selected by %s); set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, path, name, selectedBy, realCredentialsOptInEnv)
 	}
 	file := profileTokenFile{Path: path}
 
@@ -623,7 +628,10 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 		return file, nil
 	}
 	if err != nil {
-		return file, newProfileError("The token file %s could not be read: %v. Fix its permissions, or set %s.", path, err, profileTokenEnvVar(name))
+		if builtin {
+			return file, newProfileError("The token file %s (selected by %s) could not be read: %v. Fix its permissions, or remove it and set %s.", path, selectedBy, err, envVar)
+		}
+		return file, newProfileError("The token file %s (selected by %s) could not be read: %v. Fix its permissions.", path, selectedBy, err)
 	}
 	file.Exists = true
 
@@ -631,16 +639,25 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 	if unmarshalErr := json.Unmarshal(data, &raw); unmarshalErr != nil {
 		// No parser detail: the message is written for the reader, and a parse
 		// error is not worth risking a fragment of the file's content for.
-		return file, newProfileError("%s is not valid JSON. Fix or remove the file, or set %s.", path, profileTokenEnvVar(name))
+		if builtin {
+			return file, newProfileError("The token file %s (selected by %s) is not valid JSON. Fix it, or remove it and set %s.", path, selectedBy, envVar)
+		}
+		return file, newProfileError("The token file %s (selected by %s) is not valid JSON. Fix it.", path, selectedBy)
 	}
 	fields, ok := raw.(map[string]any)
 	if !ok {
-		return file, newProfileError("%s must hold the strings 'cli_token' and 'host'. Fix or remove the file, or set %s.", path, profileTokenEnvVar(name))
+		if builtin {
+			return file, newProfileError("The token file %s (selected by %s) must hold the strings 'cli_token' and 'host'. Fix it, or remove it and set %s.", path, selectedBy, envVar)
+		}
+		return file, newProfileError("The token file %s (selected by %s) must hold the strings 'cli_token' and 'host'. Fix it.", path, selectedBy)
 	}
 	token, tokenOK := fields["cli_token"].(string)
 	host, hostOK := fields["host"].(string)
 	if !tokenOK || !hostOK {
-		return file, newProfileError("%s must hold the strings 'cli_token' and 'host'. Fix or remove the file, or set %s.", path, profileTokenEnvVar(name))
+		if builtin {
+			return file, newProfileError("The token file %s (selected by %s) must hold the strings 'cli_token' and 'host'. Fix it, or remove it and set %s.", path, selectedBy, envVar)
+		}
+		return file, newProfileError("The token file %s (selected by %s) must hold the strings 'cli_token' and 'host'. Fix it.", path, selectedBy)
 	}
 	file.Token = token
 	file.Host = host
@@ -671,11 +688,20 @@ func findProfilePin() (name, path string, err error) {
 	}
 	// ~/.anyscale is the CLI's own folder, not a project pin. Skip both the
 	// logical home and its symlink-resolved path, as the CLI's _find_pin does.
+	// Resolve the original value first, then anchor any relative result to the
+	// physical working directory; filepath.Abs would follow $PWD.
+	homePath := func(path string) string {
+		path = filepath.Clean(path)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		return filepath.Clean(path)
+	}
 	homes := map[string]struct{}{}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		homes[filepath.Clean(home)] = struct{}{}
+		homes[homePath(home)] = struct{}{}
 		if resolved, err := filepath.EvalSymlinks(home); err == nil {
-			homes[filepath.Clean(resolved)] = struct{}{}
+			homes[homePath(resolved)] = struct{}{}
 		}
 	}
 
@@ -791,7 +817,7 @@ const (
 	profilePinMaxBytes = 256
 
 	// profilePinFix is the fix every profile pin error names.
-	profilePinFix = "Fix or delete it, or set `profile` or the ANYSCALE_PROFILE environment variable, or set ANYSCALE_CLI_TOKEN to use the environment token."
+	profilePinFix = "Fix or delete it, or set `profile`, ANYSCALE_PROFILE or ANYSCALE_CLI_TOKEN instead."
 )
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -824,7 +850,7 @@ func profilePinProblemError(path, problem string) error {
 func profilePinOwnershipError(path string) error {
 	return newProfileError(
 		"The profile pin %s or its .anyscale folder is owned by another user. "+
-			"Change its owner to yourself, or set `profile` or the ANYSCALE_PROFILE environment variable, or set ANYSCALE_CLI_TOKEN to use the environment token.",
+			"Change its owner to yourself, or set `profile`, ANYSCALE_PROFILE or ANYSCALE_CLI_TOKEN instead.",
 		path)
 }
 

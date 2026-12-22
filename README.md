@@ -102,9 +102,11 @@ The provider resolves an API token in the following order:
 5. The default profile in `~/.anyscale/config.yaml`, when it defines a profile
 6. `~/.anyscale/credentials.json`
 
-The first one found wins. A `.anyscale/profile` file holds one profile name and selects that
-profile ahead of `default_profile`. Running from another directory, or editing the file, can select
-another organization; to choose the organization regardless of directory, set `profile` or
+The first one found wins. `profile` and `ANYSCALE_PROFILE` cannot be combined with `token` or
+`ANYSCALE_CLI_TOKEN`. A `.anyscale/profile` file holds one profile name and selects that profile
+ahead of `default_profile`. A `.anyscale/profile` file in your home directory is ignored, even when
+Terraform runs there. Running from another directory, or editing the file, can select another
+organization; to choose the organization regardless of directory, set `profile` or
 `ANYSCALE_PROFILE`, and in automation set `ANYSCALE_CLI_TOKEN`.
 
 

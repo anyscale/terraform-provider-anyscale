@@ -994,6 +994,214 @@ func TestResolveProfile_SkipsProfileInSymlinkedHome(t *testing.T) {
 	}
 }
 
+// A relative HOME is anchored to the physical working directory, so the home
+// folder's own .anyscale/profile is skipped just like an absolute HOME.
+func TestResolveProfile_RelativeHomeIsSkipped(t *testing.T) {
+	t.Run("HOME=. from the home folder", func(t *testing.T) {
+		isolateProfileEnv(t)
+		home, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		setupPinTestProfiles(t, home)
+		writePinAt(t, home, "a")
+		t.Chdir(home)
+		t.Setenv("HOME", ".")
+		t.Setenv("USERPROFILE", ".")
+
+		selection, err := resolveProfile(context.Background(), "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if selection == nil || selection.Name != "b" || selection.Token != "b-token" {
+			t.Fatalf("selection = %+v, want the default profile b", selection)
+		}
+	})
+
+	t.Run("HOME=.. from a subfolder", func(t *testing.T) {
+		isolateProfileEnv(t)
+		home, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		setupPinTestProfiles(t, home)
+		writePinAt(t, home, "a")
+		sub := filepath.Join(home, "sub")
+		if err := os.MkdirAll(sub, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(sub)
+		t.Setenv("HOME", "..")
+		t.Setenv("USERPROFILE", "..")
+
+		selection, err := resolveProfile(context.Background(), "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if selection == nil || selection.Name != "b" || selection.Token != "b-token" {
+			t.Fatalf("selection = %+v, want the default profile b", selection)
+		}
+	})
+}
+
+// Token-file errors name what selected the profile and give advice that
+// matches the profile's environment.
+func TestResolveProfile_TokenFileErrorsNameSelectedBy(t *testing.T) {
+	setup := func(t *testing.T, configYAML string, tokenFiles map[string]string) (home, pinPath string) {
+		t.Helper()
+		home = isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml", configYAML)
+		for name, content := range tokenFiles {
+			writeProfileFileUnder(t, home, ".anyscale/tokens/"+name+".json", content)
+		}
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return home, writePinAt(t, root, "prod")
+	}
+
+	t.Run("malformed token file with a pin", func(t *testing.T) {
+		_, pinPath := setup(t, profileConfigYAML("prod", "aws-production", false),
+			map[string]string{"prod": `{"cli_token": "sk_live_token_value"`})
+		t.Chdir(filepath.Dir(filepath.Dir(pinPath)))
+
+		_, err := resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want an error for a malformed token file")
+		}
+		for _, want := range []string{"not valid JSON", "selected by the profile pin " + pinPath, "ANYSCALE_TOKEN__PROD", "remove it and set"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "sk_live_token_value") {
+			t.Errorf("error must not echo token-file content, got: %s", err)
+		}
+	})
+
+	t.Run("unreadable token file with a pin", func(t *testing.T) {
+		if !permissionBitsDenyAccess() {
+			t.Skip("permission bits cannot deny access here")
+		}
+		home, pinPath := setup(t, profileConfigYAML("prod", "aws-production", false),
+			map[string]string{"prod": prodTokenFileJSON("secret-token", "https://console.anyscale.com")})
+		tokenFile := filepath.Join(home, ".anyscale/tokens/prod.json")
+		if err := os.Chmod(tokenFile, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(tokenFile, 0o600) })
+		t.Chdir(filepath.Dir(filepath.Dir(pinPath)))
+
+		_, err := resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want an error for an unreadable token file")
+		}
+		for _, want := range []string{"could not be read", "selected by the profile pin " + pinPath, "ANYSCALE_TOKEN__PROD", "remove it and set"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "secret-token") {
+			t.Errorf("error must not echo the token, got: %s", err)
+		}
+	})
+
+	t.Run("custom environment invalid host does not offer the token variable", func(t *testing.T) {
+		_, pinPath := setup(t, profileConfigYAML("prod", "staging", false),
+			map[string]string{"prod": prodTokenFileJSON("prod-token", "https://example.invalid/api")})
+		t.Chdir(filepath.Dir(filepath.Dir(pinPath)))
+
+		_, err := resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want an invalid-host error")
+		}
+		for _, want := range []string{"is not a valid API host", "selected by the profile pin " + pinPath, "Fix that file."} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "ANYSCALE_TOKEN__") {
+			t.Errorf("custom environment must not be offered the token variable, got: %s", err)
+		}
+		if strings.Contains(err.Error(), "example.invalid") {
+			t.Errorf("error must not echo the host, got: %s", err)
+		}
+	})
+
+	t.Run("custom environment missing file does not offer the token variable", func(t *testing.T) {
+		_, pinPath := setup(t, profileConfigYAML("prod", "staging", false), nil)
+		t.Chdir(filepath.Dir(filepath.Dir(pinPath)))
+		t.Setenv(profileTokenEnvVar("prod"), "prod-token")
+
+		_, err := resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want a missing-token-file error")
+		}
+		for _, want := range []string{"does not exist", "selected by the profile pin " + pinPath, "Create it"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "ANYSCALE_TOKEN__") {
+			t.Errorf("custom environment must not be offered the token variable, got: %s", err)
+		}
+	})
+
+	t.Run("built-in environment invalid host offers its token variable", func(t *testing.T) {
+		_, pinPath := setup(t, profileConfigYAML("prod", "aws-production", false),
+			map[string]string{"prod": prodTokenFileJSON("prod-token", "https://example.invalid/api")})
+		t.Chdir(filepath.Dir(filepath.Dir(pinPath)))
+
+		_, err := resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want an invalid-host error")
+		}
+		for _, want := range []string{"is not a valid API host", "selected by the profile pin " + pinPath, "ANYSCALE_TOKEN__PROD", "remove it and set"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "example.invalid") {
+			t.Errorf("error must not echo the host, got: %s", err)
+		}
+	})
+}
+
+// ANYSCALE_TOKEN__<NAME> cannot bypass a broken token file, and removing a
+// built-in environment's token file and setting the variable does work.
+func TestResolveProfile_TokenEnvAndTokenFileAdvice(t *testing.T) {
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", true))
+	tokenPath := filepath.Join(home, ".anyscale/tokens/prod.json")
+	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", `{"cli_token": "sk_live_token_value"`)
+	t.Setenv(profileTokenEnvVar("prod"), "env-token")
+
+	_, err := resolveProfile(context.Background(), "", "")
+	if err == nil {
+		t.Fatal("want an error for a malformed token file even with the token variable set")
+	}
+	for _, want := range []string{"not valid JSON", "selected by the default_profile", "ANYSCALE_TOKEN__PROD"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "sk_live_token_value") {
+		t.Errorf("error must not echo token-file content, got: %s", err)
+	}
+
+	if err := os.Remove(tokenPath); err != nil {
+		t.Fatal(err)
+	}
+	selection, err := resolveProfile(context.Background(), "", "")
+	if err != nil {
+		t.Fatalf("removing the token file and setting the variable should work: %v", err)
+	}
+	if selection == nil || selection.Token != "env-token" || selection.Host != "https://console.anyscale.com" {
+		t.Fatalf("selection = %+v, want the variable's token on the built-in host", selection)
+	}
+}
+
 // writePinAt writes a `.anyscale/profile` under dir and returns its path.
 func writePinAt(t *testing.T, dir, name string) string {
 	t.Helper()
