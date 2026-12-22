@@ -350,12 +350,13 @@ func TestSweepersReuseGuardCredentials(t *testing.T) {
 
 	var mu sync.Mutex
 	var seen []string
+	var rewriteErr error
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		seen = append(seen, r.URL.Path+" "+r.Header.Get("Authorization"))
 		if len(seen) == 1 {
-			_ = os.WriteFile(configPath, []byte(defaultProfileConfig("second")), 0o600)
+			rewriteErr = os.WriteFile(configPath, []byte(defaultProfileConfig("second")), 0o600)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasPrefix(r.URL.Path, "/api/v2/clouds") {
@@ -378,6 +379,15 @@ func TestSweepersReuseGuardCredentials(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	if len(seen) == 0 {
+		t.Fatalf("no requests recorded\n%s", out)
+	}
+	if !strings.HasPrefix(seen[0], "/api/v2/clouds") {
+		t.Fatalf("first request %q, want the guard's /api/v2/clouds request", seen[0])
+	}
+	if rewriteErr != nil {
+		t.Fatalf("rewriting default_profile: %v", rewriteErr)
+	}
 	sweeperRequests := 0
 	for _, s := range seen {
 		if strings.Contains(s, "project") {
