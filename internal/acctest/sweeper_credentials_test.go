@@ -15,14 +15,16 @@ import (
 
 // A sweep resolves credentials once, before the sweep-target org guard, and
 // every sweeper then uses exactly those credentials through GetTestClient.
-// These tests cover the three properties that keeps: the guard refuses a mock
-// org without the fixture cloud, changing the profile or environment after
-// resolution does not move the client, and an unresolvable credential refuses
-// the sweep before any request.
+// These tests cover the properties that keeps: the guard refuses a mock org
+// without the fixture cloud, changing the profile or environment after
+// resolution does not move the client, an unresolvable credential refuses the
+// sweep before any request, and sweepers keep the fixed credentials after a
+// passing guard.
 
 const sweepGuardProfileSubprocessEnv = "ANYSCALE_TEST_SWEEP_GUARD_PROFILE_SUBPROCESS"
 const sweepGuardNoCredsSubprocessEnv = "ANYSCALE_TEST_SWEEP_GUARD_NOCREDS_SUBPROCESS"
 const sweepGuardEmptyFlagSubprocessEnv = "ANYSCALE_TEST_SWEEP_GUARD_EMPTY_FLAG_SUBPROCESS"
+const sweepReuseSubprocessEnv = "ANYSCALE_TEST_SWEEP_REUSE_SUBPROCESS"
 
 // sweepSubprocessEnv returns the current environment with every Anyscale
 // credential and host selector removed, HOME pointed at home, and the given
@@ -334,5 +336,58 @@ func TestSweepRefusesEmptyParsedSweepFlagBeforeAnyRequest(t *testing.T) {
 	}
 	if got := requests.Load(); got != 0 {
 		t.Errorf("sweep made %d HTTP requests before refusing; want 0\noutput:\n%s", got, out)
+	}
+}
+
+// The guard passes and a sweeper runs: its requests must carry the credentials
+// fixed before the guard, even though default_profile changes mid-run.
+func TestSweepersReuseGuardCredentials(t *testing.T) {
+	if os.Getenv(sweepReuseSubprocessEnv) == "1" {
+		return
+	}
+	home, dir := t.TempDir(), t.TempDir()
+	configPath := filepath.Join(home, ".anyscale", "config.yaml")
+
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, r.URL.Path+" "+r.Header.Get("Authorization"))
+		if len(seen) == 1 {
+			_ = os.WriteFile(configPath, []byte(defaultProfileConfig("second")), 0o600)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasPrefix(r.URL.Path, "/api/v2/clouds") {
+			_, _ = fmt.Fprintf(w, `{"results":[{"id":"cld_x","name":%q}],"metadata":{"next_paging_token":null}}`, defaultKnownGoodCloudName)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
+	}))
+	defer srv.Close()
+
+	writeCredentialResolutionFile(t, home, ".anyscale/config.yaml", defaultProfileConfig("first"))
+	writeCredentialResolutionFile(t, home, ".anyscale/tokens/first.json", `{"cli_token":"first-token","host":"`+srv.URL+`"}`)
+	writeCredentialResolutionFile(t, home, ".anyscale/tokens/second.json", `{"cli_token":"second-token","host":"`+srv.URL+`"}`)
+
+	out, err := runSweepSubprocess(dir, sweepSubprocessEnv(home, sweepReuseSubprocessEnv+"=1"),
+		"-sweep=anyscale", "-sweep-run=anyscale_project")
+	if err != nil {
+		t.Fatalf("sweep failed: %v\n%s", err, out)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	sweeperRequests := 0
+	for _, s := range seen {
+		if strings.Contains(s, "project") {
+			sweeperRequests++
+		}
+		if !strings.HasSuffix(s, " Bearer first-token") {
+			t.Errorf("request %q, want Bearer first-token", s)
+		}
+	}
+	if sweeperRequests == 0 {
+		t.Fatalf("the project sweeper made no request; saw %v\n%s", seen, out)
 	}
 }
