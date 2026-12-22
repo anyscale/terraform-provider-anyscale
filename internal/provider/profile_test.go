@@ -1220,7 +1220,7 @@ func TestResolveProfile_MissingTokenAdviceMatchesEnvironment(t *testing.T) {
 		if err == nil {
 			t.Fatal("want a missing-token error")
 		}
-		for _, want := range []string{`profile "local" has no token`, "selected by the profile pin " + pinPath, ".anyscale/tokens/local.json", "Create it"} {
+		for _, want := range []string{`profile "local" has no token`, "selected by the profile pin " + pinPath, filepath.Join(home, ".anyscale", "tokens", "local.json"), "Create it"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error should mention %q, got: %s", want, err)
 			}
@@ -1244,7 +1244,7 @@ func TestResolveProfile_MissingTokenAdviceMatchesEnvironment(t *testing.T) {
 		if err == nil {
 			t.Fatal("want a missing-token error")
 		}
-		for _, want := range []string{`profile "prod" has no token`, "selected by the profile pin " + pinPath, ".anyscale/tokens/prod.json", "Set ANYSCALE_TOKEN__PROD"} {
+		for _, want := range []string{`profile "prod" has no token`, "selected by the profile pin " + pinPath, filepath.Join(home, ".anyscale", "tokens", "prod.json"), "Set ANYSCALE_TOKEN__PROD"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error should mention %q, got: %s", want, err)
 			}
