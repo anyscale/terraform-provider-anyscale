@@ -49,8 +49,8 @@ func (r *uaRecorder) all() []requestRecord {
 // the Anyscale CLI version.
 func assertClientHeaders(t *testing.T, label string, rec requestRecord) {
 	t.Helper()
-	if rec.clientHeader != clientHeaderValue {
-		t.Errorf("%s: X-Anyscale-Client = %q, want %q", label, rec.clientHeader, clientHeaderValue)
+	if rec.clientHeader != "Terraform" {
+		t.Errorf("%s: X-Anyscale-Client = %q, want %q", label, rec.clientHeader, "Terraform")
 	}
 	if len(rec.clientVersion) != 0 {
 		t.Errorf("%s: sent X-Anyscale-Client-Version %q; the cloud routers read it as the Anyscale CLI version", label, rec.clientVersion)

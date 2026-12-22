@@ -183,8 +183,8 @@ func TestConfigure_UserAgentCarriesTerraformVersion(t *testing.T) {
 	if gotUA != wantUA {
 		t.Errorf("wire User-Agent = %q, want %q", gotUA, wantUA)
 	}
-	if gotClient != clientHeaderValue {
-		t.Errorf("wire X-Anyscale-Client = %q, want %q", gotClient, clientHeaderValue)
+	if gotClient != "Terraform" {
+		t.Errorf("wire X-Anyscale-Client = %q, want %q", gotClient, "Terraform")
 	}
 	if len(gotVersion) != 0 {
 		t.Errorf("wire X-Anyscale-Client-Version = %q, want it absent", gotVersion)
