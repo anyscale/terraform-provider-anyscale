@@ -96,6 +96,14 @@ func TestAdditionalEntryJSONRespelled(t *testing.T) {
 		{"different entry counts skip unpaired respelled entry", list(plain, respelledEntry), list(plain), false},
 		{"respelling only in second entry, flags", list(plain, entry(respelled, nil)), list(plain, entry(compact, nil)), true},
 		{"respelling only in second entry, advanced_instance_config", list(plain, entry(nil, respelled)), list(plain, entry(nil, compact)), true},
+		{"null first entry in config, respelled second pair", list(types.ObjectNull(additionalResourceAttrTypes()), entry(respelled, nil)), list(plain, entry(compact, nil)), true},
+		{"unknown first entry in state, respelled second pair", list(plain, entry(respelled, nil)), list(types.ObjectUnknown(additionalResourceAttrTypes()), entry(compact, nil)), true},
+		{"respelled pair plus one unpaired entry, config longer", list(entry(respelled, nil), plain), list(entry(compact, nil)), true},
+		{"respelled pair plus one unpaired entry, state longer", list(entry(compact, nil)), list(entry(respelled, nil), plain), true},
+		{"flags null, advanced_instance_config respelled", list(entry(nullJSON, respelled)), list(plain), true},
+		{"flags unknown, advanced_instance_config respelled", list(entry(unknownJSON, respelled)), list(plain), true},
+		{"flags changed, advanced_instance_config respelled", list(entry(changed, respelled)), list(plain), true},
+		{"flags identical, advanced_instance_config respelled", list(entry(compact, respelled)), list(plain), true},
 	}
 
 	for _, tc := range tests {
