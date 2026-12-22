@@ -5,15 +5,11 @@
 # automation does. The roles below let it run jobs, deploy compute
 # configs on the cloud, and deploy custom images.
 
-data "anyscale_iam_organization_users" "automation" {
-  email              = var.service_account_email
-  is_service_account = true
-}
-
-# one() fails the plan unless exactly one service account matches, so a
-# typo in the email stops the apply instead of granting nobody.
-locals {
-  service_account = one(data.anyscale_iam_organization_users.automation.users)
+# The singular data source matches the whole email address, ignoring case,
+# and covers service accounts too. A typo fails the plan instead of
+# matching another account.
+data "anyscale_iam_organization_user" "automation" {
+  email = var.service_account_email
 }
 
 data "anyscale_organization" "current" {}
@@ -43,21 +39,21 @@ data "anyscale_iam_role" "custom_image_deployer" {
 # Use Workspace operator or Service operator instead when the automation
 # runs workspaces or services.
 resource "anyscale_iam_role_grant" "automation_runs_jobs" {
-  user_id    = local.service_account.user_id
+  user_id    = data.anyscale_iam_organization_user.automation.user_id
   role_id    = data.anyscale_iam_role.job_operator.id
   project_id = data.anyscale_project.automation.id
 }
 
 # Cloud scope: deploy compute configs on the cloud.
 resource "anyscale_iam_role_grant" "automation_deploys_compute" {
-  user_id  = local.service_account.user_id
+  user_id  = data.anyscale_iam_organization_user.automation.user_id
   role_id  = data.anyscale_iam_role.compute_config_deployer.id
   cloud_id = data.anyscale_cloud.this.id
 }
 
 # Organization scope: deploy custom images.
 resource "anyscale_iam_role_grant" "automation_deploys_images" {
-  user_id         = local.service_account.user_id
+  user_id         = data.anyscale_iam_organization_user.automation.user_id
   role_id         = data.anyscale_iam_role.custom_image_deployer.id
   organization_id = data.anyscale_organization.current.id
 }

@@ -55,7 +55,12 @@ who work in its projects. Grant the narrowest scope that does the job.
 
 **Roles add up, and a deny wins.** Holding several roles gives the union of their permissions. A
 deny role carries no permissions of its own: it takes permissions away, and when an allow and a
-deny both apply, the deny wins. A deny role on a cloud also applies to that cloud's projects.
+deny both apply, the deny wins. A deny role on a cloud also applies to that cloud's projects. The
+built-in deny roles are `Deny workload operation`, `Deny image operation` and `Deny base image
+operation`; an organization can also define custom deny roles. `Deny workload operation` removes
+write permissions on the cloud and its projects, including the ability to manage access, even from
+an `Admin` holder who is not in the Super Admins group. Granting it to All Users on a cloud can
+leave those admins unable to revoke it.
 
 **Membership is separate from access.** In a converted organization, joining grants a person
 nothing: a new member holds no role until an admin grants one, usually to a group the person
@@ -142,8 +147,9 @@ before you use it.
 
 ## Start here: baseline access, then a team
 
-This configuration gives everyone who joins the organization read-only visibility of it, then
-gives one team write access to one project. Replace the names and emails with your own; every
+The first part of this configuration is optional: it gives every current and future member read
+access to every cloud and project, production included. Skip it unless you want that. The second
+part gives one team write access to one project. Replace the names and emails with your own; every
 resource and argument below is real, and the configuration then applies as written.
 
 ```hcl
@@ -173,8 +179,9 @@ data "anyscale_organization" "current" {}
 # least see the clouds and projects". Check what each role allows in the
 # console (Users & IAM); grant the least-privileged role that fits every
 # member. A narrower baseline is also possible: skip the organization
-# grant and grant per-cloud roles instead, such as "Cloud read-only" or
-# "Cloud project viewer" on individual clouds.
+# grant and grant "Reader" on individual clouds instead. Never use a deny
+# role such as "Deny workload operation" here: it gives no read access and
+# takes write access away, from every member on the cloud.
 data "anyscale_iam_role" "reader" {
   name = "Reader"
 }
@@ -284,13 +291,19 @@ An individual's organization-level base role is the one role you can give a pers
 an unconverted organization - see
 [Managing a team without groups](#managing-a-team-without-groups).
 
-**Verify.** `terraform plan` reports grants changed outside Terraform (an additive grant shows
-as a create; a grant revoked out of band shows as a create; an authoritative
-`anyscale_iam_role_binding` shows an update that would revoke the interloper). Read current
-access with the [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source, or
-`anyscale role-binding policy generate` from the CLI.
+**Verify.** A `terraform plan` shows a grant you declare that was revoked elsewhere as a create,
+and an authoritative `anyscale_iam_role_binding` shows an update that would revoke a grant someone
+added. For `anyscale_iam_role_grant`, plan does **not** show grants someone added elsewhere. To see
+those, read the scope with the [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md)
+data source, or `anyscale role-binding policy generate` from the CLI.
 
 ## Adopting access that already exists
+
+**An existing group does not need importing.** To grant a role to an existing group, read it with
+the [`anyscale_iam_user_group`](../data-sources/iam_user_group.md) data source. To manage its
+members too, first copy the data source's `members` emails into your configuration, then import
+both `anyscale_iam_user_group` and `anyscale_iam_user_group_members` by group ID; the members
+resource is authoritative and removes anyone not listed, including on the first apply.
 
 Do not create a duplicate of a grant that already exists - the API refuses with "Role Grant
 Already Exists", and the message names the import ID to adopt it instead:
@@ -340,7 +353,7 @@ describes the migration wizard. This section covers what changes for Terraform.
 | Access is a collaborator record or a policy row at a scope | Access is a role binding: one role, one principal, one scope |
 | Roles are `owner`, `collaborator` and image-reader levels | Roles are the built-in roles in the [roles reference](https://docs.anyscale.com/iam/access-control/roles) |
 | Joining the organization grants the collaborator level | Joining grants nothing; the All Users group replaces auto-add |
-| A read-only owner could still write on that cloud | A deny always wins, so a read-only role takes write away there |
+| A read-only owner could still write on that cloud | A deny always wins, so the deny role `Deny workload operation` (formerly `Cloud read-only`) takes write away there, from admins too |
 | Organization owners administer access | A Super Admins group holds the organization's frozen Admin bindings |
 
 ### How to think about it in the new world
@@ -371,9 +384,10 @@ describes the migration wizard. This section covers what changes for Terraform.
    Auto-convert to new groups, or Build from scratch. Conversion writes bindings for the access
    it carries over. A grant that already exists fails with "Role Grant Already Exists", so import
    it.
-5. **Expect a read-only role to take write away.** In the collaborator model, an organization
-   owner could write on a cloud they were read-only on. In role bindings a deny wins, so that
-   owner loses write access on the cloud. The wizard asks you to acknowledge it.
+5. **Expect the deny role `Deny workload operation` (formerly `Cloud read-only`) to take write
+   away.** In the collaborator model, an organization owner could write on a cloud they were
+   read-only on. In role bindings a deny wins, so even an `Admin` loses write access on the
+   cloud. The wizard asks you to acknowledge it.
 6. **Grant roles to new service accounts.** A service account created after conversion starts
    with no roles: it belongs to the All Service Accounts group, and joining grants it nothing.
 7. **Verify on the Users page.** Check each person's and service account's access, then run a job
@@ -733,13 +747,13 @@ resource "anyscale_iam_role_grant" "alice_project_reader" {
 Resources that take an email (`anyscale_iam_user_group_members`) and this one that takes
 an ID cannot share a variable; keep emails and IDs in separate places.
 
-### Each binding is one grant, and cannot be edited
+### Each grant cannot be edited, only replaced
 
-The API has no update, so changing any argument replaces the binding. Set `lifecycle { create_before_destroy = true }` when changing `role_id` so the
+The API has no update, so changing any argument replaces the grant. Set `lifecycle { create_before_destroy = true }` when changing `role_id` so the
 group is never briefly without access.
 
-Bindings are **not authoritative**: Terraform manages only the bindings you declare, never the full set
-on a cloud, project, or organization. Declaring a binding that already exists fails with a conflict;
+`anyscale_iam_role_grant` is **not authoritative**: Terraform manages only the grants you declare, never every grant
+on a cloud, project, or organization. Declaring a grant that already exists fails with a conflict;
 `terraform import anyscale_iam_role_grant.<name> <binding id>` to adopt it.
 
 `terraform destroy` plans the configuration first, and that plan reads every data source in it under
@@ -806,7 +820,7 @@ accepted and has no effect. Roles are referenced by ID, so renaming a role never
 | "Role Grant Already Exists" | The principal already holds that role on that scope; the message names the existing binding's import ID. |
 | "Organization Not Converted to Role Bindings" | The organization is not converted. See [Organization access mode](#organization-access-mode). |
 | "Role or User Group Not Found" | An `anyscale_iam_role_binding` policy names a role or group that does not exist (a deleted group is reported this way). A group that exists but that this identity cannot see is reported as "Not Allowed to Manage Access", not as missing. |
-| "User Group Name Already Exists" | Group names match ignoring letter case and spacing, so the message may quote your spelling while the existing group is spelled differently. List the groups to find it, then import it. |
+| "User Group Name Already Exists" | Group names match ignoring letter case and spacing, so the message may quote your spelling while the existing group is spelled differently. To grant a role to the existing group, read it with the `anyscale_iam_user_group` data source; do not import it. To manage its members too, copy the data source's `members` emails into your configuration first, then import both resources by group ID. |
 | "Role Is Archived" | The role cannot be newly assigned; pick another role. |
 | "Not Allowed to Manage Access" | This identity does not manage IAM on the scope the write targeted. Apply with an identity that does - for example one holding the Admin role there - or ask an admin. |
 | "Organization Admin Group Is Managed by Anyscale" | A role grant named the organization admin group, tried to remove one of its bindings, or a policy tried to add a role to it. The platform owns its bindings; the error says which change to make. |

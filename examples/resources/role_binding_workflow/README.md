@@ -53,17 +53,19 @@ resources fail at plan with "RBAC Is Managed in Azure".
 ## Built-in roles
 
 Look roles up by exact, case-sensitive name with `data "anyscale_iam_role"`. A converted
-organization listed these built-in roles in November 2026; your organization may also define its
+organization listed these built-in roles in December 2026; your organization may also define its
 own, and the list can grow.
 
 - `Admin`, `Organization collaborator`. `Admin` is also the role a project's or cloud's creator holds
   on it. Some organizations still list it as `Organization owner`; either name resolves it.
-- `Cloud owner`, `Cloud writer`, `Cloud collaborator`, `Cloud read-only`, `Cloud project viewer`,
+- `Cloud owner`, `Cloud writer`, `Cloud collaborator`, `Cloud project viewer`,
   `Cloud compute config viewer`, `Cloud workload operator`
 - `Project owner`, `Project writer`, `Project reader`
 - `Reader`, `Viewer`, `Workspace operator`, `Job operator`, `Service operator`,
   `Compute config deployer`, `Base image deployer`, `Custom image deployer`, `Cluster data viewer`
-- `Image reader`, `Image reader, no base images`, `Billing/consumption reader`
+- `Billing/consumption reader`
+- Deny roles, which allow nothing and take permissions away: `Deny workload operation`,
+  `Deny image operation`, `Deny base image operation`
 
 To list them yourself: `curl -H "Authorization: Bearer $ANYSCALE_CLI_TOKEN"
 "https://console.anyscale.com/api/v2/roles/?include_built_in=true&count=50"`.
