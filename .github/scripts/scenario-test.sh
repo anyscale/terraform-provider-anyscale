@@ -235,6 +235,10 @@ cloud_http_status() {
 # Resolved up front so a missing token fails before any infrastructure exists.
 token=$(api_token) || exit 1
 [ -n "$token" ] || fail "empty Anyscale token"
+# Pin the resolved token for the provider too. Terraform resolves its own credentials later,
+# after `cd`, so a relative HOME or an edited profile or credentials file could otherwise put
+# the provider on a different organization than this script's cloud checks.
+export ANYSCALE_CLI_TOKEN="$token"
 
 # cloud_listed <id> reports whether the cloud appears on any page of GET /api/v2/clouds.
 cloud_listed() {

@@ -22,6 +22,7 @@ import (
 
 const sweepGuardProfileSubprocessEnv = "ANYSCALE_TEST_SWEEP_GUARD_PROFILE_SUBPROCESS"
 const sweepGuardNoCredsSubprocessEnv = "ANYSCALE_TEST_SWEEP_GUARD_NOCREDS_SUBPROCESS"
+const sweepGuardEmptyFlagSubprocessEnv = "ANYSCALE_TEST_SWEEP_GUARD_EMPTY_FLAG_SUBPROCESS"
 
 // sweepSubprocessEnv returns the current environment with every Anyscale
 // credential and host selector removed, HOME pointed at home, and the given
@@ -41,7 +42,7 @@ func sweepSubprocessEnv(home string, extra ...string) []string {
 	env := make([]string, 0, len(os.Environ())+len(extra)+8)
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
-		if drop[name] || strings.HasPrefix(name, "ANYSCALE_TOKEN__") {
+		if drop[name] || strings.HasPrefix(name, "ANYSCALE_TOKEN__") || strings.HasPrefix(name, "ANYSCALE_SWEEP_") {
 			continue
 		}
 		env = append(env, entry)
@@ -56,8 +57,11 @@ func sweepSubprocessEnv(home string, extra ...string) []string {
 	return append(env, extra...)
 }
 
-func runSweepSubprocess(dir string, env []string) (string, error) {
-	cmd := exec.Command(os.Args[0], "-sweep=anyscale", "-sweep-run=")
+func runSweepSubprocess(dir string, env []string, args ...string) (string, error) {
+	if len(args) == 0 {
+		args = []string{"-sweep=anyscale", "-sweep-run="}
+	}
+	cmd := exec.Command(os.Args[0], args...)
 	cmd.Dir = dir
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
@@ -282,6 +286,51 @@ func TestSweepRefusesUnresolvableCredentialsBeforeAnyRequest(t *testing.T) {
 	}
 	if strings.Contains(out, "cannot confirm this is the acceptance-test organization") {
 		t.Errorf("sweep reached the org guard instead of refusing credential resolution:\n%s", out)
+	}
+	if got := requests.Load(); got != 0 {
+		t.Errorf("sweep made %d HTTP requests before refusing; want 0\noutput:\n%s", got, out)
+	}
+}
+
+// TestSweepRefusesEmptyParsedSweepFlagBeforeAnyRequest covers arguments that
+// look like a sweep to the raw argument scan but leave the parsed -sweep flag
+// empty. TestMain must refuse before resolving credentials or making a request,
+// rather than letting resource.TestMain run normal tests with sweep credentials.
+func TestSweepRefusesEmptyParsedSweepFlagBeforeAnyRequest(t *testing.T) {
+	if os.Getenv(sweepGuardEmptyFlagSubprocessEnv) == "1" {
+		t.Fatal("TestMain allowed a sweep whose parsed -sweep flag is empty")
+	}
+
+	home := t.TempDir()
+	dir := t.TempDir()
+
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"next_paging_token":null}}`)
+	}))
+	defer srv.Close()
+
+	out, err := runSweepSubprocess(dir, sweepSubprocessEnv(home,
+		sweepGuardEmptyFlagSubprocessEnv+"=1",
+		"ANYSCALE_CLI_TOKEN=fake-token",
+		"ANYSCALE_API_URL="+srv.URL,
+	), "-sweep=anyscale", "-sweep=", "-sweep-run=")
+	if err == nil {
+		t.Fatalf("expected the empty parsed -sweep flag to be refused; got exit 0.\noutput:\n%s", out)
+	}
+	exitErr, ok := err.(*exec.ExitError)
+	if !ok {
+		t.Fatalf("expected an ExitError from the subprocess, got %T: %v\noutput:\n%s", err, err, out)
+	}
+	if code := exitErr.ExitCode(); code != 1 {
+		t.Errorf("expected exit code 1, got %d\noutput:\n%s", code, out)
+	}
+	for _, want := range []string{"REFUSING TO SWEEP", "parsed -sweep flag is empty"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("refusal missing %q; got:\n%s", want, out)
+		}
 	}
 	if got := requests.Load(); got != 0 {
 		t.Errorf("sweep made %d HTTP requests before refusing; want 0\noutput:\n%s", got, out)

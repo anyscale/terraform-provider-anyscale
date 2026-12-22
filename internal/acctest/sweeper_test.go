@@ -28,6 +28,13 @@ func TestMain(m *testing.M) {
 	sweep := sweepRequested()
 	if sweep {
 		flag.Parse()
+		// sweepRequested() scans raw arguments, so "-sweep=anyscale -sweep=" gets
+		// here while the parsed flag is empty. resource.TestMain would then run
+		// the normal tests with sweep credentials fixed over their mocks.
+		if lookupSweepFlag() == "" {
+			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: the parsed -sweep flag is empty even though the arguments request a sweep\n\n")
+			os.Exit(1)
+		}
 		if err := checkNameFilterScope(os.Getenv(sweepNameContainsEnv), lookupSweepRun()); err != nil {
 			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
 			os.Exit(1)
@@ -197,6 +204,13 @@ func checkNameFilterScope(nameContains, sweepRun string) error {
 
 func lookupSweepRun() string {
 	if f := flag.Lookup("sweep-run"); f != nil {
+		return f.Value.String()
+	}
+	return ""
+}
+
+func lookupSweepFlag() string {
+	if f := flag.Lookup("sweep"); f != nil {
 		return f.Value.String()
 	}
 	return ""
