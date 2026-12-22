@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,26 +14,51 @@ import (
 	"unicode/utf8"
 )
 
-// uaRecorder collects the User-Agent of every request a handler sees.
+// requestRecord is the client-identification headers one request carried.
+type requestRecord struct {
+	userAgent     string
+	clientHeader  string
+	clientVersion []string
+}
+
+// uaRecorder collects the client-identification headers of every request a
+// handler sees.
 type uaRecorder struct {
-	mu  sync.Mutex
-	uas []string
+	mu   sync.Mutex
+	recs []requestRecord
 }
 
 func (r *uaRecorder) add(req *http.Request) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.uas = append(r.uas, req.Header.Get("User-Agent"))
+	r.recs = append(r.recs, requestRecord{
+		userAgent:     req.Header.Get("User-Agent"),
+		clientHeader:  req.Header.Get("X-Anyscale-Client"),
+		clientVersion: req.Header.Values("X-Anyscale-Client-Version"),
+	})
 }
 
-func (r *uaRecorder) all() []string {
+func (r *uaRecorder) all() []requestRecord {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]string(nil), r.uas...)
+	return append([]requestRecord(nil), r.recs...)
+}
+
+// assertClientHeaders checks the headers every control-plane request carries.
+// X-Anyscale-Client-Version must never be sent: the cloud routers read it as
+// the Anyscale CLI version.
+func assertClientHeaders(t *testing.T, label string, rec requestRecord) {
+	t.Helper()
+	if rec.clientHeader != clientHeaderValue {
+		t.Errorf("%s: X-Anyscale-Client = %q, want %q", label, rec.clientHeader, clientHeaderValue)
+	}
+	if len(rec.clientVersion) != 0 {
+		t.Errorf("%s: sent X-Anyscale-Client-Version %q; the cloud routers read it as the Anyscale CLI version", label, rec.clientVersion)
+	}
 }
 
 // A client built without Configure (the acceptance tests and sweepers go
-// through NewClientWithToken) still sends the header on every request.
+// through NewClientWithToken) still sends the headers on every request.
 func TestClientUserAgent_EveryRequest(t *testing.T) {
 	t.Setenv(appendUserAgentEnvVar, "")
 
@@ -59,21 +85,25 @@ func TestClientUserAgent_EveryRequest(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 
-	uas := rec.all()
-	if len(uas) != 2 {
-		t.Fatalf("handler saw %d requests, want 2: %v", len(uas), uas)
+	recs := rec.all()
+	if len(recs) != 2 {
+		t.Fatalf("handler saw %d requests, want 2: %v", len(recs), recs)
 	}
 	// The framework version resolves from build info under go test; an
-	// "unknown" here would mean it did not.
+	// "unknown" here would mean it did not. There is no Core version lead: this
+	// client was built without Configure.
 	want := regexp.MustCompile(`^terraform-provider-anyscale/dev \(terraform-plugin-framework/\d+\.\d+\.\d+\)$`)
-	for _, ua := range uas {
-		if !want.MatchString(ua) {
-			t.Errorf("User-Agent %q does not match %s", ua, want)
+	for i, r := range recs {
+		label := []string{"GET", "POST"}[i]
+		if !want.MatchString(r.userAgent) {
+			t.Errorf("%s: User-Agent %q does not match %s", label, r.userAgent, want)
 		}
+		assertClientHeaders(t, label, r)
 	}
 }
 
-// Every retry attempt is a fresh request, so each one must carry the header.
+// Every retry attempt is a fresh request, so each one must carry the headers
+// and the Core version lead.
 func TestClientUserAgent_Retry(t *testing.T) {
 	t.Setenv(appendUserAgentEnvVar, "")
 
@@ -95,6 +125,7 @@ func TestClientUserAgent_Retry(t *testing.T) {
 	defer srv.Close()
 
 	client := NewClientWithToken(srv.URL, "test-token")
+	client.userAgent = buildUserAgent(Version, "1.17.3")
 	client.SetRetrySleep(func(context.Context, time.Duration) error { return nil })
 
 	resp, err := client.DoRequest(context.Background(), http.MethodGet, "/api/v2/userinfo", nil)
@@ -104,14 +135,17 @@ func TestClientUserAgent_Retry(t *testing.T) {
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 
-	uas := rec.all()
-	if len(uas) != 2 {
-		t.Fatalf("handler saw %d attempts, want 2: %v", len(uas), uas)
+	recs := rec.all()
+	if len(recs) != 2 {
+		t.Fatalf("handler saw %d attempts, want 2: %v", len(recs), recs)
 	}
-	for i, ua := range uas {
-		if !strings.HasPrefix(ua, userAgentProduct+"/") {
-			t.Errorf("attempt %d User-Agent = %q, want the provider prefix", i+1, ua)
+	want := regexp.MustCompile(`^Terraform/1\.17\.3 terraform-provider-anyscale/dev \(terraform-plugin-framework/\d+\.\d+\.\d+; terraform/1\.17\.3\)$`)
+	for i, r := range recs {
+		label := fmt.Sprintf("attempt %d", i+1)
+		if !want.MatchString(r.userAgent) {
+			t.Errorf("%s: User-Agent = %q, want match %s", label, r.userAgent, want)
 		}
+		assertClientHeaders(t, label, r)
 	}
 }
 
@@ -133,6 +167,7 @@ func TestClientUserAgent_Redirect(t *testing.T) {
 	defer srv.Close()
 
 	client := NewClientWithToken(srv.URL, "test-token")
+	client.userAgent = buildUserAgent(Version, "1.17.3")
 	resp, err := client.DoRequest(context.Background(), http.MethodGet, "/api/v2/userinfo", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -140,14 +175,17 @@ func TestClientUserAgent_Redirect(t *testing.T) {
 	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 
-	uas := rec.all()
-	if len(uas) != 2 {
-		t.Fatalf("handler saw %d requests, want the redirect and its target: %v", len(uas), uas)
+	recs := rec.all()
+	if len(recs) != 2 {
+		t.Fatalf("handler saw %d requests, want the redirect and its target: %v", len(recs), recs)
 	}
-	for i, ua := range uas {
-		if !strings.HasPrefix(ua, userAgentProduct+"/") {
-			t.Errorf("leg %d User-Agent = %q, want the provider prefix", i+1, ua)
+	want := regexp.MustCompile(`^Terraform/1\.17\.3 terraform-provider-anyscale/dev \(terraform-plugin-framework/\d+\.\d+\.\d+; terraform/1\.17\.3\)$`)
+	for i, r := range recs {
+		label := fmt.Sprintf("leg %d", i+1)
+		if !want.MatchString(r.userAgent) {
+			t.Errorf("%s: User-Agent = %q, want match %s", label, r.userAgent, want)
 		}
+		assertClientHeaders(t, label, r)
 	}
 }
 
@@ -169,39 +207,45 @@ func TestBuildUserAgent(t *testing.T) {
 			name:            "with Terraform Core version",
 			providerVersion: "0.49.0",
 			terraform:       "1.17.3",
-			want:            "terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3)",
+			want:            "Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3)",
 		},
 		{
 			name:      "empty provider version",
 			terraform: "1.17.3",
-			want:      "terraform-provider-anyscale/unknown (" + framework + "; terraform/1.17.3)",
+			want:      "Terraform/1.17.3 terraform-provider-anyscale/unknown (" + framework + "; terraform/1.17.3)",
 		},
 		{
 			name:            "append unset",
 			providerVersion: "0.49.0",
 			terraform:       "1.17.3",
-			want:            "terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3)",
+			want:            "Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3)",
 		},
 		{
 			name:            "whitespace-only append is ignored",
 			providerVersion: "0.49.0",
 			terraform:       "1.17.3",
 			appendEnv:       " \t ",
-			want:            "terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3)",
+			want:            "Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3)",
 		},
 		{
 			name:            "append is appended",
 			providerVersion: "0.49.0",
 			terraform:       "1.17.3",
 			appendEnv:       "a b",
-			want:            "terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3) a b",
+			want:            "Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3) a b",
+		},
+		{
+			name:            "append without Terraform Core version is appended",
+			providerVersion: "0.49.0",
+			appendEnv:       "a b",
+			want:            "terraform-provider-anyscale/0.49.0 (" + framework + ") a b",
 		},
 		{
 			name:            "control characters are mapped to spaces",
 			providerVersion: "0.49.0",
 			terraform:       "1.17.3",
 			appendEnv:       "bad\r\nX-Injected: 1",
-			want:            "terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3) bad X-Injected: 1",
+			want:            "Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (" + framework + "; terraform/1.17.3) bad X-Injected: 1",
 		},
 	}
 

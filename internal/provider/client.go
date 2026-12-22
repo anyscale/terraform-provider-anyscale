@@ -28,11 +28,12 @@ type Client struct {
 	Token      string
 	HTTPClient *http.Client
 
-	// userAgent is sent on every control-plane request. NewClientWithToken
-	// defaults it; Configure overwrites it with the Terraform Core version it
-	// is told. It lives here rather than on HTTPClient as a RoundTripper
-	// because the same HTTPClient also PUTs to presigned bucket URLs, which
-	// must keep their minimal header set.
+	// userAgent is sent on every control-plane request, alongside the
+	// X-Anyscale-Client header doAttempt sets. NewClientWithToken defaults it;
+	// Configure overwrites it with the Terraform Core version it is told. It
+	// lives here rather than on HTTPClient as a RoundTripper because the same
+	// HTTPClient also PUTs to presigned bucket URLs, which must keep their
+	// minimal header set.
 	userAgent string
 
 	// attemptTimeout overrides defaultRequestTimeout per attempt; 0 means
@@ -47,6 +48,15 @@ type Client struct {
 	// against it (see azure_control_plane.go).
 	azureControlPlaneHost string
 }
+
+// clientHeader identifies the client type on every control-plane request. The
+// API also reads X-Anyscale-Client-Version, but only as the Anyscale CLI
+// version (the cloud routers use it for CLI-version support gates), so this
+// provider must never send it.
+const (
+	clientHeader      = "X-Anyscale-Client"
+	clientHeaderValue = "Terraform"
+)
 
 // defaultRequestTimeout bounds an API call when the caller's context carries
 // no deadline of its own. Long-running calls (e.g. add_resource, which
@@ -436,6 +446,10 @@ func (c *Client) doAttempt(ctx context.Context, method, path string, body io.Rea
 	// Add authentication header
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
+	// The client headers are set per request rather than on HTTPClient's
+	// transport because the same client also PUTs to presigned bucket URLs,
+	// which must not carry them.
+	req.Header.Set(clientHeader, clientHeaderValue)
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
 	}
