@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- provider: A `.anyscale/profile` file in the directory Terraform runs in, or its nearest parent, now selects the Anyscale CLI profile it names, ahead of `default_profile`; it was an error before. Set `profile` or `ANYSCALE_PROFILE` to override it.
+- provider: A `.anyscale/profile` file in the directory Terraform runs in, or its nearest parent, now selects the Anyscale CLI profile it names, ahead of `default_profile`; before, it was an error, or it was silently ignored if the file started with a UTF-8 byte order mark. Such a file now takes effect, so check the profile it names before upgrading. Set `profile` or `ANYSCALE_PROFILE` to override it.
 
 ### Changed
 
@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- provider: A `.anyscale/profile` file that the provider cannot use now reports an error instead of silently authenticating as the `default_profile` in `~/.anyscale/config.yaml`. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name. A file that belongs to another user, or is in another user's `.anyscale` directory, is never read and reports an error. The provider now searches upward from the real path of the working directory, as the Anyscale CLI does, not from the path through a symlink.
+- provider: A `.anyscale/profile` file that the provider cannot use now always reports an error; before, most such files were silently ignored and the provider authenticated as the `default_profile` in `~/.anyscale/config.yaml`. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name. A file that belongs to another user, or is in another user's `.anyscale` directory, is never read and reports an error. The provider now searches upward from the real path of the working directory, as the Anyscale CLI does, not from the path through a symlink.
 - provider: Profile errors now say what selected the profile, and a token file whose `host` has no host name is rejected.
 
 ## [0.49.0] - 2026-12-19
