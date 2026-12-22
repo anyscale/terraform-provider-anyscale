@@ -10,6 +10,6 @@
     "wisdom": 9,
     "dexterity": 6
   },
-  "model": "claude-proxy --model claude-sonnet-5-5 --effort medium",
+  "model": "claude-proxy --model claude-sonnet-5-6[1m] --effort medium",
   "agent": "claude-proxy"
 }
