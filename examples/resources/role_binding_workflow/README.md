@@ -11,7 +11,7 @@ Access is a set of **grants**. Each grant says *who* holds *which role* *where*:
 
 | Term | What it is | ID |
 |---|---|---|
-| **Role** | A named set of permissions, such as `Project reader` | `rol_...` |
+| **Role** | A named set of permissions, such as `Reader` | `rol_...` |
 | **Principal** (who) | A **user group** or a single **user** (service accounts are users) | `ug_...` / `usr_...` |
 | **Scope** (where) | One **project**, one **cloud**, or the **organization** | `prj_...` / `cld_...` / `org_...` |
 | **Grant** | One role, for one principal, on one scope. The API calls it a *role binding*. | `rb_...` |
@@ -56,15 +56,16 @@ Look roles up by exact, case-sensitive name with `data "anyscale_iam_role"`. A c
 organization listed these built-in roles in December 2026; your organization may also define its
 own, and the list can grow.
 
-- `Admin`, `Organization collaborator`. `Admin` is also the role a project's or cloud's creator holds
-  on it. Some organizations still list it as `Organization owner`; either name resolves it.
-- `Cloud owner`, `Cloud writer`, `Cloud collaborator`, `Cloud project viewer`,
-  `Cloud compute config viewer`, `Cloud workload operator`
-- `Project owner`, `Project writer`, `Project reader`
+- `Admin`. `Admin` is also the role a project's or cloud's creator holds on it. Some organizations
+  still list it as `Organization owner`; either name resolves it.
 - `Reader`, `Viewer`, `Workspace operator`, `Job operator`, `Service operator`,
   `Compute config deployer`, `Base image deployer`, `Custom image deployer`,
   `Custom image operator`, `Cluster data viewer`
 - `Billing/consumption reader`
+- `legacy`, deprecated, no recommended replacement: `Organization collaborator`;
+  `Cloud owner`, `Cloud writer`, `Cloud collaborator`, `Cloud project viewer`,
+  `Cloud compute config viewer`, `Cloud workload operator`; `Project owner`, `Project writer`,
+  `Project reader`
 - Deny roles, which allow nothing and take permissions away: `Deny workload operation`,
   `Deny image operation`, `Deny base image operation`
 
@@ -99,7 +100,7 @@ terraform apply
 
 This creates two projects (`<name_prefix>-shared` and `<name_prefix>-owned`) and one group
 (`<name_prefix>-team`). It changes access on the cloud you name: every group member gets
-`Cloud collaborator` there. Set `TF_VAR_grant_organization_role=true` to also grant the group
+`Compute config deployer` there. Set `TF_VAR_grant_organization_role=true` to also grant the group
 `Billing/consumption reader` on the whole organization.
 
 The first plan and apply print one warning, **"Role Binding Not Checked at Plan"**, for
@@ -108,20 +109,20 @@ ID is unknown at plan time and the plan cannot dry-run the policy. Later plans c
 
 The `shared_project_grants` and `owned_project_grants` outputs map each role ID to its holders; the
 `role_ids` output maps the names back. On the shared project expect the group under
-`Project reader`, the direct member (if set) under `Project writer`, and you under the `Admin` role,
+`Reader`, the direct member (if set) under `Job operator`, and you under the `Admin` role,
 which you received by creating the project. On the owned project expect
-exactly what `step5_binding.tf` lists. A real run's output (IDs shortened):
+exactly what `step5_binding.tf` lists. Example output (IDs shortened):
 
 ```text
 role_ids = {
-  "Admin"              = "rol_zdti..."
-  "Cloud collaborator" = "rol_2nn8..."
-  "Project reader"     = "rol_r2sc..."
-  "Project writer"     = "rol_9k8u..."
+  "Admin"                   = "rol_zdti..."
+  "Compute config deployer" = "rol_73vl..."
+  "Job operator"            = "rol_xg43..."
+  "Reader"                  = "rol_cplw..."
 }
 shared_project_grants = {
-  "rol_9k8u..." = { user_group_ids = null,          user_ids = ["usr_d5g9..."] }  # direct member
-  "rol_r2sc..." = { user_group_ids = ["ug_3xj8..."], user_ids = null }           # the group
+  "rol_xg43..." = { user_group_ids = null,          user_ids = ["usr_d5g9..."] }  # direct member
+  "rol_cplw..." = { user_group_ids = ["ug_3xj8..."], user_ids = null }           # the group
   "rol_zdti..." = { user_group_ids = null,          user_ids = ["usr_bxjg..."] }  # you, the creator
 }
 ```

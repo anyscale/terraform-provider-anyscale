@@ -13,10 +13,6 @@ data "anyscale_project" "this" {
   cloud_id = data.anyscale_cloud.this.id
 }
 
-data "anyscale_iam_role" "viewer" {
-  name = "Viewer"
-}
-
 data "anyscale_iam_role" "compute_config_deployer" {
   name = "Compute config deployer"
 }
@@ -71,12 +67,6 @@ resource "anyscale_iam_role_grant" "team_runs_workloads" {
   lifecycle {
     create_before_destroy = true
   }
-}
-
-resource "anyscale_iam_role_grant" "team_views_cloud" {
-  user_group_id = anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.viewer.id
-  cloud_id      = data.anyscale_cloud.this.id
 }
 
 resource "anyscale_iam_role_grant" "team_deploys_compute" {

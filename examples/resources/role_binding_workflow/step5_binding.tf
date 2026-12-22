@@ -27,7 +27,7 @@ resource "anyscale_iam_role_binding" "owned" {
     (data.anyscale_iam_role.admin.id) = {
       user_ids = [data.anyscale_user.me.id]
     }
-    (data.anyscale_iam_role.project_writer.id) = {
+    (data.anyscale_iam_role.job_operator.id) = {
       user_group_ids = [anyscale_iam_user_group.team.id]
     }
   }

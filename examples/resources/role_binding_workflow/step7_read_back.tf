@@ -8,7 +8,7 @@
 data "anyscale_iam_role_binding" "shared" {
   project_id = anyscale_iam_role_grant.team_reads_project.project_id
 
-  depends_on = [anyscale_iam_role_grant.direct_writes_project]
+  depends_on = [anyscale_iam_role_grant.direct_runs_jobs]
 }
 
 output "shared_project_grants" {
@@ -25,9 +25,9 @@ output "role_ids" {
   description = "Role name => role ID, for reading the outputs above"
   value = {
     for r in [
-      data.anyscale_iam_role.project_reader,
-      data.anyscale_iam_role.project_writer,
-      data.anyscale_iam_role.cloud_collaborator,
+      data.anyscale_iam_role.reader,
+      data.anyscale_iam_role.job_operator,
+      data.anyscale_iam_role.compute_config_deployer,
       data.anyscale_iam_role.admin,
     ] : r.name => r.id
   }

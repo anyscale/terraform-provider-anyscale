@@ -105,22 +105,22 @@ data "anyscale_cloud_iam_mapping" "b" {
 # --- anyscale_iam_role (gated by enable_role_binding) --------------------------------------------
 # Built-in roles by exact, case-sensitive name, for organization.tf's role grants and role binding.
 # Gated with them because the roles API only answers in organizations with role bindings enabled.
-data "anyscale_iam_role" "project_reader" {
+data "anyscale_iam_role" "reader" {
   count = var.enable_role_binding ? 1 : 0
 
-  name = "Project reader"
+  name = "Reader"
 }
 
-data "anyscale_iam_role" "project_writer" {
+data "anyscale_iam_role" "job_operator" {
   count = var.enable_role_binding ? 1 : 0
 
-  name = "Project writer"
+  name = "Job operator"
 }
 
-data "anyscale_iam_role" "cloud_collaborator" {
+data "anyscale_iam_role" "viewer" {
   count = var.enable_role_binding ? 1 : 0
 
-  name = "Cloud collaborator"
+  name = "Viewer"
 }
 
 # The Admin role a project's creator holds on it.

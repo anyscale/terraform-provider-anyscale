@@ -10,10 +10,10 @@ data "anyscale_iam_organization_user" "direct" {
   email = var.direct_member_email
 }
 
-resource "anyscale_iam_role_grant" "direct_writes_project" {
+resource "anyscale_iam_role_grant" "direct_runs_jobs" {
   count = var.direct_member_email != "" ? 1 : 0
 
   user_id    = data.anyscale_iam_organization_user.direct[0].user_id
-  role_id    = data.anyscale_iam_role.project_writer.id
+  role_id    = data.anyscale_iam_role.job_operator.id
   project_id = anyscale_project.shared.id
 }

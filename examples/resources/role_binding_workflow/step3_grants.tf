@@ -19,7 +19,7 @@ resource "anyscale_project" "shared" {
 # Project scope: every group member can read the project.
 resource "anyscale_iam_role_grant" "team_reads_project" {
   user_group_id = anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.project_reader.id
+  role_id       = data.anyscale_iam_role.reader.id
   project_id    = anyscale_project.shared.id
 
   # A grant cannot be edited: changing any argument replaces it. This
@@ -30,10 +30,11 @@ resource "anyscale_iam_role_grant" "team_reads_project" {
   }
 }
 
-# Cloud scope: every group member can use the cloud.
+# Cloud scope: every group member can run workloads in the cloud's
+# projects; Compute config deployer includes viewing the cloud.
 resource "anyscale_iam_role_grant" "team_uses_cloud" {
   user_group_id = anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.cloud_collaborator.id
+  role_id       = data.anyscale_iam_role.compute_config_deployer.id
   cloud_id      = data.anyscale_cloud.this.id
 }
 

@@ -7,9 +7,14 @@
 # or user_group. The grant's own ID (rb_...) also works.
 #
 # Converting an organization to role bindings creates grants for the
-# access people already had, so this is the usual first step after
-# conversion. Uncomment, fill in the IDs, and run terraform plan to see
+# access people already had, with their old roles. Use the legacy role
+# in the import ID: a lookup of Reader would not match a Project reader
+# binding. Uncomment, fill in the IDs, and run terraform plan to see
 # what would be imported.
+#
+# data "anyscale_iam_role" "project_reader" {
+#   name = "Project reader" # legacy; kept for conversion
+# }
 #
 # locals {
 #   existing = {

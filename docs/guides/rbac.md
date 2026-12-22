@@ -270,10 +270,6 @@ data "anyscale_iam_user_group" "team" {
   name = "my-team"
 }
 
-data "anyscale_iam_role" "viewer" {
-  name = "Viewer"
-}
-
 data "anyscale_iam_role" "compute_config_deployer" {
   name = "Compute config deployer"
 }
@@ -314,15 +310,9 @@ resource "anyscale_iam_role_grant" "team_runs_workloads" {
   }
 }
 
-# Cloud scope: a project grant gives nothing on its cloud. Viewer lets the
-# group see the cloud; Compute config deployer lets it deploy compute
-# configs there.
-resource "anyscale_iam_role_grant" "team_views_cloud" {
-  user_group_id = data.anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.viewer.id
-  cloud_id      = data.anyscale_cloud.this.id
-}
-
+# Cloud scope: a project grant gives nothing on its cloud. Compute config
+# deployer lets the group deploy the cloud's compute configs and includes
+# viewing the cloud.
 resource "anyscale_iam_role_grant" "team_deploys_compute" {
   user_group_id = data.anyscale_iam_user_group.team.id
   role_id       = data.anyscale_iam_role.compute_config_deployer.id
@@ -349,14 +339,12 @@ resource "anyscale_iam_role_grant" "team_uses_images" {
   with it; see [Destroying](#destroying).
 - **If the team is not a group yet,** create it and its full member list with the
   [Create a new team](#create-a-new-team) configuration.
-- **If the team edits the project,** add `Project writer` (`legacy`, deprecated): it includes the
-  three operators plus editing the project, reading and updating its datasets, and listing LLM
-  models. Launching also needs
-  the cloud and image roles above; another grant, for example to All Users, can supply them. See
-  [Choose a role](#choose-a-role).
-- **If a job, service or workspace defines its compute config inline,** grant `Cloud
-  collaborator` (`legacy`, deprecated) on the cloud instead of `Viewer` and `Compute config
-  deployer`: defining a config counts as creating one. See [Choose a role](#choose-a-role).
+- **If the team edits the project,** see the `Admin` on the project row in
+  [Choose a role](#choose-a-role), which also manages access and can delete the project. To view
+  datasets, add `Cluster data viewer` on the project.
+- **If a job, service or workspace defines its compute config inline,** saved or default compute
+  configs need only `Compute config deployer` above; defining one inline needs `Admin` on the
+  cloud. See [Choose a role](#choose-a-role).
 - **Role names are exact and case-sensitive.** Check the name against the
   [roles reference](https://docs.anyscale.com/iam/access-control/roles); [Choose a role](#choose-a-role)
   explains which roles fit.
@@ -428,17 +416,13 @@ role bindings feature flag.
 
 | Need | Roles and scopes | Example |
 |---|---|---|
-| A team works in its own project | `Project writer` (`legacy`, deprecated) on the project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access) |
-| Analysts read production | `Project reader` (`legacy`, deprecated) on the production project; `Viewer` on the cloud. This grants read access; it does not remove write access someone already holds (see below) | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
+| A team works in its own project | `Workspace operator`, `Job operator`, `Service operator` (delete unused ones) on the project; `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access) |
+| Analysts read production | `Reader` on the production project; `Viewer` on the cloud. This grants read access; it does not remove write access someone already holds (see below) | [`read-only-production`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/read-only-production) |
 | One person reads one project | `Reader` on the project; `Viewer` on its cloud. See [One person](#one-person-grant-a-user-not-a-group) | [`one-person`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/one-person) |
-| Two teams share one cloud | `Cloud collaborator` (`legacy`, deprecated) on the cloud for the platform group; for the application group, `Project writer` (`legacy`, deprecated) on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization | [`shared-cloud`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/shared-cloud) |
+| Two teams share one cloud | `Admin` on the cloud for the platform group (manages access and reaches every project on the cloud, including the application team's); for the application group, `Workspace operator`, `Job operator`, `Service operator` (delete unused ones) on its project, `Compute config deployer` on the cloud, and `Base image deployer` on the organization | [`shared-cloud`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/shared-cloud) |
 | Automation runs jobs and deploys compute | `Job operator` on the project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization | [`service-account-automation`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/service-account-automation) |
-| One group holds the same role on several projects | `Project writer` (`legacy`, deprecated) on each project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`group-based-grants`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/group-based-grants) |
+| One group holds the same role on several projects | `Workspace operator`, `Job operator`, `Service operator` (delete unused ones) on each project; `Compute config deployer` on the cloud; `Base image deployer` on the organization | [`group-based-grants`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/group-based-grants) |
 | Organization administrators | `Admin` on the organization, through a group you control | [`org-admin`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/org-admin) |
-
-Some example directories still use the roles labelled `legacy`, deprecated:
-`team-project-access`, `read-only-production`, `shared-cloud` and `group-based-grants`; the
-Terraform lookup works by exact name.
 
 Three rules apply to every pattern:
 
@@ -488,10 +472,6 @@ data "anyscale_cloud" "this" {
 data "anyscale_project" "this" {
   name     = "my-project"
   cloud_id = data.anyscale_cloud.this.id
-}
-
-data "anyscale_iam_role" "viewer" {
-  name = "Viewer"
 }
 
 data "anyscale_iam_role" "compute_config_deployer" {
@@ -548,12 +528,6 @@ resource "anyscale_iam_role_grant" "team_runs_workloads" {
   }
 }
 
-resource "anyscale_iam_role_grant" "team_views_cloud" {
-  user_group_id = anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.viewer.id
-  cloud_id      = data.anyscale_cloud.this.id
-}
-
 resource "anyscale_iam_role_grant" "team_deploys_compute" {
   user_group_id = anyscale_iam_user_group.team.id
   role_id       = data.anyscale_iam_role.compute_config_deployer.id
@@ -589,7 +563,7 @@ resource "anyscale_iam_organization_invitation" "new_member" {
 ```
 
 Use `anyscale_iam_organization_invitation` to send an invitation to someone who is not a member
-yet; use `anyscale_iam_organization_user` to adopt an existing member with no email, or to declare
+yet; use `anyscale_iam_organization_user` to adopt an existing member without sending an email, or to declare
 membership keyed by email.
 
 The full configuration is at
@@ -601,32 +575,31 @@ The full configuration is at
 |---|---|---|
 | Read one project | `Reader` | the project |
 | | `Viewer` | its cloud |
-| Edit one project (launching also needs the cloud and image roles below) | `Project writer` (`legacy`, deprecated) | the project |
+| Edit one project (launching also needs the cloud and image roles below) | `Admin` on the project; it also manages access and can delete the project | the project |
 | Run jobs, services or workspaces | `Job operator`, `Service operator` or `Workspace operator` | the project |
 | | `Compute config deployer` | its cloud |
 | | `Base image deployer` (Anyscale base images) and/or `Custom image deployer` (your images) | the organization |
 | Manage a cloud and everything in it, including access | `Admin` | the cloud |
-| Manage only the cloud, its access and compute configs, with no access inside existing projects | `Cloud owner` (`legacy`, deprecated) | the cloud |
 | Administer the organization | `Admin`, through a group | the organization |
 
-- `Viewer` beside `Compute config deployer` is optional: the deployer role already includes
-  viewing the cloud. Without a deployer role, `Viewer` is needed for the group to see the cloud.
-- `Project writer` is the three operator roles plus editing the project, reading and updating its
-  datasets, and listing LLM models. Only `Admin` and `legacy` roles can edit a project. The project
-  role is not a restriction:
-  another grant, for example to All Users, can supply the cloud and image roles launching needs.
-- Named compute configs only need `Compute config deployer`; if unsure which kind you need, start
-  with that. Defining a compute config inline in a job, service or workspace needs
-  `Cloud collaborator` (`legacy`, deprecated) on the cloud. It includes deploying, creating and
-  viewing configs, so it replaces both `Viewer` and `Compute config deployer` on the cloud. It also
-  allows creating projects, and archiving and deleting compute configs.
+- The narrower roles for editing a project, for managing only a cloud, and for managing a cloud
+  without reaching its projects are `Project writer`, `Cloud owner` and `Cloud collaborator`:
+  `legacy`, deprecated, no recommended replacement. The project role is not
+  a restriction: another grant, for example to All Users, can supply the cloud and image roles
+  launching needs.
+- `Compute config deployer` includes viewing the cloud, so the group does not also need `Viewer`.
+  `Viewer` is still needed on a cloud where the group has no deployer role, as in
+  [One person](#one-person-grant-a-user-not-a-group) and read-only production.
+- Saved or default compute configs need only `Compute config deployer`. Defining a compute config
+  inline in a job, service or workspace needs `Admin` on the cloud, which includes everything and
+  replaces every other cloud grant.
 - Registering a new custom image needs `Custom image operator` on the organization; `Custom image
   deployer` only uses existing images. Running a workload with an external image URI can register a
   new image, so it can need this role too.
-- The console marks `Project *` and `Cloud *` roles and `Organization collaborator` as `legacy`, or
-  may not list them in an organization created on role bindings; they work by exact name in
-  Terraform. The [roles reference](https://docs.anyscale.com/iam/access-control/roles) lists every
-  built-in role and what it allows.
+- `Legacy` roles may not appear in the console of an organization created on role bindings, or are
+  marked `legacy` there; they still work by exact name in Terraform. The
+  [roles reference](https://docs.anyscale.com/iam/access-control/roles) lists every built-in role
+  and what it allows.
 
 ## One person: grant a user, not a group
 
@@ -807,7 +780,7 @@ roles = {
 }
 ```
 
-Read it with the data source; do not guess. Do not declare a grant just to discover its ID: if it
+Do not declare a grant just to discover its ID: if it
 does not exist, that apply creates it, along with any other grants in the same apply.
 
 Do not create a duplicate of a grant that already exists - the API refuses with "Role Grant
@@ -1200,7 +1173,7 @@ without destroying it:
 
 ```hcl
 removed {
-  from = anyscale_iam_role_grant.team_views_cloud
+  from = anyscale_iam_role_grant.team_deploys_compute
 
   lifecycle {
     destroy = false
@@ -1218,10 +1191,10 @@ after `state rm`, the next apply creates it again and fails with "Role Grant Alr
 and every grant together:
 
 1. Add a `removed` block with `lifecycle { destroy = false }` for each of
-   `anyscale_iam_user_group.team`, `anyscale_iam_user_group_members.team`, and the four grant
-   resources `anyscale_iam_role_grant.team_runs_workloads`, `team_views_cloud`,
-   `team_deploys_compute` and `team_uses_images`.
-2. Delete those six resource blocks in the same change.
+   `anyscale_iam_user_group.team`, `anyscale_iam_user_group_members.team`, and the three grant
+   resources `anyscale_iam_role_grant.team_runs_workloads`, `team_deploys_compute` and
+   `team_uses_images`.
+2. Delete those five resource blocks in the same change.
 3. Apply only if the plan shows `0 to destroy`.
 
 Releasing the grants first and then deleting the group still deletes the group and every grant
@@ -1281,7 +1254,7 @@ None is available on an Azure control plane (see [Organization access mode](#org
 | Deprecated | In a converted organization | Use instead |
 |---|---|---|
 | `anyscale_organization_user_role` | Writes fail with "Organization Uses Role Bindings" | `anyscale_iam_role_grant` |
-| `anyscale_cloud.auto_add_user` | Setting it fails | An `anyscale_iam_role_grant` of the `Cloud collaborator` role on the cloud for the All Users group - in a converted organization a joining member no longer gets this automatically |
+| `anyscale_cloud.auto_add_user` | Setting it fails | An `anyscale_iam_role_grant` of `Cloud collaborator` (`legacy`, deprecated) on the cloud for the All Users group - in a converted organization a joining member no longer gets this automatically. For new access, `Compute config deployer` lets everyone run workloads without creating projects or compute configs |
 | `auto_add_user` on the `anyscale_cloud` and `anyscale_clouds` data sources | No longer applies | Same |
 | `collaborators` on the `anyscale_project` data source | Null | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `project_id`; reading needs IAM management on the project |
 | `permission_level`, `base_role` and `additional_roles` on the `anyscale_iam_organization_user(s)` data sources | `base_role` null, `permission_level` `collaborator`, `additional_roles` empty - for every member, describing nobody's access | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `organization_id`; reading needs IAM management on the organization |

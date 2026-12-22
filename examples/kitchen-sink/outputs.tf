@@ -150,9 +150,9 @@ output "iam_mapping_rules" {
   description = "Cloud B's IAM mapping rules, read back by the data source."
 }
 
-output "project_reader_role_id" {
-  value       = var.enable_role_binding ? data.anyscale_iam_role.project_reader[0].id : null
-  description = "ID of the built-in Project reader role. Null unless enable_role_binding is set."
+output "reader_role_id" {
+  value       = var.enable_role_binding ? data.anyscale_iam_role.reader[0].id : null
+  description = "ID of the built-in Reader role. Null unless enable_role_binding is set."
 }
 
 output "project_b_role_ids" {

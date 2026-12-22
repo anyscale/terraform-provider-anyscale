@@ -18,8 +18,8 @@ data "anyscale_iam_role" "admin" {
   name = "Admin"
 }
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
 data "anyscale_cloud" "this" {
@@ -55,7 +55,7 @@ resource "anyscale_iam_role_binding" "project" {
     (data.anyscale_iam_role.admin.id) = {
       user_ids = [data.anyscale_user.me.id]
     }
-    (data.anyscale_iam_role.project_reader.id) = {
+    (data.anyscale_iam_role.reader.id) = {
       user_group_ids = [anyscale_iam_user_group.analysts.id]
     }
   }

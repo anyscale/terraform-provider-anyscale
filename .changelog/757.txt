@@ -1,4 +1,4 @@
 ```
 release-note:changed
-provider: The RBAC guide now starts with prerequisite checks and a name-based model, gives a complete first grant for an existing group on an existing project, separates the optional baseline, adds a role chooser, one-person and service-account examples, import by name, and a single diagnostics table; the invitation and organization user pages and user group data sources now describe converted organizations and built-in groups accurately.
+provider: The RBAC guide now starts with prerequisite checks and a name-based model, gives a complete first grant for an existing group on an existing project, separates the optional baseline, adds a role chooser, one-person and service-account examples, import by name, and a single diagnostics table; the invitation and organization user pages and user group data sources now describe converted organizations and built-in groups accurately; the published RBAC examples now use the recommended roles.
 ```

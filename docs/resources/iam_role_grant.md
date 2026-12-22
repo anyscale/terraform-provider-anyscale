@@ -40,8 +40,8 @@ variable "org_role_name" {
   type        = string
 }
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader" # exact, case-sensitive
+data "anyscale_iam_role" "reader" {
+  name = "Reader" # exact, case-sensitive
 }
 
 resource "anyscale_iam_user_group" "analysts" {
@@ -58,11 +58,10 @@ resource "anyscale_iam_user_group_members" "analysts" {
   ]
 }
 
-# What the group may do: every member gets Project reader on this
-# project.
-resource "anyscale_iam_role_grant" "analysts_project_reader" {
+# What the group may do: every member gets Reader on this project.
+resource "anyscale_iam_role_grant" "analysts_reads_project" {
   user_group_id = anyscale_iam_user_group.analysts.id
-  role_id       = data.anyscale_iam_role.project_reader.id
+  role_id       = data.anyscale_iam_role.reader.id
   # exactly one of cloud_id, project_id, organization_id
   project_id = var.project_id
 
@@ -98,9 +97,9 @@ data "anyscale_iam_organization_user" "carol" {
   email = "carol@example.com"
 }
 
-resource "anyscale_iam_role_grant" "carol_project_reader" {
+resource "anyscale_iam_role_grant" "carol_reads_project" {
   user_id    = data.anyscale_iam_organization_user.carol.user_id
-  role_id    = data.anyscale_iam_role.project_reader.id
+  role_id    = data.anyscale_iam_role.reader.id
   project_id = var.project_id
 }
 ```

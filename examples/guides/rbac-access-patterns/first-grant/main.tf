@@ -18,10 +18,6 @@ data "anyscale_iam_user_group" "team" {
   name = "my-team"
 }
 
-data "anyscale_iam_role" "viewer" {
-  name = "Viewer"
-}
-
 data "anyscale_iam_role" "compute_config_deployer" {
   name = "Compute config deployer"
 }
@@ -61,15 +57,9 @@ resource "anyscale_iam_role_grant" "team_runs_workloads" {
   }
 }
 
-# Cloud scope: a project grant gives nothing on its cloud. Viewer lets the
-# group see the cloud; Compute config deployer lets it deploy compute
-# configs there.
-resource "anyscale_iam_role_grant" "team_views_cloud" {
-  user_group_id = data.anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.viewer.id
-  cloud_id      = data.anyscale_cloud.this.id
-}
-
+# Cloud scope: a project grant gives nothing on its cloud. Compute config
+# deployer lets the group deploy the cloud's compute configs and includes
+# viewing the cloud.
 resource "anyscale_iam_role_grant" "team_deploys_compute" {
   user_group_id = data.anyscale_iam_user_group.team.id
   role_id       = data.anyscale_iam_role.compute_config_deployer.id
