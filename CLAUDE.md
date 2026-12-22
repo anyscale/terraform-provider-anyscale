@@ -354,6 +354,6 @@ breaking change alone doesn't imply one — the `cloud_deployment_id` → `cloud
 Endpoints, the `api/v2`-first rule, and the pagination and default traps when moving a call site off
 `ext/v0` → skill `anyscale-api`.
 
-<!-- crystl-cli:begin v2.324.0 -->
+<!-- crystl-cli:begin v2.334.0 -->
 @AGENTS.md
 <!-- crystl-cli:end -->
