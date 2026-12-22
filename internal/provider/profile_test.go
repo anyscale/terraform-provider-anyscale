@@ -799,6 +799,30 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			notWantErr: []string{pinToken},
 		},
 		{
+			name: "a pin owned by another user is never opened",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "a\n")
+				pinPath := filepath.Join(work, ".anyscale", "profile")
+				if err := os.Chmod(pinPath, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(pinPath, 0o600) })
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == pinPath {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pinPath, nil
+			},
+			wantErr:               []string{"owned by another user", "Change its owner"},
+			notWantErr:            []string{"could not be read", "permission denied"},
+			needsPermissionDenial: true,
+		},
+		{
 			name: "a symlinked pin owned by another user is an error",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				ancestorPin(t, root)
