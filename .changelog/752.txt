@@ -1,4 +1,4 @@
 ```
 release-note:fixed
-provider: A `.anyscale/profile` file that the provider cannot use now reports an error instead of silently authenticating as the `default_profile` in `~/.anyscale/config.yaml`. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, does not hold one valid profile name, or belongs to another user. The provider also now finds the file when the working directory was reached through a symlink.
+provider: A `.anyscale/profile` file that the provider cannot use now reports an error instead of silently authenticating as the `default_profile` in `~/.anyscale/config.yaml`. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name. A file that belongs to another user, or is in another user's `.anyscale` directory, is never read and reports an error. The provider now searches upward from the real path of the working directory, as the Anyscale CLI does, not from the path through a symlink.
 ```

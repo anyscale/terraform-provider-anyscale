@@ -654,16 +654,19 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 
 // findProfilePin returns the path of the `.anyscale/profile` pin that the CLI
 // would honor walking up from the physical working directory, or "" when
-// there is none. $HOME itself is skipped, both as given and symlink-resolved,
-// as the CLI skips it. A pin the provider cannot accept is an error rather
-// than "no pin": treating it as absent would let the default profile silently
-// authenticate as a different identity. A pin owned by another user, or under
-// another user's .anyscale folder with a visible profile entry, is also an
-// error. The CLI skips those; this provider errors on purpose, because
-// skipping could silently select another organization, and an error can be
-// relaxed later. A missing folder, a non-directory, and another user's folder
-// with no visible profile entry or that cannot be searched are skipped; only
-// an .anyscale folder with no visible pin is ignored.
+// there is none. Because the walk starts from the real path, a directory
+// reached through a symlink to another location does not see a pin above the
+// symlink, as the CLI does not. $HOME itself is skipped, both as given and
+// symlink-resolved, as the CLI skips it. A pin the provider cannot accept is
+// an error rather than "no pin": treating it as absent would let the default
+// profile silently authenticate as a different identity. A pin owned by
+// another user, or under another user's .anyscale folder with a visible
+// profile entry, is also an error. The CLI skips those; this provider errors
+// on purpose, because skipping could silently select another organization,
+// and an error can be relaxed later. A missing folder, a non-directory, and
+// another user's folder with no visible profile entry or that cannot be
+// searched are skipped; only an .anyscale folder with no visible pin is
+// ignored.
 func findProfilePin() (string, error) {
 	// syscall.Getwd ignores $PWD, as the CLI's os.getcwd does; os.Getwd would
 	// follow a shell alias instead of the physical directory.
@@ -803,7 +806,7 @@ var pinOwnedByUser = func(_ string, info fs.FileInfo) bool {
 }
 
 // isSymlink reports whether info describes a symbolic link without following
-// it, so a linked .anyscale folder or pin is handled without dereferencing it.
+// it, so a linked .anyscale folder or pin is refused before the file is opened.
 func isSymlink(info fs.FileInfo) bool {
 	return info.Mode()&fs.ModeSymlink != 0
 }
