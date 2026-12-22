@@ -662,8 +662,8 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 // error. The CLI skips those; this provider errors on purpose, because
 // skipping could silently select another organization, and an error can be
 // relaxed later. A missing folder, a non-directory, and another user's folder
-// with no visible profile entry or that cannot be searched are skipped, so a
-// shared parent such as /tmp cannot break the run.
+// with no visible profile entry or that cannot be searched are skipped; only
+// an .anyscale folder with no visible pin is ignored.
 func findProfilePin() (string, error) {
 	// syscall.Getwd ignores $PWD, as the CLI's os.getcwd does; os.Getwd would
 	// follow a shell alias instead of the physical directory.
@@ -727,10 +727,6 @@ func readProfilePin(path string) (bool, error) {
 		return false, profilePinReadError(path, err)
 	}
 	folderOwned := pinOwnedByUser(folder, folderInfo)
-	if isSymlink(folderInfo) && !folderOwned {
-		// Never follow a symlinked .anyscale folder owned by another user.
-		return false, nil
-	}
 
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -829,7 +825,6 @@ func profilePinProblemError(path, problem string) error {
 func profilePinOwnershipError(path string) error {
 	return newProfileError(
 		"The profile pin %s or its .anyscale folder is owned by another user. "+
-			"This version of the provider does not skip it. "+
 			"Change its owner to yourself, or set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want.",
 		path)
 }

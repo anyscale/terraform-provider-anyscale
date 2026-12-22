@@ -541,6 +541,56 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			needsSymlinks: true,
 		},
 		{
+			name: "a symlinked .anyscale folder owned by another user with a pin and no other pin above it is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				realDir := filepath.Join(work, "real-anyscale")
+				writeProfileFileUnder(t, realDir, "profile", pinToken+"\n")
+				if err := os.Symlink(realDir, filepath.Join(work, ".anyscale")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				foreignFolder := filepath.Join(work, ".anyscale")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignFolder {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, filepath.Join(foreignFolder, "profile"), nil
+			},
+			wantErr:       []string{"is a symbolic link"},
+			notWantErr:    []string{pinToken},
+			needsSymlinks: true,
+		},
+		{
+			name: "a symlinked .anyscale folder owned by another user with no pin is skipped and the walk continues",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				realDir := filepath.Join(work, "real-anyscale")
+				if err := os.MkdirAll(realDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(realDir, filepath.Join(work, ".anyscale")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				foreignFolder := filepath.Join(work, ".anyscale")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignFolder {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pin, nil
+			},
+			wantErr:       []string{"does not read profile pins yet"},
+			needsSymlinks: true,
+		},
+		{
 			name: "a pin that is not a regular file is an error",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				work := mkWork(t, root)
