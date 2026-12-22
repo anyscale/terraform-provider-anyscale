@@ -8,16 +8,16 @@ data "anyscale_cloud" "this" {
 }
 
 data "anyscale_project" "this" {
-  name       = "my-project"
-  cloud_name = "my-cloud"
+  name     = "my-project"
+  cloud_id = data.anyscale_cloud.this.id
 }
 
 data "anyscale_iam_organization_user" "person" {
   email = "alice@example.com"
 }
 
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
 data "anyscale_iam_role" "viewer" {
@@ -26,7 +26,7 @@ data "anyscale_iam_role" "viewer" {
 
 resource "anyscale_iam_role_grant" "person_reads_project" {
   user_id    = data.anyscale_iam_organization_user.person.user_id
-  role_id    = data.anyscale_iam_role.project_reader.id
+  role_id    = data.anyscale_iam_role.reader.id
   project_id = data.anyscale_project.this.id
 }
 
@@ -36,4 +36,9 @@ resource "anyscale_iam_role_grant" "person_views_cloud" {
   user_id  = data.anyscale_iam_organization_user.person.user_id
   role_id  = data.anyscale_iam_role.viewer.id
   cloud_id = data.anyscale_cloud.this.id
+}
+
+output "granted_to" {
+  value       = data.anyscale_iam_organization_user.person.email
+  description = "Email the grants target; check it in the plan before applying"
 }

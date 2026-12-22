@@ -7,14 +7,15 @@ links each pattern.
 
 | Directory | Grants |
 |---|---|
-| `check-prerequisites` | Read-only checks: role bindings enabled, token can manage the project, email is already a member. Makes no changes |
-| `first-grant` | An existing group on an existing project, looked up by name: `Project writer` on the project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
-| `team-project-access` | `Project writer` on one project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
-| `read-only-production` | `Project reader` on a production project; `Viewer` on the cloud. Adds read access; does not remove write access someone already holds |
-| `one-person` | One person reads one project: `Project reader` on the project; `Viewer` on its cloud. A user grant takes `user_id` from the email lookup |
-| `shared-cloud` | `Cloud collaborator` on a shared cloud for the platform group; for the application group, `Project writer` on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization |
+| `check-prerequisites` | Read-only checks: role bindings enabled, token can manage the organization, cloud and project, email is already a member. Makes no changes |
+| `first-grant` | An existing group on an existing project, looked up by name: `Workspace operator`, `Job operator` and `Service operator` (delete unused ones) on the project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
+| `new-team` | Create a group with its full member list on an existing project: `Workspace operator`, `Job operator` and `Service operator` (delete unused ones) on the project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
+| `team-project-access` | `Project writer` (`legacy`, deprecated) on one project; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
+| `read-only-production` | `Project reader` (`legacy`, deprecated) on a production project; `Viewer` on the cloud. Adds read access; does not remove write access someone already holds |
+| `one-person` | One person reads one project: `Reader` on the project; `Viewer` on its cloud. A user grant takes `user_id` from the email lookup |
+| `shared-cloud` | `Cloud collaborator` on a shared cloud for the platform group; for the application group, `Project writer` (`legacy`, deprecated) on its project, `Viewer` and `Compute config deployer` on the cloud, and `Base image deployer` on the organization |
 | `service-account-automation` | `Job operator` on a project, `Compute config deployer` on the cloud, `Custom image deployer` on the organization |
-| `group-based-grants` | `Project writer` on several projects; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
+| `group-based-grants` | `Project writer` (`legacy`, deprecated) on several projects; `Viewer` and `Compute config deployer` on the cloud; `Base image deployer` on the organization |
 | `org-admin` | `Admin` on the organization, through a group you control |
 
 A project role grants nothing on its cloud. Every pattern that runs
@@ -32,7 +33,9 @@ every direct binding its policy does not name.
 ## Before you apply
 
 Run the read-only `check-prerequisites` configuration first: it checks the
-conditions below without changing anything.
+conditions below without changing anything. It does not check whether the
+organization is converted; use the console menu in the RBAC guide. In an
+unconverted organization it can succeed with empty grants.
 
 - The organization must be converted to role bindings. Role grants and
   role bindings are a Beta feature enabled per organization.

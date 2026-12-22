@@ -65,7 +65,7 @@ func (r *OrganizationInvitationResource) Schema(ctx context.Context, req resourc
 func organizationInvitationSchema() schema.Schema {
 	return schema.Schema{
 		MarkdownDescription: "Non-authoritative. Sends an email invitation to join the organization. " +
-			"Once the recipient accepts, they are a member. In a converted organization, a new member gets only the roles granted to the All Users group and any chosen for them in the console when they were invited; grant more with `anyscale_iam_role_grant`. In an unconverted organization they get default collaborator permissions. " +
+			"Once the recipient accepts, they are a member. In a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited; grant more with `anyscale_iam_role_grant`. In an unconverted organization they get default collaborator permissions. " +
 			"An accepted invitation is a harmless record whose `status` reads `accepted`, so there is no need to remove it from your configuration.\n\n" +
 			"~> **Destroying a pending invitation revokes it; destroying an accepted one does nothing to the member.** To remove a member, use the Anyscale console, or your identity provider if the organization uses directory sync; inviting an existing member fails.\n\n" +
 			"Re-invitation, rate limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync).",

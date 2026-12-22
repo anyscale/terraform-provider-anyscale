@@ -1,6 +1,6 @@
 # First grant: an existing group on an existing project, by name.
 #
-# Change the four names below and apply. Every value comes from a data
+# Change the three names below and apply. Every value comes from a data
 # source; no IDs are needed.
 
 data "anyscale_organization" "current" {}
@@ -10,16 +10,12 @@ data "anyscale_cloud" "this" {
 }
 
 data "anyscale_project" "this" {
-  name       = "my-project"
-  cloud_name = "my-cloud"
+  name     = "my-project"
+  cloud_id = data.anyscale_cloud.this.id
 }
 
 data "anyscale_iam_user_group" "team" {
   name = "my-team"
-}
-
-data "anyscale_iam_role" "project_writer" {
-  name = "Project writer"
 }
 
 data "anyscale_iam_role" "viewer" {
@@ -34,13 +30,28 @@ data "anyscale_iam_role" "base_image_deployer" {
   name = "Base image deployer"
 }
 
-# ADDITIVE: this grants one role on one project and never removes other
-# grants. Changing any argument replaces the grant, so create the
+# Delete any of the three operator roles the team does not need; keep at
+# least one.
+locals {
+  project_roles = toset([
+    "Workspace operator",
+    "Job operator",
+    "Service operator",
+  ])
+}
+
+data "anyscale_iam_role" "project_operator" {
+  for_each = local.project_roles
+  name     = each.value
+}
+
+# ADDITIVE: these grant one role each on one project and never remove
+# other grants. Changing any argument replaces the grant, so create the
 # replacement first to avoid a gap in access.
-# Project scope: Project writer includes workspaces, jobs and services.
-resource "anyscale_iam_role_grant" "team_writes_project" {
+resource "anyscale_iam_role_grant" "team_runs_workloads" {
+  for_each      = data.anyscale_iam_role.project_operator
   user_group_id = data.anyscale_iam_user_group.team.id
-  role_id       = data.anyscale_iam_role.project_writer.id
+  role_id       = each.value.id
   project_id    = data.anyscale_project.this.id
 
   lifecycle {

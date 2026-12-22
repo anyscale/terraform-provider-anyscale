@@ -95,9 +95,10 @@ type userGroupMembersRequest struct {
 
 // isUserGroupSCIM reports whether the group is directory-synced. The backend
 // reports "scim" for a group holding either identity-provider ID
-// (resolve_user_group_source). A null source is a group Anyscale manages that
-// reports none, such as All Service Accounts; an older backend also reports
-// null for a group with no recorded creator. Neither is directory-synced.
+// (resolve_user_group_source). A null source is a group with no recorded
+// creator. Built-in groups such as All Users and All Service Accounts can
+// report "user" or null, so source does not identify them. Neither is
+// directory-synced.
 func isUserGroupSCIM(g *userGroupResult) bool {
 	return g.Source != nil && *g.Source == userGroupSourceSCIM
 }

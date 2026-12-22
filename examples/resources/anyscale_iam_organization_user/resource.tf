@@ -3,9 +3,10 @@
 # email and reinvite_if_expired.
 # In an unconverted organization, to manage what a member can DO, use
 # anyscale_organization_user_role, which owns base_role and deny_roles.
-# In a converted organization, a new member gets only the roles granted
-# to the All Users group and any chosen for them in the console when
-# they were invited; grant more with anyscale_iam_role_grant.
+# In a converted organization, a new member gets only what the All
+# Users group holds, plus any roles and groups chosen for them in the
+# console when they were invited; grant more with
+# anyscale_iam_role_grant.
 #
 # The split is deliberate: only one resource ever writes a member's
 # role.
