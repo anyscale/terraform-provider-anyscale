@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"testing"
 
@@ -132,6 +133,38 @@ data "anyscale_user" "test" {}
 		Steps: []resource.TestStep{{
 			Config:      config,
 			ExpectError: regexp.MustCompile(`(?s)Unknown Anyscale Profile.*not known until apply`),
+		}},
+	})
+}
+
+// A valid `.anyscale/profile` pin in the working directory selects its profile
+// ahead of default_profile, and the provider sends that profile's token and
+// host to the API.
+func TestAccProviderProfileDataSource_PinConfiguresAndReadsUser(t *testing.T) {
+	home := isolateCredentialResolutionEnv(t)
+	const profileToken = "fake-profile-token"
+	server := profileUserMockServer(t, profileToken)
+
+	writeCredentialResolutionFile(t, home, ".anyscale/config.yaml",
+		"profiles:\n  mock:\n    environment: mock-local\n  other:\n    environment: aws-production\ndefault_profile: other\n")
+	writeCredentialResolutionFile(t, home, ".anyscale/tokens/mock.json",
+		fmt.Sprintf(`{"cli_token": %q, "host": %q}`, profileToken, server.URL))
+	work, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCredentialResolutionFile(t, work, ".anyscale/profile", "mock\n")
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Steps: []resource.TestStep{{
+			Config: `data "anyscale_user" "test" {}`,
+			ConfigStateChecks: []statecheck.StateCheck{
+				statecheck.ExpectKnownValue("data.anyscale_user.test", tfjsonpath.New("id"),
+					knownvalue.StringExact("usr_profile000000000000001")),
+				statecheck.ExpectKnownValue("data.anyscale_user.test", tfjsonpath.New("email"),
+					knownvalue.StringExact("profile@example.com")),
+			},
 		}},
 	})
 }

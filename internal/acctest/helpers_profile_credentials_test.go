@@ -13,11 +13,13 @@ import (
 // check that it takes a profile's token and host together and refuses the same
 // conflicts Configure refuses.
 
-// isolateCredentialResolutionEnv clears everything credential resolution reads
-// and points HOME at an empty temp directory, so a developer's own profiles and
-// credentials never decide these outcomes.
+// isolateCredentialResolutionEnv clears everything credential resolution reads,
+// points HOME at an empty temp directory and moves to an isolated working
+// directory, so a developer's own profiles, credentials and a pin above the
+// checkout never decide these outcomes.
 func isolateCredentialResolutionEnv(t *testing.T) string {
 	t.Helper()
+	t.Chdir(t.TempDir())
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		if name == "ANYSCALE_CLI_TOKEN" || name == "ANYSCALE_PROFILE" || strings.HasPrefix(name, "ANYSCALE_TOKEN__") {
@@ -81,9 +83,8 @@ func TestGetTestClientUsesProfileHost(t *testing.T) {
 	}
 }
 
-// An environment token plus a default profile names two identities; the helper
-// path refuses the pair instead of silently choosing one.
-func TestGetTestClientRefusesEnvTokenAndDefaultProfile(t *testing.T) {
+// ANYSCALE_CLI_TOKEN wins over a default profile, matching the provider.
+func TestGetTestClientEnvTokenWinsOverDefaultProfile(t *testing.T) {
 	home := isolateCredentialResolutionEnv(t)
 	writeCredentialResolutionFile(t, home, ".anyscale/config.yaml",
 		"profiles:\n  prod:\n    environment: aws-production\ndefault_profile: prod\n")
@@ -91,19 +92,15 @@ func TestGetTestClientRefusesEnvTokenAndDefaultProfile(t *testing.T) {
 		`{"cli_token": "prod-token", "host": "https://console.anyscale.com"}`)
 	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
 
-	_, err := GetTestClient()
-	if err == nil {
-		t.Fatal("want an error for ANYSCALE_CLI_TOKEN together with a default profile")
+	client, err := GetTestClient()
+	if err != nil {
+		t.Fatalf("GetTestClient: %v", err)
 	}
-	for _, want := range []string{"ANYSCALE_CLI_TOKEN", "default_profile", ".anyscale/config.yaml"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error should mention %q, got: %s", want, err)
-		}
+	if client.Token != "env-token" {
+		t.Errorf("token = %q, want the environment token", client.Token)
 	}
-	for _, secret := range []string{"env-token", "prod-token"} {
-		if strings.Contains(err.Error(), secret) {
-			t.Errorf("error must not echo %q, got: %s", secret, err)
-		}
+	if client.BaseURL != "https://console.anyscale.com" {
+		t.Errorf("BaseURL = %q, want the default host", client.BaseURL)
 	}
 }
 

@@ -26,6 +26,7 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 	}
 	clearResolutionEnv := func(t *testing.T) {
 		t.Helper()
+		t.Chdir(t.TempDir())
 		// Clear ANYSCALE_TOKEN__<NAME> variables too: one inherited from the
 		// runner would otherwise override the decoy token after opt-in.
 		for _, entry := range os.Environ() {
@@ -180,6 +181,74 @@ func TestCredentialFilesRefusedInTestBinary(t *testing.T) {
 		}
 		if apiURL != "https://mock.example" {
 			t.Errorf("apiURL = %q, want the token file's host", apiURL)
+		}
+	})
+
+	t.Run("default profile env token refused without opt-in", func(t *testing.T) {
+		clearResolutionEnv(t)
+		home := os.Getenv("HOME")
+		writeGuardFile(t, home, ".anyscale/config.yaml",
+			"profiles:\n  mock:\n    environment: aws-production\ndefault_profile: mock\n")
+		t.Setenv(profileTokenEnvVar("mock"), "explicit-profile-env-token")
+
+		_, _, err := ResolveCredentials(context.Background())
+		if err == nil {
+			t.Fatal("ResolveCredentials used default_profile without opt-in")
+		}
+		for _, want := range []string{realCredentialsOptInEnv + "=1", "make testacc", "default_profile"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "explicit-profile-env-token") {
+			t.Errorf("error must not echo a token, got: %s", err)
+		}
+
+		t.Setenv(realCredentialsOptInEnv, "1")
+		token, _, err := ResolveCredentials(context.Background())
+		if err != nil {
+			t.Fatalf("ResolveCredentials with opt-in: %v", err)
+		}
+		if token != "explicit-profile-env-token" {
+			t.Errorf("token length = %d, want the explicit profile env token", len(token))
+		}
+	})
+
+	t.Run("pin env token refused without opt-in", func(t *testing.T) {
+		clearResolutionEnv(t)
+		home := os.Getenv("HOME")
+		writeGuardFile(t, home, ".anyscale/config.yaml", "profiles:\n  mock:\n    environment: aws-production\n")
+		work, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		work, err = filepath.EvalSymlinks(work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writeGuardFile(t, work, ".anyscale/profile", "mock\n")
+		t.Setenv(profileTokenEnvVar("mock"), "explicit-profile-env-token")
+
+		_, _, err = ResolveCredentials(context.Background())
+		if err == nil {
+			t.Fatal("ResolveCredentials used a pin without opt-in")
+		}
+		for _, want := range []string{realCredentialsOptInEnv + "=1", "make testacc", "the profile pin " + pinPath} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "explicit-profile-env-token") {
+			t.Errorf("error must not echo a token, got: %s", err)
+		}
+
+		t.Setenv(realCredentialsOptInEnv, "1")
+		token, _, err := ResolveCredentials(context.Background())
+		if err != nil {
+			t.Fatalf("ResolveCredentials with opt-in: %v", err)
+		}
+		if token != "explicit-profile-env-token" {
+			t.Errorf("token length = %d, want the explicit profile env token", len(token))
 		}
 	})
 }
