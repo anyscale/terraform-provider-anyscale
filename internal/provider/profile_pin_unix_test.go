@@ -4,7 +4,8 @@ package provider
 
 import "os"
 
-// runningAsRoot reports whether permission bits cannot deny access.
-func runningAsRoot() bool {
-	return os.Geteuid() == 0
+// permissionBitsDenyAccess reports whether permission bits can deny access;
+// they cannot for a root process.
+func permissionBitsDenyAccess() bool {
+	return os.Geteuid() != 0
 }

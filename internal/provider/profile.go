@@ -653,21 +653,32 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 }
 
 // findProfilePin returns the path of the `.anyscale/profile` pin that the CLI
-// would honor walking up from the working directory, or "" when there is none.
-// $HOME itself is skipped, as the CLI skips it. A pin the provider cannot
-// accept is an error rather than "no pin": treating it as absent would let the
-// default profile silently authenticate as a different identity. A pin or
-// .anyscale folder owned by another user is skipped, as the CLI skips it, so a
-// shared parent directory such as /tmp cannot break the run.
+// would honor walking up from the physical working directory, or "" when
+// there is none. $HOME itself is skipped, both as given and symlink-resolved,
+// as the CLI skips it. A pin the provider cannot accept is an error rather
+// than "no pin": treating it as absent would let the default profile silently
+// authenticate as a different identity. A pin or .anyscale folder owned by
+// another user is skipped, as the CLI skips it, so a shared parent directory
+// such as /tmp cannot break the run.
 func findProfilePin() (string, error) {
-	dir, err := os.Getwd()
+	// syscall.Getwd ignores $PWD, as the CLI's os.getcwd does; os.Getwd would
+	// follow a shell alias instead of the physical directory.
+	dir, err := syscall.Getwd()
 	if err != nil {
 		return "", newProfileError("The working directory could not be determined, so the provider could not check for an .anyscale/profile pin: %v", err)
 	}
-	home, _ := os.UserHomeDir()
+	// ~/.anyscale is the CLI's own folder, not a project pin. Skip both the
+	// logical home and its symlink-resolved path, as the CLI's _find_pin does.
+	homes := map[string]struct{}{}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		homes[filepath.Clean(home)] = struct{}{}
+		if resolved, err := filepath.EvalSymlinks(home); err == nil {
+			homes[filepath.Clean(resolved)] = struct{}{}
+		}
+	}
 
 	for {
-		if home == "" || filepath.Clean(dir) != filepath.Clean(home) {
+		if _, isHome := homes[filepath.Clean(dir)]; !isHome {
 			candidate := filepath.Join(dir, ".anyscale", "profile")
 			isPin, err := readProfilePin(candidate)
 			if err != nil {

@@ -385,6 +385,18 @@ func TestResolveProfile(t *testing.T) {
 	}
 }
 
+// setupPinTestProfiles writes a config.yaml whose default profile is b, with
+// a and b defined, and their token files under home.
+func setupPinTestProfiles(t *testing.T, home string) {
+	t.Helper()
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", "profiles:\n"+
+		"  a:\n    environment: aws-production\n"+
+		"  b:\n    environment: aws-production\n"+
+		"default_profile: b\n")
+	writeProfileFileUnder(t, home, ".anyscale/tokens/a.json", prodTokenFileJSON("a-token", "https://console.anyscale.com"))
+	writeProfileFileUnder(t, home, ".anyscale/tokens/b.json", prodTokenFileJSON("b-token", "https://console.anyscale.com"))
+}
+
 // A pin the CLI would honor is an error in this version, and so is a pin the
 // provider cannot accept. With default_profile set to b, none of these cases
 // may silently authenticate as b: a `.anyscale/profile` that is present but
@@ -399,18 +411,14 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 		// token, so no error may repeat it.
 		pinToken = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
 	)
-	config := "profiles:\n" +
-		"  a:\n    environment: aws-production\n" +
-		"  b:\n    environment: aws-production\n" +
-		"default_profile: b\n"
 
 	type pinCase struct {
-		name          string
-		setup         func(t *testing.T, root string) (chdirTo, pinPath string, afterChdir func(*testing.T))
-		wantErr       []string
-		notWantErr    []string
-		needsNoRoot   bool
-		needsSymlinks bool
+		name                  string
+		setup                 func(t *testing.T, root string) (chdirTo, pinPath string, afterChdir func(*testing.T))
+		wantErr               []string
+		notWantErr            []string
+		needsPermissionDenial bool
+		needsSymlinks         bool
 	}
 
 	mkWork := func(t *testing.T, root string) string {
@@ -566,8 +574,8 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
 				return work, filepath.Join(work, ".anyscale", "profile"), nil
 			},
-			wantErr:     []string{"could not be read"},
-			needsNoRoot: true,
+			wantErr:               []string{"could not be read"},
+			needsPermissionDenial: true,
 		},
 		{
 			name: "permission denied on the .anyscale folder is skipped and the walk continues",
@@ -586,8 +594,8 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 					t.Cleanup(func() { _ = os.Chmod(work, 0o700) })
 				}
 			},
-			wantErr:     []string{"does not read profile pins yet"},
-			needsNoRoot: true,
+			wantErr:               []string{"does not read profile pins yet"},
+			needsPermissionDenial: true,
 		},
 		{
 			name: ".anyscale that is not a directory is skipped and the walk continues",
@@ -645,19 +653,21 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.needsNoRoot && runningAsRoot() {
-				t.Skip("changing permissions cannot deny access as root")
+			if tc.needsPermissionDenial && !permissionBitsDenyAccess() {
+				t.Skip("permission bits cannot deny access here")
 			}
 			if tc.needsSymlinks && runtime.GOOS == "windows" {
 				t.Skip("creating symlinks needs a privilege on Windows")
 			}
 			home := isolateProfileEnv(t)
-			writeProfileFileUnder(t, home, ".anyscale/config.yaml", config)
-			writeProfileFileUnder(t, home, ".anyscale/tokens/a.json", prodTokenFileJSON("a-token", "https://console.anyscale.com"))
-			writeProfileFileUnder(t, home, ".anyscale/tokens/b.json", prodTokenFileJSON(defaultToken, "https://console.anyscale.com"))
+			setupPinTestProfiles(t, home)
 
 			root := t.TempDir()
-			chdirTo, pinPath, afterChdir := tc.setup(t, root)
+			physicalRoot, err := filepath.EvalSymlinks(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			chdirTo, pinPath, afterChdir := tc.setup(t, physicalRoot)
 			t.Chdir(chdirTo)
 			if afterChdir != nil {
 				afterChdir(t)
@@ -686,6 +696,89 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A working directory reached through a symlinked directory has $PWD naming
+// the alias. The walk must start from the physical directory, as the CLI's
+// os.getcwd does, so a pin above the physical directory is found.
+func TestResolveProfile_PinAboveSymlinkedWorkingDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs a privilege on Windows")
+	}
+	home := isolateProfileEnv(t)
+	setupPinTestProfiles(t, home)
+
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical := filepath.Join(root, "target", "sub")
+	if err := os.MkdirAll(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pinPath := filepath.Join(root, "target", ".anyscale", "profile")
+	writeProfileFileUnder(t, filepath.Join(root, "target"), ".anyscale/profile", "a\n")
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(physical, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	t.Chdir(alias)
+	// Make sure $PWD names the alias, so os.Getwd would have returned it.
+	t.Setenv("PWD", alias)
+
+	selection, err := resolveProfile(context.Background(), "", "")
+	if err == nil {
+		t.Fatalf("want the pin error at %s, got selection %+v", pinPath, selection)
+	}
+	if selection != nil {
+		t.Fatalf("want no profile selection alongside the pin error, got %+v", selection)
+	}
+	for _, want := range []string{pinPath, "does not read profile pins yet"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "b-token") {
+		t.Errorf("error must not contain the default profile token, got: %s", err)
+	}
+}
+
+// $HOME may itself be a symlink while the working directory is physically
+// under the real home. The home folder's own .anyscale/profile is the CLI's
+// config folder, not a project pin, so it must be skipped via the resolved
+// home path.
+func TestResolveProfile_SkipsProfileInSymlinkedHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs a privilege on Windows")
+	}
+	home := isolateProfileEnv(t)
+	setupPinTestProfiles(t, home)
+	writeProfileFileUnder(t, home, ".anyscale/profile", "a\n")
+
+	alias := filepath.Join(t.TempDir(), "home-alias")
+	if err := os.Symlink(home, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	t.Setenv("HOME", alias)
+	t.Setenv("USERPROFILE", alias)
+	realHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workdir := filepath.Join(realHome, "project")
+	if err := os.MkdirAll(workdir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(workdir)
+
+	selection, err := resolveProfile(context.Background(), "", "")
+	if err != nil {
+		t.Fatalf("the profile file in the real home must be skipped, got: %v", err)
+	}
+	if selection == nil || selection.Name != "b" || selection.Token != "b-token" {
+		t.Fatalf("selection = %+v, want the default profile b with token b-token", selection)
 	}
 }
 

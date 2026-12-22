@@ -2,8 +2,8 @@
 
 package provider
 
-// runningAsRoot reports whether permission bits cannot deny access. Windows
-// has no root user; the permission-denial rows skip there.
-func runningAsRoot() bool {
+// permissionBitsDenyAccess reports whether permission bits can deny access;
+// Windows does not use POSIX permission bits to deny access.
+func permissionBitsDenyAccess() bool {
 	return false
 }

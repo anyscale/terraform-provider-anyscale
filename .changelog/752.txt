@@ -1,4 +1,4 @@
 ```
 release-note:fixed
-provider: A `.anyscale/profile` pin that is a symlink or inside a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name now reports an error instead of silently authenticating as the `default_profile` in `~/.anyscale/config.yaml`; a pin or `.anyscale` folder owned by another user is now skipped, as the Anyscale CLI does, where a valid pin was an error before.
+provider: A `.anyscale/profile` pin that is a symlink or inside a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name now reports an error instead of silently authenticating as the `default_profile` in `~/.anyscale/config.yaml`; a pin or `.anyscale` folder owned by another user is now skipped, as the Anyscale CLI does, where a valid pin was an error before; and a pin above a directory reached through a symlink is now found, because the provider walks up from the physical directory as the Anyscale CLI does.
 ```
