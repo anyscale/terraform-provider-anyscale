@@ -30,8 +30,9 @@ resource "anyscale_iam_role_grant" "team_reads_project" {
   }
 }
 
-# Cloud scope: every group member can run workloads in the cloud's
-# projects; Compute config deployer includes viewing the cloud.
+# Cloud scope: can view the cloud and deploy its compute configs;
+# running workloads also needs an operator role on the project and
+# permission to use the image.
 resource "anyscale_iam_role_grant" "team_uses_cloud" {
   user_group_id = anyscale_iam_user_group.team.id
   role_id       = data.anyscale_iam_role.compute_config_deployer.id

@@ -62,10 +62,8 @@ own, and the list can grow.
   `Compute config deployer`, `Base image deployer`, `Custom image deployer`,
   `Custom image operator`, `Cluster data viewer`
 - `Billing/consumption reader`
-- `legacy`, deprecated, no recommended replacement: `Organization collaborator`;
-  `Cloud owner`, `Cloud writer`, `Cloud collaborator`, `Cloud project viewer`,
-  `Cloud compute config viewer`, `Cloud workload operator`; `Project owner`, `Project writer`,
-  `Project reader`
+- The lookup also finds built-in roles marked `legacy`, which are deprecated; use the roles above
+  for new grants. See the [roles reference](https://docs.anyscale.com/iam/access-control/roles).
 - Deny roles, which allow nothing and take permissions away: `Deny workload operation`,
   `Deny image operation`, `Deny base image operation`
 
@@ -121,8 +119,8 @@ role_ids = {
   "Reader"                  = "rol_cplw..."
 }
 shared_project_grants = {
-  "rol_xg43..." = { user_group_ids = null,          user_ids = ["usr_d5g9..."] }  # direct member
   "rol_cplw..." = { user_group_ids = ["ug_3xj8..."], user_ids = null }           # the group
+  "rol_xg43..." = { user_group_ids = null,          user_ids = ["usr_d5g9..."] }  # direct member
   "rol_zdti..." = { user_group_ids = null,          user_ids = ["usr_bxjg..."] }  # you, the creator
 }
 ```

@@ -1,13 +1,14 @@
-# Shared cloud: a platform group manages the cloud, application groups
-# work inside their own projects.
+# Shared cloud: a platform group reads the cloud, application groups work
+# inside their own projects.
 #
 # A cloud-scope grant reaches every project on the cloud. A project-scope
 # grant reaches only that project, and gives nothing on the cloud. Give
 # each team the narrowest scope its work needs, in both places.
 #
-# The platform group gets Admin on the cloud: it manages access and
-# reaches every project on the cloud, including the application team's.
-# No narrower recommended role manages the cloud.
+# The platform group gets Reader on the cloud: it sees the cloud and
+# every project on it, and changes nothing directly. Projects, compute
+# configs and access change through Terraform, so whoever can run or
+# approve this configuration has the access of the identity it runs as.
 
 data "anyscale_organization" "current" {}
 
@@ -15,8 +16,8 @@ data "anyscale_cloud" "shared" {
   name = var.cloud_name
 }
 
-data "anyscale_iam_role" "admin" {
-  name = "Admin"
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
 }
 
 # Delete any of the three operator roles the application team does not
@@ -45,8 +46,8 @@ data "anyscale_iam_role" "base_image_deployer" {
   name = "Base image deployer"
 }
 
-# Platform: manages the cloud, its access and every project on it,
-# including the application team's.
+# Platform: reads the cloud and every project on it, including the
+# application team's, and changes nothing directly.
 resource "anyscale_iam_user_group" "platform" {
   name = "platform"
 }
@@ -56,14 +57,18 @@ resource "anyscale_iam_user_group_members" "platform" {
   members       = var.platform_emails
 }
 
-resource "anyscale_iam_role_grant" "platform_manages_cloud" {
+resource "anyscale_iam_role_grant" "platform_reads_cloud" {
   user_group_id = anyscale_iam_user_group.platform.id
-  role_id       = data.anyscale_iam_role.admin.id
+  role_id       = data.anyscale_iam_role.reader.id
   cloud_id      = data.anyscale_cloud.shared.id
 }
 
 # Application team: runs workloads in its own project, and gets the cloud
 # role a project grant cannot supply.
+#
+# The identity running Terraform gets Admin on this project, as its
+# creator. No compute config is created here: instance types depend on
+# the cloud; see anyscale_compute_config.
 resource "anyscale_project" "app" {
   name     = var.app_project_name
   cloud_id = data.anyscale_cloud.shared.id

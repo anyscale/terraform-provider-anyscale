@@ -4,7 +4,7 @@ variable "cloud_name" {
 }
 
 variable "platform_emails" {
-  description = "Emails of accepted members who manage the shared cloud"
+  description = "Emails of accepted members of the platform team"
   type        = list(string)
 }
 

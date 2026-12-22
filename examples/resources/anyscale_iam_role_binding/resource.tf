@@ -45,8 +45,8 @@ resource "anyscale_iam_role_binding" "project" {
 
   roles = {
     # Keep the binding this identity received by creating the
-    # project, under the role it actually holds (Admin today;
-    # Project owner on projects created earlier). The API refuses
+    # project, under the role it actually holds (Admin today; older
+    # projects may carry a different role). The API refuses
     # to revoke it. Apply as the project's creator:
     # data.anyscale_user.me follows whoever applies, and an
     # identity cannot grant itself a role, so anyone else's apply
