@@ -32,6 +32,13 @@ func TestMain(m *testing.M) {
 			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
 			os.Exit(1)
 		}
+		// Credentials are resolved once, before the guard, and every sweeper
+		// then uses these same credentials through GetTestClient. A failed
+		// resolution refuses the sweep before any request.
+		if err := resolveSweepCredentials(); err != nil {
+			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
+			os.Exit(1)
+		}
 		if err := assertSweepTargetOrg(); err != nil {
 			fmt.Fprintf(os.Stderr, "\n[sweep] REFUSING TO SWEEP: %v\n\n", err)
 			os.Exit(1)

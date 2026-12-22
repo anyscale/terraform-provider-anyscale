@@ -36,6 +36,11 @@
 # resolved like the provider resolves it: ANYSCALE_API_URL, ANYSCALE_API_HOST, ANYSCALE_HOST,
 # then https://console.anyscale.com.
 #
+# When ANYSCALE_PROFILE is set or ~/.anyscale/config.yaml exists, ANYSCALE_CLI_TOKEN must be
+# set: the provider may otherwise authenticate with a profile while this script checks with
+# credentials.json, and check 5 could pass on the wrong organization's 404. The script refuses
+# to run in that case, before any terraform command.
+#
 # The provider binary is pinned with a private TF_CLI_CONFIG_FILE dev_overrides, so the
 # caller's ~/.terraformrc can never substitute a different build.
 #
@@ -56,6 +61,18 @@ if [ ! -x "$provider_bin" ]; then
   echo "provider binary not found or not executable: $provider_bin" >&2
   exit 2
 fi
+
+# The provider can select a profile from ANYSCALE_PROFILE or ~/.anyscale/config.yaml. Without
+# ANYSCALE_CLI_TOKEN this script would check the org with credentials.json while the provider
+# acts as the profile's org, so check 5 ("clouds are gone") could pass on the wrong org's 404.
+if [ -z "${ANYSCALE_CLI_TOKEN:-}" ] &&
+  { [ -n "${ANYSCALE_PROFILE:-}" ] || [ -e "$HOME/.anyscale/config.yaml" ]; }; then
+  echo "scenario-test.sh: refusing to run without ANYSCALE_CLI_TOKEN." >&2
+  echo "  ANYSCALE_PROFILE is set or $HOME/.anyscale/config.yaml exists, so the provider could authenticate with a different organization than this script's cloud checks." >&2
+  echo "  Export ANYSCALE_CLI_TOKEN with the test organization's token, or run with ANYSCALE_PROFILE unset and no ~/.anyscale/config.yaml." >&2
+  exit 1
+fi
+
 mkdir -p "$(dirname "$state")"
 state=$(cd "$(dirname "$state")" && pwd)/$(basename "$state")
 
