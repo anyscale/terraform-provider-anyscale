@@ -56,14 +56,25 @@ The provider resolves an API token in the following order:
 1. The `token` argument in the `provider` block above.
 2. The `profile` argument, or the `ANYSCALE_PROFILE` environment variable.
 3. The `ANYSCALE_CLI_TOKEN` environment variable.
-4. The default profile in `~/.anyscale/config.yaml`.
-5. `~/.anyscale/credentials.json` (the same file the Anyscale CLI writes on `anyscale login`).
+4. A `.anyscale/profile` file in the directory Terraform runs in, or its nearest parent, when
+   `~/.anyscale/config.yaml` defines a profile.
+5. The default profile in `~/.anyscale/config.yaml`, when it defines a profile.
+6. `~/.anyscale/credentials.json` (the same file the Anyscale CLI writes on `anyscale login`).
 
 The first one found wins; later methods are only checked if earlier ones are unset. A profile holds
 a token and the API host it belongs to, and sets both; a host setting (`api_url`, `ANYSCALE_API_URL`,
 `ANYSCALE_API_HOST` or `ANYSCALE_HOST`) that disagrees with the profile's host is an error, so the
-token is never sent to another host. `profile` cannot be combined with `token` or
-`ANYSCALE_CLI_TOKEN`, and `ANYSCALE_CLI_TOKEN` cannot be combined with a default profile.
+token is never sent to another host. `profile` and `ANYSCALE_PROFILE` cannot be combined with
+`token` or `ANYSCALE_CLI_TOKEN`. A `.anyscale/profile` file and the default profile apply only
+when `~/.anyscale/config.yaml` defines a profile.
+
+A `.anyscale/profile` file holds one profile name. The provider looks for it in the directory
+Terraform runs in (the `-chdir` directory, if you use that option), then in each parent directory.
+A `.anyscale/profile` file in your home directory is ignored, even when Terraform runs there.
+Running from another directory, or editing the file, can therefore select another organization,
+where Terraform finds none of your resources and plans to create them again. To choose the
+organization regardless of directory, set `profile` or `ANYSCALE_PROFILE`. In automation, set
+`ANYSCALE_CLI_TOKEN`.
 
 See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to
 generate a token.
@@ -137,5 +148,5 @@ Concepts & Reference:
 ### Optional
 
 - `api_url` (String) The Anyscale API URL. The first non-empty of this argument, `ANYSCALE_API_URL`, `ANYSCALE_API_HOST` and `ANYSCALE_HOST` is used; it must agree with a selected profile's host, or the call errors (see [Authentication](#authentication)). With none of those set, a selected profile's host is used, and otherwise the default `https://console.anyscale.com`. An empty value counts as unset. Must be known at plan time.
-- `profile` (String) The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. When unset, the provider uses `ANYSCALE_PROFILE`; an empty value counts as unset. Must be known at plan time. See [Authentication](#authentication) for conflicts with other settings.
+- `profile` (String) The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. Set it to use the same profile whatever directory Terraform runs in. When unset, the provider uses `ANYSCALE_PROFILE`, then the other sources in [Authentication](#authentication). An empty value counts as unset. Must be known at plan time.
 - `token` (String, Sensitive) The Anyscale API token. When unset, the provider resolves a token as described in [Authentication](#authentication); an empty value counts as unset. Must be known at plan time. See the [Anyscale API keys documentation](https://docs.anyscale.com/auth/api-keys) for how to generate one.

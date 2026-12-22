@@ -71,11 +71,13 @@ func runConfigureWith(t *testing.T, token, apiURL, profile any) configureResult 
 	return res
 }
 
-// isolateCredentials clears every env var Configure reads and points HOME at
-// an empty temp dir, so a developer's real credentials never leak into a test.
-// It returns the credentials.json path Configure will look at.
+// isolateCredentials clears every env var Configure reads, points HOME at an
+// empty temp dir and moves to an isolated working directory, so a developer's
+// real credentials and pins never leak into a test. It returns the
+// credentials.json path Configure will look at.
 func isolateCredentials(t *testing.T) string {
 	t.Helper()
+	t.Chdir(t.TempDir())
 	for _, k := range []string{"ANYSCALE_CLI_TOKEN", "ANYSCALE_API_URL", "ANYSCALE_API_HOST", "ANYSCALE_HOST"} {
 		t.Setenv(k, "")
 	}
@@ -199,6 +201,20 @@ func TestConfigure_EmptyTokenFallsBack(t *testing.T) {
 	res := runConfigure(t, "", nil)
 	if res.resp.Diagnostics.HasError() {
 		t.Fatalf("empty token should fall back to ANYSCALE_CLI_TOKEN, got %v", res.resp.Diagnostics)
+	}
+	if res.client == nil || res.client.Token != "env-token" {
+		t.Fatalf("client = %+v, want token from ANYSCALE_CLI_TOKEN", res.client)
+	}
+}
+
+// An explicit `profile = ""` is treated as unset, matching token and api_url.
+func TestConfigure_EmptyProfileArgumentCountsAsUnset(t *testing.T) {
+	isolateCredentials(t)
+	t.Setenv(profileEnvVar, "")
+	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
+	res := runConfigureWith(t, nil, nil, "")
+	if res.resp.Diagnostics.HasError() {
+		t.Fatalf("empty profile should count as unset, got %v", res.resp.Diagnostics)
 	}
 	if res.client == nil || res.client.Token != "env-token" {
 		t.Fatalf("client = %+v, want token from ANYSCALE_CLI_TOKEN", res.client)
@@ -667,33 +683,26 @@ func TestConfigure_ImplicitProfileErrorOnToken(t *testing.T) {
 	requireContainsAll(t, res.resp.Diagnostics[0].Detail(), `profile "prod" has no token`)
 }
 
-// ANYSCALE_CLI_TOKEN together with a default profile names two identities, and
-// the implicit path reports that on `token`, where a reader looks when no token
-// was given.
-func TestConfigure_TokenEnvAndDefaultProfileConflict(t *testing.T) {
+// ANYSCALE_CLI_TOKEN wins over a default profile, so the implicit path uses
+// the environment token and the default host.
+func TestConfigure_EnvTokenWinsOverDefaultProfile(t *testing.T) {
 	home := isolateProfileEnv(t)
 	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", true))
 	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
 	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
 
 	res := runConfigureWith(t, nil, nil, nil)
-	if len(res.resp.Diagnostics) != 1 || !res.resp.Diagnostics.HasError() {
-		t.Fatalf("want exactly one error diagnostic, got %v", res.resp.Diagnostics)
+	if res.resp.Diagnostics.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", res.resp.Diagnostics)
 	}
-	withPath, ok := res.resp.Diagnostics[0].(diag.DiagnosticWithPath)
-	if !ok {
-		t.Fatalf("diagnostic carries no path: %v", res.resp.Diagnostics[0])
+	if res.client == nil || res.client.Token != "env-token" {
+		t.Fatalf("client = %+v, want token from ANYSCALE_CLI_TOKEN", res.client)
 	}
-	if got := withPath.Path(); !got.Equal(path.Root("token")) {
-		t.Errorf("diagnostic path = %v, want token", got)
+	if res.client.BaseURL != "https://console.anyscale.com" {
+		t.Errorf("BaseURL = %q, want the default host", res.client.BaseURL)
 	}
-	detail := requireOneError(t, res, "Invalid Anyscale Profile")
-	requireContainsAll(t, detail, "ANYSCALE_CLI_TOKEN", "default_profile", ".anyscale/config.yaml")
-	if strings.Contains(detail, "env-token") || strings.Contains(detail, "prod-token") {
-		t.Errorf("conflict detail echoed a token value: %s", detail)
-	}
-	if res.client != nil {
-		t.Error("no client should be built from an ambiguous token source")
+	if strings.Contains(res.logs, "env-token") || strings.Contains(res.logs, "prod-token") {
+		t.Errorf("logs echoed a token value: %s", res.logs)
 	}
 }
 
