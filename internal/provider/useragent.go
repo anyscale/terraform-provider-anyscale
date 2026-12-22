@@ -41,11 +41,11 @@ var frameworkVersion = sync.OnceValue(func() string {
 
 // buildUserAgent returns the User-Agent every Anyscale API request carries:
 //
-//	terraform-provider-anyscale/<provider> (terraform-plugin-framework/<fw>; terraform/<core>)
+//	Terraform/<core> terraform-provider-anyscale/<provider> (terraform-plugin-framework/<fw>; terraform/<core>)
 //
-// with terraform/<core> omitted when the caller has no Core version (a client
-// built outside Configure), and a sanitised TF_APPEND_USER_AGENT appended when
-// set.
+// with the leading Terraform/<core> and the terraform/<core> comment both
+// omitted when the caller has no Core version (a client built outside
+// Configure), and a sanitised TF_APPEND_USER_AGENT appended when set.
 //
 // The generated part carries versions only: no organization, user, token or
 // host. The appended part is whatever the user chose to send, capped and
@@ -59,6 +59,9 @@ func buildUserAgent(providerVersion, terraformVersion string) string {
 		comment = append(comment, "terraform/"+terraformVersion)
 	}
 	ua := userAgentProduct + "/" + providerVersion + " (" + strings.Join(comment, "; ") + ")"
+	if terraformVersion != "" {
+		ua = "Terraform/" + terraformVersion + " " + ua
+	}
 	if add := truncateUserAgentToken(sanitizeUserAgentToken(os.Getenv(appendUserAgentEnvVar))); add != "" {
 		ua += " " + add
 	}

@@ -150,17 +150,20 @@ func TestConfigure_TokenSources(t *testing.T) {
 }
 
 // Core reports its own version in ConfigureRequest; Configure puts it in the
-// User-Agent a configured client actually sends, so the API sees the whole
-// stack. Asserted on the wire, not on the client field: a header that never
-// reaches a request would still leave the field correct.
+// headers a configured client actually sends, so the API sees the whole stack.
+// Asserted on the wire, not on the client field: a header that never reaches a
+// request would still leave the field correct.
 func TestConfigure_UserAgentCarriesTerraformVersion(t *testing.T) {
 	isolateCredentials(t)
 	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
 	t.Setenv(appendUserAgentEnvVar, "")
 
-	var gotUA string
+	var gotUA, gotClient string
+	var gotVersion []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotUA = r.Header.Get("User-Agent")
+		gotClient = r.Header.Get("X-Anyscale-Client")
+		gotVersion = r.Header.Values("X-Anyscale-Client-Version")
 		_, _ = io.WriteString(w, `{}`)
 	}))
 	defer srv.Close()
@@ -176,14 +179,15 @@ func TestConfigure_UserAgentCarriesTerraformVersion(t *testing.T) {
 	}
 	_ = resp.Body.Close()
 
-	for _, want := range []string{
-		"terraform-provider-anyscale/test",
-		"terraform-plugin-framework/",
-		"terraform/1.17.3",
-	} {
-		if !strings.Contains(gotUA, want) {
-			t.Errorf("wire User-Agent %q missing %q", gotUA, want)
-		}
+	wantUA := "Terraform/1.17.3 terraform-provider-anyscale/test (terraform-plugin-framework/" + frameworkVersion() + "; terraform/1.17.3)"
+	if gotUA != wantUA {
+		t.Errorf("wire User-Agent = %q, want %q", gotUA, wantUA)
+	}
+	if gotClient != "Terraform" {
+		t.Errorf("wire X-Anyscale-Client = %q, want %q", gotClient, "Terraform")
+	}
+	if len(gotVersion) != 0 {
+		t.Errorf("wire X-Anyscale-Client-Version = %q, want it absent", gotVersion)
 	}
 }
 
