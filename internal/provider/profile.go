@@ -297,7 +297,7 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 		return nil, err
 	}
 
-	token, tokenSource, err := profileToken(name, selectedBy, config, tokenFile)
+	token, tokenSource, err := profileToken(name, selectedBy, definition.environment, config, tokenFile)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +330,7 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 
 // profileToken returns the profile's token: ANYSCALE_TOKEN__<NAME> when set,
 // else the token file.
-func profileToken(name, selectedBy string, config *profileConfig, file profileTokenFile) (token, source string, err error) {
+func profileToken(name, selectedBy, environment string, config *profileConfig, file profileTokenFile) (token, source string, err error) {
 	envVar := profileTokenEnvVar(name)
 	if env := os.Getenv(envVar); env != "" {
 		// Two profile names can map to one variable ("my-prof" and "my_prof"
@@ -360,10 +360,16 @@ func profileToken(name, selectedBy string, config *profileConfig, file profileTo
 		return file.Token, fmt.Sprintf("profile %q (%s)", name, file.Path), nil
 	}
 
+	if _, builtin := builtinEnvironmentHosts[environment]; builtin {
+		return "", "", newProfileError(
+			"The profile %q has no token (selected by %s): %s is not set and %s does not exist. "+
+				"Set %s, or create %s holding a \"cli_token\" and the \"host\" it belongs to.",
+			name, selectedBy, envVar, file.Path, envVar, file.Path)
+	}
 	return "", "", newProfileError(
-		"The profile %q has no token (selected by %s): %s is not set and %s does not exist. "+
-			"Set %s, or create %s holding a \"cli_token\" and the \"host\" it belongs to.",
-		name, selectedBy, envVar, file.Path, envVar, file.Path)
+		"The profile %q has no token (selected by %s): %s does not exist. "+
+			"Create it holding a \"cli_token\" and the \"host\" it belongs to.",
+		name, selectedBy, file.Path)
 }
 
 // profileHost returns the API host a profile's token belongs to: the known host

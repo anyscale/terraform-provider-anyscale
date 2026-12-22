@@ -1202,6 +1202,56 @@ func TestResolveProfile_TokenEnvAndTokenFileAdvice(t *testing.T) {
 	}
 }
 
+// With no token variable and no token file, the advice to set
+// ANYSCALE_TOKEN__<NAME> is given only for a built-in environment; a custom
+// environment needs its file for the host.
+func TestResolveProfile_MissingTokenAdviceMatchesEnvironment(t *testing.T) {
+	t.Run("custom environment does not offer the token variable", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("local", "staging", false))
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writePinAt(t, root, "local")
+		t.Chdir(root)
+
+		_, err = resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want a missing-token error")
+		}
+		for _, want := range []string{`profile "local" has no token`, "selected by the profile pin " + pinPath, ".anyscale/tokens/local.json", "Create it"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "ANYSCALE_TOKEN__") {
+			t.Errorf("custom environment must not be offered the token variable, got: %s", err)
+		}
+	})
+
+	t.Run("built-in environment still offers the token variable", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", false))
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writePinAt(t, root, "prod")
+		t.Chdir(root)
+
+		_, err = resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want a missing-token error")
+		}
+		for _, want := range []string{`profile "prod" has no token`, "selected by the profile pin " + pinPath, ".anyscale/tokens/prod.json", "Set ANYSCALE_TOKEN__PROD"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+	})
+}
+
 // writePinAt writes a `.anyscale/profile` under dir and returns its path.
 func writePinAt(t *testing.T, dir, name string) string {
 	t.Helper()
