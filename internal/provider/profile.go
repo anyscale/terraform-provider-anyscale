@@ -1,10 +1,12 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/url"
@@ -13,6 +15,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
+	"unicode/utf8"
 
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"gopkg.in/yaml.v3"
@@ -161,8 +165,9 @@ func profileTokenEnvVar(name string) string {
 //     and an error can be relaxed later while a silent choice cannot be
 //     changed without surprising someone;
 //  3. an implicit profile, only when config.yaml defines at least one: a
-//     `.anyscale/profile` pin is an error in this version, so the default
-//     profile is next;
+//     `.anyscale/profile` pin the CLI would honor is an error in this version,
+//     and so is a pin the provider cannot accept, so the default profile never
+//     silently replaces a pin;
 //  4. no profile.
 func resolveProfile(ctx context.Context, explicitName, explicitSource string) (*profileSelection, error) {
 	name, selectedBy, err := selectProfileName(explicitName, explicitSource)
@@ -649,7 +654,11 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 
 // findProfilePin returns the path of the `.anyscale/profile` pin that the CLI
 // would honor walking up from the working directory, or "" when there is none.
-// $HOME itself is skipped, as the CLI skips it.
+// $HOME itself is skipped, as the CLI skips it. A pin the provider cannot
+// accept is an error rather than "no pin": treating it as absent would let the
+// default profile silently authenticate as a different identity. A pin or
+// .anyscale folder owned by another user is skipped, as the CLI skips it, so a
+// shared parent directory such as /tmp cannot break the run.
 func findProfilePin() (string, error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -678,15 +687,115 @@ func findProfilePin() (string, error) {
 
 // readProfilePin reports whether path is a pin the CLI would honor: a regular
 // file that is not a symlink, at most 256 bytes, holding one valid profile
-// name. Anything else is not a pin and is left alone.
+// name after an optional leading UTF-8 byte order mark.
+//
+// It returns false, nil when there is no pin at path, or when the .anyscale
+// folder or the pin is owned by another user, which the CLI skips. Any other
+// unusable pin is an error rather than "no pin": treating it as absent would
+// let the default profile silently authenticate as a different identity. An
+// error names the path, the problem and the fix, and never repeats the file's
+// content, which may be a pasted token.
 func readProfilePin(path string) (bool, error) {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 256 {
+	folder := filepath.Dir(path)
+
+	folderInfo, err := os.Lstat(folder)
+	if err != nil {
+		// A missing .anyscale folder, a non-directory in its place, or a folder
+		// that cannot be searched is not a pin.
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrPermission) {
+			return false, nil
+		}
+		return false, profilePinReadError(path, err)
+	}
+	// Another user can make .anyscale in a folder this user owns, such as /tmp;
+	// skip it and keep walking up, as the CLI does.
+	if !pinOwnedByUser(folder, folderInfo) {
 		return false, nil
 	}
-	data, err := os.ReadFile(path)
+
+	info, err := os.Lstat(path)
 	if err != nil {
-		return false, newProfileError("A profile pin exists at %s but could not be read: %v. Delete it, or set `profile` or ANYSCALE_PROFILE.", path, err)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return false, nil
+		}
+		return false, profilePinReadError(path, err)
 	}
-	return validProfileName(strings.TrimSpace(string(data))), nil
+
+	pinOwned := pinOwnedByUser(path, info)
+	// A checkout must not make the provider read a file outside the project. A
+	// pin owned by another user is skipped next, as the CLI skips it.
+	if isSymlink(folderInfo) || (pinOwned && isSymlink(info)) {
+		return false, profilePinProblemError(path, "is a symbolic link")
+	}
+	if !pinOwned {
+		return false, nil
+	}
+	if !info.Mode().IsRegular() {
+		return false, profilePinProblemError(path, "is not a regular file")
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		return false, profilePinReadError(path, err)
+	}
+	defer func() { _ = file.Close() }()
+
+	// Read one byte past the limit so an oversized file is detected without
+	// reading all of it.
+	data, err := io.ReadAll(io.LimitReader(file, profilePinMaxBytes+1))
+	if err != nil {
+		return false, profilePinReadError(path, err)
+	}
+	if len(data) > profilePinMaxBytes {
+		return false, profilePinProblemError(path, fmt.Sprintf("is larger than %d bytes", profilePinMaxBytes))
+	}
+	// Some Windows editors start a UTF-8 file with a byte order mark; strip
+	// one, as the CLI's UTF-8-sig decoding does.
+	data = bytes.TrimPrefix(data, utf8BOM)
+	if !utf8.Valid(data) {
+		return false, profilePinProblemError(path, "is not UTF-8 text")
+	}
+	if !validProfileName(strings.TrimSpace(string(data))) {
+		return false, profilePinProblemError(path, "does not hold one profile name")
+	}
+	return true, nil
+}
+
+const (
+	// profilePinMaxBytes is the largest file that can be a profile pin.
+	profilePinMaxBytes = 256
+
+	// profilePinFix is the fix every profile pin error names.
+	profilePinFix = "Fix or delete it, or set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want."
+)
+
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// pinOwnedByUser reports whether the current user owns path. It is a variable
+// so tests can simulate a file owned by another user without root; the default
+// mirrors the CLI's _owned_by_user through fileOwnedByUser.
+var pinOwnedByUser = func(_ string, info fs.FileInfo) bool {
+	return fileOwnedByUser(info)
+}
+
+// isSymlink reports whether info describes a symbolic link without following
+// it, so a linked .anyscale folder or pin is refused.
+func isSymlink(info fs.FileInfo) bool {
+	return info.Mode()&fs.ModeSymlink != 0
+}
+
+// profilePinProblemError reports a profile pin that is present but not usable.
+// It names the path, the problem and the fix, and never repeats the file's
+// content, which may be a pasted token.
+func profilePinProblemError(path, problem string) error {
+	return newProfileError(
+		"The profile pin %s %s. A profile pin must be a regular file that holds one profile name. %s",
+		path, problem, profilePinFix)
+}
+
+// profilePinReadError reports a profile pin that could not be inspected or
+// read. The underlying error names the path and the OS problem, never the
+// file's content.
+func profilePinReadError(path string, err error) error {
+	return newProfileError("The profile pin %s could not be read: %v. %s", path, err, profilePinFix)
 }

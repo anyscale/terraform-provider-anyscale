@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -384,45 +385,307 @@ func TestResolveProfile(t *testing.T) {
 	}
 }
 
-// A pin the CLI would honor is an error in this version: honoring pins would
-// silently apply to whatever directory the provider happens to run in.
-func TestResolveProfile_PinFileIsAnError(t *testing.T) {
-	home := isolateProfileEnv(t)
-	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", true))
-	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
+// A pin the CLI would honor is an error in this version, and so is a pin the
+// provider cannot accept. With default_profile set to b, none of these cases
+// may silently authenticate as b: a `.anyscale/profile` that is present but
+// unusable must error rather than fall through. Errors name the path, the
+// problem and the fix, and never echo the pin's content, which may be a token.
+// Pins and .anyscale folders owned by another user are skipped, as the CLI
+// skips them, and the walk continues to an ancestor pin.
+func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
+	const (
+		defaultToken = "b-token"
+		// Token-like, and not a valid profile name: a bad pin may hold a pasted
+		// token, so no error may repeat it.
+		pinToken = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+	)
+	config := "profiles:\n" +
+		"  a:\n    environment: aws-production\n" +
+		"  b:\n    environment: aws-production\n" +
+		"default_profile: b\n"
 
-	workdir := t.TempDir()
-	writeProfileFileUnder(t, workdir, ".anyscale/profile", "prod\n")
-	t.Chdir(workdir)
-
-	_, err := resolveProfile(context.Background(), "", "")
-	if err == nil {
-		t.Fatal("want an error for a present profile pin")
+	type pinCase struct {
+		name          string
+		setup         func(t *testing.T, root string) (chdirTo, pinPath string, afterChdir func(*testing.T))
+		wantErr       []string
+		notWantErr    []string
+		needsNoRoot   bool
+		needsSymlinks bool
 	}
-	for _, want := range []string{"does not read profile pins yet", filepath.Join(workdir, ".anyscale", "profile")} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error should mention %q, got: %s", want, err)
+
+	mkWork := func(t *testing.T, root string) string {
+		t.Helper()
+		dir := filepath.Join(root, "work")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
 		}
+		return dir
 	}
-}
-
-// A file at the pin path that the CLI would not honor (a symlink, too large,
-// or not one valid name) is not a pin.
-func TestResolveProfile_NonPinFilesAreIgnored(t *testing.T) {
-	home := isolateProfileEnv(t)
-	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", true))
-	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
-
-	workdir := t.TempDir()
-	writeProfileFileUnder(t, workdir, ".anyscale/profile", "not a valid profile name\n")
-	t.Chdir(workdir)
-
-	selection, err := resolveProfile(context.Background(), "", "")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	// ancestorPin writes a valid pin above workdir and returns its path; a
+	// skipped entry in workdir must let the walk reach it.
+	ancestorPin := func(t *testing.T, root string) string {
+		t.Helper()
+		writeProfileFileUnder(t, root, ".anyscale/profile", "a\n")
+		return filepath.Join(root, ".anyscale", "profile")
 	}
-	if selection == nil || selection.Name != "prod" {
-		t.Fatalf("selection = %+v, want the default profile", selection)
+
+	cases := []pinCase{
+		{
+			name: "a plain valid pin is still refused",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "a\n")
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr: []string{"does not read profile pins yet"},
+		},
+		{
+			name: "a valid pin with a leading UTF-8 BOM is still refused",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "\xef\xbb\xbfa\n")
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr: []string{"does not read profile pins yet"},
+		},
+		{
+			name: "a valid pin of exactly 256 bytes is still refused",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "a"+strings.Repeat(" ", 255))
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr: []string{"does not read profile pins yet"},
+		},
+		{
+			name: "a pin larger than 256 bytes is an error and is not echoed",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+strings.Repeat(" ", 300))
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:    []string{"is larger than 256 bytes"},
+			notWantErr: []string{pinToken},
+		},
+		{
+			name: "a symlinked pin is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				target := filepath.Join(work, "pin-target")
+				if err := os.WriteFile(target, []byte("a\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Join(work, ".anyscale"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, filepath.Join(work, ".anyscale", "profile")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:       []string{"is a symbolic link"},
+			needsSymlinks: true,
+		},
+		{
+			name: "a symlinked .anyscale folder is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				realDir := filepath.Join(work, "real-anyscale")
+				writeProfileFileUnder(t, realDir, "profile", "a\n")
+				if err := os.Symlink(realDir, filepath.Join(work, ".anyscale")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:       []string{"is a symbolic link"},
+			needsSymlinks: true,
+		},
+		{
+			name: "a pin that is not a regular file is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				if err := os.MkdirAll(filepath.Join(work, ".anyscale", "profile"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr: []string{"is not a regular file"},
+		},
+		{
+			name: "a pin that is not UTF-8 is an error and is not echoed",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", string([]byte{0xff, 0xfe})+pinToken)
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:    []string{"is not UTF-8 text"},
+			notWantErr: []string{pinToken},
+		},
+		{
+			name: "a pin that is not one valid profile name is an error and is not echoed",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "  "+pinToken+"\n")
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:    []string{"does not hold one profile name"},
+			notWantErr: []string{pinToken},
+		},
+		{
+			name: "only one leading BOM is stripped",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "\xef\xbb\xbf\xef\xbb\xbfa\n")
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr: []string{"does not hold one profile name"},
+		},
+		{
+			name: "an lstat failure other than missing or not-a-directory is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				// A self-referencing .anyscale symlink makes the pin's lstat fail
+				// with ELOOP, which is not one of the skipped conditions.
+				if err := os.Symlink(".anyscale", filepath.Join(work, ".anyscale")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:       []string{"could not be read"},
+			needsSymlinks: true,
+		},
+		{
+			name: "an unsearchable .anyscale folder on the pin's lstat is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "a\n")
+				folder := filepath.Join(work, ".anyscale")
+				if err := os.Chmod(folder, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:     []string{"could not be read"},
+			needsNoRoot: true,
+		},
+		{
+			name: "permission denied on the .anyscale folder is skipped and the walk continues",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				child := filepath.Join(work, "child")
+				if err := os.MkdirAll(child, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				return child, pin, func(t *testing.T) {
+					t.Helper()
+					if err := os.Chmod(work, 0); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Chmod(work, 0o700) })
+				}
+			},
+			wantErr:     []string{"does not read profile pins yet"},
+			needsNoRoot: true,
+		},
+		{
+			name: ".anyscale that is not a directory is skipped and the walk continues",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				if err := os.WriteFile(filepath.Join(work, ".anyscale"), []byte("not a directory\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return work, pin, nil
+			},
+			wantErr: []string{"does not read profile pins yet"},
+		},
+		{
+			name: "an .anyscale folder owned by another user is skipped and the walk continues",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+"\n")
+				foreignFolder := filepath.Join(work, ".anyscale")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignFolder {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pin, nil
+			},
+			wantErr:    []string{"does not read profile pins yet"},
+			notWantErr: []string{pinToken},
+		},
+		{
+			name: "a pin owned by another user is skipped and the walk continues",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", pinToken+"\n")
+				foreignPin := filepath.Join(work, ".anyscale", "profile")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignPin {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pin, nil
+			},
+			wantErr:    []string{"does not read profile pins yet"},
+			notWantErr: []string{pinToken},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.needsNoRoot && runningAsRoot() {
+				t.Skip("changing permissions cannot deny access as root")
+			}
+			if tc.needsSymlinks && runtime.GOOS == "windows" {
+				t.Skip("creating symlinks needs a privilege on Windows")
+			}
+			home := isolateProfileEnv(t)
+			writeProfileFileUnder(t, home, ".anyscale/config.yaml", config)
+			writeProfileFileUnder(t, home, ".anyscale/tokens/a.json", prodTokenFileJSON("a-token", "https://console.anyscale.com"))
+			writeProfileFileUnder(t, home, ".anyscale/tokens/b.json", prodTokenFileJSON(defaultToken, "https://console.anyscale.com"))
+
+			root := t.TempDir()
+			chdirTo, pinPath, afterChdir := tc.setup(t, root)
+			t.Chdir(chdirTo)
+			if afterChdir != nil {
+				afterChdir(t)
+			}
+
+			selection, err := resolveProfile(context.Background(), "", "")
+			if selection != nil && selection.Token == defaultToken {
+				t.Fatalf("resolved the default profile %q; a pin case must never silently use it", defaultToken)
+			}
+			if err == nil {
+				t.Fatalf("want an error naming %s, got selection %+v", pinPath, selection)
+			}
+			if selection != nil {
+				t.Fatalf("want no profile selection alongside an error, got %+v", selection)
+			}
+			// Every error names the path and the fix.
+			wants := append([]string{pinPath, "ANYSCALE_PROFILE"}, tc.wantErr...)
+			for _, want := range wants {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error should mention %q, got: %s", want, err)
+				}
+			}
+			for _, unwanted := range append([]string{pinToken, defaultToken}, tc.notWantErr...) {
+				if strings.Contains(err.Error(), unwanted) {
+					t.Errorf("error must not echo %q, got: %s", unwanted, err)
+				}
+			}
+		})
 	}
 }
 
