@@ -98,7 +98,7 @@ release branch and stops there (the `main` shape does not switch back on a dry r
 branch once you are off it: `git branch -D changelog/vx.y.z`, after removing its worktree if you
 used one.
 
-Review the PR like any other change and merge it. Because the entries were each reviewed as their
+Review the PR like any other change and merge it. Merging this PR is the maintainer's sign-off to tag exactly this version (CLAUDE.md, "Release sign-off"); no separate confirmation is needed once main CI is green on the merge commit. Because the entries were each reviewed as their
 own fragment PR, this review is mostly a sanity check on grouping/wording. See
 [Why the changelog goes through a PR](#why-the-changelog-goes-through-a-pr).
 
