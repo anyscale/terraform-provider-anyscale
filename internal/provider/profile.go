@@ -707,8 +707,8 @@ func readProfilePin(path string) (bool, error) {
 		}
 		return false, profilePinReadError(path, err)
 	}
-	// Another user can make .anyscale in a folder this user owns, such as /tmp;
-	// skip it and keep walking up, as the CLI does.
+	// Another user can create .anyscale in a shared folder such as /tmp; skip
+	// it and keep walking up, as the CLI does.
 	if !pinOwnedByUser(folder, folderInfo) {
 		return false, nil
 	}
