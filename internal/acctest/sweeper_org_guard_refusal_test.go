@@ -60,11 +60,10 @@ func TestSweepOrgGuardRefusesWhenFixtureAbsent(t *testing.T) {
 	defer srv.Close()
 
 	cmd := exec.Command(os.Args[0], "-sweep=anyscale", "-sweep-run=")
-	cmd.Env = append(os.Environ(),
+	cmd.Env = sweepSubprocessEnv(t.TempDir(),
 		sweepGuardSubprocessEnv+"=1",
 		"ANYSCALE_API_URL="+srv.URL,
 		"ANYSCALE_CLI_TOKEN=fake-token-for-guard-test",
-		"TF_ACC=1",
 	)
 	out, err := cmd.CombinedOutput()
 	combined := string(out)

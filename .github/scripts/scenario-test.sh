@@ -19,8 +19,11 @@
 #      or answers 403 (what a deleted cloud that had a resource returns) and the ID is absent
 #      from every page of GET /api/v2/clouds.
 #
-# If any step fails, an EXIT trap still destroys whatever the state holds. A failed cleanup
-# destroy is reported loudly; run `make sweep-dry-run` to find leaks.
+# An EXIT trap always removes this run's temporary files and any imports.tf it wrote. It
+# destroys whatever the state holds only if this run reached its first apply (the flag is set
+# just before `terraform apply`), so a credential check or init failure never touches a state
+# file from an earlier run. A failed cleanup destroy is reported loudly; run `make sweep-dry-run`
+# to find leaks.
 #
 # A scenario that must apply twice (for example, an EKS cluster whose Anyscale Operator can only
 # be installed once the first apply has created its CRDs) sets SCENARIO_SECOND_APPLY_VARS to
@@ -35,6 +38,11 @@
 # platform's own credentials (AWS_*, GOOGLE_*) for its infrastructure. The API base URL is
 # resolved like the provider resolves it: ANYSCALE_API_URL, ANYSCALE_API_HOST, ANYSCALE_HOST,
 # then https://console.anyscale.com.
+#
+# When ANYSCALE_PROFILE is set or ~/.anyscale/config.yaml exists, ANYSCALE_CLI_TOKEN must be
+# set: the provider may otherwise authenticate with a profile while this script checks with
+# credentials.json, and check 5 could pass on the wrong organization's 404. The script refuses
+# to run in that case, before any terraform command.
 #
 # The provider binary is pinned with a private TF_CLI_CONFIG_FILE dev_overrides, so the
 # caller's ~/.terraformrc can never substitute a different build.
@@ -56,6 +64,19 @@ if [ ! -x "$provider_bin" ]; then
   echo "provider binary not found or not executable: $provider_bin" >&2
   exit 2
 fi
+
+# The provider can select a profile from ANYSCALE_PROFILE or ~/.anyscale/config.yaml. Without
+# ANYSCALE_CLI_TOKEN this script would check the org with credentials.json while the provider
+# acts as the profile's org, so check 5 ("clouds are gone") could pass on the wrong org's 404.
+if [ -z "${ANYSCALE_CLI_TOKEN:-}" ] &&
+  { [ -n "${ANYSCALE_PROFILE:-}" ] || [ -e "$HOME/.anyscale/config.yaml" ]; }; then
+  echo "scenario-test.sh: refusing to run without ANYSCALE_CLI_TOKEN." >&2
+  echo "  ANYSCALE_PROFILE is set or $HOME/.anyscale/config.yaml exists, so the provider could authenticate with a different organization than this script's cloud checks." >&2
+  echo "  Unset ANYSCALE_PROFILE and export ANYSCALE_CLI_TOKEN with the test organization's token." >&2
+  echo "  Or unset ANYSCALE_PROFILE and remove ~/.anyscale/config.yaml to use ~/.anyscale/credentials.json for both." >&2
+  exit 2
+fi
+
 mkdir -p "$(dirname "$state")"
 state=$(cd "$(dirname "$state")" && pwd)/$(basename "$state")
 
@@ -79,6 +100,9 @@ export TF_IN_AUTOMATION=1
 export TF_APPEND_USER_AGENT="scenario-test${TF_APPEND_USER_AGENT:+ $TF_APPEND_USER_AGENT}"
 
 destroyed=0
+# Starts off and is set immediately before the first apply. Until then this run cannot have
+# created anything, so cleanup must not destroy a state file left by an earlier run.
+apply_started=0
 # Set before the first step that can fail, so the EXIT trap can always remove them. imports.tf
 # lives in the example directory because import blocks are read from the configuration.
 import_plan="$state.import.plan"
@@ -93,7 +117,7 @@ cleanup() {
     rm -f "$imports_tf"
     imports_tf_ours=0
   fi
-  if [ "$destroyed" -eq 0 ] && [ -s "$state" ]; then
+  if [ "$apply_started" -eq 1 ] && [ "$destroyed" -eq 0 ] && [ -s "$state" ]; then
     step "cleanup: destroying after a failed step"
     if ! terraform destroy -auto-approve -input=false -state="$state"; then
       printf '\nCLEANUP DESTROY FAILED for %s (state %s). Resources may have leaked; run make sweep-dry-run.\n' \
@@ -217,6 +241,10 @@ cloud_http_status() {
 # Resolved up front so a missing token fails before any infrastructure exists.
 token=$(api_token) || exit 1
 [ -n "$token" ] || fail "empty Anyscale token"
+# Pin the resolved token for the provider too. Terraform resolves its own credentials later,
+# after `cd`, so a relative HOME or an edited profile or credentials file could otherwise put
+# the provider on a different organization than this script's cloud checks.
+export ANYSCALE_CLI_TOKEN="$token"
 
 # cloud_listed <id> reports whether the cloud appears on any page of GET /api/v2/clouds.
 cloud_listed() {
@@ -238,6 +266,7 @@ cd "$example_dir"
 step "init"
 terraform init -input=false -upgrade=false >/dev/null || fail "init failed"
 
+apply_started=1
 step "apply"
 terraform apply -auto-approve -input=false -state="$state" || fail "apply failed"
 

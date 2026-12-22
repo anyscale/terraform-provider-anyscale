@@ -113,10 +113,20 @@ func CreateEphemeralTestProjectForCloud(t *testing.T, parentCloudID string) (pro
 // resolution the provider's Configure uses, so a test that selects a profile
 // talks to that profile's host with that profile's token, and every conflict
 // Configure refuses is a failure here too (CLAUDE.md, Authentication).
+//
+// In a sweep process the credentials were resolved once in TestMain, before the
+// sweep-target org guard, and every call returns a client for those same
+// credentials. A resolution failure refuses the sweep before any request.
 func GetTestClient() (*provider.Client, error) {
-	token, apiURL, err := provider.ResolveCredentials(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve Anyscale credentials: %w", err)
+	var token, apiURL string
+	if fixed := fixedSweepCredentialsNow(); fixed != nil {
+		token, apiURL = fixed.token, fixed.apiURL
+	} else {
+		var err error
+		token, apiURL, err = provider.ResolveCredentials(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve Anyscale credentials: %w", err)
+		}
 	}
 
 	client := provider.NewClientWithToken(apiURL, token)
