@@ -5,11 +5,19 @@
 # automation does. The roles below let it run jobs, deploy compute
 # configs on the cloud, and deploy custom images.
 
-# The singular data source matches the whole email address, ignoring case,
-# and covers service accounts too. A typo fails the plan instead of
-# matching another account.
-data "anyscale_iam_organization_user" "automation" {
-  email = var.service_account_email
+data "anyscale_iam_organization_users" "automation" {
+  email              = var.service_account_email
+  is_service_account = true
+}
+
+# The email filter is a partial match, so keep only the exact address
+# (ignoring case). No exact match gives null, and reading user_id from it
+# fails the plan instead of granting another account.
+locals {
+  service_account = one([
+    for u in data.anyscale_iam_organization_users.automation.users :
+    u if lower(u.email) == lower(var.service_account_email)
+  ])
 }
 
 data "anyscale_organization" "current" {}
@@ -39,21 +47,21 @@ data "anyscale_iam_role" "custom_image_deployer" {
 # Use Workspace operator or Service operator instead when the automation
 # runs workspaces or services.
 resource "anyscale_iam_role_grant" "automation_runs_jobs" {
-  user_id    = data.anyscale_iam_organization_user.automation.user_id
+  user_id    = local.service_account.user_id
   role_id    = data.anyscale_iam_role.job_operator.id
   project_id = data.anyscale_project.automation.id
 }
 
 # Cloud scope: deploy compute configs on the cloud.
 resource "anyscale_iam_role_grant" "automation_deploys_compute" {
-  user_id  = data.anyscale_iam_organization_user.automation.user_id
+  user_id  = local.service_account.user_id
   role_id  = data.anyscale_iam_role.compute_config_deployer.id
   cloud_id = data.anyscale_cloud.this.id
 }
 
 # Organization scope: deploy custom images.
 resource "anyscale_iam_role_grant" "automation_deploys_images" {
-  user_id         = data.anyscale_iam_organization_user.automation.user_id
+  user_id         = local.service_account.user_id
   role_id         = data.anyscale_iam_role.custom_image_deployer.id
   organization_id = data.anyscale_organization.current.id
 }

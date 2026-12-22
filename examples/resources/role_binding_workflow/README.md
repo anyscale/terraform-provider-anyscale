@@ -62,7 +62,8 @@ own, and the list can grow.
   `Cloud compute config viewer`, `Cloud workload operator`
 - `Project owner`, `Project writer`, `Project reader`
 - `Reader`, `Viewer`, `Workspace operator`, `Job operator`, `Service operator`,
-  `Compute config deployer`, `Base image deployer`, `Custom image deployer`, `Cluster data viewer`
+  `Compute config deployer`, `Base image deployer`, `Custom image deployer`,
+  `Custom image operator`, `Cluster data viewer`
 - `Billing/consumption reader`
 - Deny roles, which allow nothing and take permissions away: `Deny workload operation`,
   `Deny image operation`, `Deny base image operation`

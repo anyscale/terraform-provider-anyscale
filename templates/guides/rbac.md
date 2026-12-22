@@ -59,8 +59,8 @@ deny both apply, the deny wins. A deny role on a cloud also applies to that clou
 built-in deny roles are `Deny workload operation`, `Deny image operation` and `Deny base image
 operation`; an organization can also define custom deny roles. `Deny workload operation` removes
 write permissions on the cloud and its projects, including the ability to manage access, even from
-an `Admin` holder who is not in the Super Admins group. Granting it to All Users on a cloud can
-leave those admins unable to revoke it.
+an `Admin`. Members of the Super Admins group keep only the ability to manage access. Granting it
+to All Users on a cloud can leave every other admin unable to revoke it.
 
 **Membership is separate from access.** In a converted organization, joining grants a person
 nothing: a new member holds no role until an admin grants one, usually to a group the person
@@ -101,8 +101,9 @@ Three rules apply to every pattern:
   on the cloud and an image deployer on the organization. See
   [Roles for running workloads](https://docs.anyscale.com/iam/access-control/access-patterns#run-workloads).
 
-**A grant is additive, so a read-only pattern is not a restriction.** `anyscale_iam_role_grant`
-adds access and never removes it. If someone already holds a write role on the project, directly,
+**A read-only pattern is not a restriction.** `anyscale_iam_role_grant` never removes another
+grant. (Granting a deny role does reduce what the principal can do.) If someone already holds a
+write role on the project, directly,
 through another group, or inherited from the cloud or organization, granting `Project reader`
 leaves that write access in place. To see what actually applies, look the principal up on the
 Users page. The [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source
@@ -147,10 +148,11 @@ before you use it.
 
 ## Start here: baseline access, then a team
 
-The first part of this configuration is optional: it gives every current and future member read
-access to every cloud and project, production included. Skip it unless you want that. The second
-part gives one team write access to one project. Replace the names and emails with your own; every
-resource and argument below is real, and the configuration then applies as written.
+The configuration has three numbered parts. Part 1 is optional: it gives every current and future
+member read access to every cloud and project, production included. Skip it unless you want that.
+Part 2 creates a team and its member list, and part 3 gives that team write access to one project.
+Replace the names and emails with your own; every resource and argument below is real, and the
+configuration then applies as written.
 
 ```hcl
 terraform {
@@ -192,13 +194,6 @@ resource "anyscale_iam_role_grant" "all_users_baseline" {
   organization_id = data.anyscale_organization.current.id
 }
 
-# The cloud the team works in. An organization-scope grant reaches every
-# cloud and project in the organization; this data source is for the
-# narrower, team-specific grants below.
-data "anyscale_cloud" "this" {
-  name = "my-cloud"
-}
-
 # --- 2. The team: a group and its full member list. ---
 resource "anyscale_iam_user_group" "ml_platform" {
   name = "ml-platform"
@@ -218,6 +213,11 @@ resource "anyscale_iam_user_group_members" "ml_platform" {
 }
 
 # --- 3. What the team may access: writer on one project, nothing wider. ---
+# The cloud the team's project is in.
+data "anyscale_cloud" "this" {
+  name = "my-cloud"
+}
+
 resource "anyscale_project" "shared" {
   name     = "ml-platform-shared"
   cloud_id = data.anyscale_cloud.this.id
@@ -243,15 +243,19 @@ resource "anyscale_iam_role_grant" "ml_platform_writes_shared" {
 }
 ```
 
+If you skip part 1, also grant the group `Viewer` on the cloud so it can see it.
+
 Three properties of this shape are deliberate:
 
 - **Grants go to groups, not persons.** Team membership changes by editing `members`; no grant
   changes when a person joins or leaves.
 - **Scope per grant.** A project role the group holds on one project gives it nothing on other
   projects, other clouds, or the organization. Grant the narrowest scope the access needs.
-- **One resource, one grant, additive.** `terraform destroy` of everything above revokes exactly
-  the two declared grants, empties the group, deletes it and the project - and nobody's other
-  access, in this configuration or outside it, is touched.
+- **One resource, one grant, additive.** An apply never removes a grant made elsewhere.
+  `terraform destroy` reaches further: it revokes the declared grants, then empties and deletes
+  the group and deletes the project. Members lose everything they had through the group, and every
+  grant on the group or on the project goes too, including grants made outside this configuration.
+  Access people hold in other ways is not touched.
 
 To read back who currently holds what, the
 [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source lists every direct
@@ -274,7 +278,7 @@ data "anyscale_iam_role_binding" "shared" {
 2. Wait for the emailed invitation to be accepted. The invitation's `status` attribute (`pending`,
    `accepted`, `expired`) shows where the person is; a plan while it is pending shows no diff.
 3. Add their email to the team group's `members`. The plan shows one in-place update; after the
-   apply the person holds every role the group holds, plus the All Users baseline. Nothing else
+   apply the person holds every role the group holds, plus any All Users baseline. Nothing else
    in the configuration changes.
 
 **Remove a person** from a team: delete their email from `members`. They leave the group on the
@@ -301,9 +305,10 @@ data source, or `anyscale role-binding policy generate` from the CLI.
 
 **An existing group does not need importing.** To grant a role to an existing group, read it with
 the [`anyscale_iam_user_group`](../data-sources/iam_user_group.md) data source. To manage its
-members too, first copy the data source's `members` emails into your configuration, then import
-both `anyscale_iam_user_group` and `anyscale_iam_user_group_members` by group ID; the members
-resource is authoritative and removes anyone not listed, including on the first apply.
+members too (not possible for directory-synced groups), first copy the data source's `members`
+emails into your configuration, then import both `anyscale_iam_user_group` and
+`anyscale_iam_user_group_members` by group ID; the members resource is authoritative and removes
+anyone not listed, including on the first apply.
 
 Do not create a duplicate of a grant that already exists - the API refuses with "Role Grant
 Already Exists", and the message names the import ID to adopt it instead:
@@ -610,9 +615,10 @@ creator (from an older Anyscale release) also reports null and is fully manageab
 
 ### Destroying
 
-Destroying `anyscale_iam_user_group_members` removes every member and leaves the group. Destroying
-`anyscale_iam_user_group` removes the members first, then deletes the group; deleting a group alone
-does not revoke access that was derived from its membership.
+Destroying `anyscale_iam_user_group_members` removes every member and leaves the group, so its
+members lose every role they held through it. Destroying `anyscale_iam_user_group` removes the
+members first, then deletes the group. Deleting the group also deletes every role grant it holds,
+including grants made outside Terraform.
 
 ### Cost of reading membership
 
@@ -780,7 +786,10 @@ access to a scope; use `anyscale_iam_role_grant` when several owners share it.
   on that scope, not a fixed one: today a project or cloud creator holds the `Admin` role on it;
   scopes created earlier may carry
   `Project owner` or `Cloud owner` instead. Check with `anyscale role-binding policy generate` when unsure. An identity cannot grant
-  itself a role, so one that reaches the scope through a group needs nothing named.
+  itself a role, so one that reaches the scope only through a group needs no entry of its own. If
+  that group's binding is on this same scope, name it: otherwise the apply revokes it, Anyscale
+  does not refuse, and the identity can lose its permission to manage access. A group binding on a
+  parent scope is not touched.
 - **Never manage one scope with this resource and `anyscale_iam_role_grant` or a CLI `policy apply`.** Each
   revokes or re-creates the other's bindings on every apply.
 - **Destroy revokes everything Anyscale allows.** It keeps the identity's own bindings and any frozen
@@ -820,7 +829,7 @@ accepted and has no effect. Roles are referenced by ID, so renaming a role never
 | "Role Grant Already Exists" | The principal already holds that role on that scope; the message names the existing binding's import ID. |
 | "Organization Not Converted to Role Bindings" | The organization is not converted. See [Organization access mode](#organization-access-mode). |
 | "Role or User Group Not Found" | An `anyscale_iam_role_binding` policy names a role or group that does not exist (a deleted group is reported this way). A group that exists but that this identity cannot see is reported as "Not Allowed to Manage Access", not as missing. |
-| "User Group Name Already Exists" | Group names match ignoring letter case and spacing, so the message may quote your spelling while the existing group is spelled differently. To grant a role to the existing group, read it with the `anyscale_iam_user_group` data source; do not import it. To manage its members too, copy the data source's `members` emails into your configuration first, then import both resources by group ID. |
+| "User Group Name Already Exists" | Group names match ignoring letter case and spacing, so the message may quote your spelling while the existing group is spelled differently. Find its exact name or ID with the `anyscale_iam_user_groups` data source. To grant a role to the existing group, read it with the `anyscale_iam_user_group` data source; do not import it. To manage its members too (not possible for directory-synced groups), copy the data source's `members` emails into your configuration first, then import both resources by group ID. |
 | "Role Is Archived" | The role cannot be newly assigned; pick another role. |
 | "Not Allowed to Manage Access" | This identity does not manage IAM on the scope the write targeted. Apply with an identity that does - for example one holding the Admin role there - or ask an admin. |
 | "Organization Admin Group Is Managed by Anyscale" | A role grant named the organization admin group, tried to remove one of its bindings, or a policy tried to add a role to it. The platform owns its bindings; the error says which change to make. |
