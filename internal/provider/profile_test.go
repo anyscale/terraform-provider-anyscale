@@ -1739,6 +1739,9 @@ func TestResolveAPIURLPrecedence(t *testing.T) {
 // When the working directory cannot be determined, pin lookup reports the
 // error rather than silently using default_profile.
 func TestResolveProfile_WorkingDirectoryUnknownIsAnError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows refuses to remove the current directory")
+	}
 	home := isolateProfileEnv(t)
 	setupPinTestProfiles(t, home)
 	dir := t.TempDir()
