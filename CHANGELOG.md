@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - provider: When the provider looks for a `.anyscale/profile` file (`~/.anyscale/config.yaml` defines profiles, and no token or profile is set explicitly), one that it cannot use now reports an error; before, most such files were silently ignored, so the provider could use the `default_profile` instead. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name. A file that belongs to another user, or is in another user's `.anyscale` directory, is never read and reports an error. The provider now searches upward from the real path of the working directory, as the Anyscale CLI does, not from the path through a symlink.
 - provider: Profile errors now say what selected the profile, and a token file whose `host` has no host name is rejected.
+- provider: The RBAC guide names the three built-in deny roles and what they do, marks the organization-wide baseline as optional, states that `anyscale_iam_role_grant` is not authoritative and that plan does not show grants added elsewhere, and warns that importing an existing group and managing its members removes unlisted members, and says that deleting a group or deleting or replacing a project also deletes its role grants, including grants made outside Terraform.
 
 ## [0.49.0] - 2026-12-19
 
