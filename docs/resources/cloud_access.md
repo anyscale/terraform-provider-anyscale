@@ -104,8 +104,8 @@ output "production_ungranted_members" {
 ### Read-Only
 
 - `id` (String) The ID of the cloud whose access this resource manages. Same value as `cloud_id`.
-- `ungranted_members` (Attributes List) Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [When a grant or revoke is refused](../guides/rbac.md#when-a-grant-or-revoke-is-refused). (see [below for nested schema](#nestedatt--ungranted_members))
-- `unmanaged_grants` (Attributes List) Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [When a grant or revoke is refused](../guides/rbac.md#when-a-grant-or-revoke-is-refused). (see [below for nested schema](#nestedatt--unmanaged_grants))
+- `ungranted_members` (Attributes List) Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [anyscale_cloud_access refused writes](../guides/rbac.md#anyscale_cloud_access-refused-writes). (see [below for nested schema](#nestedatt--ungranted_members))
+- `unmanaged_grants` (Attributes List) Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac.md#anyscale_cloud_access-refused-writes). (see [below for nested schema](#nestedatt--unmanaged_grants))
 
 <a id="nestedatt--member"></a>
 ### Nested Schema for `member`

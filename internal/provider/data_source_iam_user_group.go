@@ -87,7 +87,7 @@ func (d *IAMUserGroupDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"source": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Where the group came from: `user` (managed in Anyscale, including a group whose directory was deleted) or `scim` (synced from an identity provider). Null for a built-in group Anyscale maintains, such as All Users.",
+				MarkdownDescription: "Where the group came from: `user` (managed in Anyscale, including built-in groups such as All Users, and groups whose directory was deleted), `scim` (synced from an identity provider), or null (some built-in groups, such as All Service Accounts, and older groups with no recorded creator).",
 			},
 			"members": schema.ListNestedAttribute{
 				Computed:            true,

@@ -33,7 +33,7 @@ output "user_group_names" {
 
 ### Optional
 
-- `source` (String) Return only groups with this source: `user` (managed in Anyscale) or `scim` (identity-provider synced). Built-in groups, whose source is null, match neither.
+- `source` (String) Return only groups with this source: `user` (managed in Anyscale) or `scim` (identity-provider synced). Groups whose source is null, such as All Service Accounts, match neither.
 
 ### Read-Only
 
@@ -46,4 +46,4 @@ Read-Only:
 
 - `id` (String) The user group ID (`ug_...`).
 - `name` (String) The group name.
-- `source` (String) `user`, `scim`, or null for a built-in group such as All Users.
+- `source` (String) `user` (managed in Anyscale, including All Users), `scim`, or null for a group such as All Service Accounts.

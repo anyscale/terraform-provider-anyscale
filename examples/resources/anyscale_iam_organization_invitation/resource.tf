@@ -1,7 +1,10 @@
-# Send an invitation to a new user. Every invitation grants default
-# collaborator access once accepted -- there's no role argument here,
-# because the invitations API has no way to set one at invite time. To
-# grant a different role (e.g. owner), invite the user, wait for them to
+# Send an invitation to a new user. There's no role argument here,
+# because the invitations API has no way to set one at invite time.
+# In a converted organization, a new member gets only the roles granted
+# to the All Users group and any chosen for them in the console when
+# they were invited; grant more with anyscale_iam_role_grant.
+# In an unconverted organization, an accepted invitation grants default
+# collaborator access. To grant a different role there, wait for them to
 # accept, then set anyscale_organization_user_role.base_role for them
 # (see its own example, or organization_user_workflow for the full
 # lifecycle).
