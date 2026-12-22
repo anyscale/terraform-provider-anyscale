@@ -120,7 +120,7 @@ Read requests (`GET`) to the Anyscale API retry up to 3 attempts on timeouts, co
 
 ## User agent
 
-Every request to the Anyscale API sends a `User-Agent` naming the provider, plugin framework and Terraform versions, for example `terraform-provider-anyscale/0.49.0 (terraform-plugin-framework/1.19.0; terraform/1.17.3)`. The provider's own part carries versions only. Set `TF_APPEND_USER_AGENT` to append up to 256 bytes of your own text; it is sent with every request and may be recorded in Anyscale's logs, so use a non-sensitive label only.
+Every request to the Anyscale API sends a `User-Agent` naming the Terraform, provider and plugin framework versions, for example `Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (terraform-plugin-framework/1.19.0; terraform/1.17.3)`. The provider's own part carries versions only. Requests also send the header `X-Anyscale-Client: Terraform`. Set `TF_APPEND_USER_AGENT` to append up to 256 bytes of your own text; it is sent with every request and may be recorded in Anyscale's logs, so use a non-sensitive label only.
 
 ## Guides
 
