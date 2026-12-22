@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -1202,6 +1203,77 @@ func TestResolveProfile_TokenEnvAndTokenFileAdvice(t *testing.T) {
 	}
 }
 
+// Profile errors name what selected the profile, and custom environments are
+// never offered ANYSCALE_TOKEN__<NAME> to bypass a token-file problem.
+func TestResolveProfile_ProfileErrorsNameSourceAndTokenAdvice(t *testing.T) {
+	const host = "https://console.anyscale.com"
+	twoProfiles := "profiles:\n  my-prof:\n    environment: aws-production\n  my_prof:\n    environment: aws-production\n"
+	cases := []struct {
+		name       string
+		config     string
+		profile    string
+		file       *string
+		env        map[string]string
+		noOptIn    bool
+		unreadable bool
+		builtin    bool
+		want       []string
+	}{
+		{name: "undefined profile with no config file", profile: "prod", want: []string{"does not exist"}},
+		{name: "two profiles sharing a token variable", config: twoProfiles, profile: "my-prof", env: map[string]string{"ANYSCALE_TOKEN__MY_PROF": "t"}, builtin: true, want: []string{"both map to", "ANYSCALE_TOKEN__MY_PROF"}},
+		{name: "empty cli_token in a token file", config: profileConfigYAML("prod", "aws-production", false), profile: "prod", file: strPtr(prodTokenFileJSON("", host)), builtin: true, want: []string{"is empty", "ANYSCALE_TOKEN__PROD"}},
+		{name: "token file refused for a built-in environment", config: profileConfigYAML("prod", "aws-production", false), profile: "prod", noOptIn: true, builtin: true, want: []string{"refusing to read"}},
+		{name: "token file refused for a custom environment", config: profileConfigYAML("prod", "staging", false), profile: "prod", env: map[string]string{"ANYSCALE_TOKEN__PROD": "t"}, noOptIn: true, want: []string{"refusing to read"}},
+		{name: "unreadable token file in a custom environment", config: profileConfigYAML("prod", "staging", false), profile: "prod", file: strPtr("{}"), unreadable: true, want: []string{"could not be read"}},
+		{name: "malformed token JSON in a custom environment", config: profileConfigYAML("prod", "staging", false), profile: "prod", file: strPtr("{"), want: []string{"not valid JSON"}},
+		{name: "token file is not an object in a built-in environment", config: profileConfigYAML("prod", "aws-production", false), profile: "prod", file: strPtr("[]"), builtin: true, want: []string{"must hold the strings", "ANYSCALE_TOKEN__PROD"}},
+		{name: "token file is not an object in a custom environment", config: profileConfigYAML("prod", "staging", false), profile: "prod", file: strPtr("[]"), want: []string{"must hold the strings"}},
+		{name: "token file fields have wrong types in a built-in environment", config: profileConfigYAML("prod", "aws-production", false), profile: "prod", file: strPtr(`{"cli_token": 1}`), builtin: true, want: []string{"must hold the strings", "ANYSCALE_TOKEN__PROD"}},
+		{name: "token file fields have wrong types in a custom environment", config: profileConfigYAML("prod", "staging", false), profile: "prod", file: strPtr(`{"cli_token": 1}`), want: []string{"must hold the strings"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.unreadable && !permissionBitsDenyAccess() {
+				t.Skip("permission bits cannot deny access here")
+			}
+			home := isolateProfileEnv(t)
+			if tc.config != "" {
+				writeProfileFileUnder(t, home, ".anyscale/config.yaml", tc.config)
+			}
+			if tc.file != nil {
+				writeProfileFileUnder(t, home, ".anyscale/tokens/"+tc.profile+".json", *tc.file)
+			}
+			if tc.unreadable {
+				path := filepath.Join(home, ".anyscale", "tokens", tc.profile+".json")
+				if err := os.Chmod(path, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+			}
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			if tc.noOptIn {
+				t.Setenv(realCredentialsOptInEnv, "")
+			}
+
+			_, err := resolveProfile(context.Background(), tc.profile, "the `profile` argument")
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			wants := append([]string{"selected by the `profile` argument"}, tc.want...)
+			for _, want := range wants {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error should mention %q, got: %s", want, err)
+				}
+			}
+			if !tc.builtin && strings.Contains(err.Error(), "ANYSCALE_TOKEN__") {
+				t.Errorf("custom environment error must not offer ANYSCALE_TOKEN__<NAME>, got: %s", err)
+			}
+		})
+	}
+}
+
 // With no token variable and no token file, the advice to set
 // ANYSCALE_TOKEN__<NAME> is given only for a built-in environment; a custom
 // environment needs its file for the host.
@@ -1529,9 +1601,12 @@ func TestResolveProfile_PinIgnoredWithoutProfiles(t *testing.T) {
 	cases := []struct {
 		name       string
 		configYAML *string
+		pin        string
 	}{
-		{name: "config file missing", configYAML: nil},
-		{name: "config defines no profiles", configYAML: strPtr("profiles: {}\n")},
+		{name: "config file missing with a valid pin", configYAML: nil, pin: "a"},
+		{name: "config file missing with a bad pin", configYAML: nil, pin: "not a name!"},
+		{name: "config defines no profiles with a valid pin", configYAML: strPtr("profiles: {}\n"), pin: "a"},
+		{name: "config defines no profiles with a bad pin", configYAML: strPtr("profiles: {}\n"), pin: "not a name!"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1544,7 +1619,7 @@ func TestResolveProfile_PinIgnoredWithoutProfiles(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writePinAt(t, root, "a")
+			writePinAt(t, root, tc.pin)
 			t.Chdir(root)
 
 			res, err := resolveCredentials(context.Background(), "", "", "")
@@ -1640,6 +1715,51 @@ func TestProfileOriginRejectsHostWithoutHostname(t *testing.T) {
 	}
 }
 
+// Any loopback address is allowed over plain http for a token-file host.
+func TestProfileOriginAcceptsLoopbackAddresses(t *testing.T) {
+	for _, raw := range []string{"http://127.0.0.2:8080", "http://127.0.0.1:8080", "http://localhost:8080", "http://[::1]:8080"} {
+		if !isProfileOrigin(raw) {
+			t.Errorf("%q should be a valid profile origin", raw)
+		}
+	}
+}
+
+// ANYSCALE_API_URL takes precedence over ANYSCALE_API_HOST and ANYSCALE_HOST.
+func TestResolveAPIURLPrecedence(t *testing.T) {
+	isolateProfileEnv(t)
+	t.Setenv("ANYSCALE_API_URL", "https://a.example.invalid")
+	t.Setenv("ANYSCALE_API_HOST", "https://b.example.invalid")
+	t.Setenv("ANYSCALE_HOST", "https://c.example.invalid")
+	apiURL, source := resolveAPIURL("")
+	if apiURL != "https://a.example.invalid" || source != "ANYSCALE_API_URL" {
+		t.Fatalf("resolveAPIURL = (%q, %q), want ANYSCALE_API_URL first", apiURL, source)
+	}
+}
+
+// When the working directory cannot be determined, pin lookup reports the
+// error rather than silently using default_profile.
+func TestResolveProfile_WorkingDirectoryUnknownIsAnError(t *testing.T) {
+	home := isolateProfileEnv(t)
+	setupPinTestProfiles(t, home)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := syscall.Getwd(); err == nil {
+		t.Skip("syscall.Getwd still succeeds in a removed working directory on this platform")
+	}
+	_, err := resolveProfile(context.Background(), "", "")
+	if err == nil {
+		t.Fatal("want an error when the working directory cannot be determined")
+	}
+	for _, want := range []string{"working directory could not be determined", "could not check for an .anyscale/profile pin"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+}
+
 // resolveAuthToken is the resolution acceptance tests use; it must agree with
 // the provider, and must never fall through to credentials.json once a profile
 // was selected.
@@ -1659,6 +1779,11 @@ func TestResolveAuthToken_Profiles(t *testing.T) {
 			name:            "credentials file unchanged when no profile is selected",
 			credentialsJSON: strPtr(`{"cli_token": "file-token"}`),
 			wantToken:       "file-token", wantSource: tokenSourceFile,
+		},
+		{
+			name:            "token key in credentials.json is accepted",
+			credentialsJSON: strPtr(`{"token": "legacy-file-token"}`),
+			wantToken:       "legacy-file-token", wantSource: tokenSourceFile,
 		},
 		{
 			name:            "ANYSCALE_CLI_TOKEN wins over a default profile",

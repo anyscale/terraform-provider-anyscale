@@ -203,6 +203,20 @@ func TestConfigure_EmptyTokenFallsBack(t *testing.T) {
 	}
 }
 
+// An explicit `profile = ""` is treated as unset, matching token and api_url.
+func TestConfigure_EmptyProfileArgumentCountsAsUnset(t *testing.T) {
+	isolateCredentials(t)
+	t.Setenv(profileEnvVar, "")
+	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
+	res := runConfigureWith(t, nil, nil, "")
+	if res.resp.Diagnostics.HasError() {
+		t.Fatalf("empty profile should count as unset, got %v", res.resp.Diagnostics)
+	}
+	if res.client == nil || res.client.Token != "env-token" {
+		t.Fatalf("client = %+v, want token from ANYSCALE_CLI_TOKEN", res.client)
+	}
+}
+
 func TestConfigure_UnknownToken(t *testing.T) {
 	isolateCredentials(t)
 	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
