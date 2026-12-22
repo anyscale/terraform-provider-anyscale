@@ -129,12 +129,11 @@ func TestResolveProfile(t *testing.T) {
 			notWantErr: []string{"prod-token", "env-token"},
 		},
 		{
-			name:       "ANYSCALE_CLI_TOKEN plus a default profile is ambiguous, so it errors",
+			name:       "ANYSCALE_CLI_TOKEN wins over a default profile",
 			configYAML: strPtr(profileConfigYAML("prod", "aws-production", true)),
 			tokenFiles: map[string]string{"prod": prodTokenFileJSON("prod-token", "https://console.anyscale.com")},
 			env:        map[string]string{"ANYSCALE_CLI_TOKEN": "env-token"},
-			wantErr:    []string{"ANYSCALE_CLI_TOKEN is set", "default_profile", ".anyscale/config.yaml", "ambiguous"},
-			notWantErr: []string{"env-token", "prod-token"},
+			wantName:   "",
 		},
 		{
 			name:       "ANYSCALE_CLI_TOKEN applies when the file defines no default_profile",
@@ -149,11 +148,10 @@ func TestResolveProfile(t *testing.T) {
 			wantName: "",
 		},
 		{
-			name:       "malformed config is an error even with ANYSCALE_CLI_TOKEN set",
+			name:       "ANYSCALE_CLI_TOKEN wins without reading a malformed config",
 			configYAML: strPtr("profiles: [}\n"),
 			env:        map[string]string{"ANYSCALE_CLI_TOKEN": "env-token"},
-			wantErr:    []string{"not valid", ".anyscale/config.yaml"},
-			notWantErr: []string{"env-token"},
+			wantName:   "",
 		},
 		{
 			name:            "default profile is used instead of credentials.json",
@@ -399,13 +397,11 @@ func setupPinTestProfiles(t *testing.T, home string) {
 	writeProfileFileUnder(t, home, ".anyscale/tokens/b.json", prodTokenFileJSON("b-token", "https://console.anyscale.com"))
 }
 
-// A pin the CLI would honor is an error in this version, and so is a pin the
-// provider cannot accept. With default_profile set to b, none of these cases
-// may silently authenticate as b: a `.anyscale/profile` that is present but
-// unusable must error rather than fall through. Errors name the path, the
-// problem and the fix, and never echo the pin's content, which may be a token.
-// Pins and .anyscale folders owned by another user are skipped, as the CLI
-// skips them, and the walk continues to an ancestor pin.
+// A valid pin selects its profile, ahead of default_profile, and a pin the
+// provider cannot accept is an error rather than "no pin". With default_profile
+// set to b, no row may silently authenticate as b: valid pins and rows that
+// reach a valid ancestor pin select profile a, and every other row errors with
+// a path, a problem and a fix, never echoing the pin's content.
 func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 	const (
 		defaultToken = "b-token"
@@ -419,6 +415,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 		setup                 func(t *testing.T, root string) (chdirTo, pinPath string, afterChdir func(*testing.T))
 		wantErr               []string
 		notWantErr            []string
+		wantProfile           string
 		needsPermissionDenial bool
 		needsSymlinks         bool
 	}
@@ -441,31 +438,31 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 
 	cases := []pinCase{
 		{
-			name: "a plain valid pin is still refused",
+			name: "a plain valid pin selects profile a",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				work := mkWork(t, root)
 				writeProfileFileUnder(t, work, ".anyscale/profile", "a\n")
 				return work, filepath.Join(work, ".anyscale", "profile"), nil
 			},
-			wantErr: []string{"does not read profile pins yet"},
+			wantProfile: "a",
 		},
 		{
-			name: "a valid pin with a leading UTF-8 BOM is still refused",
+			name: "a valid pin with a leading UTF-8 BOM selects profile a",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				work := mkWork(t, root)
 				writeProfileFileUnder(t, work, ".anyscale/profile", "\xef\xbb\xbfa\n")
 				return work, filepath.Join(work, ".anyscale", "profile"), nil
 			},
-			wantErr: []string{"does not read profile pins yet"},
+			wantProfile: "a",
 		},
 		{
-			name: "a valid pin of exactly 256 bytes is still refused",
+			name: "a valid pin of exactly 256 bytes selects profile a",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				work := mkWork(t, root)
 				writeProfileFileUnder(t, work, ".anyscale/profile", "a"+strings.Repeat(" ", 255))
 				return work, filepath.Join(work, ".anyscale", "profile"), nil
 			},
-			wantErr: []string{"does not read profile pins yet"},
+			wantProfile: "a",
 		},
 		{
 			name: "a pin larger than 256 bytes is an error and is not echoed",
@@ -567,7 +564,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			needsSymlinks: true,
 		},
 		{
-			name: "a symlinked .anyscale folder owned by another user with no pin is skipped and the walk continues",
+			name: "a symlinked .anyscale folder owned by another user with no pin is skipped and profile a is selected from the ancestor pin",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
 				work := mkWork(t, root)
@@ -589,7 +586,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				}
 				return work, pin, nil
 			},
-			wantErr:       []string{"does not read profile pins yet"},
+			wantProfile:   "a",
 			needsSymlinks: true,
 		},
 		{
@@ -662,7 +659,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			needsPermissionDenial: true,
 		},
 		{
-			name: "permission denied on the .anyscale folder is skipped and the walk continues",
+			name: "permission denied on the .anyscale folder is skipped and profile a is selected from the ancestor pin",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
 				work := mkWork(t, root)
@@ -678,11 +675,11 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 					t.Cleanup(func() { _ = os.Chmod(work, 0o700) })
 				}
 			},
-			wantErr:               []string{"does not read profile pins yet"},
+			wantProfile:           "a",
 			needsPermissionDenial: true,
 		},
 		{
-			name: ".anyscale that is not a directory is skipped and the walk continues",
+			name: ".anyscale that is not a directory is skipped and profile a is selected from the ancestor pin",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
 				work := mkWork(t, root)
@@ -691,7 +688,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				}
 				return work, pin, nil
 			},
-			wantErr: []string{"does not read profile pins yet"},
+			wantProfile: "a",
 		},
 		{
 			name: "an .anyscale folder owned by another user with a visible pin is an error",
@@ -715,7 +712,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			notWantErr: []string{pinToken},
 		},
 		{
-			name: "an .anyscale folder owned by another user with no pin is skipped and the walk continues",
+			name: "an .anyscale folder owned by another user with no pin is skipped and profile a is selected from the ancestor pin",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
 				work := mkWork(t, root)
@@ -733,10 +730,10 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				}
 				return work, pin, nil
 			},
-			wantErr: []string{"does not read profile pins yet"},
+			wantProfile: "a",
 		},
 		{
-			name: "an .anyscale folder owned by another user that cannot be searched is skipped and the walk continues",
+			name: "an .anyscale folder owned by another user that cannot be searched is skipped and profile a is selected from the ancestor pin",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				pin := ancestorPin(t, root)
 				work := mkWork(t, root)
@@ -758,7 +755,7 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				}
 				return work, pin, nil
 			},
-			wantErr:               []string{"does not read profile pins yet"},
+			wantProfile:           "a",
 			needsPermissionDenial: true,
 		},
 		{
@@ -882,6 +879,21 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			if selection != nil && selection.Token == defaultToken {
 				t.Fatalf("resolved the default profile %q; a pin case must never silently use it", defaultToken)
 			}
+			if tc.wantProfile != "" {
+				if err != nil {
+					t.Fatalf("want profile %q selected, got error: %v", tc.wantProfile, err)
+				}
+				if selection == nil || selection.Name != tc.wantProfile {
+					t.Fatalf("selection = %+v, want profile %q", selection, tc.wantProfile)
+				}
+				if selection.Token != tc.wantProfile+"-token" {
+					t.Fatalf("token = %q, want profile %q's token", selection.Token, tc.wantProfile)
+				}
+				if selection.SelectedBy != "the profile pin "+pinPath {
+					t.Errorf("SelectedBy = %q, want the profile pin %s", selection.SelectedBy, pinPath)
+				}
+				return
+			}
 			if err == nil {
 				t.Fatalf("want an error naming %s, got selection %+v", pinPath, selection)
 			}
@@ -889,13 +901,13 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 				t.Fatalf("want no profile selection alongside an error, got %+v", selection)
 			}
 			// Every error names the path and the fix.
-			wants := append([]string{pinPath, "ANYSCALE_PROFILE"}, tc.wantErr...)
+			wants := append([]string{pinPath, "ANYSCALE_PROFILE", "ANYSCALE_CLI_TOKEN"}, tc.wantErr...)
 			for _, want := range wants {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error should mention %q, got: %s", want, err)
 				}
 			}
-			for _, unwanted := range append([]string{pinToken, defaultToken, "ANYSCALE_CLI_TOKEN"}, tc.notWantErr...) {
+			for _, unwanted := range append([]string{pinToken, defaultToken}, tc.notWantErr...) {
 				if strings.Contains(err.Error(), unwanted) {
 					t.Errorf("error must not echo %q, got: %s", unwanted, err)
 				}
@@ -934,19 +946,14 @@ func TestResolveProfile_PinAboveSymlinkedWorkingDirectory(t *testing.T) {
 	t.Setenv("PWD", alias)
 
 	selection, err := resolveProfile(context.Background(), "", "")
-	if err == nil {
-		t.Fatalf("want the pin error at %s, got selection %+v", pinPath, selection)
+	if err != nil {
+		t.Fatalf("want profile a from the pin at %s, got error: %v", pinPath, err)
 	}
-	if selection != nil {
-		t.Fatalf("want no profile selection alongside the pin error, got %+v", selection)
+	if selection == nil || selection.Name != "a" || selection.Token != "a-token" || selection.Host != "https://console.anyscale.com" {
+		t.Fatalf("selection = %+v, want profile a with its token and host", selection)
 	}
-	for _, want := range []string{pinPath, "does not read profile pins yet"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error should mention %q, got: %s", want, err)
-		}
-	}
-	if strings.Contains(err.Error(), "b-token") {
-		t.Errorf("error must not contain the default profile token, got: %s", err)
+	if selection.SelectedBy != "the profile pin "+pinPath {
+		t.Errorf("SelectedBy = %q, want the profile pin %s", selection.SelectedBy, pinPath)
 	}
 }
 
@@ -987,6 +994,394 @@ func TestResolveProfile_SkipsProfileInSymlinkedHome(t *testing.T) {
 	}
 }
 
+// writePinAt writes a `.anyscale/profile` under dir and returns its path.
+func writePinAt(t *testing.T, dir, name string) string {
+	t.Helper()
+	writeProfileFileUnder(t, dir, ".anyscale/profile", name+"\n")
+	return filepath.Join(dir, ".anyscale", "profile")
+}
+
+// A valid pin selects its profile ahead of default_profile, and the nearest of
+// two pins wins.
+func TestResolveProfile_PinBeatsDefaultAndNearestWins(t *testing.T) {
+	t.Run("a pin beats default_profile", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		setupPinTestProfiles(t, home)
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writePinAt(t, root, "a")
+		t.Chdir(root)
+
+		selection, err := resolveProfile(context.Background(), "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if selection == nil || selection.Name != "a" || selection.Token != "a-token" {
+			t.Fatalf("selection = %+v, want profile a with token a-token", selection)
+		}
+		if selection.SelectedBy != "the profile pin "+pinPath {
+			t.Errorf("SelectedBy = %q, want the profile pin %s", selection.SelectedBy, pinPath)
+		}
+	})
+
+	t.Run("the nearest of two pins wins", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		setupPinTestProfiles(t, home)
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		writePinAt(t, root, "b")
+		child := filepath.Join(root, "child")
+		if err := os.MkdirAll(child, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writePinAt(t, child, "a")
+		t.Chdir(child)
+
+		selection, err := resolveProfile(context.Background(), "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if selection == nil || selection.Name != "a" || selection.Token != "a-token" {
+			t.Fatalf("selection = %+v, want the nearest pin's profile a", selection)
+		}
+		if selection.SelectedBy != "the profile pin "+pinPath {
+			t.Errorf("SelectedBy = %q, want the nearest pin %s", selection.SelectedBy, pinPath)
+		}
+	})
+}
+
+// An undefined pin is an error naming the pin, never a fallback to default_profile.
+func TestResolveProfile_UndefinedPinIsAnError(t *testing.T) {
+	home := isolateProfileEnv(t)
+	setupPinTestProfiles(t, home)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinPath := writePinAt(t, root, "missing")
+	t.Chdir(root)
+
+	selection, err := resolveProfile(context.Background(), "", "")
+	if err == nil {
+		t.Fatalf("want an error for an undefined pin, got selection %+v", selection)
+	}
+	if selection != nil {
+		t.Fatalf("want no profile selection, got %+v", selection)
+	}
+	for _, want := range []string{`profile "missing"`, "selected by the profile pin " + pinPath, "does not define it"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+	for _, secret := range []string{"a-token", "b-token"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error must not echo a token, got: %s", err)
+		}
+	}
+}
+
+// Errors about a selected profile say what selected it.
+func TestResolveProfile_PinErrorsNameSelectedBy(t *testing.T) {
+	t.Run("missing token", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		setupPinTestProfiles(t, home)
+		if err := os.Remove(filepath.Join(home, ".anyscale/tokens/a.json")); err != nil {
+			t.Fatal(err)
+		}
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writePinAt(t, root, "a")
+		t.Chdir(root)
+
+		_, err = resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want a missing-token error")
+		}
+		for _, want := range []string{`profile "a" has no token`, "selected by the profile pin " + pinPath, "ANYSCALE_TOKEN__A"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+	})
+
+	t.Run("built-in host mismatch", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("a", "aws-production", false))
+		writeProfileFileUnder(t, home, ".anyscale/tokens/a.json", prodTokenFileJSON("a-token", "https://console.azure.anyscale.com"))
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinPath := writePinAt(t, root, "a")
+		t.Chdir(root)
+
+		_, err = resolveProfile(context.Background(), "", "")
+		if err == nil {
+			t.Fatal("want a host-mismatch error")
+		}
+		for _, want := range []string{"selected by the profile pin " + pinPath, "aws-production", "records a different host"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error should mention %q, got: %s", want, err)
+			}
+		}
+	})
+}
+
+// token, the profile argument and ANYSCALE_PROFILE each resolve without reading
+// a malformed pin.
+func TestResolveProfile_ExplicitSourcesIgnoreMalformedPin(t *testing.T) {
+	setup := func(t *testing.T) {
+		t.Helper()
+		home := isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", false))
+		writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		writePinAt(t, root, "sk_live.malformed")
+		t.Chdir(root)
+	}
+
+	t.Run("token argument", func(t *testing.T) {
+		setup(t)
+		res, err := resolveCredentials(context.Background(), "cfg-token", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != "cfg-token" {
+			t.Errorf("token = %q, want the configured token", res.Token)
+		}
+	})
+	t.Run("profile argument", func(t *testing.T) {
+		setup(t)
+		res, err := resolveCredentials(context.Background(), "", "prod", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != "prod-token" {
+			t.Errorf("token = %q, want the profile's token", res.Token)
+		}
+	})
+	t.Run("ANYSCALE_PROFILE", func(t *testing.T) {
+		setup(t)
+		t.Setenv(profileEnvVar, "prod")
+		res, err := resolveCredentials(context.Background(), "", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != "prod-token" {
+			t.Errorf("token = %q, want the profile's token", res.Token)
+		}
+	})
+}
+
+// ANYSCALE_CLI_TOKEN wins over a pin and over default_profile, checked before
+// config.yaml or any pin is read, and keeps the default host.
+func TestResolveProfile_EnvTokenWinsOverPinsAndConfig(t *testing.T) {
+	const envToken = "env-token"
+
+	t.Run("with a valid pin", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		setupPinTestProfiles(t, home)
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		writePinAt(t, root, "a")
+		t.Chdir(root)
+		t.Setenv("ANYSCALE_CLI_TOKEN", envToken)
+
+		res, err := resolveCredentials(context.Background(), "", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != envToken || res.APIURL != "https://console.anyscale.com" {
+			t.Errorf("resolution = %+v, want env token on the default host", res)
+		}
+	})
+
+	t.Run("with a malformed pin", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		setupPinTestProfiles(t, home)
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		writePinAt(t, root, "sk_live.malformed")
+		t.Chdir(root)
+		t.Setenv("ANYSCALE_CLI_TOKEN", envToken)
+
+		res, err := resolveCredentials(context.Background(), "", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != envToken {
+			t.Errorf("token = %q, want the environment token", res.Token)
+		}
+	})
+
+	t.Run("with a malformed config", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml", "profiles: [}\n")
+		t.Setenv("ANYSCALE_CLI_TOKEN", envToken)
+
+		res, err := resolveCredentials(context.Background(), "", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != envToken {
+			t.Errorf("token = %q, want the environment token", res.Token)
+		}
+	})
+
+	t.Run("keeps the default host when the ignored profile is azure-production", func(t *testing.T) {
+		home := isolateProfileEnv(t)
+		writeProfileFileUnder(t, home, ".anyscale/config.yaml",
+			"profiles:\n  az:\n    environment: azure-production\ndefault_profile: az\n")
+		writeProfileFileUnder(t, home, ".anyscale/tokens/az.json",
+			prodTokenFileJSON("az-token", "https://console.azure.anyscale.com"))
+		root, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		writePinAt(t, root, "az")
+		t.Chdir(root)
+		t.Setenv("ANYSCALE_CLI_TOKEN", envToken)
+
+		res, err := resolveCredentials(context.Background(), "", "", "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res.Token != envToken || res.APIURL != "https://console.anyscale.com" {
+			t.Errorf("resolution = %+v, want env token on the default AWS host", res)
+		}
+	})
+}
+
+// A pin is ignored when config.yaml is missing or defines no profile, so the
+// credentials file applies.
+func TestResolveProfile_PinIgnoredWithoutProfiles(t *testing.T) {
+	cases := []struct {
+		name       string
+		configYAML *string
+	}{
+		{name: "config file missing", configYAML: nil},
+		{name: "config defines no profiles", configYAML: strPtr("profiles: {}\n")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolateProfileEnv(t)
+			if tc.configYAML != nil {
+				writeProfileFileUnder(t, home, ".anyscale/config.yaml", *tc.configYAML)
+			}
+			writeProfileFileUnder(t, home, ".anyscale/credentials.json", `{"cli_token": "file-token"}`)
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			writePinAt(t, root, "a")
+			t.Chdir(root)
+
+			res, err := resolveCredentials(context.Background(), "", "", "")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if res.Token != "file-token" || res.TokenSource != tokenSourceFile {
+				t.Errorf("resolution = %+v, want the credentials file token", res)
+			}
+		})
+	}
+}
+
+// A pinned profile whose host disagrees with any of the four host settings is
+// an error naming the pin and never repeating either host value.
+func TestResolveProfile_PinnedProfileHostConflictNamesPin(t *testing.T) {
+	const (
+		fileHost  = "https://sk_live_file_host.example.invalid"
+		otherHost = "https://other.example.invalid"
+	)
+	settings := []struct {
+		name        string
+		envVar      string
+		configured  string
+		wantSetting string
+	}{
+		{"profile api_url argument", "", otherHost, "`api_url` argument"},
+		{"ANYSCALE_API_URL", "ANYSCALE_API_URL", "", "ANYSCALE_API_URL"},
+		{"ANYSCALE_API_HOST", "ANYSCALE_API_HOST", "", "ANYSCALE_API_HOST"},
+		{"ANYSCALE_HOST", "ANYSCALE_HOST", "", "ANYSCALE_HOST"},
+	}
+	for _, tc := range settings {
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolateProfileEnv(t)
+			writeProfileFileUnder(t, home, ".anyscale/config.yaml", "profiles:\n  local:\n    environment: staging\n")
+			writeProfileFileUnder(t, home, ".anyscale/tokens/local.json", prodTokenFileJSON("local-token", fileHost))
+			root, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			pinPath := writePinAt(t, root, "local")
+			t.Chdir(root)
+			if tc.envVar != "" {
+				t.Setenv(tc.envVar, otherHost)
+			}
+
+			_, err = resolveCredentials(context.Background(), "", "", tc.configured)
+			if err == nil {
+				t.Fatal("want a host-conflict error")
+			}
+			for _, want := range []string{"selected by the profile pin " + pinPath, tc.wantSetting, "token file", "a different address"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error should mention %q, got: %s", want, err)
+				}
+			}
+			for _, unwanted := range []string{"sk_live_file_host", "other.example.invalid"} {
+				if strings.Contains(err.Error(), unwanted) {
+					t.Errorf("error must not echo %q, got: %s", unwanted, err)
+				}
+			}
+		})
+	}
+}
+
+// A token-file host with no host name is rejected and never echoed.
+func TestProfileOriginRejectsHostWithoutHostname(t *testing.T) {
+	for _, raw := range []string{"https://:443", "http://:80"} {
+		if isProfileOrigin(raw) {
+			t.Errorf("%q must not be a valid profile origin", raw)
+		}
+	}
+	home := isolateProfileEnv(t)
+	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("local", "staging", false))
+	writeProfileFileUnder(t, home, ".anyscale/tokens/local.json", prodTokenFileJSON("local-token", "https://:443"))
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinPath := writePinAt(t, root, "local")
+	t.Chdir(root)
+
+	_, err = resolveProfile(context.Background(), "", "")
+	if err == nil {
+		t.Fatal("want an invalid-host error")
+	}
+	for _, want := range []string{"is not a valid API host", "selected by the profile pin " + pinPath} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should mention %q, got: %s", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), ":443") {
+		t.Errorf("error must not echo the host, got: %s", err)
+	}
+}
+
 // resolveAuthToken is the resolution acceptance tests use; it must agree with
 // the provider, and must never fall through to credentials.json once a profile
 // was selected.
@@ -1008,13 +1403,12 @@ func TestResolveAuthToken_Profiles(t *testing.T) {
 			wantToken:       "file-token", wantSource: tokenSourceFile,
 		},
 		{
-			name:            "ANYSCALE_CLI_TOKEN plus a default profile errors instead of choosing",
+			name:            "ANYSCALE_CLI_TOKEN wins over a default profile",
 			configYAML:      strPtr(profileConfigYAML("prod", "aws-production", true)),
 			credentialsJSON: strPtr(`{"cli_token": "file-token"}`),
 			tokenFiles:      map[string]string{"prod": prodTokenFileJSON("prod-token", "https://console.anyscale.com")},
 			env:             map[string]string{"ANYSCALE_CLI_TOKEN": "env-token"},
-			wantErr:         []string{"ANYSCALE_CLI_TOKEN is set", "default_profile"},
-			notWantErr:      []string{"env-token", "file-token", "prod-token"},
+			wantToken:       "env-token", wantSource: tokenSourceEnv,
 		},
 		{
 			name:            "ANYSCALE_CLI_TOKEN applies when the file defines no default_profile",
@@ -1108,7 +1502,7 @@ func TestResolveAuthToken_Profiles(t *testing.T) {
 // A profile's host wins when no host setting is set, tolerates other spellings
 // of the same host, and refuses a different one.
 func TestProfileAPIURL(t *testing.T) {
-	selection := &profileSelection{Name: "prod", Token: "prod-token", Host: "https://console.anyscale.com"}
+	selection := &profileSelection{Name: "prod", Token: "prod-token", Host: "https://console.anyscale.com", SelectedBy: "the `profile` argument"}
 
 	url, source, err := profileAPIURL(selection, "https://console.anyscale.com", "default")
 	if err != nil || url != "https://console.anyscale.com" || source != "profile prod" {
@@ -1131,13 +1525,13 @@ func TestProfileAPIURL(t *testing.T) {
 	// environment, the profile's host — both fixed strings. The setting's own
 	// value is never repeated: it comes from the provider block or an
 	// environment variable, and a diagnostic outlives both.
-	builtin := &profileSelection{Name: "prod", Token: "prod-token", Host: "https://console.anyscale.com", HostIsBuiltin: true}
+	builtin := &profileSelection{Name: "prod", Token: "prod-token", Host: "https://console.anyscale.com", SelectedBy: "the `profile` argument", HostIsBuiltin: true}
 
 	_, _, err = profileAPIURL(builtin, "https://console.azure.anyscale.com", "ANYSCALE_HOST")
 	if err == nil {
 		t.Fatal("want an error for a host setting that disagrees with the profile")
 	}
-	for _, want := range []string{"ANYSCALE_HOST", "https://console.anyscale.com", "a different address"} {
+	for _, want := range []string{"ANYSCALE_HOST", "https://console.anyscale.com", "a different address", "selected by the `profile` argument"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error should mention %q, got: %s", want, err)
 		}
@@ -1156,12 +1550,12 @@ func TestProfileAPIURL(t *testing.T) {
 
 	// A profile whose host came from its token file: neither address is
 	// repeated, because both are values read from configuration.
-	fromFile := &profileSelection{Name: "local", Host: "https://sk_live_file_host.example.invalid"}
+	fromFile := &profileSelection{Name: "local", Host: "https://sk_live_file_host.example.invalid", SelectedBy: "the profile pin /work/.anyscale/profile"}
 	_, _, err = profileAPIURL(fromFile, "https://other.example.invalid", "ANYSCALE_API_URL")
 	if err == nil {
 		t.Fatal("want an error for a host setting that disagrees with a profile's token-file host")
 	}
-	for _, want := range []string{"ANYSCALE_API_URL", "token file", "a different address"} {
+	for _, want := range []string{"ANYSCALE_API_URL", "token file", "a different address", "selected by the profile pin /work/.anyscale/profile"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error should mention %q, got: %s", want, err)
 		}

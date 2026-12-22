@@ -30,10 +30,9 @@ import (
 //
 // This mirrors the Anyscale CLI's profile resolution (profile_resolver.resolve,
 // _select and _profile_host in the CLI's _private/profile_resolver.py, and the
-// store in _private/profiles.py) so the provider authenticates exactly as the
-// CLI does. Where the CLI's behavior is not released yet, this provider errs
-// instead of guessing: an error can be relaxed later, a silent wrong choice
-// cannot be taken back.
+// store in _private/profiles.py) so the provider authenticates as the CLI does.
+// Where it differs on purpose, it errs instead of silently choosing another
+// identity; comments below note those cases.
 
 const (
 	// profileEnvVar names a profile explicitly, like the CLI's PROFILE_ENV_VAR.
@@ -76,6 +75,10 @@ type profileSelection struct {
 	Token       string
 	Host        string
 	TokenSource string
+
+	// SelectedBy describes what selected the profile, for errors and logs,
+	// such as "the profile pin /work/.anyscale/profile".
+	SelectedBy string
 
 	// HostIsBuiltin reports that Host is a built-in environment's host, a fixed
 	// string in this package, rather than the token file's own. Diagnostics may
@@ -159,15 +162,12 @@ func profileTokenEnvVar(name string) string {
 //
 //  1. an explicit profile (the argument, else ANYSCALE_PROFILE), which is an
 //     error when ANYSCALE_CLI_TOKEN is also set;
-//  2. ANYSCALE_CLI_TOKEN. It is an error too when config.yaml defines a
-//     default_profile, since that names a second identity; the CLI's open
-//     change lets the environment token win, but that ordering is unsettled,
-//     and an error can be relaxed later while a silent choice cannot be
-//     changed without surprising someone;
-//  3. an implicit profile, only when config.yaml defines at least one: a
-//     `.anyscale/profile` pin the CLI would honor is an error in this version,
-//     and so is a pin the provider cannot accept, so the default profile never
-//     silently replaces a pin;
+//  2. ANYSCALE_CLI_TOKEN, checked before config.yaml or a pin is read, so a
+//     malformed config file or an unusable pin cannot fail that run;
+//  3. an implicit profile, only when config.yaml defines at least one: the
+//     nearest `.anyscale/profile` pin, then the default_profile. A pin that
+//     cannot be used is an error, and a pin naming an undefined profile is an
+//     error, never a fallback to the default;
 //  4. no profile.
 func resolveProfile(ctx context.Context, explicitName, explicitSource string) (*profileSelection, error) {
 	name, selectedBy, err := selectProfileName(explicitName, explicitSource)
@@ -191,63 +191,58 @@ func resolveProfile(ctx context.Context, explicitName, explicitSource string) (*
 		return selectProfile(ctx, name, selectedBy, config)
 	}
 
+	// ANYSCALE_CLI_TOKEN wins over a pin and over default_profile. Check it
+	// before reading config.yaml or looking for a pin, so a malformed config
+	// file cannot fail a run that uses the environment token.
+	if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
+		return nil, nil
+	}
+
 	config, err := loadProfileConfig()
 	if err != nil {
 		return nil, err
 	}
 	// No file, or no profiles, means nothing selects a profile, so the legacy
-	// sources apply. An unreadable or malformed file is an error even when the
-	// environment token could be used: a file the provider cannot understand
-	// may be holding a selection someone expects to be honored.
+	// sources apply and any pin is ignored. An unreadable or malformed file is
+	// an error even when the credentials file could be used: a file the
+	// provider cannot understand may be holding a selection someone expects to
+	// be honored.
 	if !config.exists || len(config.profiles) == 0 {
 		return nil, nil
 	}
 
-	// ANYSCALE_CLI_TOKEN and a default_profile name two identities. The CLI's
-	// open profile-selection change lets the environment token win silently;
-	// that ordering is one of the least settled, so this errors instead. An
-	// error can be relaxed to match the CLI later without changing any working
-	// configuration; a silent choice cannot be changed without surprising
-	// someone. With no default_profile there is nothing to choose between, so
-	// the environment token applies silently.
-	if os.Getenv("ANYSCALE_CLI_TOKEN") != "" {
-		if config.defaultProfile == "" {
-			return nil, nil
-		}
-		return nil, newProfileError(
-			"ANYSCALE_CLI_TOKEN is set, and the default_profile in %s selects a profile, so the token to use is ambiguous. "+
-				"Unset ANYSCALE_CLI_TOKEN to use the default profile, remove default_profile from that file to use the environment token, "+
-				"or set `token` in the provider configuration.",
-			config.path)
-	}
-
-	pin, err := findProfilePin()
+	pinName, pinPath, err := findProfilePin()
 	if err != nil {
 		return nil, err
 	}
-	if pin != "" {
-		return nil, newProfileError(
-			"A profile pin exists at %s, and this version of the provider does not read profile pins yet. "+
-				"Set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want, or delete the pin file.",
-			pin)
+	if pinName != "" {
+		name = pinName
+		selectedBy = "the profile pin " + pinPath
+	} else {
+		if config.defaultProfile == "" {
+			return nil, nil
+		}
+		if !validProfileName(config.defaultProfile) {
+			// Never echo it: a name that does not follow the rule is often a pasted
+			// token.
+			return nil, newProfileError(
+				"The default_profile in %s is not a valid profile name. Profile names are %s. "+
+					"Fix that entry, or set `profile` or the ANYSCALE_PROFILE environment variable.",
+				config.path, profileNameRule)
+		}
+		name = config.defaultProfile
+		selectedBy = "the default_profile in " + config.path
 	}
 
-	if config.defaultProfile == "" {
-		return nil, nil
-	}
-	if !validProfileName(config.defaultProfile) {
-		// Never echo it: a name that does not follow the rule is often a pasted
-		// token.
+	// An implicit pin or default_profile is a local file selection. In a Go
+	// test binary, refuse it unless the test opts in, even when an
+	// ANYSCALE_TOKEN__<NAME> variable supplies the token.
+	if !localCredentialFilesAllowed() {
 		return nil, newProfileError(
-			"The default_profile in %s is not a valid profile name. Profile names are %s. "+
-				"Fix that entry, or set `profile` or the ANYSCALE_PROFILE environment variable.",
-			config.path, profileNameRule)
+			"%v: refusing to select profile %q by %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)",
+			errLocalCredentialsRefused, name, selectedBy, realCredentialsOptInEnv)
 	}
-	selectedBy = "the default_profile in " + config.path
-	if _, ok := config.profiles[config.defaultProfile]; !ok {
-		return nil, profileNotDefinedError(config.defaultProfile, selectedBy, config)
-	}
-	return selectProfile(ctx, config.defaultProfile, selectedBy, config)
+	return selectProfile(ctx, name, selectedBy, config)
 }
 
 // selectProfileName returns the explicitly selected profile and a description
@@ -302,12 +297,12 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 		return nil, err
 	}
 
-	token, tokenSource, err := profileToken(name, config, tokenFile)
+	token, tokenSource, err := profileToken(name, selectedBy, config, tokenFile)
 	if err != nil {
 		return nil, err
 	}
 
-	host, err := profileHost(name, definition.environment, tokenFile)
+	host, err := profileHost(name, selectedBy, definition.environment, tokenFile)
 	if err != nil {
 		return nil, err
 	}
@@ -330,12 +325,12 @@ func selectProfile(ctx context.Context, name, selectedBy string, config *profile
 	}
 	tflog.Debug(ctx, "resolved Anyscale profile", profileLog)
 
-	return &profileSelection{Name: name, Token: token, Host: host, TokenSource: tokenSource, HostIsBuiltin: hostIsBuiltin}, nil
+	return &profileSelection{Name: name, Token: token, Host: host, TokenSource: tokenSource, SelectedBy: selectedBy, HostIsBuiltin: hostIsBuiltin}, nil
 }
 
 // profileToken returns the profile's token: ANYSCALE_TOKEN__<NAME> when set,
 // else the token file.
-func profileToken(name string, config *profileConfig, file profileTokenFile) (token, source string, err error) {
+func profileToken(name, selectedBy string, config *profileConfig, file profileTokenFile) (token, source string, err error) {
 	envVar := profileTokenEnvVar(name)
 	if env := os.Getenv(envVar); env != "" {
 		// Two profile names can map to one variable ("my-prof" and "my_prof"
@@ -344,9 +339,9 @@ func profileToken(name string, config *profileConfig, file profileTokenFile) (to
 		for other := range config.profiles {
 			if other != name && profileTokenEnvVar(other) == envVar {
 				return "", "", newProfileError(
-					"Two profiles in %s, %q and %q, both map to %s, which is set. "+
+					"Two profiles in %s, %q and %q, both map to %s, which is set, and %q is selected by %s. "+
 						"Rename one of them, or unset %s.",
-					config.path, name, other, envVar, envVar)
+					config.path, name, other, envVar, name, selectedBy, envVar)
 			}
 		}
 		return env, fmt.Sprintf("profile %q (%s)", name, envVar), nil
@@ -358,38 +353,38 @@ func profileToken(name string, config *profileConfig, file profileTokenFile) (to
 		// source, which would silently use a different identity.
 		if file.Token == "" {
 			return "", "", newProfileError(
-				"The profile %q has no token: the \"cli_token\" in %s is empty. "+
+				"The profile %q has no token (selected by %s): the \"cli_token\" in %s is empty. "+
 					"Put a token in that file, or set %s.",
-				name, file.Path, envVar)
+				name, selectedBy, file.Path, envVar)
 		}
 		return file.Token, fmt.Sprintf("profile %q (%s)", name, file.Path), nil
 	}
 
 	return "", "", newProfileError(
-		"The profile %q has no token: %s is not set and %s does not exist. "+
+		"The profile %q has no token (selected by %s): %s is not set and %s does not exist. "+
 			"Set %s, or create %s holding a \"cli_token\" and the \"host\" it belongs to.",
-		name, envVar, file.Path, envVar, file.Path)
+		name, selectedBy, envVar, file.Path, envVar, file.Path)
 }
 
 // profileHost returns the API host a profile's token belongs to: the known host
 // of a built-in environment, else the token file's host.
-func profileHost(name, environment string, file profileTokenFile) (string, error) {
+func profileHost(name, selectedBy, environment string, file profileTokenFile) (string, error) {
 	if builtin, ok := builtinEnvironmentHosts[environment]; ok {
 		if file.Exists {
 			if !isProfileOrigin(file.Host) {
 				return "", newProfileError(
 					"The host in %s is not a valid API host. It must be an https:// address with no path, query or credentials. "+
-						"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q instead.",
-					file.Path, name)
+						"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q (selected by %s) instead.",
+					file.Path, name, selectedBy)
 			}
 			if !sameHost(file.Host, builtin) {
 				// The environment name and the host are fixed strings here: the
 				// environment matched a built-in one. The file's host is not
 				// repeated, like every other value read from a file.
 				return "", newProfileError(
-					"The profile %q uses environment %q, whose API host is %s, but %s records a different host. "+
+					"The profile %q (selected by %s) uses environment %q, whose API host is %s, but %s records a different host. "+
 						"Change the profile's environment, or fix that file.",
-					name, environment, builtin, file.Path)
+					name, selectedBy, environment, builtin, file.Path)
 			}
 		}
 		return builtin, nil
@@ -399,21 +394,21 @@ func profileHost(name, environment string, file profileTokenFile) (string, error
 	// exist even when the token itself came from the environment.
 	if !file.Exists {
 		if file.Refused {
-			return "", newProfileError("%v: refusing to read %s; set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, file.Path, realCredentialsOptInEnv)
+			return "", newProfileError("%v: refusing to read %s for profile %q (selected by %s); set %s=1 to opt in, or run the acceptance suite through `make testacc` (which supplies its token explicitly)", errLocalCredentialsRefused, file.Path, name, selectedBy, realCredentialsOptInEnv)
 		}
 		// The environment's own value is not repeated: it is free text from
 		// config.yaml, and a pasted token lands in that slot too. The built-in
 		// names are fixed strings, so they stand in for it.
 		return "", newProfileError(
-			"The profile %q sets an environment that is not one of Anyscale's built-in environments (%s), so its API host must come from %s, and that file does not exist. "+
+			"The profile %q (selected by %s) sets an environment that is not one of Anyscale's built-in environments (%s), so its API host must come from %s, and that file does not exist. "+
 				"Create it holding a \"cli_token\" and the \"host\" it belongs to, or set an ANYSCALE_TOKEN__ variable for that profile.",
-			name, builtinEnvironmentNames(), file.Path)
+			name, selectedBy, builtinEnvironmentNames(), file.Path)
 	}
 	if !isProfileOrigin(file.Host) {
 		return "", newProfileError(
 			"The host in %s is not a valid API host. It must be an https:// address with no path, query or credentials. "+
-				"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q instead.",
-			file.Path, name)
+				"Fix that file, or set an ANYSCALE_TOKEN__ variable for profile %q (selected by %s) instead.",
+			file.Path, name, selectedBy)
 	}
 	return file.Host, nil
 }
@@ -436,21 +431,21 @@ func profileAPIURL(selection *profileSelection, apiURL, apiURLSource string) (st
 	// built-in environment's host is a fixed string here.
 	if selection.HostIsBuiltin {
 		return "", "", newProfileError(
-			"The profile %q uses the API host %s, but %s sets a different address. "+
+			"The profile %q (selected by %s) uses the API host %s, but %s sets a different address. "+
 				"Remove that setting to use the profile's host, or set it to %s.",
-			selection.Name, selection.Host, apiURLSettingName(apiURLSource), selection.Host)
+			selection.Name, selection.SelectedBy, selection.Host, apiURLSettingName(apiURLSource), selection.Host)
 	}
 	return "", "", newProfileError(
-		"The profile %q takes its API host from its token file, but %s sets a different address. "+
+		"The profile %q (selected by %s) takes its API host from its token file, but %s sets a different address. "+
 			"Remove that setting to use the profile's host, or set it to the host that file records.",
-		selection.Name, apiURLSettingName(apiURLSource))
+		selection.Name, selection.SelectedBy, apiURLSettingName(apiURLSource))
 }
 
 // isBareOrigin reports whether raw is an http(s) origin with no credentials,
 // path, query or fragment, so repeating it in a message cannot disclose one.
 func isBareOrigin(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return false
 	}
 	if u.Path != "" && u.Path != "/" {
@@ -652,27 +647,27 @@ func readProfileTokenFile(name string) (profileTokenFile, error) {
 	return file, nil
 }
 
-// findProfilePin returns the path of the `.anyscale/profile` pin that the CLI
-// would honor walking up from the physical working directory, or "" when
-// there is none. Because the walk starts from the real path, a directory
-// reached through a symlink to another location does not see a pin above the
-// symlink, as the CLI does not. $HOME itself is skipped, both as given and
-// symlink-resolved, as the CLI skips it. A pin the provider cannot accept is
-// an error rather than "no pin": treating it as absent would let the default
-// profile silently authenticate as a different identity. A pin owned by
-// another user, or under another user's .anyscale folder with a visible
-// profile entry, is also an error. The CLI skips those; this provider errors
-// on purpose, because skipping could silently select another organization,
-// and an error can be relaxed later. A missing folder, a non-directory, and
-// another user's folder with no visible profile entry or that cannot be
-// searched are skipped; only an .anyscale folder with no visible pin is
-// ignored.
-func findProfilePin() (string, error) {
+// findProfilePin returns the profile name and path of the `.anyscale/profile`
+// pin that the CLI would honor walking up from the physical working directory,
+// or empty strings when there is none. Because the walk starts from the real
+// path, a directory reached through a symlink to another location does not see
+// a pin above the symlink, as the CLI does not. $HOME itself is skipped, both
+// as given and symlink-resolved, as the CLI skips it. A pin the provider
+// cannot accept is an error rather than "no pin": treating it as absent would
+// let the default profile silently authenticate as a different identity. A pin
+// owned by another user, or under another user's .anyscale folder with a
+// visible profile entry, is also an error. The CLI skips those; this provider
+// errors on purpose, because skipping could silently select another
+// organization, and an error can be relaxed later. A missing folder, a
+// non-directory, and another user's folder with no visible profile entry or
+// that cannot be searched are skipped; only an .anyscale folder with no
+// visible pin is ignored.
+func findProfilePin() (name, path string, err error) {
 	// syscall.Getwd ignores $PWD, as the CLI's os.getcwd does; os.Getwd would
 	// follow a shell alias instead of the physical directory.
 	dir, err := syscall.Getwd()
 	if err != nil {
-		return "", newProfileError("The working directory could not be determined, so the provider could not check for an .anyscale/profile pin: %v", err)
+		return "", "", newProfileError("The working directory could not be determined, so the provider could not check for an .anyscale/profile pin: %v", err)
 	}
 	// ~/.anyscale is the CLI's own folder, not a project pin. Skip both the
 	// logical home and its symlink-resolved path, as the CLI's _find_pin does.
@@ -687,37 +682,39 @@ func findProfilePin() (string, error) {
 	for {
 		if _, isHome := homes[filepath.Clean(dir)]; !isHome {
 			candidate := filepath.Join(dir, ".anyscale", "profile")
-			isPin, err := readProfilePin(candidate)
+			pinName, isPin, err := readProfilePin(candidate)
 			if err != nil {
-				return "", err
+				return "", "", err
 			}
 			if isPin {
-				return candidate, nil
+				return pinName, candidate, nil
 			}
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", nil
+			return "", "", nil
 		}
 		dir = parent
 	}
 }
 
-// readProfilePin reports whether path is a pin the CLI would honor: a regular
-// file that is not a symlink, at most 256 bytes, holding one valid profile
-// name after an optional leading UTF-8 byte order mark.
+// readProfilePin reports whether path is a pin the CLI would honor and returns
+// its profile name: a regular file that is not a symlink, at most 256 bytes,
+// holding one valid profile name after an optional leading UTF-8 byte order
+// mark.
 //
-// It returns false, nil when there is no pin at path, or when the .anyscale
-// folder belongs to another user and has no visible profile entry or cannot
-// be searched. A pin owned by another user, or under another user's .anyscale
-// folder with a visible profile entry, is an error and is never opened or
-// followed. The CLI skips those; this provider errors on purpose because
-// skipping could silently select another organization, and an error can be
-// relaxed later. Any other unusable pin is an error rather than "no pin":
-// treating it as absent would let the default profile silently authenticate
-// as a different identity. An error names the path, the problem and the fix,
-// and never repeats the file's content, which may be a pasted token.
-func readProfilePin(path string) (bool, error) {
+// It returns "", false, nil when there is no pin at path, or when the
+// .anyscale folder belongs to another user and has no visible profile entry or
+// cannot be searched. A pin owned by another user, or under another user's
+// .anyscale folder with a visible profile entry, is an error and is never
+// opened or followed. The CLI skips those; this provider errors on purpose
+// because skipping could silently select another organization, and an error
+// can be relaxed later. Any other unusable pin is an error rather than "no
+// pin": treating it as absent would let the default profile silently
+// authenticate as a different identity. An error names the path, the problem
+// and the fix, and never repeats the file's content, which may be a pasted
+// token.
+func readProfilePin(path string) (pinName string, isPin bool, err error) {
 	folder := filepath.Dir(path)
 
 	folderInfo, err := os.Lstat(folder)
@@ -725,45 +722,45 @@ func readProfilePin(path string) (bool, error) {
 		// A missing .anyscale folder, a non-directory in its place, or a folder
 		// that cannot be searched is not a pin.
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrPermission) {
-			return false, nil
+			return "", false, nil
 		}
-		return false, profilePinReadError(path, err)
+		return "", false, profilePinReadError(path, err)
 	}
 	folderOwned := pinOwnedByUser(folder, folderInfo)
 
 	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-			return false, nil
+			return "", false, nil
 		}
 		// Another user's .anyscale folder can live in a shared folder such as
 		// /tmp and be unsearchable; skip it and keep walking up.
 		if !folderOwned && errors.Is(err, fs.ErrPermission) {
-			return false, nil
+			return "", false, nil
 		}
-		return false, profilePinReadError(path, err)
+		return "", false, profilePinReadError(path, err)
 	}
 
 	if isSymlink(folderInfo) {
-		return false, profilePinProblemError(path, "is a symbolic link")
+		return "", false, profilePinProblemError(path, "is a symbolic link")
 	}
 	// Never open or follow a pin owned by another user, or a pin under another
 	// user's .anyscale folder with a visible profile entry. The CLI skips
 	// these; this provider errors on purpose because skipping could silently
 	// select another organization, and an error can be relaxed later.
 	if !folderOwned || !pinOwnedByUser(path, info) {
-		return false, profilePinOwnershipError(path)
+		return "", false, profilePinOwnershipError(path)
 	}
 	if isSymlink(info) {
-		return false, profilePinProblemError(path, "is a symbolic link")
+		return "", false, profilePinProblemError(path, "is a symbolic link")
 	}
 	if !info.Mode().IsRegular() {
-		return false, profilePinProblemError(path, "is not a regular file")
+		return "", false, profilePinProblemError(path, "is not a regular file")
 	}
 
 	file, err := os.Open(path)
 	if err != nil {
-		return false, profilePinReadError(path, err)
+		return "", false, profilePinReadError(path, err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -771,21 +768,22 @@ func readProfilePin(path string) (bool, error) {
 	// reading all of it.
 	data, err := io.ReadAll(io.LimitReader(file, profilePinMaxBytes+1))
 	if err != nil {
-		return false, profilePinReadError(path, err)
+		return "", false, profilePinReadError(path, err)
 	}
 	if len(data) > profilePinMaxBytes {
-		return false, profilePinProblemError(path, fmt.Sprintf("is larger than %d bytes", profilePinMaxBytes))
+		return "", false, profilePinProblemError(path, fmt.Sprintf("is larger than %d bytes", profilePinMaxBytes))
 	}
 	// Some Windows editors start a UTF-8 file with a byte order mark; strip
 	// one, as the CLI's UTF-8-sig decoding does.
 	data = bytes.TrimPrefix(data, utf8BOM)
 	if !utf8.Valid(data) {
-		return false, profilePinProblemError(path, "is not UTF-8 text")
+		return "", false, profilePinProblemError(path, "is not UTF-8 text")
 	}
-	if !validProfileName(strings.TrimSpace(string(data))) {
-		return false, profilePinProblemError(path, "does not hold one profile name")
+	pinName = strings.TrimSpace(string(data))
+	if !validProfileName(pinName) {
+		return "", false, profilePinProblemError(path, "does not hold one profile name")
 	}
-	return true, nil
+	return pinName, true, nil
 }
 
 const (
@@ -793,7 +791,7 @@ const (
 	profilePinMaxBytes = 256
 
 	// profilePinFix is the fix every profile pin error names.
-	profilePinFix = "Fix or delete it, or set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want."
+	profilePinFix = "Fix or delete it, or set `profile` or the ANYSCALE_PROFILE environment variable, or set ANYSCALE_CLI_TOKEN to use the environment token."
 )
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -822,13 +820,11 @@ func profilePinProblemError(path, problem string) error {
 
 // profilePinOwnershipError reports a profile pin owned by another user, or
 // under an .anyscale folder owned by another user. Its content is never read,
-// so it is never repeated. The fix names only options that work when a
-// default_profile is present: ANYSCALE_CLI_TOKEN plus default_profile is
-// itself an error in this version, so it is not offered.
+// so it is never repeated.
 func profilePinOwnershipError(path string) error {
 	return newProfileError(
 		"The profile pin %s or its .anyscale folder is owned by another user. "+
-			"Change its owner to yourself, or set `profile` or the ANYSCALE_PROFILE environment variable to the profile you want.",
+			"Change its owner to yourself, or set `profile` or the ANYSCALE_PROFILE environment variable, or set ANYSCALE_CLI_TOKEN to use the environment token.",
 		path)
 }
 

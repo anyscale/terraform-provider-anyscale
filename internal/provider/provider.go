@@ -80,7 +80,7 @@ func (p *AnyscaleProvider) Schema(ctx context.Context, req provider.SchemaReques
 			},
 			"profile": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. When unset, the provider uses `ANYSCALE_PROFILE`; an empty value counts as unset. Must be known at plan time. See [Authentication](#authentication) for conflicts with other settings.",
+				MarkdownDescription: "The name of an Anyscale CLI profile in ~/.anyscale/config.yaml. Set it to use the same profile whatever directory Terraform runs in. When unset, the provider uses `ANYSCALE_PROFILE`, then the other sources in [Authentication](#authentication). An empty value counts as unset. Must be known at plan time.",
 			},
 		},
 	}
@@ -105,7 +105,7 @@ func addMissingCredentialsError(diags *diag.Diagnostics, err error) {
 				"  1. the `token` argument of the provider block (unset or empty)\n"+
 				"  2. the `profile` argument or the ANYSCALE_PROFILE environment variable (unset or empty)\n"+
 				"  3. the ANYSCALE_CLI_TOKEN environment variable (unset or empty)\n"+
-				"  4. the default profile in "+profilePath+" (no such file, or it defines no profile)\n"+
+				"  4. a `.anyscale/profile` file or the default profile in "+profilePath+" (no such file, or it defines no profile)\n"+
 				"  5. the credentials file "+credentialsPath+" (does not exist)\n"+
 				"Set one of them, or run `anyscale login` to create the credentials file. "+
 				"See https://docs.anyscale.com/auth/api-keys to generate an API key.",
@@ -206,8 +206,8 @@ func (p *AnyscaleProvider) Configure(ctx context.Context, req provider.Configure
 			resp.Diagnostics.AddAttributeError(path.Root("token"), "Conflicting Anyscale Credentials", err.Error())
 		case errors.As(err, &profileErr):
 			// An explicit selection's failure belongs on `profile`; the implicit
-			// default profile's belongs on `token`, where a reader looks when no
-			// token was given.
+			// profile's belongs on `token`, where a reader looks when no token was
+			// given.
 			addProfileError(&resp.Diagnostics, profileErrorPath(profileErr.explicit), err)
 		default:
 			addMissingCredentialsError(&resp.Diagnostics, err)

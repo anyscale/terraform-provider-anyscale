@@ -665,33 +665,26 @@ func TestConfigure_ImplicitProfileErrorOnToken(t *testing.T) {
 	requireContainsAll(t, res.resp.Diagnostics[0].Detail(), `profile "prod" has no token`)
 }
 
-// ANYSCALE_CLI_TOKEN together with a default profile names two identities, and
-// the implicit path reports that on `token`, where a reader looks when no token
-// was given.
-func TestConfigure_TokenEnvAndDefaultProfileConflict(t *testing.T) {
+// ANYSCALE_CLI_TOKEN wins over a default profile, so the implicit path uses
+// the environment token and the default host.
+func TestConfigure_EnvTokenWinsOverDefaultProfile(t *testing.T) {
 	home := isolateProfileEnv(t)
 	writeProfileFileUnder(t, home, ".anyscale/config.yaml", profileConfigYAML("prod", "aws-production", true))
 	writeProfileFileUnder(t, home, ".anyscale/tokens/prod.json", prodTokenFileJSON("prod-token", "https://console.anyscale.com"))
 	t.Setenv("ANYSCALE_CLI_TOKEN", "env-token")
 
 	res := runConfigureWith(t, nil, nil, nil)
-	if len(res.resp.Diagnostics) != 1 || !res.resp.Diagnostics.HasError() {
-		t.Fatalf("want exactly one error diagnostic, got %v", res.resp.Diagnostics)
+	if res.resp.Diagnostics.HasError() {
+		t.Fatalf("unexpected diagnostics: %v", res.resp.Diagnostics)
 	}
-	withPath, ok := res.resp.Diagnostics[0].(diag.DiagnosticWithPath)
-	if !ok {
-		t.Fatalf("diagnostic carries no path: %v", res.resp.Diagnostics[0])
+	if res.client == nil || res.client.Token != "env-token" {
+		t.Fatalf("client = %+v, want token from ANYSCALE_CLI_TOKEN", res.client)
 	}
-	if got := withPath.Path(); !got.Equal(path.Root("token")) {
-		t.Errorf("diagnostic path = %v, want token", got)
+	if res.client.BaseURL != "https://console.anyscale.com" {
+		t.Errorf("BaseURL = %q, want the default host", res.client.BaseURL)
 	}
-	detail := requireOneError(t, res, "Invalid Anyscale Profile")
-	requireContainsAll(t, detail, "ANYSCALE_CLI_TOKEN", "default_profile", ".anyscale/config.yaml")
-	if strings.Contains(detail, "env-token") || strings.Contains(detail, "prod-token") {
-		t.Errorf("conflict detail echoed a token value: %s", detail)
-	}
-	if res.client != nil {
-		t.Error("no client should be built from an ambiguous token source")
+	if strings.Contains(res.logs, "env-token") || strings.Contains(res.logs, "prod-token") {
+		t.Errorf("logs echoed a token value: %s", res.logs)
 	}
 }
 

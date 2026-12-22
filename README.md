@@ -93,11 +93,19 @@ Current limitations include:
 
 ## Authentication
 
-The provider supports three methods of authentication checked in the following order:
+The provider resolves an API token in the following order:
 
-1. **Provider Configuration**: Set `token` in the provider block
-2. **Environment Variable**: Set `ANYSCALE_CLI_TOKEN` with your API token
-3. **Credentials File**: Store your token in `~/.anyscale/credentials.json`
+1. The `token` argument in the `provider` block
+2. The `profile` argument, or the `ANYSCALE_PROFILE` environment variable
+3. The `ANYSCALE_CLI_TOKEN` environment variable
+4. A `.anyscale/profile` file in the directory Terraform runs in (the `-chdir` directory, if you use that option), or its nearest parent, when `~/.anyscale/config.yaml` defines a profile
+5. The default profile in `~/.anyscale/config.yaml`, when it defines a profile
+6. `~/.anyscale/credentials.json`
+
+The first one found wins. A `.anyscale/profile` file holds one profile name and selects that
+profile ahead of `default_profile`. Running from another directory, or editing the file, can select
+another organization; to choose the organization regardless of directory, set `profile` or
+`ANYSCALE_PROFILE`, and in automation set `ANYSCALE_CLI_TOKEN`.
 
 
 ## Installation
