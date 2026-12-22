@@ -23,6 +23,10 @@ resource, its constraints, and its error messages.
   [One person: grant a user, not a group](#one-person-grant-a-user-not-a-group).
 - **Moving from the collaborator permission model?** Read
   [Migrating from the collaborator permission model](#migrating-from-the-collaborator-permission-model).
+- **Adopting existing access, removing a person, or stopping management while keeping access?**
+  See [Adopting access that already exists](#adopting-access-that-already-exists),
+  [Removing a person](#removing-a-person), and
+  [Stop managing something and keep the access](#stop-managing-something-and-keep-the-access).
 - **Looking up a resource or an error?** Start at
   [Which resource manages what](#which-resource-manages-what), then [Diagnostics](#diagnostics).
 
@@ -51,7 +55,7 @@ the end is read-only: `terraform plan` makes no changes.
 
    Some unconverted organizations can show the converted menu too. If unsure, the first write
    settles it: an unconverted organization refuses it with "Organization Not Converted to Role
-   Bindings". Greyed-out items still count.
+   Bindings", or ask an organization admin. The menu names count even when you cannot open them.
 
    If you are previewing a migration, exit the preview first: a preview shows the converted menu
    before anything has changed. Opening the Migration page changes nothing; do not apply a preview
@@ -195,7 +199,7 @@ scope; a grant inherited from a parent scope is not direct.
 
 Two resources write grants, and you never use both on the same scope:
 
-| Resource | Manages | Removes grants it did not create? | Use when |
+| Resource | Manages | Removes grants it does not manage? | Use when |
 |---|---|---|---|
 | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md) | One grant | **No.** Grants Terraform does not manage are untouched. | Several teams or tools share access to a scope |
 | [`anyscale_iam_role_binding`](../resources/iam_role_binding.md) | **Every** direct grant on one scope | **Yes.** Anything not listed is revoked. | One team owns all access to a scope |
@@ -233,8 +237,9 @@ for the unconverted-organization equivalent,
 
 The common case: the team already exists as an Anyscale user group, and the project already exists
 on a cloud. This configuration reads them by name and grants the group what it needs to work in
-that project. Change the three names and apply; every value comes from a data source, and you do
-not need any IDs. Read [Before you start](#before-you-start) first.
+that project. Change the three names, delete the operator roles the team does not need, review the
+plan, then apply; every value comes from a data source, and you do not need any IDs. Read
+[Before you start](#before-you-start) first.
 
 ```hcl
 terraform {
@@ -574,6 +579,19 @@ resource "anyscale_iam_role_grant" "team_uses_images" {
 - To create a new project too, use `anyscale_project` as in
   [`team-project-access`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/team-project-access).
 
+To invite someone before adding them, add an invitation and apply; after its `status` is
+`accepted`, add the email to `members` and apply again:
+
+```hcl
+resource "anyscale_iam_organization_invitation" "new_member" {
+  email = "new@example.com"
+}
+```
+
+Use `anyscale_iam_organization_invitation` to send an invitation to someone who is not a member
+yet; use `anyscale_iam_organization_user` to adopt an existing member with no email, or to declare
+membership keyed by email.
+
 The full configuration is at
 [`new-team`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/new-team).
 
@@ -597,10 +615,11 @@ The full configuration is at
   datasets, and listing LLM models. Only `Admin` and `legacy` roles can edit a project. The project
   role is not a restriction:
   another grant, for example to All Users, can supply the cloud and image roles launching needs.
-- Defining a compute config inline in a job, service or workspace needs `Cloud collaborator`
-  (`legacy`, deprecated) on the cloud. It includes deploying, creating and viewing configs, so it
-  replaces both `Viewer` and `Compute config deployer` on the cloud. It also allows creating
-  projects, and archiving and deleting compute configs.
+- Named compute configs only need `Compute config deployer`; if unsure which kind you need, start
+  with that. Defining a compute config inline in a job, service or workspace needs
+  `Cloud collaborator` (`legacy`, deprecated) on the cloud. It includes deploying, creating and
+  viewing configs, so it replaces both `Viewer` and `Compute config deployer` on the cloud. It also
+  allows creating projects, and archiving and deleting compute configs.
 - Registering a new custom image needs `Custom image operator` on the organization; `Custom image
   deployer` only uses existing images. Running a workload with an external image URI can register a
   new image, so it can need this role too.
@@ -669,6 +688,8 @@ output "granted_to" {
 }
 ```
 
+- These grants do not limit access the person already has: check their entry on the Users page in
+  **Users & IAM**, including what All Users holds.
 - Some members have no user ID (`user_id` is null); a grant cannot target them.
 - The email lookup matches the whole address, ignoring case. An email that belongs to someone else
   matches that person, so check `granted_to` in the plan before applying; an address nobody has
@@ -681,9 +702,9 @@ output "granted_to" {
 ### Service accounts
 
 A service account is a principal like a user: a grant takes its `user_id`. It starts with only what
-the All Service Accounts group holds, so grant exactly what its automation does. Look it up with the plural
-`anyscale_iam_organization_users` data source and `is_service_account = true`, then keep only the
-exact email, because the `email` filter is a partial match:
+the All Service Accounts group holds, so grant exactly what its automation does. Use the plural `anyscale_iam_organization_users` data
+source with `is_service_account = true` (the singular data source also matches people), then keep
+only the exact email, because the `email` filter is a partial match:
 
 ```hcl
 data "anyscale_iam_organization_users" "automation" {
@@ -729,21 +750,31 @@ filter on `u.name == "ci"`.
    [baseline](#baseline-access-for-everyone-optional) granted to All Users. Nothing else in the
    configuration changes.
 
-**Remove a person** from a team: delete their email from `members`, where Terraform manages the
-full list. They leave the group on the next apply and lose every role that group held. Check their
-entry on the Users page in **Users & IAM** to see what actually applies. Each
-[`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) lookup shows the direct grants on
-the scope you name; to see all of them, read the project, its cloud and the organization, and check
-group membership separately. They may still have access through another group or a direct grant.
-Remove a person from the **organization** in the console (Users & IAM), or through your identity
-provider if the organization uses directory sync; destroying any membership resource here never
-evicts anyone - see [Inviting people](#inviting-people-limits-single-sign-on-directory-sync).
+### Removing a person
+
+To remove a person from a team, delete their email from `members`, where Terraform manages the
+full list; if Terraform does not manage the list, remove them in the console instead. They leave
+the group on the next apply and lose every role that group held. Check what they keep:
+
+- Their entry on the Users page in **Users & IAM** shows what actually applies.
+- Other groups: read each with the [`anyscale_iam_user_group`](../data-sources/iam_user_group.md)
+  data source, whose `members` lists its emails.
+- What All Users holds applies to every member.
+- Direct grants: read the project, its cloud and the organization with the
+  [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source. Each lookup shows
+  only direct grants on the scope you name, and does not resolve group membership.
+
+Access may remain through another group or a direct grant. To remove someone from the
+**organization**, use the console (Users & IAM), or your identity provider if the organization
+uses directory sync; destroying any membership resource here never evicts anyone - see
+[Inviting people](#inviting-people-limits-single-sign-on-directory-sync).
 
 **Change what someone may do:** edit the grants, not the people. A new role is a new
-`anyscale_iam_role_grant`; a single grant whose `role_id` changes replaces with
-`create_before_destroy`. Where role names are `for_each` keys, as in the operator grants above,
-add the new role and apply, then remove the old one and apply: swapping a key destroys one grant
-and creates another with no order between them. A person's organization-level base role is given
+`anyscale_iam_role_grant`. A changed `role_id` replaces the grant, and Terraform destroys first by
+default: set `lifecycle { create_before_destroy = true }` on the grant, or the group is briefly
+without access. Where role names are `for_each` keys, as in the operator grants above, add the new
+role and apply, then remove the old one and apply: swapping a key destroys one grant and creates
+another with no order between them. A person's organization-level base role is given
 directly only in an unconverted organization - see
 [Managing a team without groups](#managing-a-team-without-groups).
 
@@ -762,10 +793,22 @@ emails into your configuration, then import both `anyscale_iam_user_group` and
 `anyscale_iam_user_group_members` by group ID; the members resource is authoritative and removes
 anyone not listed, including on the first apply.
 
-First find the grant by reading the scope with the
+First check that no other Terraform configuration manages the grant. If one does, remove your
+declaration instead: with two owners, removing one block revokes the other team's access.
+
+Find the grant by reading the scope with the
 [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source, whose `roles` map
-lists the direct grants on it. Do not declare a grant just to discover its ID: if it does not
-exist, that apply creates it, along with any other grants in the same apply.
+lists the direct grants on it, keyed by role ID (`rol_...`); each value lists `user_ids` and
+`user_group_ids`:
+
+```text
+roles = {
+  "rol_abc..." = { user_ids = null, user_group_ids = ["ug_def..."] }
+}
+```
+
+Read it with the data source; do not guess. Do not declare a grant just to discover its ID: if it
+does not exist, that apply creates it, along with any other grants in the same apply.
 
 Do not create a duplicate of a grant that already exists - the API refuses with "Role Grant
 Already Exists", and the message names the import ID to adopt it instead. That error is useful
@@ -781,28 +824,63 @@ where `scope_type` is `organization`, `cloud` or `project` and `principal_type` 
 `project/<project_id>/user/<user_id>/<role_id>`. The binding's own ID (`rb_...`) works too, and an
 `import` block with `for_each` adopts many at once (Terraform 1.7 or later).
 
-To adopt a grant that already exists, write the grant with name lookups and build the import ID
-from the same lookups. To adopt the `Job operator` grant in the configuration from
-[First grant](#first-grant-an-existing-group-on-an-existing-project), add this `import` block:
+To adopt one grant, write a configuration that holds only that grant and its lookups, plus the
+`import` block. This complete configuration adopts a `Reader` grant for the group on the project:
 
 ```hcl
+terraform {
+  required_version = ">= 1.10"
+  required_providers {
+    anyscale = {
+      source = "anyscale/anyscale"
+    }
+  }
+}
+
+provider "anyscale" {}
+
+data "anyscale_cloud" "this" {
+  name = "my-cloud"
+}
+
+data "anyscale_project" "this" {
+  name     = "my-project"
+  cloud_id = data.anyscale_cloud.this.id
+}
+
+data "anyscale_iam_user_group" "team" {
+  name = "my-team"
+}
+
+data "anyscale_iam_role" "reader" {
+  name = "Reader"
+}
+
+resource "anyscale_iam_role_grant" "team_reads_project" {
+  user_group_id = data.anyscale_iam_user_group.team.id
+  role_id       = data.anyscale_iam_role.reader.id
+  project_id    = data.anyscale_project.this.id
+}
+
 import {
-  to = anyscale_iam_role_grant.team_runs_workloads["Job operator"]
-  id = "project/${data.anyscale_project.this.id}/user_group/${data.anyscale_iam_user_group.team.id}/${data.anyscale_iam_role.project_operator["Job operator"].id}"
+  to = anyscale_iam_role_grant.team_reads_project
+  id = "project/${data.anyscale_project.this.id}/user_group/${data.anyscale_iam_user_group.team.id}/${data.anyscale_iam_role.reader.id}"
 }
 ```
 
-This grant is listed as imported, with no change to it; the other grants in the configuration
-show as creates. Any of them that already exists needs its own `import` block, or the apply fails
-with "Role Grant Already Exists". A change or replacement on the imported grant means the
-configuration does not match it. Every part of the ID
-must already exist and be readable at plan time. If the group or project is created in the same
-configuration, its ID is only known after apply and Terraform rejects the import block; create it
-first, then add the `import` block. The "Role Grant Already Exists" error prints the existing
-grant's import ID, which you can paste into the block unchanged. Once imported, Terraform manages
-the grant: removing its resource block or its `for_each` key, or destroying it, revokes it.
-Removing only the `import` block after importing is safe; the grant stays managed. `terraform
-state rm` forgets it in Terraform only; the live grant stays.
+Apply only if the plan shows `1 to import, 0 to add, 0 to change, 0 to destroy`. A change or
+replacement on the imported grant means the configuration does not match it.
+
+In a larger configuration such as [First grant](#first-grant-an-existing-group-on-an-existing-project),
+this grant is listed as imported with no change to it; the other grants show as creates. Any of
+them that already exists needs its own `import` block, or the apply fails with "Role Grant Already
+Exists". Every part of the ID must already exist and be readable at plan time. If the group or
+project is created in the same configuration, its ID is only known after apply and Terraform
+rejects the import block; create it first, then add the `import` block. The "Role Grant Already
+Exists" error prints the existing grant's import ID, which you can paste into the block unchanged.
+Once imported, Terraform manages the grant: removing its resource block or its `for_each` key, or
+destroying it, revokes it. Removing only the `import` block after importing is safe; the grant stays
+managed. `terraform state rm` forgets it in Terraform only; the live grant stays.
 
 The common case is an organization just converted to role bindings: conversion creates bindings
 for the access people already had, so import those rather than re-creating them. The full
@@ -826,7 +904,7 @@ project, `cld_` cloud, `org_` organization, `rb_` role binding.
 | "Role bindings are not enabled" | The role bindings feature flag is off for your organization. While Terraform reads the resource, its state is kept unchanged. | Contact support@anyscale.com to enable it. See [Role bindings (beta)](#role-bindings-beta). |
 | "Organization Not Converted to Role Bindings" | The organization still uses the collaborator permission model. | Convert it in **Users & IAM** - the move is one way; see [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access) and [Organization access mode](#organization-access-mode). In an unconverted organization, manage organization roles with `anyscale_organization_user_role` instead. |
 | "Not Allowed to Manage Access" | This identity does not manage IAM on the scope, holds a deny role that removes manage access, or names a group it cannot see. | Check which identity the token is with `data "anyscale_user" {}` and its `email` attribute. Apply as an organization owner or a holder of the `Admin` role there, or ask an admin. |
-| "Role Grant Already Exists" | The principal already holds that role on that scope; the message names the existing grant's import ID. | Import it instead of creating it, or remove the duplicate declaration. See [Adopting access that already exists](#adopting-access-that-already-exists). |
+| "Role Grant Already Exists" | The principal already holds that role on that scope; the message names the existing grant's import ID. | First check no other Terraform configuration manages it. Import it instead of creating it, or remove the duplicate declaration. See [Adopting access that already exists](#adopting-access-that-already-exists). |
 | "Organization Uses Role Bindings" | The organization is converted; this collaborator-model resource cannot write there. | Stop managing that access with this resource and use `anyscale_iam_role_grant` on a user group or user. Destroying `anyscale_organization_user_role` only warns. |
 | "RBAC Is Managed in Azure" | An Anyscale control plane in Azure manages access with Azure RBAC. | Manage access in the Azure portal. Creating, changing or importing the access resources fails at plan; destroying one or a no-change plan still works. |
 | "Organization Is Converting to Role Bindings" | The conversion is still running, so writes through the deprecated resources are refused. | Retry after the conversion finishes. |
@@ -1114,19 +1192,40 @@ Members of a deleted group lose everything they held through it. Changing a proj
 `cloud_id` replaces the project, so an ordinary apply can delete it and every direct grant on it;
 check the plan for "must be replaced" or "will be destroyed".
 
-**Stop managing something and keep the access.** `terraform state rm <address>` removes it from
-Terraform state only; the live grant, group or membership stays. In Terraform 1.7 or later, a
-`removed` block stops managing it declaratively without destroying it:
+### Stop managing something and keep the access
+
+`terraform state rm <address>` removes it from Terraform state only; the live grant, group or
+membership stays. In Terraform 1.7 or later, a `removed` block stops managing it declaratively
+without destroying it:
 
 ```hcl
 removed {
-  from = anyscale_iam_role_grant.team_runs_workloads["Job operator"]
+  from = anyscale_iam_role_grant.team_views_cloud
 
   lifecycle {
     destroy = false
   }
 }
 ```
+
+A `removed` block covers the whole resource, with all its `for_each` instances: add the `removed`
+block and delete its resource block in the same change. To let go of one `for_each` key, run
+`terraform state rm 'anyscale_iam_role_grant.team_runs_workloads["Job operator"]'` first, then
+remove the key before the next apply. Removing the key first plans a revoke; if the key stays
+after `state rm`, the next apply creates it again and fails with "Role Grant Already Exists".
+
+**Keep everyone's access in the Create a new team configuration.** Release the group, its members
+and every grant together:
+
+1. Add a `removed` block with `lifecycle { destroy = false }` for each of
+   `anyscale_iam_user_group.team`, `anyscale_iam_user_group_members.team`, and the four grant
+   resources `anyscale_iam_role_grant.team_runs_workloads`, `team_views_cloud`,
+   `team_deploys_compute` and `team_uses_images`.
+2. Delete those six resource blocks in the same change.
+3. Apply only if the plan shows `0 to destroy`.
+
+Releasing the grants first and then deleting the group still deletes the group and every grant
+it holds.
 
 ### Cost of reading membership
 
