@@ -19,8 +19,11 @@
 #      or answers 403 (what a deleted cloud that had a resource returns) and the ID is absent
 #      from every page of GET /api/v2/clouds.
 #
-# If any step fails, an EXIT trap still destroys whatever the state holds. A failed cleanup
-# destroy is reported loudly; run `make sweep-dry-run` to find leaks.
+# An EXIT trap always removes this run's temporary files and any imports.tf it wrote. It
+# destroys whatever the state holds only if this run reached its first apply (the flag is set
+# just before `terraform apply`), so a credential check or init failure never touches a state
+# file from an earlier run. A failed cleanup destroy is reported loudly; run `make sweep-dry-run`
+# to find leaks.
 #
 # A scenario that must apply twice (for example, an EKS cluster whose Anyscale Operator can only
 # be installed once the first apply has created its CRDs) sets SCENARIO_SECOND_APPLY_VARS to
@@ -97,6 +100,9 @@ export TF_IN_AUTOMATION=1
 export TF_APPEND_USER_AGENT="scenario-test${TF_APPEND_USER_AGENT:+ $TF_APPEND_USER_AGENT}"
 
 destroyed=0
+# Starts off and is set immediately before the first apply. Until then this run cannot have
+# created anything, so cleanup must not destroy a state file left by an earlier run.
+apply_started=0
 # Set before the first step that can fail, so the EXIT trap can always remove them. imports.tf
 # lives in the example directory because import blocks are read from the configuration.
 import_plan="$state.import.plan"
@@ -111,7 +117,7 @@ cleanup() {
     rm -f "$imports_tf"
     imports_tf_ours=0
   fi
-  if [ "$destroyed" -eq 0 ] && [ -s "$state" ]; then
+  if [ "$apply_started" -eq 1 ] && [ "$destroyed" -eq 0 ] && [ -s "$state" ]; then
     step "cleanup: destroying after a failed step"
     if ! terraform destroy -auto-approve -input=false -state="$state"; then
       printf '\nCLEANUP DESTROY FAILED for %s (state %s). Resources may have leaked; run make sweep-dry-run.\n' \
@@ -260,6 +266,7 @@ cd "$example_dir"
 step "init"
 terraform init -input=false -upgrade=false >/dev/null || fail "init failed"
 
+apply_started=1
 step "apply"
 terraform apply -auto-approve -input=false -state="$state" || fail "apply failed"
 
