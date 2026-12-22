@@ -251,11 +251,13 @@ Three properties of this shape are deliberate:
   changes when a person joins or leaves.
 - **Scope per grant.** A project role the group holds on one project gives it nothing on other
   projects, other clouds, or the organization. Grant the narrowest scope the access needs.
-- **One resource, one grant, additive.** An apply never removes a grant made elsewhere.
-  `terraform destroy` reaches further: it revokes the declared grants, then empties and deletes
-  the group and deletes the project. Members lose everything they had through the group, and every
-  grant on the group or on the project goes too, including grants made outside this configuration.
-  Access people hold in other ways is not touched.
+- **One resource, one grant, additive.** `anyscale_iam_role_grant` never removes a grant made
+  elsewhere. Deleting the group or the project does: every grant the group holds and every direct
+  grant on the project goes too, including grants made outside this configuration, and members
+  lose everything they had through a deleted group. That happens on `terraform destroy`, and also
+  on an ordinary apply that removes either resource from the configuration or replaces the
+  project - changing the project's `name` or `cloud_id` replaces it. Look for "must be replaced"
+  or "will be destroyed" in the plan. Access people hold in other ways is not touched.
 
 To read back who currently holds what, the
 [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source lists every direct
