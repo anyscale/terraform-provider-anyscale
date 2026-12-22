@@ -206,8 +206,9 @@ Two resources write grants, and you never use both on the same scope:
 
 **Scopes inherit downward, not upward.** A grant on the organization reaches every cloud and
 project in it; a grant on a cloud reaches its projects; a grant on a project reaches only that
-project. A grant on a project gives nothing on its cloud, so bind `Viewer` on the cloud for people
-who work in its projects. Grant the narrowest scope that does the job.
+project. A grant on a project gives nothing on its cloud. Also bind a role there: `Viewer` for people
+who only read, or `Compute config deployer`, which includes viewing the cloud, for people who run
+workloads. Grant the narrowest scope that does the job.
 
 Anyscale maintains the organization admin group, called **Super Admins**. Its Admin bindings are
 frozen: they cannot be revoked, and a role cannot be added to the group. The group's last member
