@@ -1,0 +1,4 @@
+```
+release-note:fixed
+provider: The RBAC guide names the three built-in deny roles and what they do, marks the organization-wide baseline as optional, states that `anyscale_iam_role_grant` is not authoritative and that plan does not show grants added elsewhere, and warns that importing an existing group and managing its members removes unlisted members.
+```
