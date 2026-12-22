@@ -476,6 +476,15 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			notWantErr: []string{pinToken},
 		},
 		{
+			name: "a 257-byte pin with valid content is larger than 256 bytes",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				writeProfileFileUnder(t, work, ".anyscale/profile", "a"+strings.Repeat(" ", 256))
+				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr: []string{"is larger than 256 bytes"},
+		},
+		{
 			name: "a symlinked pin is an error",
 			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
 				work := mkWork(t, root)
@@ -504,6 +513,29 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 					t.Skipf("symlinks unavailable: %v", err)
 				}
 				return work, filepath.Join(work, ".anyscale", "profile"), nil
+			},
+			wantErr:       []string{"is a symbolic link"},
+			needsSymlinks: true,
+		},
+		{
+			name: "a symlinked .anyscale folder with another user's pin is an error",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				work := mkWork(t, root)
+				realDir := filepath.Join(work, "real-anyscale")
+				writeProfileFileUnder(t, realDir, "profile", "a\n")
+				if err := os.Symlink(realDir, filepath.Join(work, ".anyscale")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				pinPath := filepath.Join(work, ".anyscale", "profile")
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == pinPath {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pinPath, nil
 			},
 			wantErr:       []string{"is a symbolic link"},
 			needsSymlinks: true,
@@ -648,6 +680,35 @@ func TestResolveProfile_BadPinsDoNotFallBackToDefault(t *testing.T) {
 			},
 			wantErr:    []string{"does not read profile pins yet"},
 			notWantErr: []string{pinToken},
+		},
+		{
+			name: "a symlinked pin owned by another user is skipped and the walk continues",
+			setup: func(t *testing.T, root string) (string, string, func(*testing.T)) {
+				pin := ancestorPin(t, root)
+				work := mkWork(t, root)
+				target := filepath.Join(work, "pin-target")
+				if err := os.WriteFile(target, []byte("a\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.MkdirAll(filepath.Join(work, ".anyscale"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				foreignPin := filepath.Join(work, ".anyscale", "profile")
+				if err := os.Symlink(target, foreignPin); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				orig := pinOwnedByUser
+				t.Cleanup(func() { pinOwnedByUser = orig })
+				pinOwnedByUser = func(path string, info os.FileInfo) bool {
+					if path == foreignPin {
+						return false
+					}
+					return orig(path, info)
+				}
+				return work, pin, nil
+			},
+			wantErr:       []string{"does not read profile pins yet"},
+			needsSymlinks: true,
 		},
 	}
 
