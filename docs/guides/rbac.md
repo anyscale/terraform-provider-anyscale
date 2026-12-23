@@ -2,7 +2,7 @@
 page_title: "RBAC: Roles Across Organizations, Clouds, and Projects"
 subcategory: "Concepts & Reference"
 description: |-
-  Managing access with this provider, for a first-time administrator and for reference: the role, principal, scope and binding model, where to start, common access patterns with runnable examples, the first grant, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, and which resource manages what.
+  Managing access with this provider, for a first-time administrator and for reference: the role, principal, scope and binding model, where to start, the first grant, common access patterns with runnable examples, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, and which resource manages what.
 ---
 
 # RBAC: roles across organizations, clouds, and projects

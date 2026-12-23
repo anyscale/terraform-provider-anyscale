@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The legacy RBAC surfaces are deprecated (see the RBAC guide's legacy RBAC section).
+// The legacy RBAC surfaces are deprecated (see the RBAC migration guide).
 // resource.Test drops warning diagnostics, so these run real `terraform validate -json`
 // against a freshly built binary (warning_diagnostics_acc_test.go) and assert the warning
 // Terraform actually prints. No API calls; no credentials.

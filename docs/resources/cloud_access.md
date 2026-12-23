@@ -25,7 +25,7 @@ A clean plan does not prove nobody has unintended access: organization admins, y
 ## Example Usage
 
 ```terraform
-# Deprecated: see the RBAC guide,
+# Deprecated: see the RBAC migration guide,
 # "Deprecated access resources and attributes".
 # anyscale_cloud_access is AUTHORITATIVE over this cloud's entire member
 # list. Anyone with access to the cloud who is not declared in `member`

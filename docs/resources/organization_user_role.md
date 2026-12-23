@@ -25,7 +25,7 @@ Organization roles are not cloud roles, so this never conflicts with `anyscale_c
 ## Example Usage
 
 ```terraform
-# Deprecated: see the RBAC guide,
+# Deprecated: see the RBAC migration guide,
 # "Deprecated access resources and attributes".
 # Manage an existing organization member's role. This resource does not
 # add or remove members -- the person must already be in the

@@ -88,7 +88,7 @@ provider's API URL is one of these hosts, creating, changing or importing `anysc
 plan with no changes, still works. A custom or proxied URL in front of an Azure control plane is not
 detected.
 
-For the errors and what to do, see [Diagnostics](./rbac.md#diagnostics).
+For the general diagnostics, including role grants, role bindings, user groups and conversion errors, see the [Diagnostics](./rbac.md#diagnostics) table in the RBAC guide; the two errors specific to the deprecated access resources are in [Deprecated access diagnostics](#deprecated-access-diagnostics) below.
 
 Terraform **cannot detect** a conversion: after it, `anyscale_organization_user_role` reads with
 no base role and warns, keeping its last recorded value, and the next write fails.
@@ -265,6 +265,6 @@ While `ungranted_members` is non-empty, the apply skips every revoke, so `unmana
 grants that were skipped rather than refused. State for an affected member shows the planned values, not the
 granted ones, until the next plan retries.
 
-In a converted organization the API refuses these writes outright; see [Diagnostics](./rbac.md#diagnostics), so the apply fails
+In a converted organization the API refuses these writes outright; see [Deprecated access diagnostics](#deprecated-access-diagnostics), so the apply fails
 at the first refused write instead. At project scope only the projects your configuration names are covered, so
 an empty `unmanaged_grants` does not prove there is no access elsewhere.
