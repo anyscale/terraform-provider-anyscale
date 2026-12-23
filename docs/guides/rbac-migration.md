@@ -317,14 +317,20 @@ It also refuses some applies:
 ### `anyscale_cloud_access` refused writes
 
 `anyscale_cloud_access` reports a write Anyscale refuses instead of failing the apply. `ungranted_members`
-lists the members it could not grant the declared role, and `unmanaged_grants` lists the grants it could not
-revoke, each with a reason. Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means
-someone lacks access your configuration declares, and a non-empty `unmanaged_grants` means someone has access
-Terraform intends them not to have.
+lists the members it could not grant the declared role, including declared people Anyscale reports are no
+longer organization members, and `unmanaged_grants` lists the grants it could not revoke, each with a reason.
+Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means someone lacks access your
+configuration declares, and a non-empty `unmanaged_grants` means someone has access Terraform intends them not
+to have.
 
-While `ungranted_members` is non-empty, the apply skips every revoke, so `unmanaged_grants` can also list
-grants that were skipped rather than refused. State for an affected member shows the planned values, not the
-granted ones, until the next plan retries.
+A failed grant skips every revoke in that apply, so `unmanaged_grants` can also list grants that were skipped
+rather than refused. A declared person reported as no longer in the organization does not skip revokes once
+Terraform has recorded their user ID, which the first apply after upgrading does; if they left before you
+upgraded, delete their entry to let the revokes run. Every plan still shows an update for such an entry until
+you delete it. A pending invitation declared in `member` skips revokes until it is accepted. Revokes are also
+skipped when the only declared owner appears to have left and a pending revoke targets an owner or a member
+whose role could not be read. State for an affected member shows the planned values, not the granted ones,
+until the next plan retries.
 
 In a converted organization a plan warns and keeps the last recorded members, so it can be
 empty while showing nobody's current access; any change fails at apply, and destroying the resource

@@ -283,6 +283,8 @@ func (s *mockCloudAccessServer) handle(w http.ResponseWriter, r *http.Request) {
 		s.handleUserinfo(w)
 	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/":
 		s.handleOrgCollaborators(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/v2/organization_collaborators/"):
+		s.handleOrgCollaboratorByID(w, path)
 	case strings.HasPrefix(path, "/api/v2/projects/"):
 		s.handleProjects(w, r)
 	case isRolesRead:
@@ -369,6 +371,32 @@ func (s *mockCloudAccessServer) handleOrgCollaborators(w http.ResponseWriter, r 
 		"results":  results,
 		"metadata": map[string]any{"total": len(results), "next_paging_token": nil},
 	})
+}
+
+// handleOrgCollaboratorByID backs GET /api/v2/organization_collaborators/{user_id}:
+// 200 with the member record for an organization member, and the real 404
+// envelope otherwise. It is what proves a declared member is gone from the
+// organization, so answering 200 for a removed person would make a departure
+// look unproven and answering 404 for a real member would wrongly prove one.
+func (s *mockCloudAccessServer) handleOrgCollaboratorByID(w http.ResponseWriter, path string) {
+	userID := strings.TrimPrefix(path, "/api/v2/organization_collaborators/")
+	for email, ids := range s.orgMembers {
+		if ids.userID != userID {
+			continue
+		}
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
+			"id":               ids.identityID,
+			"user_id":          ids.userID,
+			"email":            email,
+			"name":             email,
+			"permission_level": "collaborator",
+			"base_role":        "collaborator",
+			"additional_roles": []string{},
+		}})
+		return
+	}
+	writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User with id '%s' not found in organization.", userID))
 }
 
 // handleBootstrapMembership backs the unconditional bootstrap POST
