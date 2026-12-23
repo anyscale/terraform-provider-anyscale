@@ -61,6 +61,25 @@ token without writing it to Terraform state.
 organizations keep using these resources. See
 [RBAC: Migration and Deprecated Access](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac-migration).
 
+## Examples
+
+> [!NOTE]
+> The examples are starting points. Review sizing, networking and access before using one for a
+> real workload.
+
+See the [`examples/`](examples/) directory for complete, working examples:
+
+- **AWS VM**: [`examples/aws-vm-basic/`](examples/aws-vm-basic/) - Basic AWS VM cloud with compute config examples
+- **AWS VM, full**: [`examples/aws-vm/`](examples/aws-vm/) - AWS VM cloud with a separate cloud resource, and optional EFS and MemoryDB
+- **GCP VM**: [`examples/gcp-vm-basic/`](examples/gcp-vm-basic/) - Basic GCP VM cloud with compute config examples
+- **GCP VM, full**: [`examples/gcp-vm/`](examples/gcp-vm/) - GCP VM cloud with a separate cloud resource, and optional Filestore and Memorystore
+- **AWS EKS**: [`examples/aws-eks-basic/`](examples/aws-eks-basic/) - AWS EKS Kubernetes cloud
+- **GCP GKE**: [`examples/gcp-gke-basic/`](examples/gcp-gke-basic/) - GCP GKE Kubernetes cloud
+- **Azure AKS**: [`examples/azure-aks-basic/`](examples/azure-aks-basic/) - Azure AKS Kubernetes cloud (schema-validated only - see the example's README for status)
+- **Multi-Resource Cloud**: [`examples/aws-vm-basic-resource/`](examples/aws-vm-basic-resource/) - Empty cloud with separate resource deployment
+- **Container image and compute config**: [`examples/container-image-compute-config/`](examples/container-image-compute-config/) - Container image build and compute config side by side, with the two names a job or service submission needs
+- **Kitchen Sink**: [`examples/kitchen-sink/`](examples/kitchen-sink/) - Comprehensive multi-cloud build mixing VM and EKS resources on one cloud, plus a representative subset of the provider's resources and data sources
+
 ## Authentication
 
 The provider resolves an API token in the following order:
@@ -78,68 +97,6 @@ ahead of `default_profile`. A `.anyscale/profile` file in your home directory is
 Terraform runs there. Running from another directory, or editing the file, can select another
 organization; to choose the organization regardless of directory, set `profile` or
 `ANYSCALE_PROFILE`, and in automation set `ANYSCALE_CLI_TOKEN`.
-
-
-## Installation
-
-### Development build
-
-```bash
-go mod download
-make build
-```
-
-For local development, configure Terraform to use your local build with `~/.terraformrc`:
-
-```hcl
-provider_installation {
-  dev_overrides {
-    "anyscale/anyscale" = "/path/to/terraform-provider-anyscale"
-  }
-  direct {}
-}
-```
-
-**Note**: When using `dev_overrides`, Terraform uses your local binary instead of downloading from registry.
-
-## Usage
-
-### Provider configuration
-
-```hcl
-terraform {
-  required_providers {
-    anyscale = {
-      source = "anyscale/anyscale"
-    }
-  }
-}
-
-provider "anyscale" {
-  # Optional: defaults to https://console.anyscale.com
-  # api_url = "https://console.anyscale.com"
-
-  # Optional: token can be set here, via ANYSCALE_CLI_TOKEN env var,
-  # or read from ~/.anyscale/credentials.json
-  # token = "your-token-here"
-}
-```
-
-## Examples
-
-> [!NOTE]
-> The examples are starting points. Review sizing, networking and access before using one for a
-> real workload.
-
-See the [`examples/`](examples/) directory for complete, working examples:
-
-- **AWS VM**: [`examples/aws-vm-basic/`](examples/aws-vm-basic/) - Basic AWS VM cloud with compute config examples
-- **GCP VM**: [`examples/gcp-vm-basic/`](examples/gcp-vm-basic/) - Basic GCP VM cloud with compute config examples
-- **AWS EKS**: [`examples/aws-eks-basic/`](examples/aws-eks-basic/) - AWS EKS Kubernetes cloud
-- **GCP GKE**: [`examples/gcp-gke-basic/`](examples/gcp-gke-basic/) - GCP GKE Kubernetes cloud
-- **Azure AKS**: [`examples/azure-aks-basic/`](examples/azure-aks-basic/) - Azure AKS Kubernetes cloud (schema-validated only - see the example's README for status)
-- **Multi-Resource Cloud**: [`examples/aws-vm-basic-resource/`](examples/aws-vm-basic-resource/) - Empty cloud with separate resource deployment
-- **Kitchen Sink**: [`examples/kitchen-sink/`](examples/kitchen-sink/) - Comprehensive multi-cloud build mixing VM and EKS resources on one cloud, plus a representative subset of the provider's resources and data sources
 
 ## Versioning
 
@@ -182,8 +139,22 @@ Please include:
 ### Building
 
 ```bash
+go mod download
 make build
 ```
+
+For local development, configure Terraform to use your local build with `~/.terraformrc`:
+
+```hcl
+provider_installation {
+  dev_overrides {
+    "anyscale/anyscale" = "/path/to/terraform-provider-anyscale"
+  }
+  direct {}
+}
+```
+
+**Note**: When using `dev_overrides`, Terraform uses your local binary instead of downloading from registry.
 
 ### Project structure
 
