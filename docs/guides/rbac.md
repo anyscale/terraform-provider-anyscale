@@ -84,8 +84,14 @@ the end is read-only: `terraform plan` makes no changes.
    invitation. `data "anyscale_iam_organization_user" { email = "person@example.com" }` succeeds
    only for an existing member with exactly that email (ignoring case; service accounts included).
    Only a "not found" error means the person is not a member yet; any other error means the check
-   did not run, so do not re-invite until you know they are missing. Otherwise invite first with
-   [`anyscale_iam_organization_invitation`](../resources/iam_organization_invitation.md).
+   did not run, so do not re-invite until you know they are missing. Not a member does not mean
+   not invited: check **Pending invites** under **Users & IAM > Users** first. If an invitation
+   is there, wait for it, because inviting again cancels the link they have. Only with no pending
+   invitation, invite first with
+   [`anyscale_iam_organization_invitation`](../resources/iam_organization_invitation.md). In an
+   organization using single sign-on or directory sync, Terraform may not be able to invite at
+   all; see
+   [Inviting people: limits, single sign-on, directory sync](#inviting-people-limits-single-sign-on-directory-sync).
 6. **Terraform 1.10 or later, with credentials.** `terraform version` shows the version.
    Credentials come from `anyscale login` or `ANYSCALE_CLI_TOKEN`.
 7. **Not an Anyscale control plane in Azure.** On `console.azure.anyscale.com`, access is managed
@@ -94,7 +100,11 @@ the end is read-only: `terraform plan` makes no changes.
 
 Change the names and email to your own and run this configuration in an empty directory. It reads
 only. It does not check whether the organization is converted; use the console menu above. In an
-unconverted organization it can succeed with empty grants. It is also at
+unconverted organization it can succeed with empty grants. The person lookup uses the plural
+`anyscale_iam_organization_users` data source, whose `email` filter is a partial match and which
+returns an empty list when nobody matches, so a person who has not joined does not hide the other
+results. **Expected:** every output except `person_user_id` is set, and `person_user_id` is null
+until the person is a member. It is also at
 [`check-prerequisites`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/check-prerequisites).
 
 ```hcl
@@ -120,14 +130,10 @@ data "anyscale_project" "this" {
   cloud_id = data.anyscale_cloud.this.id
 }
 
-# List 2: Are role bindings enabled? Only "Role bindings are not enabled"
-# proves the flag is off; any other error means the check did not run.
 data "anyscale_iam_role" "viewer" {
   name = "Viewer"
 }
 
-# List 3: Can this token manage access? Read each scope the first grant
-# writes to. Only "Role Binding Not Readable" (HTTP 403) proves it cannot.
 data "anyscale_iam_role_binding" "organization" {
   organization_id = data.anyscale_organization.current.id
 }
@@ -140,15 +146,21 @@ data "anyscale_iam_role_binding" "project" {
   project_id = data.anyscale_project.this.id
 }
 
-# List 5: Is this email already a member? Only a "not found" error means
-# not a member; do not re-invite after any other error.
-data "anyscale_iam_organization_user" "person" {
+data "anyscale_iam_organization_users" "person" {
   email = "person@example.com"
+}
+
+# The email filter is a partial match, so keep only the exact address.
+locals {
+  person = one([
+    for u in data.anyscale_iam_organization_users.person.users :
+    u if lower(u.email) == lower("person@example.com")
+  ])
 }
 
 output "organization" {
   value       = data.anyscale_organization.current.name
-  description = "Name of the organization the token points at (list 4)"
+  description = "Name of the organization the token points at"
 }
 
 output "role_id" {
@@ -172,8 +184,8 @@ output "project_grants" {
 }
 
 output "person_user_id" {
-  value       = data.anyscale_iam_organization_user.person.user_id
-  description = "The user ID of the email, if it is a member"
+  value       = try(local.person.user_id, null)
+  description = "The user ID of the email, or null if it is not a member"
 }
 ```
 
@@ -743,10 +755,60 @@ the group on the next apply and lose every role that group held. Check what they
   [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source. Each lookup shows
   only direct grants on the scope you name, and does not resolve group membership.
 
-Access may remain through another group or a direct grant. To remove someone from the
-**organization**, use the console (Users & IAM), or your identity provider if the organization
-uses directory sync; destroying any membership resource here never evicts anyone - see
-[Inviting people](#inviting-people-limits-single-sign-on-directory-sync).
+Access may remain through another group or a direct grant.
+
+**Removing someone from the organization.** Removing them in the console (**Users & IAM**) or in
+your identity provider if the organization uses directory sync ends their membership. It does
+not update your configuration, and no Terraform resource here evicts anyone. A departed person
+still named in your configuration breaks the next apply:
+
+| Still names them | Next plan | Next apply |
+|---|---|---|
+| `anyscale_iam_user_group_members` | An update that re-adds them | Fails before any write ("Cannot Resolve User Group Members"); every other change to that group's members is blocked too |
+| `anyscale_iam_role_grant` with a literal `user_id` | 1 to add | Fails (`User '...' not found`) |
+| `anyscale_iam_role_binding` listing their `user_id` | An update, warning "If applied, this change fails" | Fails; nothing on that scope changes |
+| `anyscale_iam_organization_user` data source by email | Fails ("User Not Found"), blocking every plan in that configuration | n/a |
+| `anyscale_organization_user_role` | 1 to add | Fails ("Could Not Find Organization Member") |
+| `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`, and every revoke on that cloud is skipped |
+| `anyscale_iam_organization_user` that Terraform adopted as an existing member | 1 to add, with no warning that they left | **Sends a new invitation** |
+
+Deleting their entry fixes each case with no extra write. For email lookups while someone may
+have left, use the plural `anyscale_iam_organization_users` data source: it returns an empty list
+instead of failing the plan. If they rejoin they get a new `user_id`; a literal old ID never
+works again, but an email in `members` or a grant fed by an email lookup gives the access back on
+the next apply.
+
+Planning never invites anyone. An **apply** can: if Terraform adopted the person as an
+existing member, removing them in the console leaves that resource planning a create. A person
+Terraform itself invited and who accepted plans no changes; destroying either membership resource
+does not remove a member. **Never apply a plan that creates `anyscale_iam_organization_user` for
+someone who has left.**
+
+**Planned departure:**
+
+1. Pause automated applies.
+2. In one change, delete the person from every `members` list, every grant or binding on their
+   `user_id`, every email lookup, `anyscale_cloud_access`, `anyscale_organization_user_role`, and
+   their `anyscale_iam_organization_user` or `anyscale_iam_organization_invitation` block.
+3. Apply. This already takes away the access Terraform manages; it does not remove them from the
+   organization.
+4. Remove them in **Users & IAM > Users**, or in your identity provider if it syncs the directory.
+   If they never accepted an invitation, check **Pending invites**.
+5. Plan again. Expect no changes, and no create that names them. Resume applies.
+
+**Unconverted organization exception:** destroying an `anyscale_organization_user_role` that
+declares `deny_roles` clears those restrictions, so step 3 briefly *increases* access. For that
+person, do step 4 before step 3.
+
+**Urgent departure:**
+
+1. Remove them in the console or identity provider first. This ends their membership, group
+   memberships, grants, sessions and tokens together.
+2. Stop all applies at once. Do not apply until step 3 is merged.
+3. Delete every declaration listed above, then plan. Expect no changes that name them.
+
+Running jobs, services and clusters keep running after removal, and their schedules pause; deal
+with those separately.
 
 **Change what someone may do:** edit the grants, not the people. A new role is a new
 `anyscale_iam_role_grant`. A changed `role_id` replaces the grant, and Terraform destroys first by
@@ -922,7 +984,7 @@ For the diagnostics of the deprecated access resources, see [Deprecated access d
 
 | Scope | Resource | Manages |
 |---|---|---|
-| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. It cannot create a member - people join by invitation - but declaring it adopts an existing member with no API call. Destroying it removes nobody: it cancels only a still-pending invitation this resource itself sent. |
+| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. Declaring it adopts an existing member with no API call; applying it for someone who is not a member sends an invitation. Destroying it removes nobody: it cancels only a still-pending invitation this resource itself sent. |
 | Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
 | User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
 | Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group, one user or one service account on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct grant on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
