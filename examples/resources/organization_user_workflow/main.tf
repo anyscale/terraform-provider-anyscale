@@ -4,7 +4,8 @@
 # Step 1 sends the invitations. After every invitation is accepted
 # (check its status), uncomment steps 2 and 3 and apply again: step 2
 # looks up the project and cloud, creates the groups and grants their
-# roles; step 3 brings membership under Terraform management.
+# roles from local.ml_team; step 3 brings membership under Terraform
+# management.
 #
 # Steps 2 and 3 of this example need different organization setup:
 # step 2 needs a converted organization with role bindings enabled;
@@ -23,14 +24,13 @@ terraform {
 }
 
 locals {
-  # One map, keyed by email, is the source of truth for invitations,
-  # group membership and optional membership management. Every entry is
-  # in ml-team; entries marked "lead" also join ml-leads.
-  ml_team = {
-    "dev1@example.com" = "member"
-    "dev2@example.com" = "member"
-    "lead@example.com" = "lead"
-  }
+  # Addresses to invite. Leave an address here after it is accepted:
+  # an accepted invitation is a harmless record.
+  invited_emails = toset([
+    "dev1@example.com",
+    "dev2@example.com",
+    "lead@example.com",
+  ])
 }
 
 # Step 1: invite everyone. In an unconverted organization, accepting an
@@ -38,7 +38,7 @@ locals {
 # organization it grants only what the All Users group holds, plus any
 # roles and groups chosen in the console at invite time.
 resource "anyscale_iam_organization_invitation" "team_members" {
-  for_each = local.ml_team
+  for_each = local.invited_emails
 
   email = each.key
 }
@@ -60,6 +60,14 @@ output "team_invitations" {
 # and apply again. Change my-cloud and my-project to your own names.
 #
 # locals {
+#   # Only people whose invitation status is accepted, or who were
+#   # already members. Everyone in it is in ml-team; leads are also in
+#   # ml-leads.
+#   ml_team = {
+#     "dev1@example.com" = "member"
+#     "dev2@example.com" = "member"
+#     "lead@example.com" = "lead"
+#   }
 #   leads = [
 #     for email, kind in local.ml_team : email if kind == "lead"
 #   ]
@@ -160,16 +168,17 @@ output "team_invitations" {
 #   }
 # }
 
-# To add someone later with step 2 active, add them to local.ml_team and
-# apply. That apply sends the invitation and tries to add them to the
-# group; it fails because they are not yet an organization member, and
-# the error names every bad email. No member is added or removed. Wait
-# until their invitation status is accepted, then apply again.
+# To add someone later: add the address to local.invited_emails and
+# apply. When its status in team_invitations is accepted, add it to
+# local.ml_team and apply again. Adding it to local.ml_team too early
+# fails that group's update, and with step 3 active also sends a second
+# invitation that cancels the first.
 
 # Step 3 (optional): manage those accepted members' organization
-# membership with Terraform. Declaring an existing member adopts them
-# with no API call; destroying the resource never removes them from the
-# organization. Uncomment after acceptance.
+# membership with Terraform. This needs the locals block in step 2 for
+# local.ml_team. Declaring an existing member adopts them without
+# changing anything or sending an invitation; destroying the resource
+# never removes them from the organization. Uncomment after acceptance.
 #
 # resource "anyscale_iam_organization_user" "team_members" {
 #   for_each = local.ml_team
