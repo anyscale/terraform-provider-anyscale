@@ -655,8 +655,8 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedSkipsRevokes(t *testing.T) {
 	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
 }
 
-// The owner guard is not too broad: another declared owner was granted, so the
-// undeclared member is revoked as usual.
+// The owner guard is not too broad: another declared owner was granted, so an
+// undeclared owner is still revoked.
 func TestAccCloudAccessResource_OnlyOwnerDepartedOtherOwnerGrantedRevokes(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
@@ -666,7 +666,7 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedOtherOwnerGrantedRevokes(t *tes
 		caDepAlice: {BaseRole: "writer"},
 		caDepBob:   {BaseRole: "owner"},
 		caDepCarol: {BaseRole: "writer"},
-		caDepDave:  {BaseRole: "writer"},
+		caDepDave:  {BaseRole: "owner"},
 	}))
 	w.refreshExisting()
 	caDepLeave(w.m, caDepBob)
