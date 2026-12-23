@@ -103,8 +103,9 @@ only. It does not check whether the organization is converted; use the console m
 unconverted organization it can succeed with empty grants. The person lookup uses the plural
 `anyscale_iam_organization_users` data source, whose `email` filter is a partial match and which
 returns an empty list when nobody matches, so a person who has not joined does not hide the other
-results. **Expected:** every output except `person_user_id` is set, and `person_user_id` is null
-until the person is a member. It is also at
+results. **Expected:** `person_is_member` is false when nobody has that exact email; use
+`person_is_member`, not `person_user_id`, to decide about inviting, because a member can lack a
+`user_id`. It is also at
 [`check-prerequisites`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/check-prerequisites).
 
 ```hcl
@@ -146,16 +147,18 @@ data "anyscale_iam_role_binding" "project" {
   project_id = data.anyscale_project.this.id
 }
 
-data "anyscale_iam_organization_users" "person" {
-  email = "person@example.com"
-}
-
-# The email filter is a partial match, so keep only the exact address.
 locals {
+  person_email = "person@example.com"
+
+  # The email filter is a partial match, so keep only the exact address.
   person = one([
     for u in data.anyscale_iam_organization_users.person.users :
-    u if lower(u.email) == lower("person@example.com")
+    u if lower(u.email) == lower(local.person_email)
   ])
+}
+
+data "anyscale_iam_organization_users" "person" {
+  email = local.person_email
 }
 
 output "organization" {
@@ -183,9 +186,14 @@ output "project_grants" {
   description = "Direct grants on the project this token can read"
 }
 
+output "person_is_member" {
+  value       = local.person != null
+  description = "True if the email belongs to a member; use this to decide about inviting"
+}
+
 output "person_user_id" {
   value       = try(local.person.user_id, null)
-  description = "The user ID of the email, or null if it is not a member"
+  description = "The user ID of the email, or null if the member has none"
 }
 ```
 
@@ -745,7 +753,9 @@ filter on `u.name == "ci"`.
 
 To remove a person from a team, delete their email from `members`, where Terraform manages the
 full list; if Terraform does not manage the list, remove them in the console instead. They leave
-the group on the next apply and lose every role that group held. Check what they keep:
+the group on the next apply and lose every role that group held. If the group holds a deny role,
+leaving it lifts that restriction: check what they could then do before removing them. Check what
+they keep:
 
 - Their entry on the Users page in **Users & IAM** shows what actually applies.
 - Other groups: read each with the [`anyscale_iam_user_group`](../data-sources/iam_user_group.md)
@@ -757,10 +767,10 @@ the group on the next apply and lose every role that group held. Check what they
 
 Access may remain through another group or a direct grant.
 
-**Removing someone from the organization.** Removing them in the console (**Users & IAM**) or in
-your identity provider if the organization uses directory sync ends their membership. It does
-not update your configuration, and no Terraform resource here evicts anyone. A departed person
-still named in your configuration breaks the next apply:
+**Removing someone from the organization.** Removing them in the console (**Users & IAM**) ends
+their membership, group memberships, grants, sessions and tokens together. It does not update
+your configuration, and no Terraform resource here evicts anyone. A departed person still named
+in your configuration breaks the next apply:
 
 | Still names them | Next plan | Next apply |
 |---|---|---|
@@ -774,11 +784,10 @@ still named in your configuration breaks the next apply:
 
 Deleting their entry fixes each case with no extra write, except for `anyscale_cloud_access`: the
 revokes it had been skipping on that cloud run on that next apply. Expect them, because plan
-output does not list members you did not declare. For email lookups while someone may
-have left, use the plural `anyscale_iam_organization_users` data source: it returns an empty list
-instead of failing the plan. If they rejoin they get a new `user_id`; a literal old ID never
-works again, but an email in `members` or a grant fed by an email lookup gives the access back on
-the next apply.
+output does not list members you did not declare. For email lookups while someone may have left,
+use the plural `anyscale_iam_organization_users` data source: it returns an empty list instead of
+failing the plan. If they rejoin they get a new `user_id`; a literal old ID never works again, but
+an email in `members` or a grant fed by an email lookup gives the access back on the next apply.
 
 Planning never invites anyone. An **apply** can: if Terraform adopted the person as an
 existing member, removing them in the console leaves that resource planning a create. A person
@@ -786,29 +795,23 @@ Terraform itself invited and who accepted plans no changes; destroying either me
 does not remove a member. **Never apply a plan that creates `anyscale_iam_organization_user` for
 someone who has left.**
 
-**Planned departure:**
+**Leaving the organization, planned or urgent:**
 
-1. Pause automated applies.
-2. In one change, delete the person from every `members` list, every grant or binding on their
-   `user_id`, every email lookup, `anyscale_cloud_access`, `anyscale_organization_user_role`, and
-   their `anyscale_iam_organization_user` or `anyscale_iam_organization_invitation` block.
-3. Apply. This already takes away the access Terraform manages; it does not remove them from the
-   organization.
-4. Remove them in **Users & IAM > Users**, or in your identity provider if it syncs the directory.
-   If they never accepted an invitation, check **Pending invites**.
-5. Plan again. Expect no changes, and no create that names them. Resume applies.
+1. Pause applies. If they must be blocked now, do step 2 first, then pause, and do not apply
+   until step 3 is merged.
+2. Remove them in **Users & IAM > Users**, or in the identity provider for a directory-synced
+   organization, and confirm they are gone from the Users page. If they never accepted, cancel
+   their invitation under **Pending invites**.
+3. In one change, delete every declaration naming them (keep your own list): every `members`
+   list, every grant or binding on their `user_id`, every email lookup,
+   `anyscale_cloud_access`, `anyscale_organization_user_role`, and their
+   `anyscale_iam_organization_user` or `anyscale_iam_organization_invitation` block. In an
+   `anyscale_iam_role_binding` policy, delete an emptied `user_ids`, and the whole role entry if
+   nobody is left in it; the provider refuses both when empty.
+4. Plan. Nothing may create, invite or re-add them. Apply and resume.
 
-**Unconverted organization exception:** destroying an `anyscale_organization_user_role` that
-declares `deny_roles` clears those restrictions, so step 3 briefly *increases* access. For that
-person, do step 4 before step 3.
-
-**Urgent departure:**
-
-1. Remove them in the console first. This ends their membership, group memberships, grants,
-   sessions and tokens together. In a directory-synced organization, remove them in the identity
-   provider, then check that they are gone from the Users page in **Users & IAM**.
-2. Stop all applies at once. Do not apply until step 3 is merged.
-3. Delete every declaration listed above, then plan. Expect no changes that name them.
+Do not clean up declarations first: destroying an `anyscale_organization_user_role` with
+`deny_roles` or removing a deny-bearing membership can lift a restriction while they still have access.
 
 Running jobs, services and clusters keep running after removal, and their schedules pause; deal
 with those separately.
@@ -1218,9 +1221,10 @@ access to a scope; use `anyscale_iam_role_grant` when several owners share it.
 - **An apply revokes every direct binding the policy does not name**, including ones Anyscale grants
   itself, such as the Admin binding a project or cloud creator receives. The first apply on a scope
   that already has bindings is no exception. When the scope ID and every role and principal are known
-  at plan time, the plan dry-runs the policy: a refusal an apply would report fails the plan instead,
-  and a create warns naming each grant the first apply revokes - read it before you apply. A policy
-  aimed at a project or cloud this same configuration creates is first checked at apply, not plan.
+  at plan time, the plan dry-runs the policy: it warns about a refusal the apply will report, and a
+  create warns naming each grant the first apply revokes - read it before you apply. The refusal
+  still fails the apply, not the plan. A policy aimed at a project or cloud this same configuration
+  creates is first checked at apply, not plan.
 - **Bindings on a parent scope are not part of the policy** and are never touched.
 - **Name your own binding.** Anyscale refuses a policy that revokes the identity Terraform runs as, so if
   that identity holds a direct binding on the scope, list it under its role (see the

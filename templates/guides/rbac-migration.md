@@ -14,14 +14,12 @@ use. For the current model, first grant, access patterns and the role-binding re
 
 ## Migrating from the collaborator permission model
 
-An organization that still uses the collaborator permission model stores access in collaborator
-and policy records. Converting moves access to role bindings: a role bound to a user, user group
-or service account at the organization, cloud or project scope. **The move is one way**: you
-cannot return an organization to the collaborator model. Prepare the configuration before you
-convert, because the two systems refuse each other's writes.
-
+An unconverted organization stores access in collaborator and policy records. Converting moves
+it to role bindings: a role bound to a user, user group or service account at the organization,
+cloud or project scope. **The move is one way**: you cannot return to the collaborator model.
+Prepare the configuration before you convert, because the two systems refuse each other's writes.
 The [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access) page
-describes the migration wizard. This section covers what changes for Terraform.
+describes the wizard; this section covers what changes for Terraform.
 
 ### What changed
 
@@ -39,17 +37,18 @@ Follow this checklist in order. Before conversion, writes through role bindings 
 after conversion the deprecated collaborator resources are refused or fail on the next plan.
 
 **Invited before conversion, accepted after.** An invitation stays valid through conversion,
-within its 7 days. Someone invited before conversion and accepting after it joins the All Users
-group and gets what that group holds: under Keep current structure or Auto-convert,
-`Organization collaborator`, `Cloud collaborator` on former auto-add clouds, and shared
-projects; under Build from scratch, nothing. No role or group can be chosen for an invitee before
-conversion. Afterwards an admin can add them in **Pending invites** before they accept.
+within its 7 days. Someone accepting after it joins All Users and gets what it holds: under Keep
+current structure or Auto-convert, `Organization collaborator`, `Cloud collaborator` on former
+auto-add clouds, and shared projects; under Build from scratch, nothing. No role or group can be
+chosen beforehand; afterwards an admin can add them in **Pending invites**.
 
 #### Days before
 
-1. **Find every script and CI job that writes access.** The migration page lists the calls that
-   stop working. If your organization is directory-synced (SCIM), contact Anyscale support before
-   scheduling: directory groups keep their names and membership, and the cutover runs in a quiet
+1. **Find every script and CI job that reads or writes access.** Scripts that read policies,
+   list project collaborators or search cloud collaborators stop working too, and their service
+   accounts may need manage-access permission; the migration page lists the calls. Only an
+   organization owner can migrate. Directory-synced organizations: contact Anyscale support
+   first; directory groups keep their names and membership, and the cutover runs in a quiet
    window.
 2. **Choose the migration option.** For a Terraform-managed organization choose **Keep current
    structure**; the public page says the same for script-managed organizations. The wizard also
@@ -60,21 +59,35 @@ conversion. Afterwards an admin can add them in **Pending invites** before they 
    roles - for example a `Project reader` binding stays `Project reader` - so build each import ID
    from that old role name; a `Reader` lookup would not match it.
 
+   **Plan for generated groups, not one grant per old member.** Under Keep current structure,
+   each role on each cloud and project becomes its own group, even with one holder. One old
+   member becomes a **membership** of that group, whose single grant is shared: importing it
+   manages the role for everyone in it, and removing it takes it from all of them, so do not
+   draft one grant per old member. Manage membership by importing the complete roster into
+   `anyscale_iam_user_group_members` ([Adopting access that already
+   exists](./rbac.md#adopting-access-that-already-exists)), or leave it to its current owner.
+   Generated groups exist only after converting, so their IDs cannot be prefilled. Under
+   Auto-convert, people who share access are grouped and only access one person alone holds
+   stays direct; directory-synced organizations keep direct grants; Build from scratch leaves
+   gaps missing.
+
 #### On the day, before converting
 
-4. **Pause all applies and access scripts, and hold routine invitations.** Verify pending
+4. **Pause all applies and access scripts, and hold routine invitations.** Check pending
    invitations in **Users & IAM > Users > Pending invites**; that tab needs permission to manage
-   access, is disabled when single sign-on is required, and is unavailable inside a migration
-   preview. If someone must leave, remove them in the console and delete them from the branch;
-   then open a fresh preview, or repeat the after-conversion comparison if you have already
-   converted.
+   access, is disabled with single sign-on, and is unavailable inside a preview. You cannot remove
+   people inside a preview; exit it first. If someone must leave, follow
+   [Removing a person](./rbac.md#removing-a-person), and delete them from the current
+   configuration as well as the branch, or step 5 never reaches "No changes"; then reopen the
+   preview and recheck Access status and the review dialog, or repeat the after-conversion
+   comparison.
 5. **Plan the current configuration.** Continue only from "No changes".
 6. **Save the "before" record**, by principal, group, scope, role, deny and owner: the console,
    `anyscale_cloud_access` state (including both `ungranted_members` and `unmanaged_grants`,
    reconciled against the console), the `collaborators` attribute of `anyscale_project`, and
-   `base_role` in `anyscale_iam_organization_users`. These read null, fixed or refused
-   afterwards. Include unnamed projects, automation and service accounts, and admins' own
-   recovery access.
+   `base_role` and `additional_roles` (which holds the organization deny roles) in
+   `anyscale_iam_organization_users`. These read null, fixed or refused afterwards. Include
+   unnamed projects, automation and service accounts, and admins' own recovery access.
 7. **Retire `anyscale_cloud_access` and `anyscale_organization_user_role` with `removed` blocks.**
    Replace each with:
 
@@ -89,26 +102,26 @@ conversion. Afterwards an admin can add them in **Pending invites** before they 
    ```
 
    Apply and expect **0 to add, 0 to change, 0 to destroy**. A `removed` block with
-   `destroy = false` works before, during and after conversion and sends no request. **Never
-   just delete these blocks before converting:** deleting `anyscale_cloud_access` revokes every
-   collaborator it can see on the cloud, declared or not, except the caller; destroying
-   `anyscale_organization_user_role` clears a declared `deny_roles`, lifting restrictions. A
-   `removed` block leaves `deny_roles` in place in either mode. It takes the whole resource, not
-   one `for_each` instance, and cannot sit beside the `resource` block. Delete any outputs that
-   reference the resource.
+   `destroy = false` works in every phase and sends no request. **Never just delete these blocks
+   before converting:** deleting `anyscale_cloud_access` revokes every collaborator it can see
+   on the cloud, declared or not, except the caller; destroying `anyscale_organization_user_role`
+   clears a declared `deny_roles`, lifting restrictions. The `removed` block leaves `deny_roles`
+   in place in either mode. It takes the whole resource, not one `for_each` instance, and cannot
+   sit beside the `resource` block. Delete outputs that reference it.
 8. **Leave `auto_add_user` alone.** Conversion carries auto-add over: under Keep current
    structure or Auto-convert, All Users gets `Cloud collaborator` on each cloud where auto-add is
    on at conversion; Build from scratch gives All Users nothing. This can widen access for
-   someone deliberately narrower on that cloud, and the wizard asks you to acknowledge it. Only
-   if All Users should *not* get that cloud, set `auto_add_user = false` and apply now. Deleting
-   the attribute is a write (`true -> false`) before conversion; delete it after conversion
-   instead.
+   someone deliberately narrower, and the wizard asks you to acknowledge it. Only if All Users
+   should *not* get that cloud, set `auto_add_user = false` and apply now. Deleting the
+   attribute is a write (`true -> false`) before conversion; delete it afterwards.
 
 #### Convert
 
-9. **Open a fresh preview.** The **Access status** column on the preview's Users page compares
-   each person with today. Explain every difference before you apply it, and check that at least
-   one admin and your Terraform identity keep access. Then migrate.
+9. **Reopen the preview** and check the **Access status** column on its Users page, which
+   compares each person with today, and the review dialog (it lists edits that no longer apply).
+   A preview keeps your edits when you come back and applies them on top of permissions that
+   changed since; **Reset** discards them, so use it only to start over. Explain every difference,
+   and check at least one admin and your Terraform identity keep access, before you migrate.
 10. **Wait for the Migration item to disappear** from the menu, which then reads Users, Groups,
     Service accounts, Resource access, Roles. While conversion runs a banner says so. If the
     console says it did not finish, apply a preview again. **Do not run Terraform until it
@@ -120,28 +133,26 @@ conversion. Afterwards an admin can add them in **Pending invites** before they 
     itself, so expect no changes.
 12. **Read the real grants on each scope and import only those Terraform should own.** Read
     direct grants with the `anyscale_iam_role_binding` data source and members with
-    `anyscale_iam_user_group`, including All Users. The `for_each` import example under
+    `anyscale_iam_user_group`, including All Users; the `for_each` import example under
     [Organization access mode](#organization-access-mode) adopts several at once. Expect
     **N to import, 0 to add, 0 to change, 0 to destroy**, then apply.
-13. **Compare with the "before" record.** Create a direct grant only for access the person has
-    through no group and not through All Users, in a separate apply: a direct grant stays after
-    they leave the group. Under Keep current structure, each individual role becomes membership
-    of a new group for that role; directory-synced organizations keep direct grants. Under
-    Auto-convert, people who share access are grouped and only access one person alone holds
-    stays direct. Build from scratch leaves missing grants genuinely missing. A grant of
-    `Cloud collaborator` to All Users after Keep or Auto-convert fails with "Role Grant Already
-    Exists": import it.
+13. **Compare with the "before" record.** Create a direct grant only for access the person
+    cannot get through any route: no group, not All Users, no direct grant on a parent scope. A
+    cloud role already reaches its projects, so an old project row that is gone may need nothing.
+    A direct grant stays after they leave the group. On a cloud where auto-add was on at
+    conversion, under Keep current structure or Auto-convert, All Users already holds `Cloud
+    collaborator`: declaring it fails with "Role Grant Already Exists", so import it. If it is
+    absent, do not add it by default: it gives everyone access.
 14. **Verify both what should work and what should not:** a sample member launching a job or
     workspace, a service account, a restricted cloud, a project they must not reach, and an owner
-    who was read-only. A deny wins over even an
-    `Admin`: `Deny workload operation` (formerly `Cloud read-only`) takes write away, and the
-    wizard asks you to acknowledge this. People who only read a project still need `Viewer` on
-    its cloud. New service accounts start with only what the All Service Accounts group holds.
+    who was read-only. A deny wins over even an `Admin`: `Deny workload operation` (formerly
+    `Cloud read-only`) takes write away, and the wizard asks you to acknowledge this. People who
+    only read a project still need `Viewer` on its cloud; new service accounts start with only
+    what the All Service Accounts group holds.
 15. **Delete the `removed` blocks**, plan for "No changes", and resume applies and invitations.
 
 **If it stops partway:** steps 11 to 13 can be repeated. Keep completed imports; never destroy
-them to start over, because destroying a grant revokes it. Plan again and continue with what is
-left.
+them to start over, because destroying a grant revokes it. Plan again and continue.
 
 ## Organization access mode
 
@@ -172,18 +183,16 @@ detected.
 
 For the general diagnostics, including role grants, role bindings, user groups and conversion errors, see the [Diagnostics](./rbac.md#diagnostics) table in the RBAC guide; the two errors specific to the deprecated access resources are in [Deprecated access diagnostics](#deprecated-access-diagnostics) below.
 
-Terraform **cannot detect** a conversion: after it, `anyscale_organization_user_role` reads with
-no base role and warns, keeping its last recorded value, and the next write fails.
-`anyscale_cloud_access` cannot even be read after conversion: every ordinary plan, apply
-or destroy while it is configured fails with "Organization Uses Role Bindings". Retire both with
-`removed` blocks (`destroy = false`), as step 7 of
-[What to do before and after converting](#what-to-do-before-and-after-converting) describes.
+Terraform **cannot detect** a conversion: afterwards `anyscale_organization_user_role` reads with
+no base role and warns (keeping its last recorded value) and the next write fails, while
+`anyscale_cloud_access` cannot even be read, so every ordinary plan, apply or destroy fails with
+"Organization Uses Role Bindings". Retire both with `removed` blocks (`destroy = false`), as step
+7 of [What to do before and after converting](#what-to-do-before-and-after-converting) describes.
 
-To import bindings that conversion created, use an `import` block as in
-[Adopting access that already exists](./rbac.md#adopting-access-that-already-exists). One with
-`for_each` adopts many at once (Terraform 1.7 or later). Using the same `terraform` and `provider`
-blocks as [Before you start](./rbac.md#before-you-start), this fragment adopts a grant per key in
-`local.grants`:
+To import converted bindings, use an `import` block as in [Adopting access that already
+exists](./rbac.md#adopting-access-that-already-exists); one with `for_each` adopts many at once
+(Terraform 1.7 or later). Using the same `terraform` and `provider` blocks as [Before you
+start](./rbac.md#before-you-start), this fragment adopts a grant per key in `local.grants`:
 
 ```hcl
 data "anyscale_project" "this" {
@@ -237,10 +246,11 @@ are deprecated. They keep working in an unconverted organization, a converted or
 or ignores them, and they will be removed in a future release once every organization can convert.
 None is available on an Azure control plane (see [Organization access mode](#organization-access-mode)).
 
+
 | Deprecated | In a converted organization | Use instead |
 |---|---|---|
 | `anyscale_organization_user_role` | Writes fail with "Organization Uses Role Bindings" | `anyscale_iam_role_grant` |
-| `anyscale_cloud.auto_add_user` | Setting it fails | After Keep current structure or Auto-convert, All Users gets `Cloud collaborator` on each former auto-add cloud at conversion, so a joining member still gets it through All Users; after Build from scratch they get nothing. Granting `Cloud collaborator` to All Users afterwards fails with "Role Grant Already Exists": import it. For new access, `Compute config deployer` lets everyone deploy the cloud's compute configs and view the cloud without creating projects or compute configs; running workloads also needs an operator role on the project and an image role on the organization |
+| `anyscale_cloud.auto_add_user` | Setting it fails | After Keep current structure or Auto-convert, All Users gets `Cloud collaborator` on each former auto-add cloud at conversion, so a joining member still gets it through All Users; after Build from scratch they get nothing. For new access, `Compute config deployer` lets everyone deploy the cloud's compute configs and view the cloud without creating projects or compute configs; running workloads also needs an operator role on the project and an image role on the organization |
 | `auto_add_user` on the `anyscale_cloud` and `anyscale_clouds` data sources | No longer applies | Same |
 | `collaborators` on the `anyscale_project` data source | Null | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `project_id`; reading needs IAM management on the project |
 | `permission_level`, `base_role` and `additional_roles` on the `anyscale_iam_organization_user(s)` data sources | `base_role` null, `permission_level` `collaborator`, `additional_roles` empty - for every member, describing nobody's access | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `organization_id`; reading needs IAM management on the organization |
@@ -314,13 +324,10 @@ an empty `unmanaged_grants` does not prove there is no access elsewhere.
 
 ## Managing a team without groups
 
-Groups are one way to model a team. When you only need each person's *organization role*, which
-groups do not manage, a `locals` map keyed by email can drive both the invitation loop and the role
-loop. `anyscale_organization_user_role` works in
-[unconverted organizations](#organization-access-mode) only:
-
-Using the same `terraform` and `provider` blocks as
-[Before you start](./rbac.md#before-you-start):
+Groups are one way to model a team. For each person's *organization role*, which groups do not
+manage, a `locals` map keyed by email can drive both loops. `anyscale_organization_user_role`
+works in [unconverted organizations](#organization-access-mode) only. Using the same `terraform`
+and `provider` blocks as [Before you start](./rbac.md#before-you-start):
 
 ```hcl
 locals {

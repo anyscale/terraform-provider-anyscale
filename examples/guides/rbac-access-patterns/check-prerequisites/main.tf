@@ -1,7 +1,8 @@
 # Read-only checks for the role-grant prerequisites. terraform plan makes
-# no changes. Change the names and email below. Expected: every output
-# except person_user_id is set; person_user_id is null until the person is
-# a member.
+# no changes. Change the names and email below. Expected: person_is_member
+# is false when nobody has that exact email; use person_is_member, not
+# person_user_id, to decide about inviting, because a member can lack a
+# user_id.
 
 data "anyscale_organization" "current" {}
 
@@ -30,16 +31,18 @@ data "anyscale_iam_role_binding" "project" {
   project_id = data.anyscale_project.this.id
 }
 
-data "anyscale_iam_organization_users" "person" {
-  email = "person@example.com"
-}
-
-# The email filter is a partial match, so keep only the exact address.
 locals {
+  person_email = "person@example.com"
+
+  # The email filter is a partial match, so keep only the exact address.
   person = one([
     for u in data.anyscale_iam_organization_users.person.users :
-    u if lower(u.email) == lower("person@example.com")
+    u if lower(u.email) == lower(local.person_email)
   ])
+}
+
+data "anyscale_iam_organization_users" "person" {
+  email = local.person_email
 }
 
 output "organization" {
@@ -67,7 +70,12 @@ output "project_grants" {
   description = "Direct grants on the project this token can read"
 }
 
+output "person_is_member" {
+  value       = local.person != null
+  description = "True if the email belongs to a member; use this to decide about inviting"
+}
+
 output "person_user_id" {
   value       = try(local.person.user_id, null)
-  description = "The user ID of the email, or null if it is not a member"
+  description = "The user ID of the email, or null if the member has none"
 }
