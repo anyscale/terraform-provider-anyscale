@@ -15,13 +15,10 @@ permissions:
   contents: read
   pull-requests: read
 
-# Serialize runs per PR but never cancel an in-flight one: cancelling leaves a
-# cancelled check on the commit, which a re-run cannot clear and which reads
-# as a failed gate. Each run reads the PR's current labels from the API, so a
-# queued run that starts after a label toggle sees the new state.
-concurrency:
-  group: schema-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+# No concurrency block: GitHub keeps one running and one pending run per
+# group, and a newer run cancels the pending one whatever cancel-in-progress
+# says, leaving a cancelled check on the commit. Each run reads the PR's live
+# labels, so runs can safely overlap.
 
 jobs:
   schema-gate:
@@ -42,6 +39,31 @@ jobs:
         with:
           cache: false
 
+      - name: Read PR labels
+        # The labels are read from the API at run time, not from the event
+        # payload: an `opened` run that starts after the label was applied has
+        # the old payload, a re-run replays its original payload too, and a
+        # replayed event cannot see a later label change. The token stays in
+        # this step only, which runs no PR code; the Schema gate step builds
+        # and runs the PR's provider, so it must never see GH_TOKEN. Labels
+        # pass to that step as one compact JSON line. If the API call fails
+        # the job fails closed.
+        id: labels
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.labels | map(.name)'); then
+            echo "::error::schema-gate: could not read the PR's labels from the API; failing closed."
+            exit 1
+          fi
+          if ! labels_json=$(jq -c '.' <<<"$labels_json"); then
+            echo "::error::schema-gate: could not parse the PR's labels; failing closed."
+            exit 1
+          fi
+          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
+
       - name: Schema gate
         # PR-controlled values reach the script only through env, never
         # interpolated into the script body.
@@ -49,8 +71,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_LABELS_JSON: ${{ steps.labels.outputs.labels }}
         # The gate script runs from the merge-base for the same reason the classifier does: a
         # PR must not edit the logic that judges it. Only the PR that adds the gate falls back
         # to its own copy.
@@ -64,16 +85,4 @@ jobs:
             echo "::notice::schema-gate: .github/scripts/schema-gate.sh does not exist at the merge-base ${merge_base}; running the PR head's copy. This only happens for the PR that adds the gate."
             cp .github/scripts/schema-gate.sh "$script"
           fi
-          # Read the PR's current labels from the API at run time, not from the
-          # event payload: a label applied after the event fired must still be
-          # seen. Fail closed if the API call or its output cannot be read.
-          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.labels | map(.name)'); then
-            echo "::error::schema-gate: could not read the PR's labels from the API; failing closed."
-            exit 2
-          fi
-          if ! PR_LABELS_JSON=$(jq -c '.' <<<"$labels_json"); then
-            echo "::error::schema-gate: could not parse the PR's labels; failing closed."
-            exit 2
-          fi
-          export PR_LABELS_JSON
           bash "$script" gate "$BASE_SHA" "$HEAD_SHA"

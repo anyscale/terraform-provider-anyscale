@@ -13,13 +13,10 @@ permissions:
   contents: read
   pull-requests: read
 
-# Serialize runs per PR but never cancel an in-flight one: cancelling leaves a
-# cancelled check on the commit, which a re-run cannot clear and which reads
-# as a failed gate. Each run reads the PR's current labels from the API, so a
-# queued run that starts after a label toggle sees the new state.
-concurrency:
-  group: changelog-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+# No concurrency block: GitHub keeps one running and one pending run per
+# group, and a newer run cancels the pending one whatever cancel-in-progress
+# says, leaving a cancelled check on the commit. This gate is short and every
+# run reads the PR's live labels, so runs can safely overlap.
 
 jobs:
   changelog-gate:
@@ -52,6 +49,29 @@ jobs:
         with:
           go-version-file: "go.mod"
 
+      - name: Read PR labels
+        # The labels are read from the API at run time, not from the event
+        # payload: an `opened` run that starts after the label was applied has
+        # the old payload, a re-run replays its original payload too, and a
+        # replayed event cannot see a later label change. The token stays in
+        # this step only; the step runs no PR code and passes the labels on as
+        # one compact JSON line. If the API call fails the job fails closed.
+        id: labels
+        env:
+          PR_NUM: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUM}" --jq '.labels | map(.name)'); then
+            echo "::error::changelog-gate: could not read the PR's labels from the API; failing closed."
+            exit 1
+          fi
+          if ! labels_json=$(jq -c '.' <<<"$labels_json"); then
+            echo "::error::changelog-gate: could not parse the PR's labels; failing closed."
+            exit 1
+          fi
+          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
+
       - name: Changelog fragment presence check
         # PR_NUM/HEAD_REF come in via env rather than being interpolated
         # straight into the script body: head.ref is attacker-controlled (a PR
@@ -59,22 +79,12 @@ jobs:
         # script is a script-injection vector. Passing it through the runner
         # environment keeps it as inert data. (See actionlint's [expression]
         # check and GitHub's script-injection hardening guidance.)
-        #
-        # The labels are read from the API at run time, not from the event
-        # payload: an `opened` run that starts after the label was applied has
-        # the old payload, and a re-run replays its original payload too. If
-        # the API call fails the step fails closed rather than guessing.
         env:
           PR_NUM: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_LABELS_JSON: ${{ steps.labels.outputs.labels }}
         run: |
           FRAGMENT=".changelog/${PR_NUM}.txt"
-          if ! PR_LABELS_JSON=$(gh api "repos/${REPO}/pulls/${PR_NUM}" --jq '.labels | map(.name)'); then
-            echo "::error::changelog-gate: could not read the PR's labels from the API; failing closed."
-            exit 1
-          fi
           if ! HAS_SKIP_LABEL=$(jq -r 'any(. == "skip-changelog")' <<<"$PR_LABELS_JSON"); then
             echo "::error::changelog-gate: could not parse the PR's labels; failing closed."
             exit 1
