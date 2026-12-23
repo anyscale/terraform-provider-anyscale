@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.3] - 2026-12-23
+
+### Fixed
+
+- provider: Five example links in the Cloud Resources and Container Images guides led to a not-found page on the Terraform Registry; they now open the examples on GitHub. This release changes documentation only, with no change to how the provider behaves.
+
 ## [0.50.2] - 2026-12-23
 
 ### Changed
@@ -1724,7 +1730,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.2...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.3...HEAD
+[0.50.3]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.3
 [0.50.2]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.2
 [0.50.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.1
 [0.50.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.0
