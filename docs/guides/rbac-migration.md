@@ -52,7 +52,9 @@ chosen beforehand; afterwards an admin can add them in **Pending invites**.
    window.
 2. **Choose the migration option.** For a Terraform-managed organization choose **Keep current
    structure**; the public page says the same for script-managed organizations. The wizard also
-   offers **Auto-convert to new groups** and **Build from scratch**.
+   offers **Auto-convert to new groups** and **Build from scratch**. A directory-synced
+   organization sees two options instead: **Keep current access**, where people keep their own
+   grants as direct roles, and **Start from scratch**, which removes them.
 3. **Write the new configuration on a branch.** Do not apply it: role-binding writes are refused
    until you convert. Use the recommended roles for new grants
    ([Choose a role](./rbac.md#choose-a-role)). Conversion carries over bindings with their old
@@ -60,27 +62,30 @@ chosen beforehand; afterwards an admin can add them in **Pending invites**.
    from that old role name; a `Reader` lookup would not match it.
 
    **Plan for generated groups, not one grant per old member.** Under Keep current structure,
-   each role on each cloud and project becomes its own group, even with one holder. One old
-   member becomes a **membership** of that group, whose single grant is shared: importing it
-   manages the role for everyone in it, and removing it takes it from all of them, so do not
-   draft one grant per old member. Manage membership by importing the complete roster into
+   each role on each cloud and project becomes its own group, even with one holder. This covers
+   roles people hold individually; your existing groups keep their own grants. One old member
+   becomes a **membership** of that group, whose single grant is shared: importing it manages
+   the role for everyone in it, and removing it takes it from all of them, so do not draft one
+   grant per old member. Manage membership by importing the complete roster into
    `anyscale_iam_user_group_members` ([Adopting access that already
    exists](./rbac.md#adopting-access-that-already-exists)), or leave it to its current owner.
    Generated groups exist only after converting, so their IDs cannot be prefilled. Under
    Auto-convert, people who share access are grouped and only access one person alone holds
-   stays direct; directory-synced organizations keep direct grants; Build from scratch leaves
-   gaps missing.
+   stays direct. Build from scratch carries over no individual roles. In a directory-synced
+   organization, Keep current access creates no such groups: individual grants stay direct.
 
 #### On the day, before converting
 
 4. **Pause all applies and access scripts, and hold routine invitations.** Check pending
    invitations in **Users & IAM > Users > Pending invites**; that tab needs permission to manage
-   access, is disabled with single sign-on, and is unavailable inside a preview. You cannot remove
-   people inside a preview; exit it first. If someone must leave, follow
-   [Removing a person](./rbac.md#removing-a-person), and delete them from the current
-   configuration as well as the branch, or step 5 never reaches "No changes"; then reopen the
-   preview and recheck Access status and the review dialog, or repeat the after-conversion
-   comparison.
+   access, is disabled when single sign-on is required, and is unavailable inside a preview. You
+   cannot remove people inside a preview; exit it first. If someone must leave, follow steps 2 and
+   3 of [Removing a person](./rbac.md#removing-a-person) in both the current configuration and the
+   branch, or step 5 never reaches "No changes". **Do not resume applies as its last step says;
+   they stay paused until step 15 here.** Before converting, one reviewed apply is fine. While
+   conversion runs, remove the person in the console only, and update the configuration
+   afterwards. Then reopen the preview and recheck Access status and the review dialog, or, after
+   converting, repeat the comparison in step 13.
 5. **Plan the current configuration.** Continue only from "No changes".
 6. **Save the "before" record**, by principal, group, scope, role, deny and owner: the console,
    `anyscale_cloud_access` state (including both `ungranted_members` and `unmanaged_grants`,
@@ -149,7 +154,8 @@ chosen beforehand; afterwards an admin can add them in **Pending invites**.
     `Cloud read-only`) takes write away, and the wizard asks you to acknowledge this. People who
     only read a project still need `Viewer` on its cloud; new service accounts start with only
     what the All Service Accounts group holds.
-15. **Delete the `removed` blocks**, plan for "No changes", and resume applies and invitations.
+15. **Delete the `removed` blocks**, plan for "No changes", switch scripts to their updated
+    versions, and resume applies and invitations.
 
 **If it stops partway:** steps 11 to 13 can be repeated. Keep completed imports; never destroy
 them to start over, because destroying a grant revokes it. Plan again and continue.
@@ -245,7 +251,6 @@ The resources and attributes that manage or report access through collaborator a
 are deprecated. They keep working in an unconverted organization, a converted organization refuses
 or ignores them, and they will be removed in a future release once every organization can convert.
 None is available on an Azure control plane (see [Organization access mode](#organization-access-mode)).
-
 
 | Deprecated | In a converted organization | Use instead |
 |---|---|---|

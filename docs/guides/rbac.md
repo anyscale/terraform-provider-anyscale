@@ -802,13 +802,17 @@ someone who has left.**
 2. Remove them in **Users & IAM > Users**, or in the identity provider for a directory-synced
    organization, and confirm they are gone from the Users page. If they never accepted, cancel
    their invitation under **Pending invites**.
-3. In one change, delete every declaration naming them (keep your own list): every `members`
-   list, every grant or binding on their `user_id`, every email lookup,
-   `anyscale_cloud_access`, `anyscale_organization_user_role`, and their
-   `anyscale_iam_organization_user` or `anyscale_iam_organization_invitation` block. In an
-   `anyscale_iam_role_binding` policy, delete an emptied `user_ids`, and the whole role entry if
-   nobody is left in it; the provider refuses both when empty.
-4. Plan. Nothing may create, invite or re-add them. Apply and resume.
+3. In one change, remove them from your configuration.
+   - **Shared resources: remove only their entry** and keep the block and everyone else in it:
+     their email in a `members` list, their entry in `anyscale_cloud_access`, their `user_id`
+     in an `anyscale_iam_role_binding` policy. If that leaves a `user_ids` empty, delete the
+     attribute, and the whole role entry if nobody is left in it; the provider refuses both
+     when empty.
+   - **Resources only about them: delete** the block or its `for_each` key: a grant on their
+     `user_id`, `anyscale_organization_user_role`, `anyscale_iam_organization_user`,
+     `anyscale_iam_organization_invitation`, and email lookups.
+4. Plan. Nothing may create, invite or re-add them, and nothing may remove access from anyone
+   else (see the note on skipped revokes above). Then apply and resume.
 
 Do not clean up declarations first: destroying an `anyscale_organization_user_role` with
 `deny_roles` or removing a deny-bearing membership can lift a restriction while they still have access.
