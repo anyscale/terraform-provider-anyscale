@@ -772,7 +772,9 @@ still named in your configuration breaks the next apply:
 | `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`, and every revoke on that cloud is skipped |
 | `anyscale_iam_organization_user` that Terraform adopted as an existing member | 1 to add, with no warning that they left | **Sends a new invitation** |
 
-Deleting their entry fixes each case with no extra write. For email lookups while someone may
+Deleting their entry fixes each case with no extra write, except for `anyscale_cloud_access`: the
+revokes it had been skipping on that cloud run on that next apply. Expect them, because plan
+output does not list members you did not declare. For email lookups while someone may
 have left, use the plural `anyscale_iam_organization_users` data source: it returns an empty list
 instead of failing the plan. If they rejoin they get a new `user_id`; a literal old ID never
 works again, but an email in `members` or a grant fed by an email lookup gives the access back on
@@ -802,8 +804,9 @@ person, do step 4 before step 3.
 
 **Urgent departure:**
 
-1. Remove them in the console or identity provider first. This ends their membership, group
-   memberships, grants, sessions and tokens together.
+1. Remove them in the console first. This ends their membership, group memberships, grants,
+   sessions and tokens together. In a directory-synced organization, remove them in the identity
+   provider, then check that they are gone from the Users page in **Users & IAM**.
 2. Stop all applies at once. Do not apply until step 3 is merged.
 3. Delete every declaration listed above, then plan. Expect no changes that name them.
 

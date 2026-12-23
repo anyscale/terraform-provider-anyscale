@@ -65,9 +65,9 @@ conversion. Afterwards an admin can add them in **Pending invites** before they 
 4. **Pause all applies and access scripts, and hold routine invitations.** Verify pending
    invitations in **Users & IAM > Users > Pending invites**; that tab needs permission to manage
    access, is disabled when single sign-on is required, and is unavailable inside a migration
-   preview. If anyone leaves or joins during this window, record it immediately in your
-   membership authority and the branch, then redo the preview or the after-conversion comparison
-   for those identities before resuming.
+   preview. If someone must leave, remove them in the console and delete them from the branch;
+   then open a fresh preview, or repeat the after-conversion comparison if you have already
+   converted.
 5. **Plan the current configuration.** Continue only from "No changes".
 6. **Save the "before" record**, by principal, group, scope, role, deny and owner: the console,
    `anyscale_cloud_access` state (including both `ungranted_members` and `unmanaged_grants`,
@@ -132,8 +132,8 @@ conversion. Afterwards an admin can add them in **Pending invites** before they 
     `Cloud collaborator` to All Users after Keep or Auto-convert fails with "Role Grant Already
     Exists": import it.
 14. **Verify both what should work and what should not:** a sample member launching a job or
-    workspace, a service account, a restricted cloud, a sibling project they must not reach, a
-    project they must not reach, and an owner who was read-only. A deny wins over even an
+    workspace, a service account, a restricted cloud, a project they must not reach, and an owner
+    who was read-only. A deny wins over even an
     `Admin`: `Deny workload operation` (formerly `Cloud read-only`) takes write away, and the
     wizard asks you to acknowledge this. People who only read a project still need `Viewer` on
     its cloud. New service accounts start with only what the All Service Accounts group holds.
@@ -259,7 +259,7 @@ These diagnostics are for the deprecated collaborator-model resources. For the r
 
 | Message | Why | Do this |
 |---|---|---|
-| "Organization Uses Role Bindings" | The organization is converted; this collaborator-model resource cannot write there. | Stop managing that access with this resource and use `anyscale_iam_role_grant` on a user group or user. Destroying `anyscale_organization_user_role` only warns. |
+| "Organization Uses Role Bindings" | The organization is converted; this collaborator-model resource cannot write there. | Stop managing that access with this resource and use `anyscale_iam_role_grant` on a user group or user. Destroying `anyscale_organization_user_role` only warns. If it comes from `anyscale_cloud_access`, a plain destroy fails too: replace the resource with a `removed` block (`destroy = false`), as in [step 7 of the conversion checklist](#on-the-day-before-converting). |
 | "Organization Is Converting to Role Bindings" | The conversion is running, or did not finish, so writes through the deprecated resources are refused. | Do not retry. Wait until the conversion finishes; if the console says it did not finish, apply a preview again. A failed conversion does not reopen collaborator writes: both kinds stay refused until an applied preview completes. Then discard the old plan, retire the old resources, and continue with the steps after conversion. Access the interrupted apply had not yet written was not carried over: check it in the comparison. |
 
 ## The `anyscale_organization_user_role` resource: authority and destroy
