@@ -38,7 +38,7 @@ output "current_user_cloud_ids" {
 - `id` (String) The unique identifier of the user.
 - `name` (String) The name of the user.
 - `organization_ids` (List of String) List of organization IDs the user belongs to. Always exactly one element. Anyscale has deprecated this field; use `organizations[].id` in new configurations.
-- `organization_permission_level` (String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). The current user's permission level within their organization (`owner` or `collaborator`).
+- `organization_permission_level` (String, Deprecated) See [Deprecated access resources and attributes](../guides/rbac-migration.md#deprecated-access-resources-and-attributes). The current user's permission level within their organization (`owner` or `collaborator`).
 - `organizations` (Attributes List) List of organizations the user belongs to, with detailed information. In practice this always contains exactly one entry - an Anyscale API token is scoped to a single organization. See `anyscale_organization` for the direct way to reach it without indexing into this list. (see [below for nested schema](#nestedatt--organizations))
 - `username` (String) The username of the user.
 

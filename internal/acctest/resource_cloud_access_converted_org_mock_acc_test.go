@@ -42,14 +42,14 @@ var (
 		regexp.MustCompile(`anyscale_iam_role_grant`),
 		regexp.MustCompile(`user_group_id`),
 		regexp.MustCompile(`\buser_id\b`),
-		regexp.MustCompile(`rbac\.md#organization-access-mode`),
+		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
 	// A refused read's detail must say the resource's exit, not the
 	// replacement surface's full mapping.
 	cloudAccessConvertedReadDetailWants = []*regexp.Regexp{
 		regexp.MustCompile(`terraform\s+state\s+rm`),
 		regexp.MustCompile(`anyscale_iam_role_grant`),
-		regexp.MustCompile(`rbac\.md#organization-access-mode`),
+		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
 	cloudAccessConvertingSummary = regexp.MustCompile(`Organization Is Converting to Role Bindings`)
 	// The converting detail's guidance is to retry, never to migrate yet.
@@ -57,7 +57,7 @@ var (
 	cloudAccessConvertingDetailWants = []*regexp.Regexp{
 		regexp.MustCompile(`Retry\s+once\s+the\s+conversion\s+completes`),
 		regexp.MustCompile(`migration\s+wizard`),
-		regexp.MustCompile(`rbac\.md#organization-access-mode`),
+		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
 )
 

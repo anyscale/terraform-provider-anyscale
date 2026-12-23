@@ -28,7 +28,7 @@ var (
 		regexp.MustCompile(`anyscale_iam_role_grant`),
 		regexp.MustCompile(`user_group_id`),
 		regexp.MustCompile(`\buser_id\b`),
-		regexp.MustCompile(`rbac\.md#organization-access-mode`),
+		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
 )
 

@@ -2,15 +2,17 @@
 page_title: "RBAC: Roles Across Organizations, Clouds, and Projects"
 subcategory: "Concepts & Reference"
 description: |-
-  Managing access with this provider, for a first-time administrator and for reference: the role, principal, scope and binding model, where to start, common access patterns with runnable examples, a guide for organizations moving from the collaborator permission model, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, deprecated access resources and attributes, and which resource manages what.
+  Managing access with this provider, for a first-time administrator and for reference: the role, principal, scope and binding model, where to start, common access patterns with runnable examples, the first grant, baseline access for everyone who joins, team groups, project-scoped access, onboarding and offboarding, adopting existing access, organization access mode, user groups, role grants and role bindings, and which resource manages what.
 ---
 
 # RBAC: roles across organizations, clouds, and projects
 
 Anyscale access control spans three scopes: organization, cloud, and project. This guide starts
-with what to check and the model, then one complete first grant, common access patterns, and a
-guide for organizations moving off the collaborator permission model. The rest is reference: each
-resource, its constraints, and its error messages.
+with what to check and the model, then one complete first grant and common access patterns. The
+rest is reference: each resource, its constraints, and its error messages. For migrating an
+organization off the collaborator permission model, organization access mode in full, and the
+deprecated access resources, see the
+[migration and deprecated access guide](./rbac-migration.md).
 
 ## Where to start
 
@@ -22,7 +24,7 @@ resource, its constraints, and its error messages.
 - **Granting one person access?** Read [Before you start](#before-you-start), then
   [One person: grant a user, not a group](#one-person-grant-a-user-not-a-group).
 - **Moving from the collaborator permission model?** Read
-  [Migrating from the collaborator permission model](#migrating-from-the-collaborator-permission-model).
+  [Migrating from the collaborator permission model](./rbac-migration.md#migrating-from-the-collaborator-permission-model).
 - **Adopting existing access, removing a person, or stopping management while keeping access?**
   See [Adopting access that already exists](#adopting-access-that-already-exists),
   [Removing a person](#removing-a-person), and
@@ -88,7 +90,7 @@ the end is read-only: `terraform plan` makes no changes.
    Credentials come from `anyscale login` or `ANYSCALE_CLI_TOKEN`.
 7. **Not an Anyscale control plane in Azure.** On `console.azure.anyscale.com`, access is managed
    with Azure RBAC in the Azure portal, and the write resources here fail at plan with "RBAC Is
-   Managed in Azure" - see [Organization access mode](#organization-access-mode).
+   Managed in Azure" - see [Organization access mode](./rbac-migration.md#organization-access-mode).
 
 Change the names and email to your own and run this configuration in an empty directory. It reads
 only. It does not check whether the organization is converted; use the console menu above. In an
@@ -753,7 +755,7 @@ without access. Where role names are `for_each` keys, as in the operator grants 
 role and apply, then remove the old one and apply: swapping a key destroys one grant and creates
 another with no order between them. A person's organization-level base role is given
 directly only in an unconverted organization - see
-[Managing a team without groups](#managing-a-team-without-groups).
+[Managing a team without groups](./rbac-migration.md#managing-a-team-without-groups).
 
 **Verify.** A `terraform plan` shows a grant you declare that was revoked elsewhere as a create,
 and an authoritative `anyscale_iam_role_binding` shows an update that would revoke a grant someone
@@ -878,7 +880,7 @@ The common case is an organization just converted to role bindings: conversion c
 for the access people already had, so import those rather than re-creating them. Take the role ID
 from the `roles` map, or look up the `legacy` name the binding holds (for example `Project reader`,
 `legacy`, deprecated); a lookup of `Reader` would not match it. The full conversion sequence, and
-which bindings conversion creates, is in [Organization access mode](#organization-access-mode).
+which bindings conversion creates, is in [Organization access mode](./rbac-migration.md#organization-access-mode).
 
 The alternative is to take over **every** direct grant on one scope with
 [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), imported by
@@ -898,9 +900,7 @@ project, `cld_` cloud, `org_` organization, `rb_` role binding.
 | "Organization Not Converted to Role Bindings" | The organization still uses the collaborator permission model. | Convert it in **Users & IAM** - the move is one way; see [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access) and [Organization access mode](#organization-access-mode). In an unconverted organization, manage organization roles with `anyscale_organization_user_role` instead. |
 | "Not Allowed to Manage Access" | This identity does not manage IAM on the scope, holds a deny role that removes manage access, or names a group it cannot see. | Check which identity the token is with `data "anyscale_user" {}` and its `email` attribute. Apply as an organization owner or a holder of the `Admin` role there, or ask an admin. |
 | "Role Grant Already Exists" | The principal already holds that role on that scope; the message names the existing grant's import ID. | First check no other Terraform configuration manages it. Import it instead of creating it, or remove the duplicate declaration. See [Adopting access that already exists](#adopting-access-that-already-exists). |
-| "Organization Uses Role Bindings" | The organization is converted; this collaborator-model resource cannot write there. | Stop managing that access with this resource and use `anyscale_iam_role_grant` on a user group or user. Destroying `anyscale_organization_user_role` only warns. |
 | "RBAC Is Managed in Azure" | An Anyscale control plane in Azure manages access with Azure RBAC. | Manage access in the Azure portal. Creating, changing or importing the access resources fails at plan; destroying one or a no-change plan still works. |
-| "Organization Is Converting to Role Bindings" | The conversion is still running, so writes through the deprecated resources are refused. | Retry after the conversion finishes. |
 | "Role Grant Revoked Outside Terraform" (warning) | A grant you declare was revoked elsewhere; the plan shows it as a create. | Review and apply to recreate it, or remove the grant from configuration. |
 | "Role Not Found" | The role name is not an exact, case-sensitive match, or the role is archived. | Use the exact name from the [roles reference](https://docs.anyscale.com/iam/access-control/roles). Archived roles cannot be looked up or granted. |
 | "Role Is Archived" | The role cannot be newly assigned. | Pick another role. |
@@ -915,6 +915,8 @@ project, `cld_` cloud, `org_` organization, `rb_` role binding.
 | "Role Grant Not Readable", "Role Binding Not Readable" | This identity does not manage IAM on the cloud or project, which still exists (HTTP 403); state is kept. A missing or deleted scope ID returns HTTP 404 "not found" instead, and a grant on it is dropped from state with a warning. | Restore that access, or run the destroy as an identity that has it, or run `terraform state rm` for the grant (it forgets the grant in Terraform only; the live grant stays). The `anyscale_iam_role_binding` data source fails on a deleted scope as well. |
 | Binding disappears from state | It was revoked outside Terraform, or its group, cloud or project was deleted. | The next plan recreates it; for a deleted cloud or project, remove the grant from configuration instead. |
 
+For the diagnostics of the deprecated access resources, see [Deprecated access diagnostics](./rbac-migration.md#deprecated-access-diagnostics).
+
 ## Which resource manages what
 
 | Scope | Resource | Manages |
@@ -923,146 +925,18 @@ project, `cld_` cloud, `org_` organization, `rb_` role binding.
 | Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
 | User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
 | Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group, one user or one service account on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct grant on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
-| Cloud access (unconverted organizations) | [`anyscale_cloud_access`](../resources/cloud_access.md) | **Authoritative** for one cloud's whole member list: cloud roles, deny roles and project roles on the projects you name. Deprecated; see [Deprecated access resources and attributes](#deprecated-access-resources-and-attributes). |
+| Cloud access (unconverted organizations) | [`anyscale_cloud_access`](../resources/cloud_access.md) | **Authoritative** for one cloud's whole member list: cloud roles, deny roles and project roles on the projects you name. Deprecated; see [Deprecated access resources and attributes](./rbac-migration.md#deprecated-access-resources-and-attributes). |
 | Cloud IAM mapping | [`anyscale_cloud_iam_mapping`](../resources/cloud_iam_mapping.md) | **Authoritative** for one cloud deployment's IAM mapping: which cloud IAM identity a launching workload gets. Not a person's access to the cloud. |
-
-## Migrating from the collaborator permission model
-
-An organization that still uses the collaborator permission model stores access in collaborator
-and policy records. Converting moves access to role bindings: a role bound to a user, user group
-or service account at the organization, cloud or project scope. **The move is one way**: you
-cannot return an organization to the collaborator model. Prepare the configuration before you
-convert, because the two systems refuse each other's writes.
-
-The [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access) page
-describes the migration wizard. This section covers what changes for Terraform.
-
-### What changed
-
-| Collaborator model | Role bindings |
-|---|---|
-| Access is a collaborator record or a policy row at a scope | Access is a role binding: one role, one principal, one scope |
-| Roles are `owner`, `collaborator` and image-reader levels | Roles are the built-in roles in the [roles reference](https://docs.anyscale.com/iam/access-control/roles) |
-| Joining the organization grants the collaborator level | Joining grants only what the All Users group holds, plus any roles and groups chosen when invited; the All Users group replaces auto-add |
-| A read-only owner could still write on that cloud | A deny always wins, so the deny role `Deny workload operation` (formerly `Cloud read-only`) takes write away there, from admins too |
-| Organization owners administer access | A Super Admins group holds the organization's frozen Admin bindings |
-
-### What to do before and after converting
-
-1. **Inventory what writes access today.** Find scripts, CI jobs and service accounts that call
-   the collaborator or policy endpoints; the migration page lists the calls that stop working.
-2. **Write the replacement configuration, ready to apply after conversion** (role-binding writes
-   are accepted only after conversion): `anyscale_iam_role_grant` resources for the access
-   Terraform should keep, importing bindings conversion creates. Conversion carries over bindings
-   with their old roles - for example a `Project reader` binding stays `Project reader` - so build
-   its import ID from that role; use the recommended roles for new grants
-   ([Choose a role](#choose-a-role)). If your groups come from an identity provider (SCIM), talk
-   to your Anyscale team before scheduling: directory groups keep their names and membership, and
-   the cutover runs in a quiet window.
-3. **Convert in Users & IAM.** The wizard previews Keep current structure, Auto-convert to new
-   groups, or Build from scratch. Conversion writes bindings for the access it carries over; a
-   grant that already exists fails with "Role Grant Already Exists", so import it.
-4. **Expect the deny role `Deny workload operation` (formerly `Cloud read-only`) to take write
-   away.** A deny wins over even an `Admin`, and the wizard asks you to acknowledge this.
-5. **Grant roles to new service accounts.** One created after conversion starts with only what
-   the All Service Accounts group holds.
-6. **Verify on the Users page in Users & IAM**, then run a job or workspace as a sample member.
-   See [Choose a role](#choose-a-role). People who only read a project still need `Viewer` on its
-   cloud.
-
-After conversion, writes through the collaborator permission resources are refused. Remove
-`anyscale_organization_user_role` from configuration (destroying it only warns), and use
-`anyscale_iam_role_grant` or `anyscale_iam_role_binding` instead. See
-[Organization access mode](#organization-access-mode) for the exact errors and the import IDs.
 
 ## Organization access mode
 
-An Anyscale organization manages access in one of two modes, and the mode decides which resources can
-write. You cannot choose the mode from Terraform; an organization admin converts it in **Users & IAM**,
-and conversion is one-way.
-
-| | Unconverted organization | Converted organization |
-|---|---|---|
-| Access is held by | Collaborator and policy records | Role bindings |
-| Writes that work | [`anyscale_organization_user_role`](../resources/organization_user_role.md), `anyscale_cloud.auto_add_user` | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md) |
-| Writes the API refuses (HTTP 409) | `anyscale_iam_role_grant` | The resources in the Unconverted column |
-| Not affected by mode | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md), [`anyscale_iam_organization_user`](../resources/iam_organization_user.md), [`anyscale_project`](../resources/project.md), [`anyscale_cloud`](../resources/cloud.md) (except `auto_add_user`) | same |
-
-The provider does not detect the mode in advance; the API refuses the write and the provider reports it.
-Role bindings are also behind a feature flag (see [Role bindings (Beta)](#role-bindings-beta)). A
-new organization starts converted; an existing one stays unconverted until an admin converts it.
-
-**Azure control planes.** On an Anyscale control plane in Azure (`console.azure.anyscale.com`), access
-is managed with Azure role-based access control in the Azure portal, in either mode. When the
-provider's API URL is one of these hosts, creating, changing or importing `anyscale_iam_role_grant`,
-`anyscale_iam_role_binding`, `anyscale_iam_user_group`, `anyscale_iam_user_group_members` or
-`anyscale_organization_user_role`, reading the `anyscale_iam_role`, `anyscale_iam_role_binding`,
-`anyscale_iam_user_group` or `anyscale_iam_user_groups` data sources, and setting
-`anyscale_cloud.auto_add_user` fail at plan with "RBAC Is Managed in Azure". Destroying one, or a
-plan with no changes, still works. A custom or proxied URL in front of an Azure control plane is not
-detected.
-
-For the errors and what to do, see [Diagnostics](#diagnostics).
-
-Terraform **cannot detect** a conversion: after it, `anyscale_organization_user_role` reads with
-no base role and warns, keeping its last recorded value, and the next write fails.
-
-Role-binding writes are refused until the organization converts. After converting in **Users & IAM**
-and removing `anyscale_organization_user_role` from configuration (see
-[Migrating](#migrating-from-the-collaborator-permission-model)), declare an `anyscale_iam_role_grant`
-for each grant you want Terraform to manage and import the existing binding as in
-[Adopting access that already exists](#adopting-access-that-already-exists). An `import` block with
-`for_each` adopts many at once (Terraform 1.7 or later). Using the same `terraform` and `provider`
-blocks as [Before you start](#before-you-start), this fragment adopts a grant per key in
-`local.grants`:
-
-```hcl
-data "anyscale_project" "this" {
-  name       = "my-project"
-  cloud_name = "my-cloud"
-}
-
-data "anyscale_iam_user_group" "analysts" {
-  name = "analysts"
-}
-
-# Conversion keeps the role the binding had, so look up that legacy
-# role here: a Reader lookup would not match the converted grant.
-data "anyscale_iam_role" "project_reader" {
-  name = "Project reader"
-}
-
-locals {
-  grants = {
-    analysts = {
-      group = data.anyscale_iam_user_group.analysts.id
-      role  = data.anyscale_iam_role.project_reader.id
-    }
-  }
-}
-
-resource "anyscale_iam_role_grant" "project_reader" {
-  for_each      = local.grants
-  user_group_id = each.value.group
-  role_id       = each.value.role
-  project_id    = data.anyscale_project.this.id
-}
-
-import {
-  for_each = local.grants
-  to       = anyscale_iam_role_grant.project_reader[each.key]
-  id       = "project/${data.anyscale_project.this.id}/user_group/${each.value.group}/${each.value.role}"
-}
-```
-
-This works when the group, project and role already exist. If any of them is created in the same
-configuration, its ID is not known until apply and Terraform rejects the import block; create it
-first, then import.
-
-The binding ID (`rb_...`) also works as the import ID.
-
-Which bindings conversion creates depends on the option chosen in the migration wizard, so expect to
-find some grants missing and create those normally.
+An **unconverted** organization stores access in collaborator and policy records; a **converted**
+organization uses role bindings. New organizations start converted, and an admin converts an older
+one one way in **Users & IAM**. To check which mode you have, open **Users & IAM**: a converted
+organization lists Users, Groups, Service accounts, Resource access and Roles; an unconverted one
+lists Users and Manage access (an owner may also see Migration). Role grants and role bindings need
+a converted organization. For the mode table, Azure control planes and the conversion sequence, see
+[Organization access mode](./rbac-migration.md#organization-access-mode).
 
 ## Inviting people: limits, single sign-on, directory sync
 
@@ -1233,65 +1107,6 @@ Reading membership fetches the whole organization's group memberships once per
 See [`examples/resources/anyscale_iam_user_group_members`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/anyscale_iam_user_group_members)
 for a runnable configuration.
 
-### Managing a team without groups
-
-Groups are one way to model a team. When you only need each person's *organization role*, which
-groups do not manage, a `locals` map keyed by email can drive both the invitation loop and the role
-loop. `anyscale_organization_user_role` works in
-[unconverted organizations](#organization-access-mode) only:
-
-Using the same `terraform` and `provider` blocks as
-[Before you start](#before-you-start):
-
-```hcl
-locals {
-  ml_team = {
-    "dev1@example.com" = "collaborator"
-    "dev2@example.com" = "collaborator"
-    "lead@example.com" = "owner"
-  }
-}
-
-resource "anyscale_iam_organization_invitation" "team_members" {
-  for_each = local.ml_team
-  email    = each.key
-}
-
-resource "anyscale_organization_user_role" "team_member_roles" {
-  for_each  = local.ml_team
-  email     = each.key
-  base_role = each.value
-}
-```
-
-`anyscale_organization_user_role` requires an already-accepted member, so the role loop above
-cannot apply in the same run as the invitation loop for someone who has not yet accepted - apply
-it in a second run once invitations are accepted. For a workflow built on groups and role grants
-instead, see
-[`examples/resources/organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/organization_user_workflow).
-
-## Deprecated access resources and attributes
-
-The resources and attributes that manage or report access through collaborator and policy records
-are deprecated. They keep working in an unconverted organization, a converted organization refuses
-or ignores them, and they will be removed in a future release once every organization can convert.
-None is available on an Azure control plane (see [Organization access mode](#organization-access-mode)).
-
-| Deprecated | In a converted organization | Use instead |
-|---|---|---|
-| `anyscale_organization_user_role` | Writes fail with "Organization Uses Role Bindings" | `anyscale_iam_role_grant` |
-| `anyscale_cloud.auto_add_user` | Setting it fails | An `anyscale_iam_role_grant` of `Cloud collaborator` (`legacy`, deprecated) on the cloud for the All Users group - in a converted organization a joining member no longer gets this automatically. For new access, `Compute config deployer` lets everyone deploy the cloud's compute configs and view the cloud without creating projects or compute configs; running workloads also needs an operator role on the project and an image role on the organization |
-| `auto_add_user` on the `anyscale_cloud` and `anyscale_clouds` data sources | No longer applies | Same |
-| `collaborators` on the `anyscale_project` data source | Null | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `project_id`; reading needs IAM management on the project |
-| `permission_level`, `base_role` and `additional_roles` on the `anyscale_iam_organization_user(s)` data sources | `base_role` null, `permission_level` `collaborator`, `additional_roles` empty - for every member, describing nobody's access | [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data source with `organization_id`; reading needs IAM management on the organization |
-| `organization_permission_level` on the `anyscale_user` data source | A snapshot from before conversion | Same |
-
-Terraform warns when a configuration uses one: setting a deprecated resource or attribute, or
-referencing a deprecated read-only attribute, for example in an output. For a referenced read-only
-attribute, Terraform 1.15 prints the provider's message and Terraform 1.10 a generic "The attribute
-... is deprecated". To move a converted organization off them, follow the steps in
-[Organization access mode](#organization-access-mode).
-
 ## Role bindings (beta)
 
 ~> **Beta, behind a feature flag.** Role bindings are a Beta feature. Beta resources can change
@@ -1376,53 +1191,3 @@ or bind that identity directly.
 
 The API does not check that a role suits the scope: binding an organization-only role to a cloud is
 accepted and has no effect. Roles are referenced by ID, so renaming a role never replaces a binding.
-
-## The `anyscale_organization_user_role` resource: authority and destroy
-
-`anyscale_organization_user_role` manages one member's `base_role` and `deny_roles` and no other
-member's. `base_role` is required, with no default. A `terraform destroy` of this resource does not
-revert the role:
-
-- `base_role` is left exactly as it is, and the destroy warns, naming the member's email and the role.
-- A declared `deny_roles` is cleared to empty; `deny_roles` are restrictions, so this **increases**
-  that member's access. An undeclared `deny_roles` is left untouched.
-- Clearing a declared `deny_roles` uses the same gated endpoint an apply to it uses, so the destroy
-  can fail the same way the apply can.
-- In a converted organization nothing changes: a declared `deny_roles` cannot be cleared because the API
-  refuses the write, so destroy only warns and removes the resource from state. Reading the resource there
-  keeps the base role Terraform last recorded.
-- You cannot destroy your own role resource: self-modification is refused with an error.
-- Changing `email` - including fixing a typo - replaces the resource; the person at the old address
-  keeps the role Terraform last gave them, with no automatic cleanup.
-
-## `anyscale_cloud_access`: refusals and blind spots
-
-`anyscale_cloud_access` owns the whole member list of one cloud, so a clean plan cannot show everything:
-
-- Organization admins and your own identity are invisible to it.
-- Project roles are compared only for the projects you name.
-- A console change of a member's project role between `writer` and `owner` is not detected.
-- Manage a given cloud from one Terraform state.
-
-It also refuses some applies:
-
-- Create and update are refused while the cloud has `auto_add_user` enabled. Turning it off does not remove the collaborators it already added, so the first apply after that revokes everyone you do not declare.
-- Create and update are refused when a group policy binding exists and the apply would revoke someone; destroy still proceeds. The check is best-effort: when it is inconclusive the resource warns and proceeds.
-- A project role for a member with no cloud role is a plan-time error.
-- Organizations without the cloud roles API answer `501`. Reading and writing are gated by two separate feature flags with the same response, so ask Anyscale support to enable both.
-
-### `anyscale_cloud_access` refused writes
-
-`anyscale_cloud_access` reports a write Anyscale refuses instead of failing the apply. `ungranted_members`
-lists the members it could not grant the declared role, and `unmanaged_grants` lists the grants it could not
-revoke, each with a reason. Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means
-someone lacks access your configuration declares, and a non-empty `unmanaged_grants` means someone has access
-Terraform intends them not to have.
-
-While `ungranted_members` is non-empty, the apply skips every revoke, so `unmanaged_grants` can also list
-grants that were skipped rather than refused. State for an affected member shows the planned values, not the
-granted ones, until the next plan retries.
-
-In a converted organization the API refuses these writes outright; see [Diagnostics](#diagnostics), so the apply fails
-at the first refused write instead. At project scope only the projects your configuration names are covered, so
-an empty `unmanaged_grants` does not prove there is no access elsewhere.
