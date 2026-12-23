@@ -13,10 +13,9 @@ permissions:
   contents: read
   pull-requests: read
 
-# No concurrency block: GitHub keeps one running and one pending run per
-# group, and a newer run cancels the pending one whatever cancel-in-progress
-# says, leaving a cancelled check on the commit. This gate is short and every
-# run reads the PR's live labels, so runs can safely overlap.
+# No concurrency block: GitHub cancels a pending run in the group whatever
+# cancel-in-progress says, leaving a cancelled check on the commit. Each run
+# reads the PR's live labels, so runs can safely overlap.
 
 jobs:
   changelog-gate:
@@ -24,37 +23,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Read PR labels
-        # First step, before checkout and toolchain setup: the token is used
-        # before any repository code has run on the runner. The labels are
-        # read from the API at run time, not from the event payload: an
-        # `opened` run that starts after the label was applied has the old
-        # payload, a re-run replays its original payload too, and a replayed
-        # event cannot see a later label change. The token stays in this step
-        # only and passes the labels on as one compact JSON line. The response
-        # must be exactly one object whose labels array holds objects with a
-        # non-empty string name; anything else fails the job closed.
+        # First step and the only one holding GH_TOKEN, because later steps
+        # run PR code. Labels are read from the API because a re-run replays
+        # the old event payload.
         id: labels
         env:
           PR_NUM: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -o pipefail
-          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUM}" |
-            jq -sce '
-              if length == 1
-                 and (.[0] | type == "object")
-                 and ((.[0].labels? | type) == "array")
-                 and all(.[0].labels[];
-                   (type == "object") and ((.name? | type) == "string") and ((.name? | length) > 0))
-              then [.[0].labels[].name]
-              else error("unexpected pull request labels payload")
-              end
-            '); then
-            echo "::error::changelog-gate: could not read or validate the PR's labels from the API; failing closed."
-            exit 1
-          fi
-          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
+          labels=$(gh api "repos/$REPO/pulls/$PR_NUM" --jq '[.labels[].name]')
+          echo "labels=$labels" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
