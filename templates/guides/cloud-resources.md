@@ -26,9 +26,9 @@ See the [Anyscale Kubernetes documentation](https://docs.anyscale.com/clouds/kub
 
 How far each platform has been tested:
 
-- **EKS:** cloud creation, and the full Envoy Gateway plus Anyscale Operator install in the [`aws-eks-basic`](../../examples/aws-eks-basic) example, have been run end to end against a real cluster, including a clean second plan and a clean destroy.
-- **GKE:** cloud creation is confirmed against the real API. The Operator install in [`gcp-gke-basic`](../../examples/gcp-gke-basic) has not had the same end-to-end validation, so treat it as still being verified.
-- **AKS:** tested only against mocks, with no real-subscription coverage. Try [`azure-aks-basic`](../../examples/azure-aks-basic) in your own subscription before relying on it.
+- **EKS:** cloud creation, and the full Envoy Gateway plus Anyscale Operator install in the [`aws-eks-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/aws-eks-basic) example, have been run end to end against a real cluster, including a clean second plan and a clean destroy.
+- **GKE:** cloud creation is confirmed against the real API. The Operator install in [`gcp-gke-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/gcp-gke-basic) has not had the same end-to-end validation, so treat it as still being verified.
+- **AKS:** tested only against mocks, with no real-subscription coverage. Try [`azure-aks-basic`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/azure-aks-basic) in your own subscription before relying on it.
 
 In the multi-resource pattern, the parent `anyscale_cloud` records whether the cloud is Kubernetes when it is created and never changes it. A parent whose primary resource will be `K8S` needs `compute_stack = "K8S"` from the start; without it the cloud stays non-Kubernetes, which breaks Kubernetes-specific handling such as its services' DNS names. The provider refuses to add a `K8S` resource to such a parent at apply time, so the resource is never created; the plan shows no error. This check applies only while the parent has no resources other than machine pools. If one apply creates both a `VM` and a `K8S` resource, the `K8S` one can be refused because the `VM` one does not exist yet; apply again.
 
@@ -58,7 +58,7 @@ The `anyscale_cloud` data source and the `cloud_name` filter on the compute conf
 
 ## Multiple resource deployments on one cloud
 
-A cloud can have several `anyscale_cloud_resource`s, for example a second AWS region or a second compute stack. The [`kitchen-sink`](../../examples/kitchen-sink) example attaches both a VM and a K8S resource to one cloud.
+A cloud can have several `anyscale_cloud_resource`s, for example a second AWS region or a second compute stack. The [`kitchen-sink`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/kitchen-sink) example attaches both a VM and a K8S resource to one cloud.
 
 - **Only registered (bring-your-own-cloud) clouds accept additional resources.** A cloud that Anyscale manages end to end rejects a second `anyscale_cloud_resource` at apply time with a `400`.
 - **`name` is required and unique per cloud, not globally.** There is no default, so a missing `name` fails at plan time.
