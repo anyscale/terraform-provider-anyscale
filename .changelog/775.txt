@@ -1,0 +1,4 @@
+```
+release-note:added
+data-source/anyscale_organization: Add `uses_role_bindings`, which reports whether the organization has converted to role bindings, or null when that cannot be read.
+```
