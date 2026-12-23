@@ -13,7 +13,7 @@
 > configuration, or a replaced resource - so pin a version and read the
 > [changelog](CHANGELOG.md) before you upgrade.
 >
-> Some Anyscale API areas are not covered yet; [Current Beta Capabilities](#current-beta-capabilities)
+> Some Anyscale API areas are not covered yet; [What's supported](#whats-supported)
 > lists what is. To report a problem, see [Feedback](#feedback).
 
 A Terraform provider for managing Anyscale resources using the Anyscale API v2.
@@ -39,57 +39,27 @@ provider "anyscale" {
 }
 ```
 
-## Current beta capabilities
+## What's supported
 
-- Currently supported resources:
-  - Anyscale Clouds with the all-in-one deployment pattern (embedded resource configuration)
-  - Cloud resource deployments with the multi-resource cloud pattern
-  - Compute configurations
-  - Container images (build from a Containerfile, or register existing images from a registry)
-  - Services (deploy Ray Serve applications and roll out new versions)
-  - Runtime environment packages (package a local directory for a service's working_dir)
-  - Projects
-  - Organization default cloud (sets which cloud is the organization default)
-  - System Cluster (enables and starts a cloud's System Cluster)
-  - Cloud access (authoritative cloud membership, deny roles, and project roles)
-  - Cloud IAM mapping (dataplane IAM mapping rules for a cloud deployment)
-  - Organization invitations
-  - Organization users (invites new people or adopts existing members; membership only)
-  - Organization user roles (grants an organization-level role, with optional container-image deny roles)
-  - User groups and their membership (Beta)
-  - Role bindings (grant a role to a group or user on an organization, cloud or project; Beta)
-  - Anyscale Scheduler configuration (resource flavors, resource queues, scheduling rules, and the
-    policy for retiring and replacing managed machines)
-- Currently supported data sources:
-  - Clouds (single lookup and list/filter)
-  - Projects (single lookup and list/filter)
-  - Compute configurations
-  - Container images (single lookup and list/filter)
-  - Services (single lookup and list/filter)
-  - The current authenticated user and their connected organization
-  - Organization users (single lookup and list/filter)
-  - User groups (single lookup and list/filter; Beta)
-  - Roles (built-in and organization roles, for use with role bindings; Beta)
-  - System Cluster status
-  - Cloud IAM mapping
-  - Anyscale Scheduler configuration
-- Currently supported ephemeral resources:
-  - Service credentials (live service authentication token, never written to Terraform state)
-- **Automatic Detection**: Cloud provider is detected from configuration blocks; region is inferred only from AWS `subnet_ids_to_az`
-- **Flexible Authentication**: Environment variable, credentials file, or provider configuration
+Every name below starts with `anyscale_`. For arguments and examples, see the
+[provider documentation](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs).
 
-## Current limitations
+| Area | Resources | Data sources |
+|---|---|---|
+| Clouds | `cloud`, `cloud_resource`, `cloud_iam_mapping`, `organization_default_cloud`, `system_cluster` | `cloud`, `clouds`, `cloud_iam_mapping`, `system_cluster` |
+| Compute | `compute_config`, `scheduler_config`, `warm_pool` (Beta) | `compute_config`, `scheduler_config` |
+| Images and environments | `container_image_build`, `container_image_registry`, `runtime_env_package` | `container_image`, `container_images` |
+| Projects | `project` | `project`, `projects` |
+| Services | `service` | `service`, `services` |
+| Organization and users | `iam_organization_invitation`, `iam_organization_user` | `organization`, `user`, `iam_organization_user`, `iam_organization_users` |
+| Access control | `iam_user_group` (Beta), `iam_user_group_members` (Beta), `iam_role_binding` (Beta), `iam_role_grant` (Beta), `cloud_access` (deprecated\*), `organization_user_role` (deprecated\*) | `iam_user_group` (Beta), `iam_user_groups` (Beta), `iam_role` (Beta), `iam_role_binding` (Beta) |
 
-This provider is under active development. Not all Anyscale APIs and
-resources are currently supported.
+There is also one ephemeral resource, `service_credentials`, which reads a service's authentication
+token without writing it to Terraform state.
 
-Current limitations include:
-
-- Incomplete API coverage
-- Resource schemas may change
-- Import support may be incomplete
-- Documentation is still being expanded
-- Breaking changes may occur between releases
+\* Deprecated only for organizations converted to role bindings; use `iam_role_grant` there. Other
+organizations keep using these resources. See
+[RBAC: Migration and Deprecated Access](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac-migration).
 
 ## Authentication
 
