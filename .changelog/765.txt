@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: The RBAC guide is split into a main guide and a new RBAC migration guide, with corrected guidance on removing people, prerequisites, the conversion cutover and the deprecated access resources; resource page links and the converted-organization error message now point to the new guide.
+```

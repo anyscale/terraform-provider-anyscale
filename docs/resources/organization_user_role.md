@@ -3,29 +3,29 @@
 page_title: "anyscale_organization_user_role Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  ~> Deprecated for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See Deprecated access resources and attributes ../guides/rbac.md#deprecated-access-resources-and-attributes.
-  Authoritative for one member's organization role. Apply sets base_role back if it changes outside Terraform, and deny_roles too when you declare it, for a member who is already in the organization; anyscale_iam_organization_user invites and adopts members. A converted organization ../guides/rbac.md#organization-access-mode refuses these writes, and reports no base role at all: a read there keeps the base_role and deny_roles Terraform last recorded and warns, so plan shows no change and the next apply is what fails. See Which resource manages what ../guides/rbac.md#which-resource-manages-what.
+  ~> Deprecated for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See Deprecated access resources and attributes ../guides/rbac-migration.md#deprecated-access-resources-and-attributes.
+  Authoritative for one member's organization role. Apply sets base_role back if it changes outside Terraform, and deny_roles too when you declare it, for a member who is already in the organization; anyscale_iam_organization_user invites and adopts members. A converted organization ../guides/rbac-migration.md#organization-access-mode refuses these writes, and reports no base role at all: a read there keeps the base_role and deny_roles Terraform last recorded and warns, so plan shows no change and the next apply is what fails. See Which resource manages what ../guides/rbac.md#which-resource-manages-what.
   ~> Declare one per email: two for the same member fight over base_role.
-  Destroy does not revert base_role: the member keeps the role they have, and the destroy warns naming them. A declared deny_roles is cleared, which widens that member's access; a converted organization refuses that clear, so destroy only warns. See authority and destroy ../guides/rbac.md#the-anyscale_organization_user_role-resource-authority-and-destroy. Changing email, even to fix a typo, replaces the resource, so the person at the old address keeps the role Terraform gave them; review the plan.
+  Destroy does not revert base_role: the member keeps the role they have, and the destroy warns naming them. A declared deny_roles is cleared, which widens that member's access; a converted organization refuses that clear, so destroy only warns. See authority and destroy ../guides/rbac-migration.md#the-anyscale_organization_user_role-resource-authority-and-destroy. Changing email, even to fix a typo, replaces the resource, so the person at the old address keeps the role Terraform gave them; review the plan.
   Organization roles are not cloud roles, so this never conflicts with anyscale_cloud_access: collaborator means different things at each scope. deny_roles needs a feature that is not enabled in every organization, while base_role alone works everywhere.
 ---
 
 # anyscale_organization_user_role (Resource)
 
-~> **Deprecated** for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes).
+~> **Deprecated** for organizations converted to role bindings; use anyscale_iam_role_grant there. Unconverted organizations keep using this resource. Not available on Azure, where access is managed in the Azure portal. See [Deprecated access resources and attributes](../guides/rbac-migration.md#deprecated-access-resources-and-attributes).
 
-Authoritative for one member's organization role. Apply sets `base_role` back if it changes outside Terraform, and `deny_roles` too when you declare it, for a member who is **already** in the organization; `anyscale_iam_organization_user` invites and adopts members. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes, and reports no base role at all: a read there keeps the `base_role` and `deny_roles` Terraform last recorded and warns, so `plan` shows no change and the next apply is what fails. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).
+Authoritative for one member's organization role. Apply sets `base_role` back if it changes outside Terraform, and `deny_roles` too when you declare it, for a member who is **already** in the organization; `anyscale_iam_organization_user` invites and adopts members. A [converted organization](../guides/rbac-migration.md#organization-access-mode) refuses these writes, and reports no base role at all: a read there keeps the `base_role` and `deny_roles` Terraform last recorded and warns, so `plan` shows no change and the next apply is what fails. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).
 
 ~> Declare one per email: two for the same member fight over `base_role`.
 
-**Destroy does not revert `base_role`**: the member keeps the role they have, and the destroy warns naming them. A declared `deny_roles` is cleared, which widens that member's access; a converted organization refuses that clear, so destroy only warns. See [authority and destroy](../guides/rbac.md#the-anyscale_organization_user_role-resource-authority-and-destroy). Changing `email`, even to fix a typo, replaces the resource, so **the person at the old address keeps the role Terraform gave them**; review the plan.
+**Destroy does not revert `base_role`**: the member keeps the role they have, and the destroy warns naming them. A declared `deny_roles` is cleared, which widens that member's access; a converted organization refuses that clear, so destroy only warns. See [authority and destroy](../guides/rbac-migration.md#the-anyscale_organization_user_role-resource-authority-and-destroy). Changing `email`, even to fix a typo, replaces the resource, so **the person at the old address keeps the role Terraform gave them**; review the plan.
 
 Organization roles are not cloud roles, so this never conflicts with `anyscale_cloud_access`: `collaborator` means different things at each scope. `deny_roles` needs a feature that is not enabled in every organization, while `base_role` alone works everywhere.
 
 ## Example Usage
 
 ```terraform
-# Deprecated: see the RBAC guide,
+# Deprecated: see the RBAC migration guide,
 # "Deprecated access resources and attributes".
 # Manage an existing organization member's role. This resource does not
 # add or remove members -- the person must already be in the

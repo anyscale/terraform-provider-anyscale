@@ -141,7 +141,7 @@ func (r *IAMRoleGrantResource) Schema(ctx context.Context, req resource.SchemaRe
 		MarkdownDescription: roleBindingsBetaBanner +
 			"Non-authoritative. Grants one role to one user group or user on an organization, cloud or project, and leaves every other binding on that scope alone. " +
 			"A binding cannot be edited, so changing any argument replaces it. " +
-			"Requires an organization [converted to role bindings](../guides/rbac.md#organization-access-mode). " +
+			"Requires an organization [converted to role bindings](../guides/rbac-migration.md#organization-access-mode). " +
 			"See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
 			"~> Never combine it with `anyscale_iam_role_binding` or `anyscale role-binding policy apply` on the same scope: they revoke this resource's grants, and the next apply re-creates them ([details](../guides/rbac.md#managing-every-grant-on-a-scope-anyscale_iam_role_binding)). Different scopes are fine. A second grant of the same role to the same principal on the same scope fails with a `409`.",
 

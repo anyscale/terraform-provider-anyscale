@@ -1,5 +1,8 @@
 # Read-only checks for the role-grant prerequisites. terraform plan makes
-# no changes. Change the names and email below.
+# no changes. Change the names and email below. Expected: person_is_member
+# is false when nobody has that exact email; use person_is_member, not
+# person_user_id, to decide about inviting, because a member can lack a
+# user_id.
 
 data "anyscale_organization" "current" {}
 
@@ -12,14 +15,10 @@ data "anyscale_project" "this" {
   cloud_id = data.anyscale_cloud.this.id
 }
 
-# List 2: Are role bindings enabled? Only "Role bindings are not enabled"
-# proves the flag is off; any other error means the check did not run.
 data "anyscale_iam_role" "viewer" {
   name = "Viewer"
 }
 
-# List 3: Can this token manage access? Read each scope the first grant
-# writes to. Only "Role Binding Not Readable" (HTTP 403) proves it cannot.
 data "anyscale_iam_role_binding" "organization" {
   organization_id = data.anyscale_organization.current.id
 }
@@ -32,15 +31,23 @@ data "anyscale_iam_role_binding" "project" {
   project_id = data.anyscale_project.this.id
 }
 
-# List 5: Is this email already a member? Only a "not found" error means
-# not a member; do not re-invite after any other error.
-data "anyscale_iam_organization_user" "person" {
-  email = "person@example.com"
+locals {
+  person_email = "person@example.com"
+
+  # The email filter is a partial match, so keep only the exact address.
+  person = one([
+    for u in data.anyscale_iam_organization_users.person.users :
+    u if lower(u.email) == lower(local.person_email)
+  ])
+}
+
+data "anyscale_iam_organization_users" "person" {
+  email = local.person_email
 }
 
 output "organization" {
   value       = data.anyscale_organization.current.name
-  description = "Name of the organization the token points at (list 4)"
+  description = "Name of the organization the token points at"
 }
 
 output "role_id" {
@@ -63,7 +70,12 @@ output "project_grants" {
   description = "Direct grants on the project this token can read"
 }
 
+output "person_is_member" {
+  value       = local.person != null
+  description = "True if the email belongs to a member; use this to decide about inviting"
+}
+
 output "person_user_id" {
-  value       = data.anyscale_iam_organization_user.person.user_id
-  description = "The user ID of the email, if it is a member"
+  value       = try(local.person.user_id, null)
+  description = "The user ID of the email, or null if the member has none"
 }

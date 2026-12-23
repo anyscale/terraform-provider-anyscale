@@ -29,7 +29,7 @@ var (
 	convOrgConvertingHints = []*regexp.Regexp{
 		regexp.MustCompile(`Retry\s+once\s+the\s+conversion\s+completes`),
 		regexp.MustCompile(`migration\s+wizard`),
-		regexp.MustCompile(`rbac\.md#organization-access-mode`),
+		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
 )
 

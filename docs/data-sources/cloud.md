@@ -70,7 +70,7 @@ output "cloud_external_id" {
 ### Read-Only
 
 - `aggregated_logs_enabled` (Boolean) Whether aggregated log ingestion is enabled for this cloud. See [Naming differences](../guides/cloud-resources.md#naming-differences-between-resources-and-data-sources).
-- `auto_add_user` (Boolean, Deprecated) See [Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes). Whether users are automatically added to this cloud.
+- `auto_add_user` (Boolean, Deprecated) See [Deprecated access resources and attributes](../guides/rbac-migration.md#deprecated-access-resources-and-attributes). Whether users are automatically added to this cloud.
 - `availability_zones` (List of String) The availability zones considered for this cloud.
 - `cloud_provider` (String) The cloud provider (AWS, GCP, AZURE, or GENERIC).
 - `cloud_resource_id` (String) The unique cloud resource ID assigned by Anyscale for this cloud's default resource. This is what you pass to the Anyscale operator during installation for a K8S cloud. Null for an empty cloud (no resources attached yet) and for an Anyscale-hosted cloud.

@@ -36,7 +36,7 @@ const orgNotConvertedSubstring = "Switch this organization to role bindings"
 
 // orgAccessModeGuide names where the two modes are explained. Diagnostics are
 // read in a terminal, so it is spelled out rather than linked.
-const orgAccessModeGuide = "See \"Organization access mode\" in the provider's RBAC guide (guides/rbac.md#organization-access-mode)."
+const orgAccessModeGuide = "See \"Organization access mode\" in the provider's RBAC migration guide (guides/rbac-migration.md#organization-access-mode)."
 
 // isStatusWithSubstring reports whether err is an HTTP response with this
 // status whose API detail contains substring.

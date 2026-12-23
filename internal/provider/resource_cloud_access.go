@@ -194,10 +194,10 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 	resp.Schema = schema.Schema{
 		DeprecationMessage: legacyRBACResourceDeprecation,
 		MarkdownDescription: legacyRBACResourceCallout() + "\n\n" +
-			"Authoritative for a cloud's member list. Replaces the cloud's whole member list with `member`: cloud roles, deny roles, and each member's project roles on the projects your configuration names. `anyscale_iam_organization_user` handles organization membership. A [converted organization](../guides/rbac.md#organization-access-mode) refuses these writes. See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
+			"Authoritative for a cloud's member list. Replaces the cloud's whole member list with `member`: cloud roles, deny roles, and each member's project roles on the projects your configuration names. `anyscale_iam_organization_user` handles organization membership. A [converted organization](../guides/rbac-migration.md#organization-access-mode) refuses these writes. Retire it with a `removed` block (`destroy = false`) before converting; see [What to do before and after converting](../guides/rbac-migration.md#what-to-do-before-and-after-converting). See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
 			"!> **An apply revokes every member you do not declare**, including people granted access in the Anyscale console and including on the **first** apply; those members appear nowhere in plan output. Before the first apply on a cloud that already has members, import it and declare every current member.\n\n" +
 			"~> Declare one `anyscale_cloud_access` per cloud, from one Terraform state: a second one for the same cloud revokes the first one's members.\n\n" +
-			"A clean plan does not prove nobody has unintended access: organization admins, your own identity and projects you do not name are invisible to this resource, and a console change of a member between `writer` and `owner` is not detected. Put `lifecycle { prevent_destroy = true }` on production clouds. Create and update are refused while the cloud has `auto_add_user` enabled; turning it off keeps the collaborators it added, so the next apply **revokes everyone you do not declare**. Organizations without the cloud roles API get a `501`; ask Anyscale support to enable it. See [refusals and blind spots](../guides/rbac.md#anyscale_cloud_access-refusals-and-blind-spots).",
+			"A clean plan does not prove nobody has unintended access: organization admins, your own identity and projects you do not name are invisible to this resource, and a console change of a member between `writer` and `owner` is not detected. Put `lifecycle { prevent_destroy = true }` on production clouds. Create and update are refused while the cloud has `auto_add_user` enabled; turning it off keeps the collaborators it added, so the next apply **revokes everyone you do not declare**. Organizations without the cloud roles API get a `501`; ask Anyscale support to enable it. See [refusals and blind spots](../guides/rbac-migration.md#anyscale_cloud_access-refusals-and-blind-spots).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -265,7 +265,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// revoke failed, which genuinely changes between applies.
-				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac.md#anyscale_cloud_access-refused-writes).",
+				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{
@@ -306,7 +306,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// grant failed, which genuinely changes between applies.
-				MarkdownDescription: "Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [anyscale_cloud_access refused writes](../guides/rbac.md#anyscale_cloud_access-refused-writes).",
+				MarkdownDescription: "Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{

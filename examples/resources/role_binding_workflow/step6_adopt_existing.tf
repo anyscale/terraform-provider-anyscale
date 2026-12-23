@@ -11,9 +11,9 @@
 # the role the existing binding holds when you build the import ID.
 # The code below adopts a Reader grant; for a converted grant, look
 # up the role it holds instead. See the migration section of the
-# RBAC guide (docs/guides/rbac.md, "Migrating from the
-# collaborator permission model"). Uncomment, fill in the IDs, and
-# run terraform plan to see what would be imported.
+# RBAC migration guide (docs/guides/rbac-migration.md,
+# "Migrating from the collaborator permission model"). Uncomment, fill
+# in the IDs, and run terraform plan to see what would be imported.
 #
 # locals {
 #   existing = {

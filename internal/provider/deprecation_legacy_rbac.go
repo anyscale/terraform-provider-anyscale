@@ -6,9 +6,9 @@ import "strings"
 // organization converted to role bindings refuses to write and no longer reads. Each one
 // sets both channels: DeprecationMessage (the warning Terraform prints) and a callout in
 // MarkdownDescription, because the Registry docs do not render DeprecationMessage. The
-// shared explanation lives in the RBAC guide, linked from every callout.
+// shared explanation lives in the RBAC migration guide, linked from every callout.
 const (
-	legacyRBACGuideLink = "[Deprecated access resources and attributes](../guides/rbac.md#deprecated-access-resources-and-attributes)"
+	legacyRBACGuideLink = "[Deprecated access resources and attributes](../guides/rbac-migration.md#deprecated-access-resources-and-attributes)"
 
 	// legacyRBACAttributeNote starts the MarkdownDescription of a deprecated attribute. The
 	// docs already tag the attribute "Deprecated", so this only points at the explanation.
