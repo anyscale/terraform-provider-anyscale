@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.1] - 2026-12-23
+
+### Changed
+
+- provider: This release changes documentation and examples only, with no change to provider behavior.
+- provider: The RBAC guide now starts with prerequisite checks and a name-based model, and gives a complete first grant for an existing group on an existing project. It separates the optional baseline, and adds a role chooser, one-person and service-account examples, import by name, and a single diagnostics table.
+- provider: The invitation and organization user pages and the user group data sources now describe converted organizations and built-in groups accurately. The published RBAC examples now use the recommended roles.
+
 ## [0.50.0] - 2026-12-22
 
 ### Added
@@ -1703,7 +1711,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.1...HEAD
+[0.50.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.1
 [0.50.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.0
 [0.49.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.49.0
 [0.48.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.1
