@@ -9,14 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- provider: This release changes documentation, examples and the wording of two error messages, with no change to how resources behave.
+- provider: This release changes documentation, examples and the wording of some error messages, with no change to how resources behave.
 - provider: The organization_user_workflow, organization user and invitation examples now use groups and role grants instead of the old collaborator access model. The deprecated access outputs were removed from the data source examples and kitchen-sink.
 - provider: The VM cloud examples and Create a VM Cloud guides no longer set `auto_add_user`. A configuration that set `auto_add_user = true` and copies the new example will plan `true -> false`.
 - resource/anyscale_iam_user_group: The page now documents that destroying the group deletes every role grant it holds, on any scope, including grants made outside Terraform.
 - resource/anyscale_iam_user_group: The "Cannot Manage User Group" error now says that in a converted organization the token does not manage IAM on the group itself.
 - resource/anyscale_project: The page now documents that destroying the project deletes its direct role grants, and that changing `name` or `cloud_id` replaces the project and deletes them too.
 - provider: The RBAC guide is split into a main guide and a new guide, "RBAC: Migration and Deprecated Access", with corrected guidance on removing people, prerequisites, the conversion cutover and the deprecated access resources.
-- provider: Resource page links and the converted-organization error message now point to "RBAC: Migration and Deprecated Access".
+- provider: Resource page links, and the errors about converted, converting and unconverted organizations, now point to "RBAC: Migration and Deprecated Access".
 
 ## [0.50.1] - 2026-12-23
 
