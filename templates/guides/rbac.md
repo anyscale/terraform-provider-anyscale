@@ -799,9 +799,9 @@ someone who has left.**
 
 1. Pause applies. If they must be blocked now, do step 2 first, then pause, and do not apply
    until step 3 is merged.
-2. Remove them in **Users & IAM > Users**, or in the identity provider for a directory-synced
-   organization, and confirm they are gone from the Users page. If they never accepted, cancel
-   their invitation under **Pending invites**.
+2. Remove them in **Users & IAM > Users**, or in your identity provider if directory sync manages
+   that person (the console refuses to remove them), and confirm they are gone from the Users
+   page. If they never accepted, cancel their invitation under **Pending invites**.
 3. In one change, remove them from your configuration.
    - **Shared resources: remove only their entry** and keep the block and everyone else in it:
      their email in a `members` list, their entry in `anyscale_cloud_access`, their `user_id`

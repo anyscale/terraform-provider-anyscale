@@ -83,9 +83,9 @@ chosen beforehand; afterwards an admin can add them in **Pending invites**.
    3 of [Removing a person](./rbac.md#removing-a-person) in both the current configuration and the
    branch, or step 5 never reaches "No changes". **Do not resume applies as its last step says;
    they stay paused until step 15 here.** Before converting, one reviewed apply is fine. While
-   conversion runs, remove the person in the console only, and update the configuration
-   afterwards. Then reopen the preview and recheck Access status and the review dialog, or, after
-   converting, repeat the comparison in step 13.
+   conversion runs, only remove the person, as in step 2 of that section, and update the
+   configuration afterwards. Then reopen the preview and recheck Access status and the review
+   dialog, or, after converting, repeat the comparison in step 13.
 5. **Plan the current configuration.** Continue only from "No changes".
 6. **Save the "before" record**, by principal, group, scope, role, deny and owner: the console,
    `anyscale_cloud_access` state (including both `ungranted_members` and `unmanaged_grants`,
