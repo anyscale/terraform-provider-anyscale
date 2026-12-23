@@ -13,8 +13,9 @@ import (
 )
 
 // A conversion to role bindings in progress refuses every legacy access write
-// with a dedicated 409: not "use role bindings instead" but "retry", because the
-// conversion that justifies the new surface has not landed yet. On
+// with a dedicated 409: not "use role bindings instead" but "wait for the
+// conversion", because the conversion that justifies the new surface has not
+// landed yet and retrying the refused plan is refused again. On
 // anyscale_organization_user_role and anyscale_cloud.auto_add_user that
 // refusal must surface as the converting diagnostic - never the converted-org
 // one, whose pointers at the replacement surface would tell a practitioner to
@@ -24,17 +25,23 @@ const convOrgConvertingDetail = "This organization is converting to role binding
 
 var (
 	convOrgConvertingSummary = regexp.MustCompile(`Organization\s+Is\s+Converting\s+to\s+Role\s+Bindings`)
-	// The converting diagnostic must say retry, and must not borrow the
-	// converted-org guidance (\s+ wrappings: Terraform folds detail lines).
+	// The converting diagnostic must say not to retry the refused plan, and
+	// must not borrow the converted-org guidance (\s+ wrappings: Terraform
+	// folds detail lines).
 	convOrgConvertingHints = []*regexp.Regexp{
-		regexp.MustCompile(`Retry\s+once\s+the\s+conversion\s+completes`),
+		regexp.MustCompile(`Do\s+not\s+retry\s+this\s+plan`),
+		regexp.MustCompile(`When\s+the\s+conversion\s+finishes,\s+plan\s+again\s+and\s+retire\s+the\s+deprecated\s+access`),
 		regexp.MustCompile(`migration\s+wizard`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
+	// The API's own detail says "Try again when the conversion finishes", which
+	// contradicts the no-retry guidance, so it must not appear in the message.
+	convOrgConvertingForbidden = regexp.MustCompile(`Try\s+again\s+when\s+the\s+conversion\s+finishes`)
 )
 
 // convOrgConvertingCheck requires the converting diagnostic: its summary and
-// the retry guidance, and forbids the converted-org diagnostic.
+// the no-retry guidance, and forbids the converted-org diagnostic and the API's
+// try-again sentence.
 func convOrgConvertingCheck(t *testing.T) (func(error) error, func()) {
 	t.Helper()
 	check, assertCalled := rbErrorCheck(t, convOrgConvertingSummary, convOrgSummary)
@@ -47,13 +54,16 @@ func convOrgConvertingCheck(t *testing.T) (func(error) error, func()) {
 				return fmt.Errorf("converting diagnostic is missing %s: %w", h, err)
 			}
 		}
+		if convOrgConvertingForbidden.MatchString(err.Error()) {
+			return fmt.Errorf("converting diagnostic must not include the API's try-again sentence: %w", err)
+		}
 		return nil
 	}, assertCalled
 }
 
 // ─── anyscale_organization_user_role ───────────────────────────────────────
 
-// Every create write path answers the converting 409 with the retry
+// Every create write path answers the converting 409 with the converting
 // diagnostic: both PUTs (the roles path and the legacy permission_level path
 // after a 501), and the deny_roles-declared roles PUT.
 func TestAccOrganizationUserRoleResource_ConvertingOrgCreateErrors(t *testing.T) {
@@ -122,6 +132,12 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testi
 		if l.Diagnostic.Severity == "error" && convOrgConvertingSummary.MatchString(l.Diagnostic.Summary) &&
 			regexp.MustCompile(`stays\s+in\s+state`).MatchString(l.Diagnostic.Detail) {
 			found = true
+			if convOrgConvertingForbidden.MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy diagnostic must not include the API's try-again sentence: %s", l.Diagnostic.Detail)
+			}
+			if !regexp.MustCompile(`Retry\s+the\s+destroy\s+after\s+the\s+conversion\s+finishes`).MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy diagnostic must keep the retry-destroy advice: %s", l.Diagnostic.Detail)
+			}
 		}
 	}
 	if !found {
@@ -140,17 +156,29 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testi
 
 // ─── anyscale_cloud.auto_add_user ───────────────────────────────────────────
 
-// The converting 409 on the auto_add_user PUT at UPDATE time: the retry
-// diagnostic, not the converted-org one, and no retry of the PUT.
+// The converting 409 on the auto_add_user PUT at UPDATE time: the converting
+// diagnostic, not the converted-org one, and no retry of the PUT. The detail
+// must say to keep auto_add_user at its current value during and after the
+// conversion: removing it from configuration plans true -> false, which a
+// converted organization refuses.
 func TestAccCloudResource_ConvertingOrgAutoAddUserUpdateErrors(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	detail := convOrgConvertingDetail
 	server, mock := newConvOrgCloudServer(t)
 	check, assertCalled := convOrgConvertingCheck(t)
+	keepCurrent := func(err error) error {
+		if e := check(err); e != nil {
+			return e
+		}
+		if !regexp.MustCompile(`keep\s+it\s+at\s+that\s+value\s+during\s+the\s+conversion\s+and\s+after\s+it`).MatchString(err.Error()) {
+			return fmt.Errorf("converting auto_add_user update diagnostic must say to keep the current value during and after conversion: %w", err)
+		}
+		return nil
+	}
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		ErrorCheck:               check,
+		ErrorCheck:               keepCurrent,
 		Steps: []resource.TestStep{
 			{Config: convOrgCloudConfig(server.URL, false)},
 			{
@@ -168,12 +196,14 @@ func TestAccCloudResource_ConvertingOrgAutoAddUserUpdateErrors(t *testing.T) {
 // The same refusal at create time: the cloud the create just made is deleted
 // and removed from state (identical rollback to the converted-org refusal),
 // but the diagnostic says to wait out the conversion instead of pointing at
-// the replacement surface.
+// the replacement surface. It must not carry the API's try-again sentence.
 func TestAccCloudResource_ConvertingOrgAutoAddUserCreateDeletesCloud(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
+	check, assertCalled := convOrgConvertingCheck(t)
 	deletes := convOrgCreateThenPlan(t, convOrgConvertingDetail, 0,
 		regexp.MustCompile(`(?s)Organization\s+Is\s+Converting\s+to\s+Role\s+Bindings.*The\s+cloud\s+was\s+not\s+created`),
-		plancheck.ResourceActionCreate)
+		plancheck.ResourceActionCreate, check)
+	assertCalled()
 	if deletes != 1 {
 		t.Errorf("cloud DELETEs during the failed create = %d, want 1", deletes)
 	}

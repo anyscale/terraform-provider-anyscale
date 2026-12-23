@@ -34,7 +34,7 @@ describes the wizard; this section covers what changes for Terraform.
 ### What to do before and after converting
 
 Follow this checklist in order. Before conversion, writes through role bindings are refused;
-after conversion the deprecated collaborator resources are refused or fail on the next plan.
+after conversion the deprecated collaborator resources warn on the next plan and refuse writes.
 
 **Invited before conversion, accepted after.** An invitation stays valid through conversion,
 within its 7 days. Someone accepting after it joins All Users and gets what it holds: under Keep
@@ -110,7 +110,9 @@ chosen beforehand; afterwards an admin can add them in **Pending invites**.
    `destroy = false` works in every phase and sends no request. **Never just delete these blocks
    before converting:** deleting `anyscale_cloud_access` revokes every collaborator it can see
    on the cloud, declared or not, except the caller; destroying `anyscale_organization_user_role`
-   clears a declared `deny_roles`, lifting restrictions. The `removed` block leaves `deny_roles`
+   clears a declared `deny_roles`, lifting restrictions. After conversion, deleting
+   `anyscale_cloud_access` only warns and leaves its members in place, which still makes a
+   `removed` block before converting the safe exit. The `removed` block leaves `deny_roles`
    in place in either mode. It takes the whole resource, not one `for_each` instance, and cannot
    sit beside the `resource` block. Delete outputs that reference it.
 8. **Leave `auto_add_user` alone.** Conversion carries auto-add over: under Keep current
@@ -190,10 +192,11 @@ detected.
 For the general diagnostics, including role grants, role bindings, user groups and conversion errors, see the [Diagnostics](./rbac.md#diagnostics) table in the RBAC guide; the two errors specific to the deprecated access resources are in [Deprecated access diagnostics](#deprecated-access-diagnostics) below.
 
 Terraform **cannot detect** a conversion: afterwards `anyscale_organization_user_role` reads with
-no base role and warns (keeping its last recorded value) and the next write fails, while
-`anyscale_cloud_access` cannot even be read, so every ordinary plan, apply or destroy fails with
-"Organization Uses Role Bindings". Retire both with `removed` blocks (`destroy = false`), as step
-7 of [What to do before and after converting](#what-to-do-before-and-after-converting) describes.
+no base role and warns, keeping its last recorded value, and `anyscale_cloud_access` warns and keeps
+the member list it last recorded. Any write through either fails with "Organization Uses Role
+Bindings". Destroying `anyscale_cloud_access` works: it warns and leaves the members in place. To
+retire either, replace it with a `removed` block (`destroy = false`), as step 7 of [What to do
+before and after converting](#what-to-do-before-and-after-converting) describes.
 
 To import converted bindings, use an `import` block as in [Adopting access that already
 exists](./rbac.md#adopting-access-that-already-exists); one with `for_each` adopts many at once
@@ -274,8 +277,8 @@ These diagnostics are for the deprecated collaborator-model resources. For the r
 
 | Message | Why | Do this |
 |---|---|---|
-| "Organization Uses Role Bindings" | The organization is converted; this collaborator-model resource cannot write there. | Stop managing that access with this resource and use `anyscale_iam_role_grant` on a user group or user. Destroying `anyscale_organization_user_role` only warns. If it comes from `anyscale_cloud_access`, a plain destroy fails too: replace the resource with a `removed` block (`destroy = false`), as in [step 7 of the conversion checklist](#on-the-day-before-converting). |
-| "Organization Is Converting to Role Bindings" | The conversion is running, or did not finish, so writes through the deprecated resources are refused. | Do not retry. Wait until the conversion finishes; if the console says it did not finish, apply a preview again. A failed conversion does not reopen collaborator writes: both kinds stay refused until an applied preview completes. Then discard the old plan, retire the old resources, and continue with the steps after conversion. Access the interrupted apply had not yet written was not carried over: check it in the comparison. |
+| "Organization Uses Role Bindings" | The organization is converted; this collaborator-model resource cannot write there. | Stop managing that access with this resource and use `anyscale_iam_role_grant` on a user group or user. Destroying `anyscale_organization_user_role` only warns. If it comes from `anyscale_cloud_access`, a plan warns and keeps the last recorded members, a change fails at apply, and a plain destroy works (it warns and leaves access in place). Replace the resource with a `removed` block (`destroy = false`), as in [step 7 of the conversion checklist](#on-the-day-before-converting). |
+| "Organization Is Converting to Role Bindings" | The conversion is running, or did not finish, so writes through the deprecated resources are refused. | Do not retry this plan. When the conversion finishes, plan again and retire the deprecated access; if the console says it did not finish, apply a preview again. A failed conversion does not reopen collaborator writes: both kinds stay refused until an applied preview completes. Then discard the old plan, retire the old resources, and continue with the steps after conversion. Access the interrupted apply had not yet written was not carried over: check it in the comparison. |
 
 ## The `anyscale_organization_user_role` resource: authority and destroy
 
@@ -323,9 +326,12 @@ While `ungranted_members` is non-empty, the apply skips every revoke, so `unmana
 grants that were skipped rather than refused. State for an affected member shows the planned values, not the
 granted ones, until the next plan retries.
 
-In a converted organization any plan fails when it tries to read the resource, and during conversion the API refuses these writes outright; see
-[Deprecated access diagnostics](#deprecated-access-diagnostics). At project scope only the projects your configuration names are covered, so
-an empty `unmanaged_grants` does not prove there is no access elsewhere.
+In a converted organization a plan warns and keeps the last recorded members, so it can be
+empty while showing nobody's current access; any change fails at apply, and destroying the resource
+works (it warns and leaves access in place). During conversion the API refuses these writes
+outright; see [Deprecated access diagnostics](#deprecated-access-diagnostics). At project scope only
+the projects your configuration names are covered, so an empty `unmanaged_grants` does not prove
+there is no access elsewhere.
 
 ## Managing a team without groups
 
