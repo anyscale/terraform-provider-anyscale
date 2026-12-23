@@ -13,10 +13,12 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
-concurrency:
-  group: schema-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency block: GitHub keeps one running and one pending run per
+# group, and a newer run cancels the pending one whatever cancel-in-progress
+# says, leaving a cancelled check on the commit. Each run reads the PR's live
+# labels, so runs can safely overlap.
 
 jobs:
   schema-gate:
@@ -24,6 +26,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Read PR labels
+        # First step, before checkout and toolchain setup: the token is used
+        # before any repository code has run on the runner, and this step
+        # stays the only step that sees GH_TOKEN. The Schema gate step builds
+        # and runs the PR's provider, so it must never see the token. The
+        # labels are read from the API at run time, not from the event
+        # payload: an `opened` run that starts after the label was applied has
+        # the old payload, a re-run replays its original payload too, and a
+        # replayed event cannot see a later label change. The response must be
+        # exactly one object whose labels array holds objects with a
+        # non-empty string name; anything else fails the job closed. Labels
+        # pass to the gate step as one compact JSON line.
+        id: labels
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" |
+            jq -sce '
+              if length == 1
+                 and (.[0] | type == "object")
+                 and ((.[0].labels? | type) == "array")
+                 and all(.[0].labels[];
+                   (type == "object") and ((.name? | type) == "string") and ((.name? | length) > 0))
+              then [.[0].labels[].name]
+              else error("unexpected pull request labels payload")
+              end
+            '); then
+            echo "::error::schema-gate: could not read or validate the PR's labels from the API; failing closed."
+            exit 1
+          fi
+          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +81,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_LABELS_JSON: ${{ steps.labels.outputs.labels }}
         # The gate script runs from the merge-base for the same reason the classifier does: a
         # PR must not edit the logic that judges it. Only the PR that adds the gate falls back
         # to its own copy.
