@@ -879,8 +879,9 @@ managed. `terraform state rm` forgets it in Terraform only; the live grant stays
 The common case is an organization just converted to role bindings: conversion creates bindings
 for the access people already had, so import those rather than re-creating them. Take the role ID
 from the `roles` map, or look up the `legacy` name the binding holds (for example `Project reader`,
-`legacy`, deprecated); a lookup of `Reader` would not match it. The full conversion sequence, and
-which bindings conversion creates, is in [Organization access mode](./rbac-migration.md#organization-access-mode).
+`legacy`, deprecated); a lookup of `Reader` would not match it. The full conversion sequence is in
+[What to do before and after converting](./rbac-migration.md#what-to-do-before-and-after-converting);
+which bindings conversion creates is in [Organization access mode](./rbac-migration.md#organization-access-mode).
 
 The alternative is to take over **every** direct grant on one scope with
 [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), imported by
@@ -932,11 +933,11 @@ For the diagnostics of the deprecated access resources, see [Deprecated access d
 
 An **unconverted** organization stores access in collaborator and policy records; a **converted**
 organization uses role bindings. New organizations start converted, and an admin converts an older
-one one way in **Users & IAM**. To check which mode you have, open **Users & IAM**: a converted
-organization lists Users, Groups, Service accounts, Resource access and Roles; an unconverted one
-lists Users and Manage access (an owner may also see Migration). Role grants and role bindings need
-a converted organization. For the mode table, Azure control planes and the conversion sequence, see
-[Organization access mode](./rbac-migration.md#organization-access-mode).
+one one way in **Users & IAM**. Role grants and role bindings need a converted organization. To tell
+which mode you have, follow [Before you start](#before-you-start). For the mode table, Azure
+control planes and which bindings conversion creates, see
+[Organization access mode](./rbac-migration.md#organization-access-mode); for the conversion steps,
+see [What to do before and after converting](./rbac-migration.md#what-to-do-before-and-after-converting).
 
 ## Inviting people: limits, single sign-on, directory sync
 
