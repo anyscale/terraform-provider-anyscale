@@ -1,7 +1,7 @@
 # Terraform provider for Anyscale (Beta)
 
-Tutorials: [AWS](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud) | [GCP](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud-gcp) | [Kubernetes](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-kubernetes-cloud) | [End-to-end](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/kitchen-sink-tour)<br>
-[Authentication](#authentication) | [Access control](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md)
+Tutorials: [AWS VM](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud) | [GCP VM](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-vm-cloud-gcp) | [Kubernetes (AWS EKS)](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/create-a-kubernetes-cloud) | [Full tour](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/kitchen-sink-tour)<br>
+[Documentation](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs) | [Authentication](#authentication) | [Access control](https://registry.terraform.io/providers/anyscale/anyscale/latest/docs/guides/rbac) | [Changelog](CHANGELOG.md) | [Contributing](CONTRIBUTING.md)
 
 [![Release][badge-release]](https://github.com/anyscale/terraform-provider-anyscale/releases)
 [![Build Status][badge-build]][build-status]
