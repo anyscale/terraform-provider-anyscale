@@ -22,7 +22,7 @@ func apiStatusError(t *testing.T, status int, detail string) error {
 // The details below are the backend's own refusal strings; each
 // classifier must match exactly one of them.
 const (
-	testConvertedDetail    = "This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."
+	testConvertedDetail    = "This organization uses role bindings. Manage access in Users & IAM, with 'anyscale role-binding policy apply', or with the role bindings API."
 	testNotConvertedDetail = "Switch this organization to role bindings to change role bindings."
 	testDuplicateDetail    = "The principal already holds this role on this resource."
 	testArchivedDetail     = "This role is archived and cannot be newly assigned."
@@ -101,12 +101,21 @@ func TestOrgAccessModeClassifiersIgnoreNonStatusErrors(t *testing.T) {
 	}
 }
 
-func TestOrgConvertingDetailNamesRetryNotMigration(t *testing.T) {
+func TestOrgConvertingDetailSaysDoNotRetryNotMigration(t *testing.T) {
 	detail := orgConvertingDetail(apiStatusError(t, http.StatusConflict, testConvertingDetail))
-	for _, want := range []string{testConvertingDetail, "Retry once the conversion completes", "migration wizard", "#organization-access-mode"} {
+	for _, want := range []string{
+		testConvertingDetail,
+		"Do not retry this plan",
+		"When the conversion finishes, plan again and retire",
+		"migration wizard",
+		"#organization-access-mode",
+	} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("detail %q does not contain %q", detail, want)
 		}
+	}
+	if strings.Contains(detail, "Retry once the conversion completes") {
+		t.Errorf("converting guidance %q must not tell the reader to retry the refused plan", detail)
 	}
 	// The one thing the converting guidance must not do is route to the
 	// converted-org replacement surface: the conversion has not happened yet.
@@ -117,15 +126,43 @@ func TestOrgConvertingDetailNamesRetryNotMigration(t *testing.T) {
 	}
 }
 
-func TestOrgConvertedReadDetailRoutesToStateRm(t *testing.T) {
+func TestOrgConvertedReadDetailRoutesToRemovedBlock(t *testing.T) {
 	detail := orgConvertedReadDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
-	for _, want := range []string{"terraform state rm", "anyscale_iam_role_grant", "#organization-access-mode"} {
+	for _, want := range []string{"`removed` block", "`destroy = false`", "anyscale_iam_role_grant", "#organization-access-mode"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("read detail %q does not contain %q", detail, want)
 		}
 	}
+	if strings.Contains(detail, "terraform state rm") {
+		t.Errorf("read detail %q must not tell the reader to run terraform state rm", detail)
+	}
 	if strings.Contains(detail, "refuses writes through the deprecated access resources") {
 		t.Errorf("read detail %q must not reuse the write wording", detail)
+	}
+}
+
+func TestOrgConvertedCreateReadDetailSaysDeleteTheBlock(t *testing.T) {
+	detail := orgConvertedCreateReadDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
+	for _, want := range []string{"Delete the anyscale_cloud_access block", "anyscale_iam_role_grant", "#organization-access-mode"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("create read detail %q does not contain %q", detail, want)
+		}
+	}
+	if strings.Contains(detail, "terraform state rm") || strings.Contains(detail, "`removed` block") {
+		t.Errorf("create read detail %q must not suggest state removal or a removed block", detail)
+	}
+}
+
+func TestOrgConvertedReadKeptDetailSaysListIsNotCurrent(t *testing.T) {
+	for _, want := range []string{
+		"Anyscale no longer reports this cloud's members here, because the organization uses role bindings.",
+		"Terraform kept the list it last recorded; it does not show who has access now.",
+		"Any change to this resource fails at apply.",
+		"Replace the block with a `removed` block (`destroy = false`).",
+	} {
+		if !strings.Contains(orgConvertedCloudAccessKeptDetail, want) {
+			t.Errorf("warning detail %q does not contain %q", orgConvertedCloudAccessKeptDetail, want)
+		}
 	}
 }
 

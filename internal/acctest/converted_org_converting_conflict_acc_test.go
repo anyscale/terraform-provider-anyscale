@@ -13,8 +13,9 @@ import (
 )
 
 // A conversion to role bindings in progress refuses every legacy access write
-// with a dedicated 409: not "use role bindings instead" but "retry", because the
-// conversion that justifies the new surface has not landed yet. On
+// with a dedicated 409: not "use role bindings instead" but "wait for the
+// conversion", because the conversion that justifies the new surface has not
+// landed yet and retrying the refused plan is refused again. On
 // anyscale_organization_user_role and anyscale_cloud.auto_add_user that
 // refusal must surface as the converting diagnostic - never the converted-org
 // one, whose pointers at the replacement surface would tell a practitioner to
@@ -24,10 +25,12 @@ const convOrgConvertingDetail = "This organization is converting to role binding
 
 var (
 	convOrgConvertingSummary = regexp.MustCompile(`Organization\s+Is\s+Converting\s+to\s+Role\s+Bindings`)
-	// The converting diagnostic must say retry, and must not borrow the
-	// converted-org guidance (\s+ wrappings: Terraform folds detail lines).
+	// The converting diagnostic must say not to retry the refused plan, and
+	// must not borrow the converted-org guidance (\s+ wrappings: Terraform
+	// folds detail lines).
 	convOrgConvertingHints = []*regexp.Regexp{
-		regexp.MustCompile(`Retry\s+once\s+the\s+conversion\s+completes`),
+		regexp.MustCompile(`Do\s+not\s+retry\s+this\s+plan`),
+		regexp.MustCompile(`When\s+the\s+conversion\s+finishes,\s+plan\s+again\s+and\s+retire\s+the\s+deprecated\s+access`),
 		regexp.MustCompile(`migration\s+wizard`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
@@ -53,7 +56,7 @@ func convOrgConvertingCheck(t *testing.T) (func(error) error, func()) {
 
 // ─── anyscale_organization_user_role ───────────────────────────────────────
 
-// Every create write path answers the converting 409 with the retry
+// Every create write path answers the converting 409 with the converting
 // diagnostic: both PUTs (the roles path and the legacy permission_level path
 // after a 501), and the deny_roles-declared roles PUT.
 func TestAccOrganizationUserRoleResource_ConvertingOrgCreateErrors(t *testing.T) {
@@ -140,7 +143,7 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testi
 
 // ─── anyscale_cloud.auto_add_user ───────────────────────────────────────────
 
-// The converting 409 on the auto_add_user PUT at UPDATE time: the retry
+// The converting 409 on the auto_add_user PUT at UPDATE time: the converting
 // diagnostic, not the converted-org one, and no retry of the PUT.
 func TestAccCloudResource_ConvertingOrgAutoAddUserUpdateErrors(t *testing.T) {
 	t.Parallel()

@@ -194,7 +194,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 	resp.Schema = schema.Schema{
 		DeprecationMessage: legacyRBACResourceDeprecation,
 		MarkdownDescription: legacyRBACResourceCallout() + "\n\n" +
-			"Authoritative for a cloud's member list. Replaces the cloud's whole member list with `member`: cloud roles, deny roles, and each member's project roles on the projects your configuration names. `anyscale_iam_organization_user` handles organization membership. A [converted organization](../guides/rbac-migration.md#organization-access-mode) refuses these writes. Retire it with a `removed` block (`destroy = false`) before converting; see [What to do before and after converting](../guides/rbac-migration.md#what-to-do-before-and-after-converting). See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
+			"Authoritative for a cloud's member list. Replaces the cloud's whole member list with `member`: cloud roles, deny roles, and each member's project roles on the projects your configuration names. `anyscale_iam_organization_user` handles organization membership. A [converted organization](../guides/rbac-migration.md#organization-access-mode) refuses these writes: a plan warns and keeps the last recorded members, and destroying the resource warns and leaves access in place. Retire it with a `removed` block (`destroy = false`) before converting; see [What to do before and after converting](../guides/rbac-migration.md#what-to-do-before-and-after-converting). See [Which resource manages what](../guides/rbac.md#which-resource-manages-what).\n\n" +
 			"!> **An apply revokes every member you do not declare**, including people granted access in the Anyscale console and including on the **first** apply; those members appear nowhere in plan output. Before the first apply on a cloud that already has members, import it and declare every current member.\n\n" +
 			"~> Declare one `anyscale_cloud_access` per cloud, from one Terraform state: a second one for the same cloud revokes the first one's members.\n\n" +
 			"A clean plan does not prove nobody has unintended access: organization admins, your own identity and projects you do not name are invisible to this resource, and a console change of a member between `writer` and `owner` is not detected. Put `lifecycle { prevent_destroy = true }` on production clouds. Create and update are refused while the cloud has `auto_add_user` enabled; turning it off keeps the collaborators it added, so the next apply **revokes everyone you do not declare**. Organizations without the cloud roles API get a `501`; ask Anyscale support to enable it. See [refusals and blind spots](../guides/rbac-migration.md#anyscale_cloud_access-refusals-and-blind-spots).",
@@ -385,7 +385,7 @@ func (r *CloudAccessResource) Create(ctx context.Context, req resource.CreateReq
 	// project revokes. Undeclared roles on an in-scope project are not this
 	// resource's to remove - that is the authority boundary, not a create-only
 	// exception.
-	if converted := r.applyCloudAccess(ctx, &plan, types.MapNull(cloudAccessMemberType()), &resp.State, &resp.Diagnostics); converted {
+	if converted := r.applyCloudAccess(ctx, &plan, types.MapNull(cloudAccessMemberType()), true, &resp.State, &resp.Diagnostics); converted {
 		// Nothing was written, so leave nothing in state: an object kept beside
 		// the error would be tainted and planned for replacement.
 		resp.State.RemoveResource(ctx)
@@ -454,10 +454,11 @@ func (r *CloudAccessResource) Read(ctx context.Context, req resource.ReadRequest
 			return
 		}
 		if isOrgConvertedConflict(err) {
-			// An error, never a warning-with-stale-state: this resource is
-			// authoritative, so a member list it cannot read governs nothing, and
-			// silently keeping the old one would hide that.
-			addOrgConvertedReadError(&resp.Diagnostics, err, "State is left unchanged. The resource cannot be refreshed or applied in a converted organization.")
+			// An organization that has converted cannot write through this
+			// resource. Warning and keeping the last recorded list keeps every
+			// plan and destroy working, with the warning saying the list is not
+			// current access; the next apply's write still fails.
+			addOrgConvertedReadKept(&resp.Diagnostics, state.Member, err)
 			return
 		}
 		if errors.Is(err, ErrNotFound) {
@@ -483,7 +484,13 @@ func (r *CloudAccessResource) Read(ctx context.Context, req resource.ReadRequest
 		visible = append(visible, m)
 	}
 
-	projectRoles, projectDiags := r.readScopedProjectRoles(ctx, state.Member)
+	projectRoles, projectDiags, convertedErr := r.readScopedProjectRoles(ctx, state.Member)
+	if convertedErr != nil {
+		// The organization converted between the member-list read and this one:
+		// the same warning with the whole prior state kept.
+		addOrgConvertedReadKept(&resp.Diagnostics, state.Member, convertedErr)
+		return
+	}
 	resp.Diagnostics.Append(projectDiags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -589,7 +596,7 @@ func (r *CloudAccessResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	if converted := r.applyCloudAccess(ctx, &plan, priorState.Member, &resp.State, &resp.Diagnostics); converted {
+	if converted := r.applyCloudAccess(ctx, &plan, priorState.Member, false, &resp.State, &resp.Diagnostics); converted {
 		// Nothing was written, so state keeps the prior members rather than the
 		// plan written above.
 		resp.State.Raw = req.State.Raw
@@ -612,6 +619,7 @@ func (r *CloudAccessResource) applyCloudAccess(
 	ctx context.Context,
 	plan *CloudAccessResourceModel,
 	priorMember types.Map,
+	create bool,
 	state *tfsdk.State,
 	diags *diag.Diagnostics,
 ) (orgConverted bool) {
@@ -637,7 +645,11 @@ func (r *CloudAccessResource) applyCloudAccess(
 	})
 	diags.Append(reconcileDiags...)
 	if result.OrgConvertedRead != nil {
-		addOrgConvertedReadError(diags, result.OrgConvertedRead, "No changes were made.")
+		if create {
+			addOrgConvertedCreateReadError(diags, result.OrgConvertedRead, "No changes were made.")
+		} else {
+			addOrgConvertedReadError(diags, result.OrgConvertedRead, "No changes were made.")
+		}
 		return true
 	}
 	if result.OrgConverted != nil {
@@ -1487,7 +1499,7 @@ func (r *CloudAccessResource) discloseFirstApplyRevoke(
 			// Fail-closed with the same classification as Read: in a converted
 			// organization this resource can neither read who has access nor
 			// manage it, and this warning should not read like a transient miss.
-			diags.AddWarning(orgConvertedSummary, orgConvertedReadDetail(err)+
+			diags.AddWarning(orgConvertedSummary, orgConvertedCreateReadDetail(err)+
 				"\n\nThe disclosure could not name who a first apply would revoke, and the create itself will be refused "+
 				"for the same reason. Nothing here blocks the plan; the apply fails with this same refusal.")
 			return
@@ -1571,16 +1583,20 @@ func cloudAccessFirstApplyRevokeSet(
 // roles. A nil map is not an error and is not the same as "read and found
 // nothing": cloudAccessMembersToState distinguishes the two, because a project
 // that was never read must keep its prior value rather than be reported absent.
-func (r *CloudAccessResource) readScopedProjectRoles(ctx context.Context, member types.Map) (map[string]map[string]string, diag.Diagnostics) {
+//
+// The returned error is non-nil only for a converted-organization refusal, so
+// Read can warn and keep the whole prior state like the member-list read; every
+// other read failure is a diagnostic, not a kept-state warning.
+func (r *CloudAccessResource) readScopedProjectRoles(ctx context.Context, member types.Map) (map[string]map[string]string, diag.Diagnostics, error) {
 	var diags diag.Diagnostics
 	if member.IsNull() || member.IsUnknown() {
-		return nil, diags
+		return nil, diags, nil
 	}
 
 	entries := make(map[string]CloudAccessMemberModel, len(member.Elements()))
 	diags.Append(member.ElementsAs(ctx, &entries, false)...)
 	if diags.HasError() {
-		return nil, diags
+		return nil, diags, nil
 	}
 
 	seen := make(map[string]bool)
@@ -1598,7 +1614,7 @@ func (r *CloudAccessResource) readScopedProjectRoles(ctx context.Context, member
 		}
 	}
 	if len(projectIDs) == 0 {
-		return nil, diags
+		return nil, diags, nil
 	}
 	sort.Strings(projectIDs)
 
@@ -1607,9 +1623,9 @@ func (r *CloudAccessResource) readScopedProjectRoles(ctx context.Context, member
 		if isOrgConvertedConflict(err) {
 			// Same classification as the member-list read above: the project
 			// collaborator read is refused in a converted organization, and
-			// this resource cannot govern what it cannot read.
-			addOrgConvertedReadError(&diags, err, "State is left unchanged. The resource cannot be refreshed or applied in a converted organization.")
-			return nil, diags
+			// this resource cannot govern what it cannot read. The error is
+			// returned so Read can warn and keep state, like the member read.
+			return nil, diags, err
 		}
 		// An unreadable project is an ERROR, not a skipped entry. Silently omitting
 		// it would report its roles as absent, and for an authoritative resource
@@ -1621,7 +1637,7 @@ func (r *CloudAccessResource) readScopedProjectRoles(ctx context.Context, member
 				"read: %s\n\nState is left unchanged. Reporting the roles as absent instead would make the next apply "+
 				"revoke them.", extractAPIErrorDetail(err)),
 		)
-		return nil, diags
+		return nil, diags, nil
 	}
-	return roles, diags
+	return roles, diags, nil
 }
