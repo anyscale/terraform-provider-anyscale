@@ -1,0 +1,4 @@
+```
+release-note:changed
+resource/anyscale_cloud_access: In an organization converted to role bindings, a refresh now warns and keeps the last recorded members instead of failing every plan. Changes still fail at apply, and destroying the resource now works.
+```
