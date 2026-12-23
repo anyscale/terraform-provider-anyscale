@@ -1,4 +1,0 @@
-```
-release-note:changed
-provider: The organization_user_workflow, organization user and invitation examples now use groups and role grants instead of the old collaborator access model, and the deprecated access outputs were removed from the data source examples and kitchen-sink. The VM cloud examples and Create a VM Cloud guides no longer set auto_add_user; a configuration that set it to true and copies the new version will plan true -> false.
-```

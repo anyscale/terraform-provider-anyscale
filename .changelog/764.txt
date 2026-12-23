@@ -1,9 +1,0 @@
-```
-release-note:changed
-resource/anyscale_iam_user_group: Document that destroying the group deletes every role grant it holds, on any scope, including grants made outside Terraform, and correct the "Cannot Manage User Group" error to say that in a converted organization the token does not manage IAM on the group itself.
-```
-
-```
-release-note:changed
-resource/anyscale_project: Document that destroying the project deletes its direct role grants, and that changing `name` or `cloud_id` replaces the project and deletes them too.
-```
