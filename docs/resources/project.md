@@ -3,13 +3,13 @@
 page_title: "anyscale_project Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.
+  Manages an Anyscale Project. Projects organize workspaces and resources within a cloud. Destroying the project deletes its direct role grants, including grants made outside Terraform. Changing name or cloud_id replaces the project, so an ordinary apply that changes either deletes them too.
   Deleting a project created in the last five minutes can pause up to 90 seconds while Anyscale retries a transient permission-check race; set TF_LOG=WARN to see the retries. A real permission problem is not masked: an older project, or one with active jobs or services, fails immediately instead.
 ---
 
 # anyscale_project (Resource)
 
-Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.
+Manages an Anyscale Project. Projects organize workspaces and resources within a cloud. Destroying the project deletes its direct role grants, including grants made outside Terraform. Changing `name` or `cloud_id` replaces the project, so an ordinary apply that changes either deletes them too.
 
 Deleting a project created in the last five minutes can pause up to 90 seconds while Anyscale retries a transient permission-check race; set `TF_LOG=WARN` to see the retries. A real permission problem is not masked: an older project, or one with active jobs or services, fails immediately instead.
 
@@ -57,8 +57,8 @@ output "project_directory_name" {
 
 ### Required
 
-- `cloud_id` (String) The cloud ID for this project. If Anyscale later reports no associated cloud (an inconsistent state), the value is null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).
-- `name` (String) The name of the project. Use only ASCII letters, digits, `_` and single `-`: the API rewrites any other name into that form (a space becomes `-`, other characters are dropped), so such a name is rejected at plan time. The names `-` and `default` (case-insensitive) are reserved.
+- `cloud_id` (String) The cloud ID for this project. Changing it replaces the project and deletes the project's direct role grants. If Anyscale later reports no associated cloud (an inconsistent state), the value is null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).
+- `name` (String) The name of the project. Changing it replaces the project and deletes the project's direct role grants. Use only ASCII letters, digits, `_` and single `-`: the API rewrites any other name into that form (a space becomes `-`, other characters are dropped), so such a name is rejected at plan time. The names `-` and `default` (case-insensitive) are reserved.
 
 ### Optional
 

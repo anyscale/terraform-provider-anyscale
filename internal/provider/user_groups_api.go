@@ -136,13 +136,14 @@ func getUserGroup(ctx context.Context, client *Client, groupID string) (*userGro
 
 // classifyUserGroupWriteNotFound decides what a 404 on a user-group WRITE
 // means, by reading the group back. The group write routes answer "User group
-// with id '...' not found." both when the group is deleted and when it
-// merely reaches resources the caller does not manage IAM on: the write
-// path's _get_user_group_record_or_404(group_id, access) (backend
-// user_groups_service.py) refuses those callers with the same detail,
-// while the GET path still shows every group. Treating that refusal as
-// "gone" would drop state while the group lives, so the write handler must
-// either confirm the read agrees (gone) or report it.
+// with id '...' not found." both when the group is deleted and when the
+// caller can read the group but does not manage IAM on it: in a converted
+// organization the write path's _get_user_group_record_or_404(group_id,
+// access) (backend user_groups_service.py) only accepts groups SpiceDB says
+// the caller manages IAM on (resolve_group_access), while the GET path
+// still shows the groups the caller holds group_get on. Treating that
+// refusal as "gone" would drop state while the group lives, so the write
+// handler must either confirm the read agrees (gone) or report it.
 //
 // Returns gone=true when the read-back also 404s with the group detail: the
 // group really is deleted. Returns gone=false and a nil readBackErr when the
@@ -169,9 +170,9 @@ func classifyUserGroupWriteNotFound(ctx context.Context, client *Client, groupID
 func addUserGroupUnmanageableError(diags *diag.Diagnostics, groupID string, writeErr error) {
 	diags.AddError("Cannot Manage User Group", fmt.Sprintf(
 		"The API rejected a change to user group %s as not found, but the group still exists and this token can read it - "+
-			"this token does not manage IAM on every resource the group's role bindings reach, and such writes are refused as not found. "+
+			"in a converted organization, this token does not manage IAM on the group itself, and such writes are refused as not found. "+
 			"State is unchanged and the group was not modified. The refused write said: %s\n\n"+
-			"Manage the group with a token that holds IAM management on its scope (an organization admin token), or outside Terraform.",
+			"Manage the group with a token that manages IAM on the group (an organization admin token does), or outside Terraform.",
 		groupID, extractAPIErrorDetail(writeErr)))
 }
 

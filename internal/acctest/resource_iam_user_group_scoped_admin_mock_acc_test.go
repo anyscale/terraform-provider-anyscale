@@ -9,10 +9,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
-// A token that manages IAM on some resources but not on every resource a
-// group's role bindings reach sees every group, but each of its group writes
-// answers 404 with the same detail as a deleted group. Each test below drives
-// one write call site with the 404-then-read-back contract:
+// A token that can read a group but does not manage IAM on the group itself
+// sees the group, but each of its group writes answers 404 with the same
+// detail as a deleted group. Each test below drives one write call site with
+// the 404-then-read-back contract:
 //
 //   - the group still reads fine -> "Cannot Manage User Group", an error, and
 //     state is untouched - never dropped, never a silent success;
@@ -21,11 +21,11 @@ import (
 //     group is not found).
 //
 // Real-API coverage of this scoped-admin shape is not feasible here: it needs
-// a token whose IAM scope is narrower than the group's, which this test
+// a token that can read the group without managing IAM on it, which this test
 // organization does not provision. The mock mirrors the backend's refusal
 // detail and its read-still-works behavior.
 
-var scopedAdminRefusal = regexp.MustCompile(`Cannot Manage User Group`)
+var scopedAdminRefusal = regexp.MustCompile(`(?s)Cannot Manage User Group.*does not manage IAM on the group itself`)
 
 // TestAccIAMUserGroupResource_MockScopedDeleteRefusedKeepsState drives
 // Delete: the removal write (and, if it ever ran, the group delete) answers

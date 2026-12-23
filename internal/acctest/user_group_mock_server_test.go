@@ -58,9 +58,9 @@ type userGroupMockServer struct {
 	// platform groups such as Anyscale support - which count toward name
 	// uniqueness without appearing in listings.
 	hiddenNames map[string]bool
-	// scoped simulates a token that manages IAM on some but not all of the
-	// resources the groups reach: every group WRITE answers 404 with the
-	// same detail as a deleted group, while reads (GET group, members,
+	// scoped simulates a token that can read a group but does not manage IAM
+	// on the group itself: every group WRITE answers 404 with the same
+	// detail as a deleted group, while reads (GET group, members,
 	// memberships, org collaborators) still answer normally.
 	scoped bool
 	// vanishOnWrite deletes the group on its first WRITE and then answers
