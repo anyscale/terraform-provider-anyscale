@@ -3,6 +3,7 @@ package acctest
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -177,8 +178,8 @@ func TestAccCloudAccessResource_ConvertedOrgChangedApplyRefusedKeepsPriorState(t
 }
 
 // TestAccCloudAccessResource_ConvertedOrgImportRefused: import stays an error
-// because there is no recorded list to keep, and its wording names the final
-// exit rather than terraform state rm.
+// because there is no recorded list to keep, and its wording says to delete
+// the import and resource blocks (nothing is in state to replace).
 func TestAccCloudAccessResource_ConvertedOrgImportRefused(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
@@ -195,8 +196,14 @@ func TestAccCloudAccessResource_ConvertedOrgImportRefused(t *testing.T) {
 	}
 	caExpectError(t, lines, "Organization Uses Role Bindings",
 		"Nothing was imported.",
-		"Replace the anyscale_cloud_access resource with a `removed` block (`destroy = false`)",
-		"anyscale_iam_role_grant")
+		"Delete the import block, if there is one, and the anyscale_cloud_access resource block from the configuration",
+		"use anyscale_iam_role_grant")
+	for _, l := range lines {
+		if l.Type == "diagnostic" && l.Diagnostic.Severity == "error" && l.Diagnostic.Summary == "Organization Uses Role Bindings" &&
+			regexp.MustCompile("`removed`\\s+block").MatchString(l.Diagnostic.Detail) {
+			t.Errorf("refused import must not suggest a removed block, since nothing is in state: %s", l.Diagnostic.Detail)
+		}
+	}
 	if writes := m.takeWrites(); len(writes) != 0 {
 		t.Errorf("import in a converted org must not write, got %v", writes)
 	}

@@ -1423,7 +1423,7 @@ func (r *CloudResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		if isOrgConvertingConflict(err) {
 			addOrgConvertingError(&resp.Diagnostics, err, fmt.Sprintf("Anyscale refuses auto_add_user writes while the conversion to role "+
 				"bindings runs; nothing changed on the cloud. Set auto_add_user back to its current value (%t) to stop planning the "+
-				"change. When the conversion finishes, plan again and remove auto_add_user from the configuration.", state.AutoAddUser.ValueBool()))
+				"change, and keep it at that value during the conversion and after it.", state.AutoAddUser.ValueBool()))
 			return
 		}
 		if isOrgConvertedConflict(err) {

@@ -153,6 +153,34 @@ func TestOrgConvertedCreateReadDetailSaysDeleteTheBlock(t *testing.T) {
 	}
 }
 
+func TestOrgConvertedImportDetailSaysDeleteImportAndResourceBlocks(t *testing.T) {
+	detail := orgConvertedCloudAccessImportDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
+	for _, want := range []string{
+		"Delete the import block, if there is one, and the anyscale_cloud_access resource block from the configuration",
+		"use anyscale_iam_role_grant",
+		"#organization-access-mode",
+	} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("import detail %q does not contain %q", detail, want)
+		}
+	}
+	if strings.Contains(detail, "terraform state rm") || strings.Contains(detail, "`removed` block") {
+		t.Errorf("import detail %q must not suggest state removal or a removed block", detail)
+	}
+}
+
+func TestOrgConvertedDeleteReadDetailDoesNotSuggestRemovedBlock(t *testing.T) {
+	detail := orgConvertedDeleteReadDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
+	for _, want := range []string{"anyscale_iam_role_grant", "#organization-access-mode"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("delete read detail %q does not contain %q", detail, want)
+		}
+	}
+	if strings.Contains(detail, "`removed` block") || strings.Contains(detail, "Replace the anyscale_cloud_access resource") {
+		t.Errorf("delete read detail %q must not tell the reader to replace a resource the destroy just removed", detail)
+	}
+}
+
 func TestOrgConvertedReadKeptDetailSaysListIsNotCurrent(t *testing.T) {
 	for _, want := range []string{
 		"Anyscale no longer reports this cloud's members here, because the organization uses role bindings.",

@@ -120,6 +120,24 @@ func orgConvertedCreateReadDetail(err error) string {
 		"and manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
 }
 
+// orgConvertedCloudAccessImportDetail is orgConvertedReadDetail for a refused
+// import: there is nothing in state to replace with a removed block, so it
+// says to delete the import and resource blocks instead.
+func orgConvertedCloudAccessImportDetail(err error) string {
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
+		"collaborator reads this resource depends on. Delete the import block, if there is one, and the anyscale_cloud_access " +
+		"resource block from the configuration, and use anyscale_iam_role_grant. " + orgAccessModeGuide
+}
+
+// orgConvertedDeleteReadDetail is the converted-organization read refusal in
+// the destroy warning. The destroy has just dropped the resource from state, so
+// it says how to manage access rather than naming an exit for a block that is
+// already gone.
+func orgConvertedDeleteReadDetail(err error) string {
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
+		"collaborator reads this resource depends on. Manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
+}
+
 // addOrgConvertedReadError reports a legacy read refused in a converted
 // organization. outcome, when set, says what that means for the operation.
 func addOrgConvertedReadError(diags *diag.Diagnostics, err error, outcome string) {
@@ -154,7 +172,7 @@ const orgConvertedCloudAccessKeptDetail = "Anyscale no longer reports this cloud
 // only by an apply), so there is no list to keep and it stays an error.
 func addOrgConvertedReadKept(diags *diag.Diagnostics, member types.Map, err error) {
 	if member.IsNull() {
-		addOrgConvertedReadError(diags, err, "Nothing was imported.")
+		diags.AddError(orgConvertedSummary, orgConvertedCloudAccessImportDetail(err)+"\n\nNothing was imported.")
 		return
 	}
 	diags.AddWarning(orgConvertedSummary, orgConvertedCloudAccessKeptDetail)

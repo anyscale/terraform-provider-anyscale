@@ -746,7 +746,7 @@ func (r *CloudAccessResource) Delete(ctx context.Context, req resource.DeleteReq
 		// same exit as the refused-write branch below: warn and leave state,
 		// because erroring would strand the resource with no exit but
 		// 'terraform state rm', which does the same thing less visibly.
-		resp.Diagnostics.AddWarning(orgConvertedSummary, orgConvertedReadDetail(result.OrgConvertedRead)+fmt.Sprintf(
+		resp.Diagnostics.AddWarning(orgConvertedSummary, orgConvertedDeleteReadDetail(result.OrgConvertedRead)+fmt.Sprintf(
 			"\n\nOn cloud %s, the member list could not be read and nothing was revoked; access is governed by role "+
 				"bindings. The resource was removed from Terraform state.", cloudID))
 		return

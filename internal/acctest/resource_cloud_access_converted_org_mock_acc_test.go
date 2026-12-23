@@ -486,6 +486,13 @@ provider "anyscale" {
 		if l.Diagnostic.Severity == "warning" && cloudAccessConvertedSummary.MatchString(l.Diagnostic.Summary) &&
 			refusedRead.MatchString(l.Diagnostic.Detail) {
 			found = true
+			if regexp.MustCompile("`removed`\\s+block").MatchString(l.Diagnostic.Detail) ||
+				regexp.MustCompile(`Replace\s+the\s+anyscale_cloud_access\s+resource`).MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy warning must not tell the reader to replace a block the destroy just removed: %s", l.Diagnostic.Detail)
+			}
+			if !regexp.MustCompile(`anyscale_iam_role_grant`).MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy warning should point to anyscale_iam_role_grant: %s", l.Diagnostic.Detail)
+			}
 		}
 	}
 	if !found {

@@ -144,16 +144,28 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testi
 // ─── anyscale_cloud.auto_add_user ───────────────────────────────────────────
 
 // The converting 409 on the auto_add_user PUT at UPDATE time: the converting
-// diagnostic, not the converted-org one, and no retry of the PUT.
+// diagnostic, not the converted-org one, and no retry of the PUT. The detail
+// must say to keep auto_add_user at its current value during and after the
+// conversion: removing it from configuration plans true -> false, which a
+// converted organization refuses.
 func TestAccCloudResource_ConvertingOrgAutoAddUserUpdateErrors(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	detail := convOrgConvertingDetail
 	server, mock := newConvOrgCloudServer(t)
 	check, assertCalled := convOrgConvertingCheck(t)
+	keepCurrent := func(err error) error {
+		if e := check(err); e != nil {
+			return e
+		}
+		if !regexp.MustCompile(`keep\s+it\s+at\s+that\s+value\s+during\s+the\s+conversion\s+and\s+after\s+it`).MatchString(err.Error()) {
+			return fmt.Errorf("converting auto_add_user update diagnostic must say to keep the current value during and after conversion: %w", err)
+		}
+		return nil
+	}
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		ErrorCheck:               check,
+		ErrorCheck:               keepCurrent,
 		Steps: []resource.TestStep{
 			{Config: convOrgCloudConfig(server.URL, false)},
 			{
