@@ -63,6 +63,10 @@ type userGroupMockServer struct {
 	// detail as a deleted group, while reads (GET group, members,
 	// memberships, org collaborators) still answer normally.
 	scoped bool
+	// refuseGroupDelete answers only the group DELETE route with the scoped
+	// 404 while reads and member writes still work: a destroy can empty the
+	// group first and then have the group delete refused.
+	refuseGroupDelete bool
 	// vanishOnWrite deletes the group on its first WRITE and then answers
 	// 404 with the same detail, so the read-back GET finds nothing: the
 	// "the group really is gone" half of the 404 pair.
@@ -203,6 +207,12 @@ func (m *userGroupMockServer) setScoped(v bool) {
 	m.scoped = v
 }
 
+func (m *userGroupMockServer) setRefuseGroupDelete(v bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.refuseGroupDelete = v
+}
+
 func (m *userGroupMockServer) setReleaseState(state string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -302,6 +312,17 @@ func (m *userGroupMockServer) serve(w http.ResponseWriter, r *http.Request) {
 			}
 			writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
 			return
+		}
+	}
+
+	if m.refuseGroupDelete && r.Method == http.MethodDelete {
+		const groupBase = "/api/v2/user_groups/"
+		if strings.HasPrefix(r.URL.Path, groupBase) {
+			id := strings.TrimPrefix(r.URL.Path, groupBase)
+			if !strings.Contains(id, "/") {
+				writeMockFail(w, http.StatusNotFound, fmt.Sprintf("User group with id '%s' not found.", id))
+				return
+			}
 		}
 	}
 

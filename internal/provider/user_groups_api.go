@@ -171,8 +171,9 @@ func addUserGroupUnmanageableError(diags *diag.Diagnostics, groupID string, writ
 	diags.AddError("Cannot Manage User Group", fmt.Sprintf(
 		"The API rejected a change to user group %s as not found, but the group still exists and this token can read it - "+
 			"in a converted organization, this token does not manage IAM on the group itself, and such writes are refused as not found. "+
-			"State is unchanged and the group was not modified. The refused write said: %s\n\n"+
-			"Manage the group with a token that manages IAM on the group (an organization admin token does), or outside Terraform.",
+			"The refused request changed nothing, but earlier requests in the same apply may have changed the group's members; check them before you apply again. "+
+			"The refused write said: %s\n\n"+
+			"Manage the group with a token that manages IAM on the group, or outside Terraform.",
 		groupID, extractAPIErrorDetail(writeErr)))
 }
 
