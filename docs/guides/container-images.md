@@ -185,7 +185,7 @@ job or service submission - via the Anyscale CLI, SDK, or web console, not a res
 models - is what actually pairs a specific image with a specific compute config, and that pairing
 happens outside Terraform, at submission time.
 
-See [`container-image-compute-config`](../../examples/container-image-compute-config) for a complete
+See [`container-image-compute-config`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/container-image-compute-config) for a complete
 example that builds an image and defines a compute config side by side, and surfaces both resources'
 `name_version` outputs - the two values you'd pass to a job or service submission command.
 
