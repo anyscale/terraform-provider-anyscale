@@ -1,11 +1,13 @@
 package provider
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 // An organization manages access through one of two stores at a time: the
@@ -187,12 +189,23 @@ const orgConvertingSummary = "Organization Is Converting to Role Bindings"
 // plan while the conversion runs is refused again. When the conversion
 // finishes, the plan has the deprecated access to retire; if the conversion
 // stopped, it is retried in the migration wizard.
-func orgConvertingDetail(err error) string {
-	return extractAPIErrorDetail(err) + "\n\nA conversion of this organization to role bindings is running, so Anyscale " +
-		"refuses writes through the deprecated access resources until it finishes. Do not retry this plan. When the " +
-		"conversion finishes, plan again and retire the deprecated access it uses; if it stopped, retry the conversion " +
-		"in the migration wizard. Until then, do not change the access this configuration declares - nothing needs " +
-		"migrating by hand. " + orgAccessModeGuide
+//
+// The API's own detail is deliberately left out: it says "Try again when the
+// conversion finishes", which contradicts the do-not-retry guidance here. The
+// detail is recorded in the provider log by logOrgConvertingRefusal instead.
+func orgConvertingDetail(_ error) string {
+	return "A conversion of this organization to role bindings is running, so Anyscale refuses writes through the " +
+		"deprecated access resources until it finishes. Do not retry this plan before the conversion finishes. When " +
+		"the conversion finishes, plan again and retire the deprecated access it uses; if it stopped, retry the " +
+		"conversion in the migration wizard. Until then, do not change the access this configuration declares - " +
+		"nothing needs migrating by hand. " + orgAccessModeGuide
+}
+
+// logOrgConvertingRefusal records the API's converting-organization refusal
+// detail without showing it in the diagnostic.
+func logOrgConvertingRefusal(ctx context.Context, err error) {
+	tflog.Info(ctx, "Organization is converting to role bindings; legacy permission write refused",
+		map[string]any{"detail": extractAPIErrorDetail(err)})
 }
 
 // addOrgConvertingError reports a legacy write refused while the conversion is

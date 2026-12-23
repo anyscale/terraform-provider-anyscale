@@ -34,10 +34,14 @@ var (
 		regexp.MustCompile(`migration\s+wizard`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
+	// The API's own detail says "Try again when the conversion finishes", which
+	// contradicts the no-retry guidance, so it must not appear in the message.
+	convOrgConvertingForbidden = regexp.MustCompile(`Try\s+again\s+when\s+the\s+conversion\s+finishes`)
 )
 
 // convOrgConvertingCheck requires the converting diagnostic: its summary and
-// the retry guidance, and forbids the converted-org diagnostic.
+// the no-retry guidance, and forbids the converted-org diagnostic and the API's
+// try-again sentence.
 func convOrgConvertingCheck(t *testing.T) (func(error) error, func()) {
 	t.Helper()
 	check, assertCalled := rbErrorCheck(t, convOrgConvertingSummary, convOrgSummary)
@@ -49,6 +53,9 @@ func convOrgConvertingCheck(t *testing.T) (func(error) error, func()) {
 			if !h.MatchString(err.Error()) {
 				return fmt.Errorf("converting diagnostic is missing %s: %w", h, err)
 			}
+		}
+		if convOrgConvertingForbidden.MatchString(err.Error()) {
+			return fmt.Errorf("converting diagnostic must not include the API's try-again sentence: %w", err)
 		}
 		return nil
 	}, assertCalled
@@ -125,6 +132,12 @@ func TestAccOrganizationUserRoleResource_ConvertingOrgDestroyKeepsState(t *testi
 		if l.Diagnostic.Severity == "error" && convOrgConvertingSummary.MatchString(l.Diagnostic.Summary) &&
 			regexp.MustCompile(`stays\s+in\s+state`).MatchString(l.Diagnostic.Detail) {
 			found = true
+			if convOrgConvertingForbidden.MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy diagnostic must not include the API's try-again sentence: %s", l.Diagnostic.Detail)
+			}
+			if !regexp.MustCompile(`Retry\s+the\s+destroy\s+after\s+the\s+conversion\s+finishes`).MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy diagnostic must keep the retry-destroy advice: %s", l.Diagnostic.Detail)
+			}
 		}
 	}
 	if !found {
@@ -183,12 +196,14 @@ func TestAccCloudResource_ConvertingOrgAutoAddUserUpdateErrors(t *testing.T) {
 // The same refusal at create time: the cloud the create just made is deleted
 // and removed from state (identical rollback to the converted-org refusal),
 // but the diagnostic says to wait out the conversion instead of pointing at
-// the replacement surface.
+// the replacement surface. It must not carry the API's try-again sentence.
 func TestAccCloudResource_ConvertingOrgAutoAddUserCreateDeletesCloud(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
+	check, assertCalled := convOrgConvertingCheck(t)
 	deletes := convOrgCreateThenPlan(t, convOrgConvertingDetail, 0,
 		regexp.MustCompile(`(?s)Organization\s+Is\s+Converting\s+to\s+Role\s+Bindings.*The\s+cloud\s+was\s+not\s+created`),
-		plancheck.ResourceActionCreate)
+		plancheck.ResourceActionCreate, check)
+	assertCalled()
 	if deletes != 1 {
 		t.Errorf("cloud DELETEs during the failed create = %d, want 1", deletes)
 	}

@@ -217,18 +217,16 @@ func TestAccCloudResource_ConvertedOrgUnrecognizedConflictPassesThrough(t *testi
 // state: Create means nothing is in state, DestroyBeforeCreate means the
 // cloud stayed in state tainted. deletesAfterCreate is the number of cloud
 // DELETEs the failed create sent (resource.Test's own teardown adds more).
-func convOrgCreateThenPlan(t *testing.T, refusal string, deleteStatus int, createErr *regexp.Regexp, wantAction plancheck.ResourceActionType) (deletesAfterCreate int) {
+func convOrgCreateThenPlan(t *testing.T, refusal string, deleteStatus int, createErr *regexp.Regexp, wantAction plancheck.ResourceActionType, errorChecks ...func(error) error) (deletesAfterCreate int) {
 	t.Helper()
 	server, mock := newConvOrgCloudServer(t)
 	mock.set(http.StatusConflict, refusal)
 	mock.setDeleteStatus(deleteStatus)
-	resource.Test(t, resource.TestCase{
+	createStep := resource.TestStep{Config: convOrgCloudConfig(server.URL, true)}
+	testCase := resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
-			{
-				Config:      convOrgCloudConfig(server.URL, true),
-				ExpectError: createErr,
-			},
+			createStep,
 			{
 				PreConfig: func() {
 					deletesAfterCreate = mock.deleteCount()
@@ -241,7 +239,24 @@ func convOrgCreateThenPlan(t *testing.T, refusal string, deleteStatus int, creat
 				},
 			},
 		},
-	})
+	}
+	if len(errorChecks) == 0 {
+		createStep.ExpectError = createErr
+		testCase.Steps[0] = createStep
+	} else {
+		testCase.ErrorCheck = func(err error) error {
+			if !createErr.MatchString(err.Error()) {
+				return fmt.Errorf("error does not match %s: %w", createErr, err)
+			}
+			for _, check := range errorChecks {
+				if e := check(err); e != nil {
+					return e
+				}
+			}
+			return nil
+		}
+	}
+	resource.Test(t, testCase)
 	return deletesAfterCreate
 }
 

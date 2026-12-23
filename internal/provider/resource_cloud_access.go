@@ -654,6 +654,7 @@ func (r *CloudAccessResource) applyCloudAccess(
 	}
 	if result.OrgConverted != nil {
 		if isOrgConvertingConflict(result.OrgConverted) {
+			logOrgConvertingRefusal(ctx, result.OrgConverted)
 			addOrgConvertingError(diags, result.OrgConverted, "No changes were made.")
 		} else {
 			addOrgConvertedError(diags, result.OrgConverted, "No changes were made.")
@@ -759,6 +760,7 @@ func (r *CloudAccessResource) Delete(ctx context.Context, req resource.DeleteReq
 			// resource now would silently surrender management of them. The
 			// retry after the conversion completes lands in the converted
 			// branch, which warns and drops as designed.
+			logOrgConvertingRefusal(ctx, result.OrgConverted)
 			addOrgConvertingError(&resp.Diagnostics, result.OrgConverted,
 				fmt.Sprintf("On cloud %s, nothing was revoked and the resource stays in state. Retry the destroy after the conversion finishes.", cloudID))
 			return

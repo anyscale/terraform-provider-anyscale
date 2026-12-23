@@ -336,6 +336,8 @@ func TestAccCloudAccessResource_ConvertedOrgOtherReadFailuresStayErrors(t *testi
 
 	m.setProjectReadFailure(http.StatusInternalServerError, "project read exploded")
 	checkFailsThenKeepsState(t, "Could Not Read Project Roles")
+	m.setProjectReadFailure(http.StatusConflict, "Some other conflict")
+	checkFailsThenKeepsState(t, "Could Not Read Project Roles")
 	m.setProjectReadFailure(0, "")
 
 	lines := pmRunOK(t, run, "plan", "-json")

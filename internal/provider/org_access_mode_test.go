@@ -103,19 +103,25 @@ func TestOrgAccessModeClassifiersIgnoreNonStatusErrors(t *testing.T) {
 
 func TestOrgConvertingDetailSaysDoNotRetryNotMigration(t *testing.T) {
 	detail := orgConvertingDetail(apiStatusError(t, http.StatusConflict, testConvertingDetail))
-	for _, want := range []string{
-		testConvertingDetail,
-		"Do not retry this plan",
-		"When the conversion finishes, plan again and retire",
-		"migration wizard",
-		"#organization-access-mode",
-	} {
-		if !strings.Contains(detail, want) {
-			t.Errorf("detail %q does not contain %q", detail, want)
+	want := "A conversion of this organization to role bindings is running, so Anyscale refuses writes through the " +
+		"deprecated access resources until it finishes. Do not retry this plan before the conversion finishes. When " +
+		"the conversion finishes, plan again and retire the deprecated access it uses; if it stopped, retry the " +
+		"conversion in the migration wizard. Until then, do not change the access this configuration declares - " +
+		"nothing needs migrating by hand. " + orgAccessModeGuide
+	if detail != want {
+		t.Errorf("detail =\n%q\nwant\n%q", detail, want)
+	}
+	for _, phrase := range []string{"Do not retry this plan", "When the conversion finishes, plan again and retire", "migration wizard", "#organization-access-mode"} {
+		if !strings.Contains(detail, phrase) {
+			t.Errorf("detail %q does not contain %q", detail, phrase)
 		}
 	}
-	if strings.Contains(detail, "Retry once the conversion completes") {
-		t.Errorf("converting guidance %q must not tell the reader to retry the refused plan", detail)
+	// The API's own detail says "Try again when the conversion finishes",
+	// which contradicts the no-retry guidance, so it must not be shown.
+	for _, banned := range []string{"Try again when the conversion finishes", testConvertingDetail} {
+		if strings.Contains(detail, banned) {
+			t.Errorf("converting guidance %q must not contain %q", detail, banned)
+		}
 	}
 	// The one thing the converting guidance must not do is route to the
 	// converted-org replacement surface: the conversion has not happened yet.

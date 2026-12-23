@@ -60,6 +60,9 @@ var (
 		regexp.MustCompile(`migration\s+wizard`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
+	// The API's own detail says "Try again when the conversion finishes",
+	// which contradicts the no-retry guidance, so it must not appear.
+	cloudAccessConvertingForbidden = regexp.MustCompile(`Try\s+again\s+when\s+the\s+conversion\s+finishes`)
 )
 
 type cloudAccessConvertedMock struct {
@@ -542,6 +545,9 @@ func TestAccCloudAccessResource_ConvertingOrgCreateRefusedDoNotRetry(t *testing.
 					return fmt.Errorf("converting-org diagnostic does not mention %s: %w", want, err)
 				}
 			}
+			if cloudAccessConvertingForbidden.MatchString(err.Error()) {
+				return fmt.Errorf("converting-org diagnostic must not include the API's try-again sentence: %w", err)
+			}
 			if cloudAccessConvertedSummary.MatchString(err.Error()) {
 				return fmt.Errorf("a conversion-in-progress refusal must not read as an already-converted org: %w", err)
 			}
@@ -605,6 +611,9 @@ provider "anyscale" {
 				if !want.MatchString(l.Diagnostic.Detail) {
 					t.Errorf("destroy-while-converting detail %q does not contain %s", l.Diagnostic.Detail, want)
 				}
+			}
+			if cloudAccessConvertingForbidden.MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy-while-converting detail must not include the API's try-again sentence: %s", l.Diagnostic.Detail)
 			}
 		}
 		if strings.Contains(l.Diagnostic.Summary, "Some Members Still Have Access") {
