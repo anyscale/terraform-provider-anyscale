@@ -1,8 +1,18 @@
-# Complete workflow: Invite -> Wait -> Manage role -> Manage membership
+# Complete workflow: invite people, wait for acceptance, then add them
+# to groups and grant the groups roles.
 #
-# Steps 2 and 3 need the invitation accepted first (outside Terraform),
-# so they are commented out and a fresh copy applies cleanly. Uncomment
-# and apply again after acceptance. Both are keyed by email alone.
+# Step 1 sends the invitations. After every invitation is accepted
+# (check its status), uncomment steps 2 and 3 and apply again: step 2
+# looks up the project and cloud, creates the groups and grants their
+# roles; step 3 brings membership under Terraform management.
+#
+# In an unconverted organization, invitees get the default
+# collaborator role instead. Role grants need a converted organization
+# with role bindings enabled.
+#
+# Compared with the old collaborator role, these grants do not give:
+# managing images, machines and machine pools; creating integrations; or
+# viewing organization members and settings.
 
 terraform {
   required_providers {
@@ -12,101 +22,27 @@ terraform {
   }
 }
 
-# Step 1: invite. Invitees get the default collaborator role; step 2
-# sets a different one.
-resource "anyscale_iam_organization_invitation" "new_member" {
-  email = "newmember@example.com"
-}
-
-# Output invitation details for manual follow-up
-output "invitation_id" {
-  value       = anyscale_iam_organization_invitation.new_member.id
-  description = "Invitation ID to share if the user checks status"
-}
-
-output "invitation_status" {
-  value       = anyscale_iam_organization_invitation.new_member.status
-  description = "Current status: pending, accepted, or expired"
-}
-
-output "invitation_expires_at" {
-  value = (
-    anyscale_iam_organization_invitation.new_member.expires_at
-  )
-  description = "When this invitation will expire"
-}
-
-# Step 2: Once you have confirmed the invitation above was accepted
-# (check invitation_status), manage the member's organization role
-# directly by email -- no identity_id or user_id lookup needed. Applying
-# this any earlier than acceptance fails with a real "not found" error,
-# since the person does not exist as an org member yet.
-#
-# resource "anyscale_organization_user_role" "new_member" {
-#   email     = "newmember@example.com"
-#   base_role = "collaborator"
-#
-#   # deny_roles is omitted here, which leaves any existing
-#   # container-image restrictions untouched and keeps this resource on
-#   # the ungated endpoint that works in every organization. Set it --
-#   # including to [] -- only when you want Terraform to own that set.
-# }
-#
-# output "managed_user_role" {
-#   value       = anyscale_organization_user_role.new_member.base_role
-#   description = "The role Terraform is now managing for this member"
-# }
-
-# Step 3: Bring the member's organization MEMBERSHIP itself under
-# Terraform management -- a separate concern from their role in step 2
-# (see the RBAC guide for why these are two resources rather than one).
-# Keyed by email, same as step 2 -- declaring it and applying adopts the
-# existing member with no API call, since Terraform is just declaring a
-# fact that is already true:
-#
-# resource "anyscale_iam_organization_user" "new_member" {
-#   email = "newmember@example.com"
-#
-#   # Importing this resource instead of declaring it works
-#   # identically - either way, destroying it later removes nothing from
-#   # the organization; the person keeps full access and a warning says
-#   # so. This resource can only stop tracking them, never revoke
-#   # them -- do that from the Anyscale console:
-#   #   terraform import anyscale_iam_organization_user.new_member newmember@example.com
-# }
-#
-# output "managed_user_email" {
-#   value       = anyscale_iam_organization_user.new_member.email
-#   description = "Email of the managed member"
-# }
-
-# Managing a team's organization roles: one locals map as the single
-# source of truth for both the invitation loop below and the role loop
-# further down. Anyscale user groups are a separate concept --
-# they manage who belongs to a named set, not each person's organization
-# role; see the RBAC guide's "User groups (Beta)" section. Adding a
-# teammate is one line, in one place, and every resource that reads this
-# map follows.
 locals {
+  # One map, keyed by email, is the source of truth for invitations,
+  # group membership and optional membership management. Values are
+  # "member" (ml-team) or "lead" (ml-leads).
   ml_team = {
-    "dev1@example.com" = "collaborator"
-    "dev2@example.com" = "collaborator"
-    "lead@example.com" = "owner"
+    "dev1@example.com" = "member"
+    "dev2@example.com" = "member"
+    "lead@example.com" = "lead"
   }
 }
 
-# Invite every team member. Every invitation still grants only default
-# collaborator access regardless of the role in local.ml_team -- the API
-# has no way to set a different role at invite time. The role loop below
-# is where "lead@example.com" actually becomes an owner, after they
-# accept, same as any other promotion.
+# Step 1: invite everyone. In an unconverted organization, accepting an
+# invitation grants the default collaborator role; in a converted
+# organization it grants only what the All Users group holds, plus any
+# roles and groups chosen in the console at invite time.
 resource "anyscale_iam_organization_invitation" "team_members" {
   for_each = local.ml_team
 
   email = each.key
 }
 
-# Output the status of all invitations
 output "team_invitations" {
   value = {
     for email, invitation in
@@ -120,25 +56,126 @@ output "team_invitations" {
   description = "Status of all team member invitations"
 }
 
-# Once every invitation above has been accepted, grant each team member
-# their role from the SAME map that drove the invitations -- commented
-# out because anyscale_organization_user_role requires an
-# already-accepted member and so cannot apply in the same run as the
-# invitations above, not because anything here is incomplete. Uncomment
-# once every invitation above is accepted.
+# Step 2: after every invitation above is accepted, uncomment this block
+# and apply again. Change my-cloud and my-project to your own names.
 #
-# resource "anyscale_organization_user_role" "team_member_roles" {
-#   for_each = local.ml_team
-#
-#   email     = each.key
-#   base_role = each.value
+# locals {
+#   members = [
+#     for email, kind in local.ml_team : email if kind == "member"
+#   ]
+#   leads = [
+#     for email, kind in local.ml_team : email if kind == "lead"
+#   ]
 # }
 #
-# output "team_roles" {
-#   value = {
-#     for email, role in
-#     anyscale_organization_user_role.team_member_roles :
-#     email => role.base_role
+# data "anyscale_organization" "current" {}
+#
+# data "anyscale_cloud" "this" {
+#   name = "my-cloud"
+# }
+#
+# data "anyscale_project" "this" {
+#   name     = "my-project"
+#   cloud_id = data.anyscale_cloud.this.id
+# }
+#
+# data "anyscale_iam_role" "job_operator" {
+#   name = "Job operator"
+# }
+#
+# data "anyscale_iam_role" "compute_config_deployer" {
+#   name = "Compute config deployer"
+# }
+#
+# data "anyscale_iam_role" "base_image_deployer" {
+#   name = "Base image deployer"
+# }
+#
+# data "anyscale_iam_role" "admin" {
+#   name = "Admin"
+# }
+#
+# resource "anyscale_iam_user_group" "members" {
+#   name = "ml-team"
+# }
+#
+# # AUTHORITATIVE: anyone in the group but not in members is removed on
+# # every apply, including people added in the console.
+# resource "anyscale_iam_user_group_members" "members" {
+#   user_group_id = anyscale_iam_user_group.members.id
+#   members       = local.members
+# }
+#
+# resource "anyscale_iam_user_group" "leads" {
+#   name = "ml-leads"
+# }
+#
+# resource "anyscale_iam_user_group_members" "leads" {
+#   user_group_id = anyscale_iam_user_group.leads.id
+#   members       = local.leads
+# }
+#
+# # Team members: Job operator on the project, Compute config deployer
+# # on the cloud and Base image deployer on the organization.
+# resource "anyscale_iam_role_grant" "members_run_jobs" {
+#   user_group_id = anyscale_iam_user_group.members.id
+#   role_id       = data.anyscale_iam_role.job_operator.id
+#   project_id    = data.anyscale_project.this.id
+#
+#   lifecycle {
+#     create_before_destroy = true
 #   }
-#   description = "Organization role granted to each team member"
+# }
+#
+# resource "anyscale_iam_role_grant" "members_deploy_compute" {
+#   user_group_id = anyscale_iam_user_group.members.id
+#   role_id       = data.anyscale_iam_role.compute_config_deployer.id
+#   cloud_id      = data.anyscale_cloud.this.id
+#
+#   lifecycle {
+#     create_before_destroy = true
+#   }
+# }
+#
+# resource "anyscale_iam_role_grant" "members_use_base_images" {
+#   user_group_id   = anyscale_iam_user_group.members.id
+#   role_id         = data.anyscale_iam_role.base_image_deployer.id
+#   organization_id = data.anyscale_organization.current.id
+#
+#   lifecycle {
+#     create_before_destroy = true
+#   }
+# }
+#
+# # The lead gets Admin on the project: it manages access and can delete
+# # the project. An organization owner is Admin on the organization; for
+# # real organization administrators, see
+# # examples/guides/rbac-access-patterns/org-admin instead.
+# resource "anyscale_iam_role_grant" "leads_admin_project" {
+#   user_group_id = anyscale_iam_user_group.leads.id
+#   role_id       = data.anyscale_iam_role.admin.id
+#   project_id    = data.anyscale_project.this.id
+#
+#   lifecycle {
+#     create_before_destroy = true
+#   }
+# }
+
+# Step 3 (optional): manage those accepted members' organization
+# membership with Terraform. Declaring an existing member adopts them
+# with no API call; destroying the resource never removes them from the
+# organization. Uncomment after acceptance.
+#
+# resource "anyscale_iam_organization_user" "team_members" {
+#   for_each = local.ml_team
+#
+#   email = each.key
+# }
+#
+# output "team_member_user_ids" {
+#   value = {
+#     for email, user in anyscale_iam_organization_user.team_members :
+#     email => user.user_id
+#   }
+#   description = "User ID of each member; null until acceptance"
 # }

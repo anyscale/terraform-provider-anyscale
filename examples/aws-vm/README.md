@@ -28,7 +28,7 @@ see [gcp-vm](../gcp-vm/).
   scoped to the cloud ID as the external ID), and a data-plane role attached to the Ray
   cluster nodes themselves
 - An empty `anyscale_cloud.primary` shell - `name` (`var.cloud_name`), `is_private_cloud`,
-  `auto_add_user`, `cloud_provider`, `region`, and `credentials` (the control-plane role's ARN, built
+  `cloud_provider`, `region`, and `credentials` (the control-plane role's ARN, built
   from a fixed role name so the cloud can name it before the module creates it), plus
   `aggregated_logs_enabled` hardcoded to `true` (fixed in this example, not exposed as variables;
   `lineage_tracking_enabled` is left off because it is gated per organization). It deliberately has no
@@ -77,7 +77,6 @@ MemoryDB cluster and EFS file system themselves, not just the VPC/NAT/S3 infrast
 | `customer_ingress_cidr_ranges` | CIDR block allowed through the security group on 443 | *(required, no default)* |
 | `cloud_name` | Name of the Anyscale cloud shell (and its attached cloud resource) | `tf-aws-vm-test` |
 | `is_private_cloud` | Whether the cloud shell and its attached resource are private | `false` |
-| `auto_add_user` | Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it `false` or omit it in an organization converted to role bindings. | `false` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for AWS resource names; must be unique per scenario/run, max 30 chars | `as-aws-vm-` |
 | `anyscale_s3_force_destroy` | Allow `terraform destroy` to remove a non-empty S3 bucket | `true` |

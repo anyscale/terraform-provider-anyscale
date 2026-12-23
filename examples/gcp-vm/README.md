@@ -27,7 +27,7 @@ in place of Filestore and Memorystore), see [`aws-vm`](../aws-vm/).
   instance for Ray GCS fault tolerance (`enable_memorystore`) - both default to `false`, so neither
   is created unless you turn it on
 - An empty `anyscale_cloud` resource (`anyscale_cloud.primary`): `name`, `is_private_cloud`,
-  `auto_add_user`, `cloud_provider = "GCP"`, `region`, and `credentials` (built from the module's
+  `cloud_provider = "GCP"`, `region`, and `credentials` (built from the module's
   workload identity provider, project, and service account outputs), plus the cloud-level
   `aggregated_logs_enabled` toggle (hardcoded `true` in this example; `lineage_tracking_enabled` is
   left off because it is gated per organization). No `gcp_config`, `object_storage`, or `file_storage`
@@ -85,7 +85,6 @@ itself, plus the Filestore and Memorystore instances when their toggles are enab
 | `customer_ingress_cidr_ranges` | CIDR block allowed through the firewall on 443 | *(required, no default)* |
 | `cloud_name` | Name shared by the created cloud and its attached cloud resource | `tf-gcp-vm-test` |
 | `is_private_cloud` | Whether this is a private cloud; feeds both `is_private_cloud` on the cloud and `is_private` on the resource | `false` |
-| `auto_add_user` | Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it `false` or omit it in an organization converted to role bindings. | `false` |
 | `compute_stack` | Compute stack for the attached resource (`VM` or `K8S`) - exposed as its own variable here, unlike `aws-vm`, which hardcodes `compute_stack = "VM"` as a literal | `VM` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for GCP resource names; must be unique per scenario/run | `as-gcp-vm-` |

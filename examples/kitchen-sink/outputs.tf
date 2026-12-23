@@ -110,9 +110,9 @@ output "ds_organization_name" {
   description = "Name of the connected organization."
 }
 
-output "ds_self_permission_level" {
-  value       = data.anyscale_iam_organization_user.self.permission_level
-  description = "The current user's own organization permission level, looked up via anyscale_iam_organization_user."
+output "ds_self_user_id" {
+  value       = data.anyscale_iam_organization_user.self.user_id
+  description = "The current user's own user ID, looked up via anyscale_iam_organization_user."
 }
 
 output "ds_organization_user_count" {
@@ -170,9 +170,9 @@ output "user_group_count" {
   description = "User groups in the organization. Null unless enable_user_groups is set."
 }
 
-output "org_user_base_role" {
-  value       = var.org_user_email != "" ? data.anyscale_iam_organization_user.member[0].base_role : null
-  description = "Base role of the org_user_email member. Null unless org_user_email is set."
+output "org_user_user_id" {
+  value       = var.org_user_email != "" ? data.anyscale_iam_organization_user.member[0].user_id : null
+  description = "User ID of the org_user_email member. Null unless org_user_email is set."
 }
 
 output "scheduler_config_version" {

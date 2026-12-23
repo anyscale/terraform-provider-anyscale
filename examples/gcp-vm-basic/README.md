@@ -63,7 +63,6 @@ themselves, so the ongoing cost here is the project/VPC/GCS infrastructure itsel
 | `cloud_name` | Name of the Anyscale cloud to create | `tf-gcp-basic-test` |
 | `anyscale_cloud_id` | Existing Anyscale cloud ID, if re-running against one already created | `null` |
 | `is_private_cloud` | Whether this is a private cloud | `false` |
-| `auto_add_user` | Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it `false` or omit it in an organization converted to role bindings. | `false` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for GCP resource names; must be unique per scenario/run | `as-gcp-basic-` |
 | `labels` | A map of labels applied to every taggable resource | `{test = "true", environment = "test", scenario = "gcp-basic"}` |

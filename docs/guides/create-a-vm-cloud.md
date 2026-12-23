@@ -118,7 +118,6 @@ resource "anyscale_cloud" "primary" {
   compute_stack  = "VM"
 
   is_private_cloud = false
-  auto_add_user    = false
 
   aws_config {
     vpc_id           = module.aws_anyscale_v2.anyscale_vpc_id
@@ -143,9 +142,9 @@ This is the resource that actually calls the Anyscale API. Everything in `aws_co
 you're just wiring the AWS infrastructure you already provisioned into Anyscale's view of it, not
 creating anything new on the AWS side.
 
-`is_private_cloud` and `auto_add_user` both default to `false` on their own - they're `Optional`
-with a `Computed` default - so setting them explicitly here doesn't change the outcome; they're
-shown because the full example wires them from variables.
+`is_private_cloud` defaults to `false` on its own - it's `Optional` with a `Computed` default -
+so setting it explicitly here doesn't change the outcome; it's shown because the full example
+wires it from a variable.
 
 ## Step 4: Apply
 

@@ -16,7 +16,6 @@ resource "anyscale_cloud" "primary" {
   credentials    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.access_role_name}"
 
   is_private_cloud = var.is_private_cloud
-  auto_add_user    = var.auto_add_user
 
   # Cloud-level settings (optional). lineage_tracking_enabled is also
   # available but is gated per organization, so this example leaves it off.
