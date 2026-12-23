@@ -53,10 +53,11 @@ the end is read-only: `terraform plan` makes no changes.
    [`anyscale_organization`](../data-sources/organization.md) data source: `true` when the
    organization uses role bindings, `false` when it does not, and null with a warning when the
    state cannot be read. Test it with `uses_role_bindings ? ... : ...`, which is recommended
-   because a null stops the plan; `== true` and `== false` treat null as false. `false` does not
-   mean the collaborator-model writes will succeed: they are refused while a conversion is
-   running. You can also look in the console: click your user icon, then **Users & IAM**, and look
-   at the menu on the left:
+   because a null stops the plan. Comparisons with a null are always false, so `== false` makes an
+   unreadable state look converted; `== true` and `coalesce(uses_role_bindings, false)` make it
+   look unconverted. `false` does not mean the collaborator-model writes will succeed: they are
+   refused while a conversion is running. You can also look in the console: click your user icon,
+   then **Users & IAM**, and look at the menu on the left:
 
    - **Converted:** Users, Groups, Service accounts, Resource access, Roles.
    - **Not converted:** Users and Manage access. Organization owners may also see Migration.

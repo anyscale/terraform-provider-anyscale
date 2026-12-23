@@ -30,8 +30,10 @@ output "organization_default_cloud_id" {
 # `uses_role_bindings` is true when the organization uses role bindings
 # and false when not; it is null when the state cannot be read. Test it
 # with a conditional: a null in `uses_role_bindings ? a : b` stops the
-# plan, which is why that form is recommended; `== true` and `== false`
-# turn null into false.
+# plan, which is why that form is recommended. Comparisons with a null
+# are always false: `== false` makes an unreadable state look converted;
+# `== true` and `coalesce(uses_role_bindings, false)` make it look
+# unconverted.
 output "organization_access_model" {
   value = data.anyscale_organization.current.uses_role_bindings ? (
     "role bindings"
@@ -49,4 +51,4 @@ output "organization_access_model" {
 - `id` (String) The unique identifier of the organization.
 - `name` (String) The name of the organization.
 - `public_identifier` (String) The public, human-facing identifier of the organization.
-- `uses_role_bindings` (Boolean) Whether the organization uses role bindings: `true` when converted, `false` when not, including on an Azure control plane, which never converts. `false` does not mean the older access resources can write; Anyscale refuses their writes while a conversion runs. Null when the state cannot be read or is not recognized, with a warning. Test it with `uses_role_bindings ? a : b`: a null stops the plan, which is why that form is recommended; `== true`, `== false` and `coalesce(uses_role_bindings, false)` treat null as false.
+- `uses_role_bindings` (Boolean) Whether the organization uses role bindings: `true` when converted, `false` when not, including on an Azure control plane, which never converts. `false` does not mean the older access resources can write; Anyscale refuses their writes while a conversion runs. Null when the state cannot be read or is not recognized, with a warning. Test it with `uses_role_bindings ? a : b`, which is recommended because a null stops the plan. Comparisons with a null are always false: `== false` makes an unreadable state look converted, while `== true` and `coalesce(uses_role_bindings, false)` make it look unconverted.

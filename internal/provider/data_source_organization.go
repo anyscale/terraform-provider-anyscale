@@ -65,7 +65,7 @@ func (d *OrganizationDataSource) Schema(ctx context.Context, req datasource.Sche
 			},
 			"uses_role_bindings": schema.BoolAttribute{
 				Computed:            true,
-				MarkdownDescription: "Whether the organization uses role bindings: `true` when converted, `false` when not, including on an Azure control plane, which never converts. `false` does not mean the older access resources can write; Anyscale refuses their writes while a conversion runs. Null when the state cannot be read or is not recognized, with a warning. Test it with `uses_role_bindings ? a : b`: a null stops the plan, which is why that form is recommended; `== true`, `== false` and `coalesce(uses_role_bindings, false)` treat null as false.",
+				MarkdownDescription: "Whether the organization uses role bindings: `true` when converted, `false` when not, including on an Azure control plane, which never converts. `false` does not mean the older access resources can write; Anyscale refuses their writes while a conversion runs. Null when the state cannot be read or is not recognized, with a warning. Test it with `uses_role_bindings ? a : b`, which is recommended because a null stops the plan. Comparisons with a null are always false: `== false` makes an unreadable state look converted, while `== true` and `coalesce(uses_role_bindings, false)` make it look unconverted.",
 			},
 		},
 	}
