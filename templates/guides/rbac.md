@@ -52,18 +52,18 @@ the end is read-only: `terraform plan` makes no changes.
    **Check whether your organization is converted.** Read `uses_role_bindings` from the
    [`anyscale_organization`](../data-sources/organization.md) data source: `true` when the
    organization uses role bindings, `false` when it does not, and null with a warning when the
-   state cannot be read. Test it with `uses_role_bindings ? ... : ...`; `== true` and `== false`
-   treat null as false. `false` does not mean the collaborator-model writes will succeed: they
-   are refused while a conversion is running. You can also look in the console: click your user
-   icon, then **Users & IAM**, and look at the menu on the left:
+   state cannot be read. Test it with `uses_role_bindings ? ... : ...`, which is recommended
+   because a null stops the plan; `== true` and `== false` treat null as false. `false` does not
+   mean the collaborator-model writes will succeed: they are refused while a conversion is
+   running. You can also look in the console: click your user icon, then **Users & IAM**, and look
+   at the menu on the left:
 
    - **Converted:** Users, Groups, Service accounts, Resource access, Roles.
    - **Not converted:** Users and Manage access. Organization owners may also see Migration.
 
-   The console menu is unreliable for some organizations: some unconverted organizations show the
-   converted menu too. If unsure, the first write settles it: an unconverted organization refuses
-   it with "Organization Not Converted to Role Bindings", or ask an organization admin. The menu
-   names count even when you cannot open them.
+   Some unconverted organizations show the converted menu too. If unsure, the first write settles
+   it: an unconverted organization refuses it with "Organization Not Converted to Role Bindings",
+   or ask an organization admin. The menu names count even when you cannot open them.
 
    If you are previewing a migration, exit the preview first: a preview shows the converted menu
    before anything has changed. Opening the Migration page changes nothing; do not apply a preview

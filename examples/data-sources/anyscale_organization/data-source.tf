@@ -14,10 +14,12 @@ output "organization_default_cloud_id" {
 
 # `uses_role_bindings` is true when the organization uses role bindings
 # and false when not; it is null when the state cannot be read. Test it
-# with a conditional: `== true` and `== false` turn null into false.
+# with a conditional: a null in `uses_role_bindings ? a : b` stops the
+# plan, which is why that form is recommended; `== true` and `== false`
+# turn null into false.
 output "organization_access_model" {
   value = data.anyscale_organization.current.uses_role_bindings ? (
     "role bindings"
-  ) : "collaborator permissions"
+  ) : "not role bindings"
   description = "The organization's access model"
 }
