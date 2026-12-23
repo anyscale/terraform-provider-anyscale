@@ -43,7 +43,7 @@ import (
 // version (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always
 // cover the upgrade users actually perform. The system cluster upgrade tests are pinned separately
 // (systemClusterPreTerminateOnDestroyVersion).
-const latestReleasedProviderVersion = "0.49.0"
+const latestReleasedProviderVersion = "0.50.0"
 
 // prewarmedMirrorEnv names a packed Terraform filesystem mirror the CI pre-warm step filled
 // with the released providers and the registry's SHA256SUMS for each. When set, the tests
