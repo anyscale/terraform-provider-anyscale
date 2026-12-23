@@ -26,6 +26,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Read PR labels
+        # First step, before checkout and toolchain setup: the token is used
+        # before any repository code has run on the runner, and this step
+        # stays the only step that sees GH_TOKEN. The Schema gate step builds
+        # and runs the PR's provider, so it must never see the token. The
+        # labels are read from the API at run time, not from the event
+        # payload: an `opened` run that starts after the label was applied has
+        # the old payload, a re-run replays its original payload too, and a
+        # replayed event cannot see a later label change. The response must be
+        # exactly one object whose labels array holds objects with a
+        # non-empty string name; anything else fails the job closed. Labels
+        # pass to the gate step as one compact JSON line.
+        id: labels
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" |
+            jq -sce '
+              if length == 1
+                 and (.[0] | type == "object")
+                 and ((.[0].labels? | type) == "array")
+                 and all(.[0].labels[];
+                   (type == "object") and ((.name? | type) == "string") and ((.name? | length) > 0))
+              then [.[0].labels[].name]
+              else error("unexpected pull request labels payload")
+              end
+            '); then
+            echo "::error::schema-gate: could not read or validate the PR's labels from the API; failing closed."
+            exit 1
+          fi
+          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,31 +73,6 @@ jobs:
         uses: $/.github/actions/setup-toolchain
         with:
           cache: false
-
-      - name: Read PR labels
-        # The labels are read from the API at run time, not from the event
-        # payload: an `opened` run that starts after the label was applied has
-        # the old payload, a re-run replays its original payload too, and a
-        # replayed event cannot see a later label change. The token stays in
-        # this step only, which runs no PR code; the Schema gate step builds
-        # and runs the PR's provider, so it must never see GH_TOKEN. Labels
-        # pass to that step as one compact JSON line. If the API call fails
-        # the job fails closed.
-        id: labels
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.labels | map(.name)'); then
-            echo "::error::schema-gate: could not read the PR's labels from the API; failing closed."
-            exit 1
-          fi
-          if ! labels_json=$(jq -c '.' <<<"$labels_json"); then
-            echo "::error::schema-gate: could not parse the PR's labels; failing closed."
-            exit 1
-          fi
-          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
 
       - name: Schema gate
         # PR-controlled values reach the script only through env, never

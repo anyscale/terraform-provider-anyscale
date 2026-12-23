@@ -23,6 +23,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Read PR labels
+        # First step, before checkout and toolchain setup: the token is used
+        # before any repository code has run on the runner. The labels are
+        # read from the API at run time, not from the event payload: an
+        # `opened` run that starts after the label was applied has the old
+        # payload, a re-run replays its original payload too, and a replayed
+        # event cannot see a later label change. The token stays in this step
+        # only and passes the labels on as one compact JSON line. The response
+        # must be exactly one object whose labels array holds objects with a
+        # non-empty string name; anything else fails the job closed.
+        id: labels
+        env:
+          PR_NUM: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUM}" |
+            jq -sce '
+              if length == 1
+                 and (.[0] | type == "object")
+                 and ((.[0].labels? | type) == "array")
+                 and all(.[0].labels[];
+                   (type == "object") and ((.name? | type) == "string") and ((.name? | length) > 0))
+              then [.[0].labels[].name]
+              else error("unexpected pull request labels payload")
+              end
+            '); then
+            echo "::error::changelog-gate: could not read or validate the PR's labels from the API; failing closed."
+            exit 1
+          fi
+          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,29 +82,6 @@ jobs:
         with:
           go-version-file: "go.mod"
 
-      - name: Read PR labels
-        # The labels are read from the API at run time, not from the event
-        # payload: an `opened` run that starts after the label was applied has
-        # the old payload, a re-run replays its original payload too, and a
-        # replayed event cannot see a later label change. The token stays in
-        # this step only; the step runs no PR code and passes the labels on as
-        # one compact JSON line. If the API call fails the job fails closed.
-        id: labels
-        env:
-          PR_NUM: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUM}" --jq '.labels | map(.name)'); then
-            echo "::error::changelog-gate: could not read the PR's labels from the API; failing closed."
-            exit 1
-          fi
-          if ! labels_json=$(jq -c '.' <<<"$labels_json"); then
-            echo "::error::changelog-gate: could not parse the PR's labels; failing closed."
-            exit 1
-          fi
-          echo "labels=${labels_json}" >> "$GITHUB_OUTPUT"
-
       - name: Changelog fragment presence check
         # PR_NUM/HEAD_REF come in via env rather than being interpolated
         # straight into the script body: head.ref is attacker-controlled (a PR
@@ -82,6 +92,8 @@ jobs:
         env:
           PR_NUM: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
           PR_LABELS_JSON: ${{ steps.labels.outputs.labels }}
         run: |
           FRAGMENT=".changelog/${PR_NUM}.txt"
@@ -89,7 +101,14 @@ jobs:
             echo "::error::changelog-gate: could not parse the PR's labels; failing closed."
             exit 1
           fi
-          if [[ "$HEAD_REF" =~ ^changelog/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          # The finalize-PR exemption applies only to branches in this
+          # repository: a fork could name its branch changelog/vX.Y.Z to skip
+          # the check. An empty HEAD_REPO (deleted fork) is not exempt.
+          SAME_REPO=false
+          if [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" = "$REPO" ]; then
+            SAME_REPO=true
+          fi
+          if [ "$SAME_REPO" = true ] && [[ "$HEAD_REF" =~ ^changelog/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Branch $HEAD_REF is a 'make changelog-release' finalize PR -- it consumes fragments"
             echo "rather than adding one, by design. Exempt from the fragment-presence check."
           elif [ -s "$FRAGMENT" ]; then
@@ -116,8 +135,9 @@ jobs:
 
       - name: Changelog headings and tags match
         # Runs unconditionally, including on a `make changelog-release`
-        # finalize PR (the `changelog/v*` branch exemption above is for the
-        # fragment-presence check only, a different concern). This check
+        # finalize PR (the `changelog/v*` same-repository branch exemption
+        # above is for the fragment-presence check only, a different concern,
+        # and is not used here). This check
         # doesn't need that same exemption: CheckHeadingsTagged always skips
         # the single topmost version heading, which is exactly the one a
         # finalize PR just created and that has no tag yet. CheckTagsHeaded
