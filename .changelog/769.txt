@@ -1,4 +1,0 @@
-```
-release-note:fixed
-provider: Fix five example links in the Cloud Resources and Container Images guides that led to a not-found page on the Terraform Registry.
-```
