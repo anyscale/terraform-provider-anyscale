@@ -49,15 +49,21 @@ the end is read-only: `terraform plan` makes no changes.
    [Organization access mode](#organization-access-mode) and
    [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access).
 
-   **Check whether your organization is converted.** In the console, click your user icon, then
-   **Users & IAM**, and look at the menu on the left:
+   **Check whether your organization is converted.** Read `uses_role_bindings` from the
+   [`anyscale_organization`](../data-sources/organization.md) data source: `true` when the
+   organization uses role bindings, `false` when it does not, and null with a warning when the
+   state cannot be read. Test it with `uses_role_bindings ? ... : ...`; `== true` and `== false`
+   treat null as false. `false` does not mean the collaborator-model writes will succeed: they
+   are refused while a conversion is running. You can also look in the console: click your user
+   icon, then **Users & IAM**, and look at the menu on the left:
 
    - **Converted:** Users, Groups, Service accounts, Resource access, Roles.
    - **Not converted:** Users and Manage access. Organization owners may also see Migration.
 
-   Some unconverted organizations can show the converted menu too. If unsure, the first write
-   settles it: an unconverted organization refuses it with "Organization Not Converted to Role
-   Bindings", or ask an organization admin. The menu names count even when you cannot open them.
+   The console menu is unreliable for some organizations: some unconverted organizations show the
+   converted menu too. If unsure, the first write settles it: an unconverted organization refuses
+   it with "Organization Not Converted to Role Bindings", or ask an organization admin. The menu
+   names count even when you cannot open them.
 
    If you are previewing a migration, exit the preview first: a preview shows the converted menu
    before anything has changed. Opening the Migration page changes nothing; do not apply a preview
@@ -99,11 +105,11 @@ the end is read-only: `terraform plan` makes no changes.
    Managed in Azure" - see [Organization access mode](./rbac-migration.md#organization-access-mode).
 
 Change the names and email to your own and run this configuration in an empty directory. It reads
-only. It does not check whether the organization is converted; use the console menu above. In an
-unconverted organization it can succeed with empty grants. The person lookup uses the plural
-`anyscale_iam_organization_users` data source, whose `email` filter is a partial match and which
-returns an empty list when nobody matches, so a person who has not joined does not hide the other
-results. **Expected:** `person_is_member` is false when nobody has that exact email; use
+only. It does not check whether the organization is converted; check `uses_role_bindings` as
+above. In an unconverted organization it can succeed with empty grants. The person lookup uses
+the plural `anyscale_iam_organization_users` data source, whose `email` filter is a partial match
+and which returns an empty list when nobody matches, so a person who has not joined does not hide
+the other results. **Expected:** `person_is_member` is false when nobody has that exact email; use
 `person_is_member`, not `person_user_id`, to decide about inviting, because a member can lack a
 `user_id`. It is also at
 [`check-prerequisites`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/check-prerequisites).

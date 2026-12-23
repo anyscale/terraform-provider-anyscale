@@ -11,3 +11,13 @@ output "organization_default_cloud_id" {
   value       = data.anyscale_organization.current.default_cloud_id
   description = "Default cloud ID, if one is configured"
 }
+
+# `uses_role_bindings` is true when the organization uses role bindings
+# and false when not; it is null when the state cannot be read. Test it
+# with a conditional: `== true` and `== false` turn null into false.
+output "organization_access_model" {
+  value = data.anyscale_organization.current.uses_role_bindings ? (
+    "role bindings"
+  ) : "collaborator permissions"
+  description = "The organization's access model"
+}

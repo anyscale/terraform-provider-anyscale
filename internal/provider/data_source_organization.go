@@ -33,6 +33,7 @@ type OrganizationDataSourceModel struct {
 	Name             types.String `tfsdk:"name"`
 	PublicIdentifier types.String `tfsdk:"public_identifier"`
 	DefaultCloudID   types.String `tfsdk:"default_cloud_id"`
+	UsesRoleBindings types.Bool   `tfsdk:"uses_role_bindings"`
 }
 
 // Metadata returns the data source type name.
@@ -62,6 +63,10 @@ func (d *OrganizationDataSource) Schema(ctx context.Context, req datasource.Sche
 				Computed:            true,
 				MarkdownDescription: "The ID of the organization's default cloud. Null if the organization has no default cloud configured.",
 			},
+			"uses_role_bindings": schema.BoolAttribute{
+				Computed:            true,
+				MarkdownDescription: "Whether the organization uses role bindings: `true` when converted, `false` when not. `false` does not mean the older access resources can write; Anyscale refuses their writes while a conversion runs. Null when the state cannot be read or is not recognized, with a warning. Test it with `uses_role_bindings ? a : b`; `== true`, `== false` and `coalesce` treat null as false.",
+			},
 		},
 	}
 }
@@ -79,6 +84,15 @@ func (d *OrganizationDataSource) Read(ctx context.Context, req datasource.ReadRe
 	if err != nil {
 		AddAPIError(&resp.Diagnostics, "fetch organization info", err)
 		return
+	}
+
+	releaseState, stateErr := organizationReleaseState(ctx, d.client)
+	if stateErr != nil {
+		state.UsesRoleBindings = types.BoolNull()
+		resp.Diagnostics.AddWarning("Organization Conversion Status Could Not Be Read",
+			fmt.Sprintf("Whether the organization uses role bindings could not be read (%s), so uses_role_bindings is null.", stateErr))
+	} else {
+		state.UsesRoleBindings = types.BoolValue(releaseState == releaseStateMigrated)
 	}
 
 	tflog.Info(ctx, "Successfully retrieved organization info", map[string]any{
@@ -124,5 +138,6 @@ func fetchCurrentOrganization(ctx context.Context, client *Client) (*Organizatio
 		Name:             types.StringValue(org.Name),
 		PublicIdentifier: types.StringValue(org.PublicIdentifier),
 		DefaultCloudID:   types.StringPointerValue(org.DefaultCloudID),
+		UsesRoleBindings: types.BoolNull(),
 	}, nil
 }
