@@ -779,14 +779,18 @@ in your configuration breaks the next apply:
 | `anyscale_iam_role_binding` listing their `user_id` | An update, warning "If applied, this change fails" | Fails; nothing on that scope changes |
 | `anyscale_iam_organization_user` data source by email | Fails ("User Not Found"), blocking every plan in that configuration | n/a |
 | `anyscale_organization_user_role` | 1 to add | Fails ("Could Not Find Organization Member") |
-| `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`. Revokes on that cloud run only once Terraform has recorded their user ID (the first apply after upgrading does); otherwise every revoke is skipped |
+| `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`. Revokes on that cloud run only once Terraform has recorded their user ID (the first apply after upgrading does); otherwise every revoke is skipped, and they are also skipped when no declared owner could be granted and a pending revoke targets an owner or a member whose role could not be read |
 | `anyscale_iam_organization_user` that Terraform adopted as an existing member | 1 to add, with no warning that they left | **Sends a new invitation** |
 
 Deleting their entry fixes each case with no extra write. For `anyscale_cloud_access`, an entry for
 someone who left before you upgraded has no recorded user ID, so the revokes on that cloud stay
 skipped until you delete it; once the user ID is recorded, keeping the entry no longer skips the
-revokes and only leaves an update in each plan. A pending invitation for someone declared in
-`member` also skips every revoke on the cloud until they accept. Expect revokes when you delete
+revokes and only leaves an update in each plan. The revokes are still skipped when no declared
+owner could be granted because each one left the organization and a pending revoke targets an owner
+or a member whose role could not be read; first declare another owner who is a member of the
+organization, then delete the departed entries. A pending invitation blocks revokes only for
+someone Terraform has never recorded as a member; someone recorded as a member, removed, and
+invited again counts as departed until they accept, so the revokes run. Expect revokes when you delete
 the entry, because plan output does not list members you did not declare. For email lookups while
 someone may have left, use the plural `anyscale_iam_organization_users` data source: it returns an
 empty list instead of failing the plan. If they rejoin they get a new `user_id`; a literal old ID

@@ -65,8 +65,8 @@ const (
 const (
 	cloudAccessGrantFailedSkipReason = "skipped: a grant this apply attempted failed, so no revokes were attempted " +
 		"this apply - see ungranted_members for what failed"
-	cloudAccessOwnerGuardSkipReason = "skipped: the departed member was the only declared owner, and removing this " +
-		"member could leave the cloud without an owner"
+	cloudAccessOwnerGuardSkipReason = "skipped: no declared owner could be granted because each one left the " +
+		"organization, and removing this member could leave the cloud without an owner"
 )
 
 // cloudAccessRetryableError reports whether err is a genuinely transient
@@ -682,8 +682,9 @@ func reconcileCloudAccess(
 
 	if len(result.Ungranted) > 0 {
 		if grantFailed {
-			detail := fmt.Sprintf("%d member(s) of cloud %s could not be granted the role this configuration declares, and they "+
-				"do not have it. They are recorded in ungranted_members with the reason for each.\n\nBecause a grant did "+
+			detail := fmt.Sprintf("%d member(s) of cloud %s could not be granted the role this configuration declares. They "+
+				"are recorded in ungranted_members with the reason for each, and they may still hold an earlier role on this "+
+				"cloud.\n\nBecause a grant did "+
 				"not complete, this apply also skipped every revoke it would otherwise have attempted - see "+
 				"unmanaged_grants for who that affects. The apply converged rather than failing: erroring here after "+
 				"other members were already successfully granted would leave this resource's state tainted, and the "+
@@ -715,15 +716,17 @@ func reconcileCloudAccess(
 			diags.AddWarning("Some Members Could Not Be Granted", detail)
 		} else {
 			ran := "This apply ran its revokes as configured."
+			advice := "Delete their entries from member so the next plan shows no changes."
 			if ownerGuardSkipped {
-				ran = "Every revoke this apply would have attempted was skipped: the departed member was the only " +
-					"declared owner, and removing someone who is or may be an owner could leave the cloud " +
-					"without an owner."
+				ran = "Every revoke this apply would have attempted was skipped: no declared owner could be granted " +
+					"because each one left the organization, and removing someone who is or may be an owner could " +
+					"leave the cloud without an owner."
+				advice = "First declare another owner who is a member of the organization, then delete the departed entries from member."
 			}
 			detail := fmt.Sprintf("%d member(s) of cloud %s could not be granted the declared role because they are no "+
 				"longer members of the organization: %s. No grant was attempted for them, and they are recorded in "+
-				"ungranted_members. %s Delete their entries from member so the next plan shows no changes.",
-				len(result.Ungranted), cloudID, strings.Join(departedEmails, ", "), ran)
+				"ungranted_members. %s %s",
+				len(result.Ungranted), cloudID, strings.Join(departedEmails, ", "), ran, advice)
 			detail += " The apply converged rather than failing: erroring here after other members were already successfully " +
 				"granted would leave this resource's state tainted, and the next apply would then revoke everyone this one DID manage to grant."
 			diags.AddWarning("Some Members Could Not Be Granted", detail)

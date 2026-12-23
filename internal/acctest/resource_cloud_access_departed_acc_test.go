@@ -328,6 +328,39 @@ func caDepInterceptEmailLookupFor(needle string, status int) func(http.ResponseW
 	}
 }
 
+func caDepInterceptEmailLookupRaw(needle string, status int, body string) func(http.ResponseWriter, *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v2/organization_collaborators/" {
+			return false
+		}
+		if !strings.Contains(r.URL.RawQuery, needle) {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+		return true
+	}
+}
+
+func caDepPendingInvitationFor(needle string) func(http.ResponseWriter, *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/v2/organization_invitations/" {
+			return false
+		}
+		if !strings.Contains(r.URL.RawQuery, needle) {
+			return false
+		}
+		writeMockJSON(w, http.StatusOK, map[string]any{
+			"results": []map[string]any{{
+				"id": "inv_pending_bob", "email": caDepBob, "status": "pending", "expires_at": "2099-01-01T00:00:00Z",
+			}},
+			"metadata": map[string]any{"next_paging_token": nil},
+		})
+		return true
+	}
+}
+
 func caDepOwner(hcl, email string) string {
 	i := strings.Index(hcl, email)
 	if i < 0 {
@@ -517,6 +550,7 @@ func TestAccCloudAccessResource_DepartedMemberRevokesAndCleansUp(t *testing.T) {
 	w.want(!w.m.hasMember(caDepCarol), "carol is no longer on the cloud")
 	w.want(r.has(r.warns, "no longer members of the organization"), "warning names the departed member")
 	w.want(r.has(r.warns, caDepBob), "warning names bob")
+	w.want(r.has(r.warns, "Delete their entries from member so the next plan shows no changes"), "warning gives today's delete advice")
 	reason, ok := w.ungrantedReason(caDepBob)
 	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
 	w.want(len(w.unmanaged()) == 0, "no unmanaged grants when only a departure was reported")
@@ -636,6 +670,34 @@ func TestAccCloudAccessResource_EmailLookupForbiddenSkipsRevokes(t *testing.T) {
 	caDepNotProvenApply(t, caDepInterceptEmailLookupFor("bob", http.StatusForbidden))
 }
 
+// A malformed organization collaborator lookup (missing or null results) is an
+// error, not "nobody found": with a recorded ID and by-ID 404, revokes must
+// still be skipped and the person must not be reported as departed.
+func TestAccCloudAccessResource_MalformedOrgLookupFailsClosed(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty object", body: "{}"},
+		{name: "null results", body: `{"results": null}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+			caDepLeave(w.m, caDepBob)
+			w.rec.setIntercept(caDepInterceptEmailLookupRaw("bob", http.StatusOK, tc.body))
+			w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
+			r := w.apply("apply with malformed org lookup")
+			w.want(!r.revoked(), "no revoke")
+			w.want(w.m.hasMember(caDepCarol), "carol keeps access")
+			reason, ok := w.ungrantedReason(caDepBob)
+			w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "bob not recorded as departed")
+			w.want(r.has(r.warns, "skipped every revoke"), "warning says revokes were skipped")
+		})
+	}
+}
+
 // bob is the only declared owner left; carol, an undeclared owner, must not be
 // revoked because that could leave the cloud without an owner.
 func TestAccCloudAccessResource_OnlyOwnerDepartedSkipsRevokes(t *testing.T) {
@@ -649,6 +711,11 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedSkipsRevokes(t *testing.T) {
 	w.want(!r.revoked(), "no revoke")
 	w.want(w.m.hasMember(caDepCarol), "carol, the only live owner, keeps access")
 	w.want(r.has(r.warns, "could leave the cloud without an owner"), "warning explains the owner guard")
+	w.want(r.has(r.warns, "no declared owner could be granted because each one left the organization"), "warning names the owner-guard cause")
+	w.want(r.has(r.warns, "First declare another owner who is a member of the organization, then delete the departed entries"), "warning gives owner-guard advice")
+	if r.has(r.warns, "so the next plan shows no changes") {
+		t.Error("owner-guard warning must not tell the reader to delete the entries for a clean plan")
+	}
 	unmanaged := w.unmanaged()
 	w.want(len(unmanaged) == 1 && strings.Contains(fmt.Sprint(unmanaged[0]["reason"]), "without an owner"), "unmanaged grant explains the skip")
 	reason, ok := w.ungrantedReason(caDepBob)
@@ -708,12 +775,16 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedDroppedProjectRoleUsesSameSkipR
 	w.want(!r.has(r.writes, "/api/v2/projects/"), "no project revoke")
 	w.want(w.m.hasMember(caDepCarol), "carol remains")
 	w.want(r.has(r.warns, "removing someone who is or may be an owner"), "warning wording")
+	w.want(r.has(r.warns, "First declare another owner who is a member of the organization, then delete the departed entries"), "warning gives owner-guard advice")
+	if r.has(r.warns, "so the next plan shows no changes") {
+		t.Error("owner-guard warning must not tell the reader to delete the entries for a clean plan")
+	}
 	unmanaged := w.unmanaged()
 	w.want(len(unmanaged) == 2, "one cloud and one project skip recorded")
 	foundProject := false
 	for _, u := range unmanaged {
 		reason := fmt.Sprint(u["reason"])
-		w.want(strings.Contains(reason, "skipped: the departed member was the only declared owner"), "skip reason names the owner guard")
+		w.want(strings.Contains(reason, "skipped: no declared owner could be granted because each one left the organization"), "skip reason names the owner guard")
 		w.want(!strings.Contains(reason, "a grant this apply attempted failed"), "skip reason does not blame a grant")
 		if fmt.Sprint(u["project_id"]) == "prj_converted_mock" {
 			foundProject = true
@@ -723,6 +794,45 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedDroppedProjectRoleUsesSameSkipR
 		}
 	}
 	w.want(foundProject, "dropped project role is recorded")
+}
+
+// Two declared owners both departed: the owner-guard wording says every
+// declared owner left, and the advice is to declare another owner before
+// deleting the entries.
+func TestAccCloudAccessResource_TwoDepartedOwnersOwnerGuardWordingAndAdvice(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := newCADepWorkspace(t, "")
+	caDepAddOrgMember(w.m, caDepDave, "ide_mock_dave", "usr_mock_dave")
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "writer"},
+		caDepBob:   {BaseRole: "owner"},
+		caDepCarol: {BaseRole: "owner"},
+		caDepDave:  {BaseRole: "owner"},
+	}))
+	w.refreshExisting()
+	caDepLeave(w.m, caDepBob)
+	caDepLeave(w.m, caDepCarol)
+	w.config(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "writer"},
+		caDepBob:   {BaseRole: "owner"},
+		caDepCarol: {BaseRole: "owner"},
+	}))
+	r := w.apply("apply: two declared owners departed, dave undeclared owner")
+	w.want(!r.revoked(), "no revoke")
+	w.want(w.m.hasMember(caDepDave), "dave, the undeclared owner, keeps access")
+	w.want(r.has(r.warns, "no declared owner could be granted because each one left the organization"), "warning uses plural owner-guard wording")
+	w.want(r.has(r.warns, "removing someone who is or may be an owner"), "warning names the owner risk")
+	w.want(r.has(r.warns, "First declare another owner who is a member of the organization, then delete the departed entries"), "warning gives owner-guard advice")
+	if r.has(r.warns, "so the next plan shows no changes") {
+		t.Error("owner-guard warning must not tell the reader to delete the entries for a clean plan")
+	}
+	for _, email := range []string{caDepBob, caDepCarol} {
+		reason, ok := w.ungrantedReason(email)
+		w.want(ok && strings.Contains(reason, "no longer a member of the organization"), email+" recorded as departed")
+	}
+	unmanaged := w.unmanaged()
+	w.want(len(unmanaged) == 1 && strings.Contains(fmt.Sprint(unmanaged[0]["reason"]), "no declared owner could be granted because each one left the organization"), "skip reason uses plural owner-guard wording")
 }
 
 // their cloud removal cascades them, and either attempt would suppress the
@@ -816,6 +926,31 @@ func TestAccCloudAccessResource_OneDepartedOneGrantFailureSkipsRevokes(t *testin
 	w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "ghost is a real failure")
 	w.want(r.has(r.warns, "skipped every revoke"), "warning says revokes were skipped")
 	w.want(r.has(r.warns, "ghost@example.com"), "warning names the member whose grant failed")
+	w.want(r.has(r.warns, "may still hold an earlier role"), "warning does not claim they lack the role")
+	if r.has(r.warns, "and they do not have it") {
+		t.Error("a failed lookup must not claim the member lacks the role")
+	}
+}
+
+// Someone Terraform recorded as a member, removed, and invited again has a
+// pending invitation; their old account is proven gone, so the departure is
+// proven and revokes run without reading the invitation.
+func TestAccCloudAccessResource_ReinvitedRecordedMemberStillRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	caDepLeave(w.m, caDepBob)
+	w.rec.setIntercept(caDepPendingInvitationFor("bob"))
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
+	r := w.apply("apply: recorded bob removed and invited again")
+	w.want(r.revoked(), "carol revoked")
+	w.want(!w.m.hasMember(caDepCarol), "carol is gone")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded in ungranted_members as departed")
+	w.want(r.has(r.warns, "ran its revokes as configured"), "warning says revokes ran")
+	if r.has(r.reqs, "/api/v2/organization_invitations") {
+		t.Error("the cloud access reconcile must not read invitations")
+	}
 }
 
 // A person who rejoins gets a new user ID. The recorded ID must become the new

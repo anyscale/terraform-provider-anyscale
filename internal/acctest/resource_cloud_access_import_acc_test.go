@@ -352,7 +352,7 @@ func (s *mockCloudAccessServer) handleOrgCollaborators(w http.ResponseWriter, r 
 		BaseRole        string   `json:"base_role"`
 		AdditionalRoles []string `json:"additional_roles"`
 	}
-	var results []result
+	results := []result{}
 	for email, ids := range s.orgMembers {
 		if emailFilter != "" && !strings.Contains(strings.ToLower(email), emailFilter) {
 			continue
