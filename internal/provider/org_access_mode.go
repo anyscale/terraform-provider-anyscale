@@ -1,10 +1,13 @@
 package provider
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 // An organization manages access through one of two stores at a time: the
@@ -20,9 +23,10 @@ import (
 // orgConvertedSubstring is the detail substring of every 409 the legacy
 // permission system answers in a converted organization: the writes, and the
 // project and cloud collaborator reads. The full detail is
-// "This organization uses role bindings. Manage access in Users & IAM or with
-// the role bindings API. / See who has access in Users & IAM or with the role
-// bindings API." (`LEGACY_PERMISSION_WRITE_REFUSED` and `LEGACY_PERMISSION_READ_REFUSED` in converted_organizations.py). It covers
+// "This organization uses role bindings. Manage access in Users & IAM, with
+// 'anyscale role-binding policy apply', or with the role bindings API. / See
+// who has access in Users & IAM, with 'anyscale role-binding policy generate',
+// or with the role bindings API." (`LEGACY_PERMISSION_WRITE_REFUSED` and `LEGACY_PERMISSION_READ_REFUSED` in converted_organizations.py). It covers
 // the cloud and project collaborator writes and reads, the organization role
 // writes and PUT /clouds/{id}/auto_add_user.
 const orgConvertedSubstring = "This organization uses role bindings"
@@ -101,12 +105,39 @@ func addOrgConvertedError(diags *diag.Diagnostics, err error, outcome string) {
 // orgConvertedReadDetail explains a legacy read refused in a converted
 // organization, after the API's own detail. It is read-worded and says what
 // to do: the readers this resource depends on no longer describe anyone's
-// access, so the resource cannot be refreshed, written or destroyed - only
-// removed from state and replaced.
+// access, so the resource cannot be written - only retired with a removed
+// block and replaced.
 func orgConvertedReadDetail(err error) string {
 	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
-		"collaborator reads this resource depends on. Remove the anyscale_cloud_access resource from the configuration, " +
-		"run `terraform state rm` on it, and manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
+		"collaborator reads this resource depends on. Replace the anyscale_cloud_access resource with a `removed` block " +
+		"(`destroy = false`), and manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
+}
+
+// orgConvertedCreateReadDetail is orgConvertedReadDetail for a create refused
+// in a converted organization: there is no state to keep or replace, so the
+// block is deleted from the configuration instead.
+func orgConvertedCreateReadDetail(err error) string {
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
+		"collaborator reads this resource depends on. Delete the anyscale_cloud_access block from the configuration, " +
+		"and manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
+}
+
+// orgConvertedCloudAccessImportDetail is orgConvertedReadDetail for a refused
+// import: there is nothing in state to replace with a removed block, so it
+// says to delete the import and resource blocks instead.
+func orgConvertedCloudAccessImportDetail(err error) string {
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
+		"collaborator reads this resource depends on. Delete the import block, if there is one, and the anyscale_cloud_access " +
+		"resource block from the configuration, and use anyscale_iam_role_grant. " + orgAccessModeGuide
+}
+
+// orgConvertedDeleteReadDetail is the converted-organization read refusal in
+// the destroy warning. The destroy has just dropped the resource from state, so
+// it says how to manage access rather than naming an exit for a block that is
+// already gone.
+func orgConvertedDeleteReadDetail(err error) string {
+	return extractAPIErrorDetail(err) + "\n\nThis organization has converted to role bindings, so Anyscale refuses the " +
+		"collaborator reads this resource depends on. Manage access with anyscale_iam_role_grant. " + orgAccessModeGuide
 }
 
 // addOrgConvertedReadError reports a legacy read refused in a converted
@@ -119,19 +150,62 @@ func addOrgConvertedReadError(diags *diag.Diagnostics, err error, outcome string
 	diags.AddError(orgConvertedSummary, detail)
 }
 
+// addOrgConvertedCreateReadError is addOrgConvertedReadError for a create.
+func addOrgConvertedCreateReadError(diags *diag.Diagnostics, err error, outcome string) {
+	detail := orgConvertedCreateReadDetail(err)
+	if outcome != "" {
+		detail += "\n\n" + outcome
+	}
+	diags.AddError(orgConvertedSummary, detail)
+}
+
+// orgConvertedCloudAccessKeptDetail is the warning when a legacy collaborator read is
+// refused in a converted organization and the resource already holds a member
+// list. It says the list is the last recorded one, not current access: an
+// unchanged plan exits 0 even with -detailed-exitcode, so the warning is the
+// only place that says the list does not show who has access now.
+const orgConvertedCloudAccessKeptDetail = "Anyscale no longer reports this cloud's members here, because the organization uses role bindings. " +
+	"Terraform kept the list it last recorded; it does not show who has access now. Any change to this resource fails at " +
+	"apply. Replace the block with a `removed` block (`destroy = false`)."
+
+// addOrgConvertedReadKept reports a legacy collaborator read refused in a
+// converted organization. With a member list in state, it warns and leaves
+// state unchanged; during an import member is null (it is Required and set
+// only by an apply), so there is no list to keep and it stays an error.
+func addOrgConvertedReadKept(diags *diag.Diagnostics, member types.Map, err error) {
+	if member.IsNull() {
+		diags.AddError(orgConvertedSummary, orgConvertedCloudAccessImportDetail(err)+"\n\nNothing was imported.")
+		return
+	}
+	diags.AddWarning(orgConvertedSummary, orgConvertedCloudAccessKeptDetail)
+}
+
 // orgConvertingSummary is the summary of every diagnostic for a legacy write
 // refused while a conversion to role bindings is running.
 const orgConvertingSummary = "Organization Is Converting to Role Bindings"
 
 // orgConvertingDetail explains a legacy write refused while the conversion is
-// running: access is not migrated to role bindings yet, and the legacy surface
-// is the right one to keep using - briefly. Nothing needs replacing yet, only
-// waiting (or restarting a stalled conversion).
-func orgConvertingDetail(err error) string {
-	return extractAPIErrorDetail(err) + "\n\nA conversion of this organization to role bindings is running, so Anyscale " +
-		"refuses writes through the deprecated access resources until it finishes. Retry once the conversion completes; if it stopped, retry it " +
-		"in the migration wizard. Until then, do not change the access this configuration declares - nothing " +
-		"needs migrating by hand. " + orgAccessModeGuide
+// running: access is not migrated to role bindings yet, and retrying the same
+// plan while the conversion runs is refused again. When the conversion
+// finishes, the plan has the deprecated access to retire; if the conversion
+// stopped, it is retried in the migration wizard.
+//
+// The API's own detail is deliberately left out: it says "Try again when the
+// conversion finishes", which contradicts the do-not-retry guidance here. The
+// detail is recorded in the provider log by logOrgConvertingRefusal instead.
+func orgConvertingDetail(_ error) string {
+	return "A conversion of this organization to role bindings is running, so Anyscale refuses writes through the " +
+		"deprecated access resources until it finishes. Do not retry this plan before the conversion finishes. When " +
+		"the conversion finishes, plan again and retire the deprecated access it uses; if it stopped, retry the " +
+		"conversion in the migration wizard. Until then, do not change the access this configuration declares - " +
+		"nothing needs migrating by hand. " + orgAccessModeGuide
+}
+
+// logOrgConvertingRefusal records the API's converting-organization refusal
+// detail without showing it in the diagnostic.
+func logOrgConvertingRefusal(ctx context.Context, err error) {
+	tflog.Info(ctx, "Organization is converting to role bindings; legacy permission write refused",
+		map[string]any{"detail": extractAPIErrorDetail(err)})
 }
 
 // addOrgConvertingError reports a legacy write refused while the conversion is

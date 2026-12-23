@@ -176,6 +176,12 @@ type tfApplyJSONLine struct {
 		Summary  string `json:"summary"`
 		Detail   string `json:"detail"`
 	} `json:"diagnostic"`
+	Change struct {
+		Resource struct {
+			Addr string `json:"addr"`
+		} `json:"resource"`
+		Action string `json:"action"`
+	} `json:"change"`
 }
 
 // runTerraformApplyJSON is runTerraformValidate's apply-time analogue: the

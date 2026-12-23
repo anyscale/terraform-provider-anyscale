@@ -495,6 +495,7 @@ func (r *OrganizationUserRoleResource) writeOrganizationRole(
 				addOrgConvertedError(&diags, err, "")
 				return nil, diags
 			case isOrgConvertingConflict(err):
+				logOrgConvertingRefusal(ctx, err)
 				addOrgConvertingError(&diags, err, "")
 				return nil, diags
 			case orgRolesFeatureDisabled(err):
@@ -515,6 +516,7 @@ func (r *OrganizationUserRoleResource) writeOrganizationRole(
 				return nil, diags
 			}
 			if isOrgConvertingConflict(err) {
+				logOrgConvertingRefusal(ctx, err)
 				addOrgConvertingError(&diags, err, "")
 				return nil, diags
 			}
@@ -546,6 +548,7 @@ func (r *OrganizationUserRoleResource) writeOrganizationRole(
 			return nil, diags
 		}
 		if isOrgConvertingConflict(err) {
+			logOrgConvertingRefusal(ctx, err)
 			addOrgConvertingError(&diags, err, "")
 			return nil, diags
 		}
@@ -1039,6 +1042,7 @@ func (r *OrganizationUserRoleResource) deleteOrganizationRole(
 			// the resource now would surrender its management. The retry
 			// after the conversion completes lands in the converted branch
 			// above.
+			logOrgConvertingRefusal(ctx, err)
 			addOrgConvertingError(&diags, err,
 				fmt.Sprintf("For %s, nothing was cleared and the resource stays in state. Retry the destroy after the conversion finishes.", email))
 		case orgRolesFeatureDisabled(err):

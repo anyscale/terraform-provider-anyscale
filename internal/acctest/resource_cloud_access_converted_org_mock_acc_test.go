@@ -27,8 +27,8 @@ import (
 // is recorded so a test can pin how many the provider attempted.
 
 const (
-	cloudAccessConvertedDetail     = "This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."
-	cloudAccessConvertedReadDetail = "This organization uses role bindings. See who has access in Users & IAM or with the role bindings API."
+	cloudAccessConvertedDetail     = "This organization uses role bindings. Manage access in Users & IAM, with 'anyscale role-binding policy apply', or with the role bindings API."
+	cloudAccessConvertedReadDetail = "This organization uses role bindings. See who has access in Users & IAM, with 'anyscale role-binding policy generate', or with the role bindings API."
 	cloudAccessConvertingDetail    = "This organization is converting to role bindings. Try again when the conversion finishes, or retry it in the migration wizard if it stopped."
 	cloudAccessConvertedCloud      = cloudAccessMockCloudID
 )
@@ -44,21 +44,25 @@ var (
 		regexp.MustCompile(`\buser_id\b`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
-	// A refused read's detail must say the resource's exit, not the
+	// A refused create's detail must say the resource's exit, not the
 	// replacement surface's full mapping.
 	cloudAccessConvertedReadDetailWants = []*regexp.Regexp{
-		regexp.MustCompile(`terraform\s+state\s+rm`),
+		regexp.MustCompile(`Delete\s+the\s+anyscale_cloud_access\s+block`),
 		regexp.MustCompile(`anyscale_iam_role_grant`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
 	cloudAccessConvertingSummary = regexp.MustCompile(`Organization Is Converting to Role Bindings`)
-	// The converting detail's guidance is to retry, never to migrate yet.
-	// \s+ because Terraform wraps diagnostic detail lines.
+	// The converting detail's guidance is not to retry the refused plan, and
+	// never to migrate yet. \s+ because Terraform wraps diagnostic detail lines.
 	cloudAccessConvertingDetailWants = []*regexp.Regexp{
-		regexp.MustCompile(`Retry\s+once\s+the\s+conversion\s+completes`),
+		regexp.MustCompile(`Do\s+not\s+retry\s+this\s+plan`),
+		regexp.MustCompile(`When\s+the\s+conversion\s+finishes,\s+plan\s+again\s+and\s+retire\s+the\s+deprecated\s+access`),
 		regexp.MustCompile(`migration\s+wizard`),
 		regexp.MustCompile(`rbac-migration\.md#organization-access-mode`),
 	}
+	// The API's own detail says "Try again when the conversion finishes",
+	// which contradicts the no-retry guidance, so it must not appear.
+	cloudAccessConvertingForbidden = regexp.MustCompile(`Try\s+again\s+when\s+the\s+conversion\s+finishes`)
 )
 
 type cloudAccessConvertedMock struct {
@@ -79,7 +83,14 @@ type cloudAccessConvertedMock struct {
 	// the project collaborators read: an organization that converted between
 	// the member list and the project-role refresh of the same Read.
 	refuseProjectReads bool
-	writes             []string
+	// memberReadStatus / projectReadStatus, when non-zero, substitute a custom
+	// failure for that read, for failures that must not take the converted-org
+	// branch.
+	memberReadStatus  int
+	memberReadDetail  string
+	projectReadStatus int
+	projectReadDetail string
+	writes            []string
 }
 
 func newCloudAccessConvertedMock(t *testing.T) *cloudAccessConvertedMock {
@@ -153,6 +164,8 @@ func (m *cloudAccessConvertedMock) handle(w http.ResponseWriter, r *http.Request
 		(m.convertedRolesOnly && r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/roles"))
 	converting := m.converting
 	refuseProjectReads := m.refuseProjectReads
+	memberReadStatus, memberReadDetail := m.memberReadStatus, m.memberReadDetail
+	projectReadStatus, projectReadDetail := m.projectReadStatus, m.projectReadDetail
 	if isLegacyWrite(r) {
 		m.writes = append(m.writes, r.Method+" "+r.URL.Path)
 	}
@@ -176,13 +189,21 @@ func (m *cloudAccessConvertedMock) handle(w http.ResponseWriter, r *http.Request
 		m.refuse409(w, cloudAccessConvertedReadDetail)
 		return
 	}
+	if memberReadStatus != 0 && isLegacyMemberRead(r) {
+		writeMockFail(w, memberReadStatus, memberReadDetail)
+		return
+	}
+	if projectReadStatus != 0 && isLegacyProjectRead(r) {
+		writeMockFail(w, projectReadStatus, projectReadDetail)
+		return
+	}
 	m.inner.handle(w, r)
 }
 
 func (m *cloudAccessConvertedMock) refuse409(w http.ResponseWriter, detail string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
-	_ = json.NewEncoder(w).Encode(map[string]any{"detail": detail})
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"detail": detail}})
 }
 
 func (m *cloudAccessConvertedMock) setConverted(v bool) {
@@ -201,6 +222,20 @@ func (m *cloudAccessConvertedMock) setRefuseProjectReads(v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.refuseProjectReads = v
+}
+
+func (m *cloudAccessConvertedMock) setMemberReadFailure(status int, detail string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.memberReadStatus = status
+	m.memberReadDetail = detail
+}
+
+func (m *cloudAccessConvertedMock) setProjectReadFailure(status int, detail string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.projectReadStatus = status
+	m.projectReadDetail = detail
 }
 
 // takeWrites returns the writes recorded since the last call and resets the log.
@@ -410,17 +445,14 @@ func TestAccCloudAccessResource_ConvertedOrgBetweenMembershipAndRoleAborts(t *te
 	assertCalled()
 }
 
-// Destroy in a converted org: the member-list read answers 409 before any
-// revoke is attempted. The resource cannot be reconciled at all there, so
-// destroy must WARN (not fail) and drop the resource from state, saying the
-// member list could not be read and nothing was revoked.
+// Destroy in a converted org: the refresh keeps state with a warning, then
+// the Delete reconcile answers 409 before any revoke is attempted. The
+// resource cannot be reconciled at all there, so destroy must WARN (not fail)
+// and drop the resource from state, saying the member list could not be read
+// and nothing was revoked.
 //
 // Driven through the real terraform CLI because resource.Test's reattach
-// path does not surface warnings (see warning_diagnostics_acc_test.go). A
-// normal destroy refreshes first, and that refresh is refused in a converted
-// org (that is ConvertedOrgRefreshRefused below); the Delete reconcile path
-// this test pins still runs for a state whose last good refresh predates the
-// conversion, so the CLI destroyer is driven with refresh disabled.
+// path does not surface warnings (see warning_diagnostics_acc_test.go).
 func TestAccCloudAccessResource_ConvertedOrgDestroyWarnsAndDropsState(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
@@ -441,7 +473,7 @@ provider "anyscale" {
 	}
 
 	m.setConverted(true)
-	lines, out, err := run("destroy", "-auto-approve", "-json", "-refresh=false")
+	lines, out, err := run("destroy", "-auto-approve", "-json")
 	if err != nil || len(errorDiags(lines)) > 0 {
 		t.Fatalf("destroy in a converted org must succeed with a warning, got: %v %v\n%s", err, errorDiags(lines), out)
 	}
@@ -457,6 +489,13 @@ provider "anyscale" {
 		if l.Diagnostic.Severity == "warning" && cloudAccessConvertedSummary.MatchString(l.Diagnostic.Summary) &&
 			refusedRead.MatchString(l.Diagnostic.Detail) {
 			found = true
+			if regexp.MustCompile("`removed`\\s+block").MatchString(l.Diagnostic.Detail) ||
+				regexp.MustCompile(`Replace\s+the\s+anyscale_cloud_access\s+resource`).MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy warning must not tell the reader to replace a block the destroy just removed: %s", l.Diagnostic.Detail)
+			}
+			if !regexp.MustCompile(`anyscale_iam_role_grant`).MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy warning should point to anyscale_iam_role_grant: %s", l.Diagnostic.Detail)
+			}
 		}
 	}
 	if !found {
@@ -476,82 +515,17 @@ provider "anyscale" {
 	}
 }
 
-// Read in a converted org: the member-list read answers 409, so the refresh
-// FAILS with the dedicated read diagnostic instead of serving the frozen rows
-// or planning a no-op over stale state. The resource stays in state, but
-// neither plan nor apply can pretend the member list is known.
-func TestAccCloudAccessResource_ConvertedOrgRefreshRefused(t *testing.T) {
-	t.Parallel()
-	SkipIfNotAcceptanceTest(t)
-	m := newCloudAccessConvertedMock(t)
-	config := testAccProviderBlock(m.server.URL) +
-		cloudAccessConvertedHCL(false, "alice@example.com", "bob@example.com", "carol@example.com")
-
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config},
-			{
-				PreConfig: func() {
-					m.takeWrites()
-					m.setConverted(true)
-				},
-				Config:      config,
-				ExpectError: cloudAccessConvertedSummary,
-			},
-			{
-				PreConfig: func() {
-					if w := m.takeWrites(); len(w) != 0 {
-						t.Errorf("a refresh in a converted org must not write, got %v", w)
-					}
-					m.setConverted(false)
-				},
-				Config: config,
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-				},
-			},
-		},
-	})
-}
-
-// The project-collaborator read refuses while the cloud member reads still
-// answer: the organization converted between the refresh's two reads. The
-// refresh must fail with the dedicated read diagnostic, not silently report
-// the project's roles as absent - "absent" is a revoke instruction to this
-// authoritative resource.
-func TestAccCloudAccessResource_ConvertedOrgProjectRolesRefreshRefused(t *testing.T) {
-	t.Parallel()
-	SkipIfNotAcceptanceTest(t)
-	m := newCloudAccessConvertedMock(t)
-	config := testAccProviderBlock(m.server.URL) +
-		cloudAccessConvertedHCL(false, "alice@example.com", "carol@example.com")
-
-	resource.Test(t, resource.TestCase{
-		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{Config: config},
-			{
-				PreConfig:   func() { m.setRefuseProjectReads(true) },
-				Config:      config,
-				ExpectError: cloudAccessConvertedSummary,
-			},
-			{
-				PreConfig: func() { m.setRefuseProjectReads(false) },
-				Config:    config,
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PostApplyPostRefresh: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
-				},
-			},
-		},
-	})
-}
+// Read in a converted org warns and keeps state, and the project-collaborator
+// read refused partway through a refresh does the same. Both are driven
+// through the real terraform CLI in
+// resource_cloud_access_converted_read_acc_test.go, because resource.Test's
+// reattach path does not surface warnings.
 
 // Create while the conversion runs: the reads still answer, and the first
 // grant write is refused with the conversion-in-progress detail. The create
-// must fail with the retry diagnostic - not the converted-org one, which
+// must fail with the converting diagnostic - not the converted-org one, which
 // would tell the practitioner to migrate before the migration even finished.
-func TestAccCloudAccessResource_ConvertingOrgCreateRefusedWithRetryDiagnostic(t *testing.T) {
+func TestAccCloudAccessResource_ConvertingOrgCreateRefusedDoNotRetry(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 	m := newCloudAccessConvertedMock(t)
@@ -570,6 +544,9 @@ func TestAccCloudAccessResource_ConvertingOrgCreateRefusedWithRetryDiagnostic(t 
 				if !want.MatchString(err.Error()) {
 					return fmt.Errorf("converting-org diagnostic does not mention %s: %w", want, err)
 				}
+			}
+			if cloudAccessConvertingForbidden.MatchString(err.Error()) {
+				return fmt.Errorf("converting-org diagnostic must not include the API's try-again sentence: %w", err)
 			}
 			if cloudAccessConvertedSummary.MatchString(err.Error()) {
 				return fmt.Errorf("a conversion-in-progress refusal must not read as an already-converted org: %w", err)
@@ -629,10 +606,14 @@ provider "anyscale" {
 		if l.Diagnostic.Severity == "error" && cloudAccessConvertingSummary.MatchString(l.Diagnostic.Summary) {
 			sawDiagnostic = true
 			for _, want := range append(cloudAccessConvertingDetailWants,
-				regexp.MustCompile(`stays\s+in\s+state`)) {
+				regexp.MustCompile(`stays\s+in\s+state`),
+				regexp.MustCompile(`Retry\s+the\s+destroy\s+after\s+the\s+conversion\s+finishes`)) {
 				if !want.MatchString(l.Diagnostic.Detail) {
 					t.Errorf("destroy-while-converting detail %q does not contain %s", l.Diagnostic.Detail, want)
 				}
+			}
+			if cloudAccessConvertingForbidden.MatchString(l.Diagnostic.Detail) {
+				t.Errorf("destroy-while-converting detail must not include the API's try-again sentence: %s", l.Diagnostic.Detail)
 			}
 		}
 		if strings.Contains(l.Diagnostic.Summary, "Some Members Still Have Access") {
@@ -659,7 +640,7 @@ provider "anyscale" {
 
 // The first-apply disclosure reads the member list at plan time; in a
 // converted organization that read answers 409. The disclosure must carry
-// the converted-org warning with the read diagnostic's exit (state rm and
+// the converted-org warning with the create's exit (delete the block and use
 // the replacement surface), not the generic "did not run" text, and must
 // not read like a transient miss: the create that follows will be refused
 // for the same reason. The plan still proposes the create - the warning
@@ -675,7 +656,7 @@ func TestAccCloudAccessResource_ConvertedOrgFirstApplyDisclosureRefused(t *testi
 	convertedMux := http.NewServeMux()
 	convertedMux.HandleFunc("/api/v2/clouds/"+cloudAccessDisclosureCloudID+"/collaborators/users/search", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
-		_, _ = fmt.Fprint(w, `{"detail":"`+cloudAccessConvertedReadDetail+`"}`)
+		_, _ = fmt.Fprint(w, `{"error":{"detail":"`+cloudAccessConvertedReadDetail+`"}}`)
 	})
 	convertedMux.HandleFunc("/api/v2/clouds/"+cloudAccessDisclosureCloudID+"/collaborators/roles", func(w http.ResponseWriter, r *http.Request) {
 		// Still readable in a converted organization.
@@ -708,7 +689,7 @@ func TestAccCloudAccessResource_ConvertedOrgFirstApplyDisclosureRefused(t *testi
 		if l.Diagnostic.Severity == "warning" && cloudAccessConvertedSummary.MatchString(l.Diagnostic.Summary) {
 			found = true
 			for _, want := range []*regexp.Regexp{
-				regexp.MustCompile(`terraform\s+state\s+rm`),
+				regexp.MustCompile(`Delete\s+the\s+anyscale_cloud_access\s+block`),
 				regexp.MustCompile(`anyscale_iam_role_grant`),
 				regexp.MustCompile(`the\s+create\s+itself\s+will\s+be\s+refused`),
 			} {

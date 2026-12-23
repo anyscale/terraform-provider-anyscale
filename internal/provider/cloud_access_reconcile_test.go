@@ -1762,7 +1762,7 @@ func TestCloudAccessGrantFailure_NextRefreshSurfacesTheShortfall(t *testing.T) {
 	applyState := tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}
 
 	var applyDiags diag.Diagnostics
-	r.applyCloudAccess(ctx, plan, types.MapNull(cloudAccessMemberObjectType()), &applyState, &applyDiags)
+	r.applyCloudAccess(ctx, plan, types.MapNull(cloudAccessMemberObjectType()), true, &applyState, &applyDiags)
 	if applyDiags.HasError() {
 		t.Fatalf("the apply itself must not error on a grant failure: %v", applyDiags)
 	}
@@ -1862,7 +1862,7 @@ func TestApplyCloudAccess_NeverWritesADifferentMemberThanPlanned(t *testing.T) {
 	state := tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(rawType, nil)}
 
 	var diags diag.Diagnostics
-	r.applyCloudAccess(ctx, plan, types.MapNull(cloudAccessMemberObjectType()), &state, &diags)
+	r.applyCloudAccess(ctx, plan, types.MapNull(cloudAccessMemberObjectType()), true, &state, &diags)
 	if diags.HasError() {
 		t.Fatalf("unexpected error applying a config this mock should accept cleanly: %v", diags)
 	}

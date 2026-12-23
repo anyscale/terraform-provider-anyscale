@@ -22,7 +22,7 @@ func apiStatusError(t *testing.T, status int, detail string) error {
 // The details below are the backend's own refusal strings; each
 // classifier must match exactly one of them.
 const (
-	testConvertedDetail    = "This organization uses role bindings. Manage access in Users & IAM or with the role bindings API."
+	testConvertedDetail    = "This organization uses role bindings. Manage access in Users & IAM, with 'anyscale role-binding policy apply', or with the role bindings API."
 	testNotConvertedDetail = "Switch this organization to role bindings to change role bindings."
 	testDuplicateDetail    = "The principal already holds this role on this resource."
 	testArchivedDetail     = "This role is archived and cannot be newly assigned."
@@ -101,11 +101,26 @@ func TestOrgAccessModeClassifiersIgnoreNonStatusErrors(t *testing.T) {
 	}
 }
 
-func TestOrgConvertingDetailNamesRetryNotMigration(t *testing.T) {
+func TestOrgConvertingDetailSaysDoNotRetryNotMigration(t *testing.T) {
 	detail := orgConvertingDetail(apiStatusError(t, http.StatusConflict, testConvertingDetail))
-	for _, want := range []string{testConvertingDetail, "Retry once the conversion completes", "migration wizard", "#organization-access-mode"} {
-		if !strings.Contains(detail, want) {
-			t.Errorf("detail %q does not contain %q", detail, want)
+	want := "A conversion of this organization to role bindings is running, so Anyscale refuses writes through the " +
+		"deprecated access resources until it finishes. Do not retry this plan before the conversion finishes. When " +
+		"the conversion finishes, plan again and retire the deprecated access it uses; if it stopped, retry the " +
+		"conversion in the migration wizard. Until then, do not change the access this configuration declares - " +
+		"nothing needs migrating by hand. " + orgAccessModeGuide
+	if detail != want {
+		t.Errorf("detail =\n%q\nwant\n%q", detail, want)
+	}
+	for _, phrase := range []string{"Do not retry this plan", "When the conversion finishes, plan again and retire", "migration wizard", "#organization-access-mode"} {
+		if !strings.Contains(detail, phrase) {
+			t.Errorf("detail %q does not contain %q", detail, phrase)
+		}
+	}
+	// The API's own detail says "Try again when the conversion finishes",
+	// which contradicts the no-retry guidance, so it must not be shown.
+	for _, banned := range []string{"Try again when the conversion finishes", testConvertingDetail} {
+		if strings.Contains(detail, banned) {
+			t.Errorf("converting guidance %q must not contain %q", detail, banned)
 		}
 	}
 	// The one thing the converting guidance must not do is route to the
@@ -117,15 +132,71 @@ func TestOrgConvertingDetailNamesRetryNotMigration(t *testing.T) {
 	}
 }
 
-func TestOrgConvertedReadDetailRoutesToStateRm(t *testing.T) {
+func TestOrgConvertedReadDetailRoutesToRemovedBlock(t *testing.T) {
 	detail := orgConvertedReadDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
-	for _, want := range []string{"terraform state rm", "anyscale_iam_role_grant", "#organization-access-mode"} {
+	for _, want := range []string{"`removed` block", "`destroy = false`", "anyscale_iam_role_grant", "#organization-access-mode"} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("read detail %q does not contain %q", detail, want)
 		}
 	}
+	if strings.Contains(detail, "terraform state rm") {
+		t.Errorf("read detail %q must not tell the reader to run terraform state rm", detail)
+	}
 	if strings.Contains(detail, "refuses writes through the deprecated access resources") {
 		t.Errorf("read detail %q must not reuse the write wording", detail)
+	}
+}
+
+func TestOrgConvertedCreateReadDetailSaysDeleteTheBlock(t *testing.T) {
+	detail := orgConvertedCreateReadDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
+	for _, want := range []string{"Delete the anyscale_cloud_access block", "anyscale_iam_role_grant", "#organization-access-mode"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("create read detail %q does not contain %q", detail, want)
+		}
+	}
+	if strings.Contains(detail, "terraform state rm") || strings.Contains(detail, "`removed` block") {
+		t.Errorf("create read detail %q must not suggest state removal or a removed block", detail)
+	}
+}
+
+func TestOrgConvertedImportDetailSaysDeleteImportAndResourceBlocks(t *testing.T) {
+	detail := orgConvertedCloudAccessImportDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
+	for _, want := range []string{
+		"Delete the import block, if there is one, and the anyscale_cloud_access resource block from the configuration",
+		"use anyscale_iam_role_grant",
+		"#organization-access-mode",
+	} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("import detail %q does not contain %q", detail, want)
+		}
+	}
+	if strings.Contains(detail, "terraform state rm") || strings.Contains(detail, "`removed` block") {
+		t.Errorf("import detail %q must not suggest state removal or a removed block", detail)
+	}
+}
+
+func TestOrgConvertedDeleteReadDetailDoesNotSuggestRemovedBlock(t *testing.T) {
+	detail := orgConvertedDeleteReadDetail(apiStatusError(t, http.StatusConflict, testConvertedDetail))
+	for _, want := range []string{"anyscale_iam_role_grant", "#organization-access-mode"} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("delete read detail %q does not contain %q", detail, want)
+		}
+	}
+	if strings.Contains(detail, "`removed` block") || strings.Contains(detail, "Replace the anyscale_cloud_access resource") {
+		t.Errorf("delete read detail %q must not tell the reader to replace a resource the destroy just removed", detail)
+	}
+}
+
+func TestOrgConvertedReadKeptDetailSaysListIsNotCurrent(t *testing.T) {
+	for _, want := range []string{
+		"Anyscale no longer reports this cloud's members here, because the organization uses role bindings.",
+		"Terraform kept the list it last recorded; it does not show who has access now.",
+		"Any change to this resource fails at apply.",
+		"Replace the block with a `removed` block (`destroy = false`).",
+	} {
+		if !strings.Contains(orgConvertedCloudAccessKeptDetail, want) {
+			t.Errorf("warning detail %q does not contain %q", orgConvertedCloudAccessKeptDetail, want)
+		}
 	}
 }
 

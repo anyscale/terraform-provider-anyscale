@@ -1049,7 +1049,8 @@ var (
 	convertingAutoAddUserRefusal = &autoAddUserRefusal{
 		addError: addOrgConvertingError,
 		outcome: "The cloud was not created: Terraform deleted the cloud it had just " +
-			"created because Anyscale refuses auto_add_user while its conversion to role bindings runs. Retry once the conversion finishes.",
+			"created because Anyscale refuses auto_add_user while its conversion to role bindings runs. When the conversion finishes, " +
+			"plan again and remove auto_add_user from the configuration.",
 		warnReason: "Anyscale refuses auto_add_user while its conversion runs",
 	}
 )
@@ -1083,6 +1084,9 @@ func (r *CloudResource) undoCreateRefusedAutoAddUser(ctx context.Context, cloudI
 	if delErr == nil {
 		tflog.Info(ctx, "Deleted the cloud created in this apply after auto_add_user was refused", map[string]any{"id": cloudID})
 		resp.State.RemoveResource(ctx)
+		if isOrgConvertingConflict(cause) {
+			logOrgConvertingRefusal(ctx, cause)
+		}
 		refusal.addError(&resp.Diagnostics, cause, refusal.outcome)
 		return true
 	}
@@ -1420,9 +1424,10 @@ func (r *CloudResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	if err := r.updateMutableFields(ctx, cloudID, plan, state); err != nil {
 		if isOrgConvertingConflict(err) {
+			logOrgConvertingRefusal(ctx, err)
 			addOrgConvertingError(&resp.Diagnostics, err, fmt.Sprintf("Anyscale refuses auto_add_user writes while the conversion to role "+
 				"bindings runs; nothing changed on the cloud. Set auto_add_user back to its current value (%t) to stop planning the "+
-				"change, and retry once the conversion finishes.", state.AutoAddUser.ValueBool()))
+				"change, and keep it at that value during the conversion and after it.", state.AutoAddUser.ValueBool()))
 			return
 		}
 		if isOrgConvertedConflict(err) {
