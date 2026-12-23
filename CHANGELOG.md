@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.0] - 2026-12-22
+
+### Added
+
+- provider: When `~/.anyscale/config.yaml` defines profiles and no token or profile is set explicitly, the nearest `.anyscale/profile` file, found by searching upward from the directory Terraform runs in and skipping the home directory, now selects the profile it names, ahead of `default_profile`; before, it was an error, or it was silently ignored if the file started with a UTF-8 byte order mark. Such a file now takes effect, so check the profile it names before upgrading. Set `profile` or `ANYSCALE_PROFILE` to override it.
+
+### Changed
+
+- provider: Requests to the Anyscale API now send the `X-Anyscale-Client: Terraform` header, and the `User-Agent` starts with `Terraform/<core> ` before the provider version, for example `Terraform/1.17.3 terraform-provider-anyscale/0.49.0 (terraform-plugin-framework/1.19.0; terraform/1.17.3)`. A log filter matching the start of `User-Agent` against `terraform-provider-anyscale/` must now match `terraform-provider-anyscale/` anywhere in the value.
+- provider: `ANYSCALE_CLI_TOKEN` now takes precedence over a `.anyscale/profile` file and over `~/.anyscale/config.yaml`; setting it together with a `default_profile` or an invalid `config.yaml` was an error before.
+
+### Fixed
+
+- provider: When the provider looks for a `.anyscale/profile` file (`~/.anyscale/config.yaml` defines profiles, and no token or profile is set explicitly), one that it cannot use now reports an error; before, most such files were silently ignored, so the provider could use the `default_profile` instead. This covers a file that is a symlink or in a symlinked `.anyscale` directory, is not a regular file, is larger than 256 bytes, is not UTF-8, or does not hold one valid profile name. A file that belongs to another user, or is in another user's `.anyscale` directory, is never read and reports an error. The provider now searches upward from the real path of the working directory, as the Anyscale CLI does, not from the path through a symlink.
+- provider: Profile errors now say what selected the profile, and a token file whose `host` has no host name is rejected.
+- provider: The RBAC guide names the three built-in deny roles and what they do, marks the organization-wide baseline as optional, states that `anyscale_iam_role_grant` is not authoritative and that plan does not show grants added elsewhere, and warns that importing an existing group and managing its members removes unlisted members, and says that deleting a group or deleting or replacing a project also deletes its role grants, including grants made outside Terraform.
+
 ## [0.49.0] - 2026-12-19
 
 ### Added
@@ -1686,7 +1703,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.0
 [0.49.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.49.0
 [0.48.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.1
 [0.48.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.48.0
