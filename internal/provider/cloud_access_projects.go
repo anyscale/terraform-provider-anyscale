@@ -329,18 +329,20 @@ func cloudAccessProjectWrite403Reason(err error) string {
 // asked for. A failed grant records into ungranted rather than aborting.
 //
 // Revokes are skipped ENTIRELY - none attempted - when priorGrantsFailed is
-// true (a cloud-scope grant already failed elsewhere in this reconcile) or
-// when a grant failed in the loop above. Each skipped revoke is still
-// recorded into unmanaged, with a reason distinguishing "skipped because a
-// grant failed" from an attempted-and-failed revoke, so the apply's warning
-// does not silently omit that these members still have access. When neither
-// condition holds, revokes run and record failures exactly as before.
+// true (a cloud-scope grant already failed, or the owner guard suppressed
+// revokes earlier in this reconcile) or when a grant failed in the loop above.
+// Each skipped revoke is still recorded into unmanaged, with the reason the
+// caller supplied for priorGrantsFailed (or the grant-failure reason for a
+// failure in this pass), so the apply's warning does not silently omit that
+// these members still have access. When neither condition holds, revokes run
+// and record failures exactly as before.
 func applyProjectRoles(
 	ctx context.Context,
 	client *Client,
 	plan cloudAccessProjectPlan,
 	identityByFoldedEmail map[string]cloudAccessRemoteMember,
 	priorGrantsFailed bool,
+	priorSkipReason string,
 ) (unmanaged []CloudAccessUnmanagedGrantModel, ungranted []CloudAccessUnmanagedGrantModel, diags diag.Diagnostics) {
 	for _, g := range plan.Grants {
 		if err := grantProjectRole(ctx, client, g.ProjectID, g.Email, g.Level); err != nil {
@@ -364,12 +366,15 @@ func applyProjectRoles(
 	}
 
 	if priorGrantsFailed || len(ungranted) > 0 {
+		skipReason := priorSkipReason
+		if len(ungranted) > 0 || skipReason == "" {
+			skipReason = cloudAccessGrantFailedSkipReason
+		}
 		for _, g := range plan.Revokes {
 			unmanaged = append(unmanaged, CloudAccessUnmanagedGrantModel{
 				Email:     types.StringValue(g.Email),
 				ProjectID: types.StringValue(g.ProjectID),
-				Reason: types.StringValue("skipped: a grant this apply attempted failed, so no revokes were attempted " +
-					"this apply - see ungranted_members for what failed"),
+				Reason:    types.StringValue(skipReason),
 			})
 		}
 		return unmanaged, ungranted, diags

@@ -62,6 +62,13 @@ const (
 	cloudAccessRetryBackoffFactor = 2.0
 )
 
+const (
+	cloudAccessGrantFailedSkipReason = "skipped: a grant this apply attempted failed, so no revokes were attempted " +
+		"this apply - see ungranted_members for what failed"
+	cloudAccessOwnerGuardSkipReason = "skipped: the departed member was the only declared owner, and removing this " +
+		"member could leave the cloud without an owner"
+)
+
 // cloudAccessRetryableError reports whether err is a genuinely transient
 // condition worth retrying: 429, 502, 503, 504, or a connection-level
 // failure. Deliberately narrow - every other 4xx is a terminal decision, and
@@ -507,7 +514,8 @@ func reconcileCloudAccess(
 	// deterministic order makes which members were already written a
 	// property of the configuration rather than of chance.
 	departed := map[string]bool{}
-	var departedEmails, noRecord, unproven []string
+	var departedEmails, noRecord []string
+	var unproven []cloudAccessUnprovenDeparture
 	ownerGranted, departedOwner, grantFailed := false, false, false
 	for _, folded := range slices.Sorted(maps.Keys(desired)) {
 		m := desired[folded]
@@ -517,22 +525,23 @@ func reconcileCloudAccess(
 			// matched nobody, and departedPerson proves the rest. Every other
 			// failure fails closed: the grant is recorded in ungranted_members
 			// and every revoke below is skipped, exactly as before.
-			if errors.Is(resolveErr, errNoOrgMember) && departedPerson(ctx, client, folded, opts.Known[folded], remote) {
-				departed[folded] = true
-				departedOwner = departedOwner || m.BaseRole == cloudAccessCloudOwnerRole
-				departedEmails = append(departedEmails, m.Email)
-				result.Ungranted = append(result.Ungranted, CloudAccessUnmanagedGrantModel{
-					Email:     types.StringValue(m.Email),
-					ProjectID: types.StringNull(),
-					Reason:    types.StringValue("no longer a member of the organization; no grant was attempted"),
-				})
-				continue
-			}
 			if errors.Is(resolveErr, errNoOrgMember) {
-				if opts.Known[folded] == "" {
+				if knownID := opts.Known[folded]; knownID == "" {
 					noRecord = append(noRecord, m.Email)
+				} else if proved, reason, suggestEmailChange := departedPerson(ctx, client, folded, knownID, remote); proved {
+					departed[folded] = true
+					departedOwner = departedOwner || m.BaseRole == cloudAccessCloudOwnerRole
+					departedEmails = append(departedEmails, m.Email)
+					result.Ungranted = append(result.Ungranted, CloudAccessUnmanagedGrantModel{
+						Email:     types.StringValue(m.Email),
+						ProjectID: types.StringNull(),
+						Reason:    types.StringValue("no longer a member of the organization; no grant was attempted"),
+					})
+					continue
 				} else {
-					unproven = append(unproven, m.Email)
+					unproven = append(unproven, cloudAccessUnprovenDeparture{
+						Email: m.Email, Reason: reason, SuggestEmailChange: suggestEmailChange,
+					})
 				}
 			}
 			grantFailed = true
@@ -582,6 +591,10 @@ func reconcileCloudAccess(
 		}
 	}
 	suppressRevokes := grantFailed || ownerGuardSkipped
+	priorSkipReason := cloudAccessGrantFailedSkipReason
+	if ownerGuardSkipped && !grantFailed {
+		priorSkipReason = cloudAccessOwnerGuardSkipReason
+	}
 
 	// PROJECT PASS, between the cloud grants and the cloud revokes. Before,
 	// because the backend refuses a project grant to someone with no role on the
@@ -606,7 +619,7 @@ func reconcileCloudAccess(
 	}
 
 	projectUnmanaged, projectUngranted, projectDiags := reconcileProjectRoles(
-		ctx, client, cloudID, present, opts.PriorProjects, cascaded, suppressRevokes,
+		ctx, client, cloudID, present, opts.PriorProjects, cascaded, suppressRevokes, priorSkipReason,
 	)
 	result.Unmanaged = append(result.Unmanaged, projectUnmanaged...)
 	result.Ungranted = append(result.Ungranted, projectUngranted...)
@@ -629,11 +642,9 @@ func reconcileCloudAccess(
 		// conclude the rest of the apply completed, when in fact every undeclared
 		// member this apply would otherwise have revoked still has access. Record
 		// each one, distinguishably, rather than leaving it unmentioned.
-		skipReason := "skipped: a grant this apply attempted failed, so no revokes were attempted " +
-			"this apply - see ungranted_members for what failed"
+		skipReason := cloudAccessGrantFailedSkipReason
 		if ownerGuardSkipped && !grantFailed {
-			skipReason = "skipped: the departed member was the only declared owner, and removing this member could " +
-				"leave the cloud without an owner"
+			skipReason = cloudAccessOwnerGuardSkipReason
 		}
 		for _, m := range toRevoke {
 			result.Unmanaged = append(result.Unmanaged, CloudAccessUnmanagedGrantModel{
@@ -683,18 +694,30 @@ func reconcileCloudAccess(
 					"left the organization: %s. If they left before you upgraded, delete their entry in member so revokes "+
 					"can run. If they have a pending invitation, revokes stay skipped until they accept.", strings.Join(noRecord, ", "))
 			}
-			if len(unproven) > 0 {
+			var stillMember, checkFailed []string
+			for _, u := range unproven {
+				entry := fmt.Sprintf("%s (%s)", u.Email, u.Reason)
+				if u.SuggestEmailChange {
+					stillMember = append(stillMember, entry)
+				} else {
+					checkFailed = append(checkFailed, entry)
+				}
+			}
+			if len(stillMember) > 0 {
 				detail += fmt.Sprintf("\n\nTerraform could not confirm that these members left the organization: %s. "+
-					"Anyscale found no organization member with the email address, but the recorded user ID or the cloud's "+
-					"current member list still shows them. If their email changed, update it in member. Revokes stay "+
-					"skipped until this is resolved.", strings.Join(unproven, ", "))
+					"If their email changed, update it in member. Revokes stay skipped until this is resolved.",
+					strings.Join(stillMember, ", "))
+			}
+			if len(checkFailed) > 0 {
+				detail += fmt.Sprintf("\n\nTerraform could not check whether these members left the organization: %s. "+
+					"Revokes stay skipped until this is resolved.", strings.Join(checkFailed, ", "))
 			}
 			diags.AddWarning("Some Members Could Not Be Granted", detail)
 		} else {
 			ran := "This apply ran its revokes as configured."
 			if ownerGuardSkipped {
 				ran = "Every revoke this apply would have attempted was skipped: the departed member was the only " +
-					"declared owner, and removing a pending member who is or may be an owner could leave the cloud " +
+					"declared owner, and removing someone who is or may be an owner could leave the cloud " +
 					"without an owner."
 			}
 			detail := fmt.Sprintf("%d member(s) of cloud %s could not be granted the declared role because they are no "+
@@ -923,13 +946,23 @@ func cloudAccessResolveFailureDiags(email string, err error) diag.Diagnostics {
 	return diags
 }
 
+// cloudAccessUnprovenDeparture is one declared member whose email lookup found
+// nobody but whose departure was not proven.
+type cloudAccessUnprovenDeparture struct {
+	Email              string
+	Reason             string
+	SuggestEmailChange bool
+}
+
 // departedPerson reports whether every check proves that the person at folded
 // email has left the organization. The caller has already seen the email lookup
-// complete and match nobody (errNoOrgMember). This adds the other checks: a
-// recorded user ID exists for that email, neither that ID nor that email is in
-// the cloud's current member list, and
+// complete and match nobody (errNoOrgMember) and confirmed a recorded user ID
+// exists for that email. This adds the other checks: neither that ID nor that
+// email is in the cloud's current member list, and
 // GET /api/v2/organization_collaborators/{user_id} answers 404. Any other
-// result - 200, 403, a 5xx, a timeout, or no recorded ID - fails closed.
+// result - 200, 403, a 5xx, a timeout, or no recorded ID - fails closed. The
+// returned reason distinguishes a member still present from a check that could
+// not answer.
 //
 // Not found is proof only because this resource works solely in organizations
 // that have not converted to role bindings. A converted organization can hide
@@ -943,19 +976,26 @@ func cloudAccessResolveFailureDiags(email string, err error) diag.Diagnostics {
 // Do not reuse this check in a resource that runs in converted organizations.
 func departedPerson(
 	ctx context.Context, client *Client, folded, userID string, remote []cloudAccessRemoteMember,
-) bool {
+) (proved bool, reason string, suggestEmailChange bool) {
 	if userID == "" {
-		return false
+		return false, "", false
 	}
 	for _, m := range remote {
 		if m.UserID == userID || cloudAccessFoldEmail(m.Email) == folded {
-			return false
+			return false, "still in the cloud's member list", true
 		}
 	}
 	_, err := DoRequestAndParse[OrganizationCollaboratorSingularResponse](
 		ctx, client, "GET", fmt.Sprintf("/api/v2/organization_collaborators/%s", userID), nil, http.StatusOK,
 	)
-	return errors.Is(err, ErrNotFound)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return true, "", false
+	case err != nil:
+		return false, fmt.Sprintf("the organization member lookup failed: %s", extractAPIErrorDetail(err)), false
+	default:
+		return false, "still an organization member", true
+	}
 }
 
 // cloudAccessRevokeFailureReason turns a failed revoke into the text that lands
@@ -1016,6 +1056,7 @@ func reconcileProjectRoles(
 	priorProjects map[string]map[string]string,
 	cascaded map[string]bool,
 	priorGrantsFailed bool,
+	priorSkipReason string,
 ) (unmanaged []CloudAccessUnmanagedGrantModel, ungranted []CloudAccessUnmanagedGrantModel, diags diag.Diagnostics) {
 	inScope := cloudAccessInScopeProjectIDs(desired, priorProjects)
 	if len(inScope) == 0 {
@@ -1059,7 +1100,7 @@ func reconcileProjectRoles(
 	}
 
 	plan := planProjectRoles(desired, priorProjects, current, identityByFoldedEmail, cascaded)
-	return applyProjectRoles(ctx, client, plan, identityByFoldedEmail, priorGrantsFailed)
+	return applyProjectRoles(ctx, client, plan, identityByFoldedEmail, priorGrantsFailed, priorSkipReason)
 }
 
 // cloudAccessInScopeProjectIDs is the union of the projects the configuration

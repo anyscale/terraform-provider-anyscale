@@ -268,6 +268,15 @@ func caDepLeave(m *cloudAccessConvertedMock, email string) {
 	}
 }
 
+// caDepRemoveOrgMemberOnly removes someone from the organization lookup while
+// leaving their cloud member row in place, so check 3 (still in the cloud's
+// member list) is the only check that can catch it.
+func caDepRemoveOrgMemberOnly(m *cloudAccessConvertedMock, email string) {
+	m.inner.mu.Lock()
+	defer m.inner.mu.Unlock()
+	delete(m.inner.orgMembers, email)
+}
+
 func (m *cloudAccessConvertedMock) memberUserID(email string) string {
 	m.inner.mu.Lock()
 	defer m.inner.mu.Unlock()
@@ -301,7 +310,7 @@ func caDepInterceptByID(status int) func(http.ResponseWriter, *http.Request) boo
 			}})
 			return true
 		}
-		writeMockFail(w, status, "user lookup failed")
+		writeMockFail(w, status, fmt.Sprintf("user lookup failed with status %d", status))
 		return true
 	}
 }
@@ -539,7 +548,7 @@ func TestAccCloudAccessResource_DepartedRightAfterCreateNoRefresh(t *testing.T) 
 	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
 }
 
-func caDepEmailChangedOrLookupFails(t *testing.T, intercept func(http.ResponseWriter, *http.Request) bool, wantUnproven bool) {
+func caDepNotProvenApply(t *testing.T, intercept func(http.ResponseWriter, *http.Request) bool) (*caDepWorkspace, caDepResult) {
 	t.Helper()
 	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
 	caDepLeave(w.m, caDepBob)
@@ -550,27 +559,59 @@ func caDepEmailChangedOrLookupFails(t *testing.T, intercept func(http.ResponseWr
 	w.want(w.m.hasMember(caDepCarol), "carol keeps access")
 	reason, ok := w.ungrantedReason(caDepBob)
 	w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "bob not recorded as departed")
-	if wantUnproven {
-		w.want(r.has(r.warns, caDepBob), "warning names bob")
-	}
+	return w, r
 }
 
 func TestAccCloudAccessResource_DepartedEmailChangedByID200SkipsRevokes(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
-	caDepEmailChangedOrLookupFails(t, caDepInterceptByID(http.StatusOK), true)
+	w, r := caDepNotProvenApply(t, caDepInterceptByID(http.StatusOK))
+	for _, s := range []string{caDepBob, "still an organization member", "If their email changed"} {
+		w.want(r.has(r.warns, s), "warning contains "+s)
+	}
 }
 
 func TestAccCloudAccessResource_DepartedByIDForbiddenSkipsRevokes(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
-	caDepEmailChangedOrLookupFails(t, caDepInterceptByID(http.StatusForbidden), true)
+	w, r := caDepNotProvenApply(t, caDepInterceptByID(http.StatusForbidden))
+	for _, s := range []string{caDepBob, "could not check whether these members left", "user lookup failed with status 403"} {
+		w.want(r.has(r.warns, s), "warning contains "+s)
+	}
+	if r.has(r.warns, "If their email changed") {
+		t.Error("a failed lookup must not suggest a changed email")
+	}
 }
 
 func TestAccCloudAccessResource_DepartedByIDServerErrorSkipsRevokes(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
-	caDepEmailChangedOrLookupFails(t, caDepInterceptByID(http.StatusInternalServerError), true)
+	w, r := caDepNotProvenApply(t, caDepInterceptByID(http.StatusInternalServerError))
+	for _, s := range []string{caDepBob, "could not check whether these members left", "user lookup failed with status 500"} {
+		w.want(r.has(r.warns, s), "warning contains "+s)
+	}
+	if r.has(r.warns, "If their email changed") {
+		t.Error("a failed lookup must not suggest a changed email")
+	}
+}
+
+// Check 3: the by-ID read answers 404 (the org lookup no longer has the
+// person), but the recorded ID and email are still in the cloud's member list,
+// so the departure is not proven and revokes are skipped.
+func TestAccCloudAccessResource_DepartedStillInCloudMemberListSkipsRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	caDepRemoveOrgMemberOnly(w.m, caDepBob)
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
+	r := w.apply("apply: bob still in the cloud's member list")
+	w.want(!r.revoked(), "no revoke")
+	w.want(w.m.hasMember(caDepCarol), "carol keeps access")
+	w.want(r.has(r.warns, caDepBob), "warning names bob")
+	w.want(r.has(r.warns, "still in the cloud's member list"), "warning names the cloud member list")
+	w.want(r.has(r.warns, "If their email changed"), "still-member warning suggests checking the email")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "bob not recorded as departed")
 }
 
 // A mistyped email has no recorded user ID, so it is never accepted as a
@@ -592,7 +633,7 @@ func TestAccCloudAccessResource_MistypedEmailSkipsRevokes(t *testing.T) {
 func TestAccCloudAccessResource_EmailLookupForbiddenSkipsRevokes(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
-	caDepEmailChangedOrLookupFails(t, caDepInterceptEmailLookupFor("bob", http.StatusForbidden), false)
+	caDepNotProvenApply(t, caDepInterceptEmailLookupFor("bob", http.StatusForbidden))
 }
 
 // bob is the only declared owner left; carol, an undeclared owner, must not be
@@ -614,7 +655,76 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedSkipsRevokes(t *testing.T) {
 	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
 }
 
-// A departed person's declared project roles are neither granted nor revoked:
+// The owner guard is not too broad: another declared owner was granted, so the
+// undeclared member is revoked as usual.
+func TestAccCloudAccessResource_OnlyOwnerDepartedOtherOwnerGrantedRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := newCADepWorkspace(t, "")
+	caDepAddOrgMember(w.m, caDepDave, "ide_mock_dave", "usr_mock_dave")
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "writer"},
+		caDepBob:   {BaseRole: "owner"},
+		caDepCarol: {BaseRole: "writer"},
+		caDepDave:  {BaseRole: "writer"},
+	}))
+	w.refreshExisting()
+	caDepLeave(w.m, caDepBob)
+	w.config(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "writer"},
+		caDepBob:   {BaseRole: "owner"},
+		caDepCarol: {BaseRole: "owner"},
+	}))
+	r := w.apply("apply: bob departed, carol owner granted, dave undeclared")
+	w.want(r.revoked(), "dave revoked")
+	w.want(!w.m.hasMember(caDepDave), "dave is gone")
+	w.want(w.m.hasMember(caDepCarol), "carol remains")
+	w.want(r.has(r.warns, "ran its revokes as configured"), "warning says revokes ran")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
+	w.want(len(w.unmanaged()) == 0, "no unmanaged grants")
+}
+
+// When the owner guard suppresses revokes, a dropped project role is recorded
+// with the same owner-guard reason as the cloud-scope skip, not the
+// grant-failure text.
+func TestAccCloudAccessResource_OnlyOwnerDepartedDroppedProjectRoleUsesSameSkipReason(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := newCADepWorkspace(t, "")
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "writer", Projects: map[string]string{"prj_converted_mock": "readonly"}},
+		caDepBob:   {BaseRole: "owner"},
+		caDepCarol: {BaseRole: "owner"},
+	}))
+	w.refreshExisting()
+	caDepLeave(w.m, caDepBob)
+	w.config(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "writer"},
+		caDepBob:   {BaseRole: "owner"},
+	}))
+	r := w.apply("apply: owner departed and alice project role dropped")
+	w.want(!r.revoked(), "no cloud revoke")
+	w.want(!r.has(r.writes, "/api/v2/projects/"), "no project revoke")
+	w.want(w.m.hasMember(caDepCarol), "carol remains")
+	w.want(r.has(r.warns, "removing someone who is or may be an owner"), "warning wording")
+	unmanaged := w.unmanaged()
+	w.want(len(unmanaged) == 2, "one cloud and one project skip recorded")
+	foundProject := false
+	for _, u := range unmanaged {
+		reason := fmt.Sprint(u["reason"])
+		w.want(strings.Contains(reason, "skipped: the departed member was the only declared owner"), "skip reason names the owner guard")
+		w.want(!strings.Contains(reason, "a grant this apply attempted failed"), "skip reason does not blame a grant")
+		if fmt.Sprint(u["project_id"]) == "prj_converted_mock" {
+			foundProject = true
+			w.want(fmt.Sprint(u["email"]) == caDepAlice, "project skip names alice")
+		} else if fmt.Sprint(u["email"]) == caDepCarol {
+			w.want(u["project_id"] == nil, "cloud skip has null project")
+		}
+	}
+	w.want(foundProject, "dropped project role is recorded")
+}
+
 // their cloud removal cascades them, and either attempt would suppress the
 // revokes again.
 func TestAccCloudAccessResource_DepartedWithProjectRolesRevokesAndSkipsProjects(t *testing.T) {
@@ -749,6 +859,8 @@ func TestAccCloudAccessResource_RejoinedWithNewIDRecordsNewIDAndSkipsStaleProof(
 	reason, ok := w.ungrantedReason(caDepBob)
 	w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "old email not recorded as departed")
 	w.want(r.has(r.warns, caDepBob), "warning names bob")
+	w.want(r.has(r.warns, "still in the cloud's member list"), "warning names the cloud member list")
+	w.want(r.has(r.warns, "If their email changed"), "still-member warning suggests checking the email")
 }
 
 func TestAccCloudAccessResource_PendingInviteeSkipsRevokes(t *testing.T) {
