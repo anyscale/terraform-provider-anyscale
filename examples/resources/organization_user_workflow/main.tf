@@ -6,9 +6,9 @@
 # looks up the project and cloud, creates the groups and grants their
 # roles; step 3 brings membership under Terraform management.
 #
-# In an unconverted organization, invitees get the default
-# collaborator role instead. Role grants need a converted organization
-# with role bindings enabled.
+# Steps 2 and 3 of this example need different organization setup:
+# step 2 needs a converted organization with role bindings enabled;
+# step 3 works in every organization.
 #
 # Compared with the old collaborator role, these grants do not give:
 # managing images, machines and machine pools; creating integrations; or
@@ -24,8 +24,8 @@ terraform {
 
 locals {
   # One map, keyed by email, is the source of truth for invitations,
-  # group membership and optional membership management. Values are
-  # "member" (ml-team) or "lead" (ml-leads).
+  # group membership and optional membership management. Every entry is
+  # in ml-team; entries marked "lead" also join ml-leads.
   ml_team = {
     "dev1@example.com" = "member"
     "dev2@example.com" = "member"
@@ -60,9 +60,6 @@ output "team_invitations" {
 # and apply again. Change my-cloud and my-project to your own names.
 #
 # locals {
-#   members = [
-#     for email, kind in local.ml_team : email if kind == "member"
-#   ]
 #   leads = [
 #     for email, kind in local.ml_team : email if kind == "lead"
 #   ]
@@ -95,6 +92,7 @@ output "team_invitations" {
 #   name = "Admin"
 # }
 #
+# # ml-team holds everyone in local.ml_team.
 # resource "anyscale_iam_user_group" "members" {
 #   name = "ml-team"
 # }
@@ -103,9 +101,10 @@ output "team_invitations" {
 # # every apply, including people added in the console.
 # resource "anyscale_iam_user_group_members" "members" {
 #   user_group_id = anyscale_iam_user_group.members.id
-#   members       = local.members
+#   members       = keys(local.ml_team)
 # }
 #
+# # ml-leads is the extra group for entries marked "lead".
 # resource "anyscale_iam_user_group" "leads" {
 #   name = "ml-leads"
 # }
@@ -147,9 +146,9 @@ output "team_invitations" {
 #   }
 # }
 #
-# # The lead gets Admin on the project: it manages access and can delete
-# # the project. An organization owner is Admin on the organization; for
-# # real organization administrators, see
+# # A lead also gets Admin on the project: it manages access and can
+# # delete the project. An organization owner is Admin on the
+# # organization; for real organization administrators, see
 # # examples/guides/rbac-access-patterns/org-admin instead.
 # resource "anyscale_iam_role_grant" "leads_admin_project" {
 #   user_group_id = anyscale_iam_user_group.leads.id
@@ -160,6 +159,12 @@ output "team_invitations" {
 #     create_before_destroy = true
 #   }
 # }
+
+# To add someone later with step 2 active, add them to local.ml_team and
+# apply. That apply sends the invitation and tries to add them to the
+# group; it fails because they are not yet an organization member, and
+# the error names every bad email. No member is added or removed. Wait
+# until their invitation status is accepted, then apply again.
 
 # Step 3 (optional): manage those accepted members' organization
 # membership with Terraform. Declaring an existing member adopts them
