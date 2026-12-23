@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_cloud_access: A declared member who has left the organization no longer stops an apply from revoking other members' access, unless no declared owner could be granted because each one left the organization and a pending revoke targets an owner or a member whose role could not be read. This applies once Terraform has recorded that member's user ID; if they left before you upgraded, delete their entry.
+```
