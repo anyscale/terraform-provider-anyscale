@@ -1,0 +1,4 @@
+```
+release-note:changed
+provider: The RBAC guide is split into the main guide and a new RBAC migration guide covering migration from the collaborator permission model, organization access mode, deprecated access resources, and the organization user role and cloud access references; resource page links and the converted-organization error message now point to the new guide.
+```
