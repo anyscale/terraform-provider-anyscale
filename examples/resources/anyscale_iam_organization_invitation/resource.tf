@@ -1,14 +1,9 @@
 # Send an invitation to a new user. There's no role argument here,
 # because the invitations API has no way to set one at invite time.
-# In a converted organization, a new member gets only what the All
-# Users group holds, plus any roles and groups chosen for them in the
-# console when they were invited; grant more with
-# anyscale_iam_role_grant.
-# In an unconverted organization, an accepted invitation grants default
-# collaborator access. To grant a different role there, wait for them to
-# accept, then set anyscale_organization_user_role.base_role for them
-# (see its own example, or organization_user_workflow for the full
-# lifecycle).
+# After they accept, add them to a group that holds the roles they need
+# (the new-team pattern in the RBAC guide). In an unconverted
+# organization, accepting gives default collaborator access; see the
+# RBAC guide.
 resource "anyscale_iam_organization_invitation" "new_user" {
   email = "newuser@example.com"
 }

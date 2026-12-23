@@ -15,7 +15,6 @@ resource "anyscale_cloud" "primary" {
   compute_stack  = "VM"
 
   is_private_cloud = var.is_private_cloud
-  auto_add_user    = var.auto_add_user
 
   # GCP Configuration
   gcp_config {

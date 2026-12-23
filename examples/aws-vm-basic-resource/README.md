@@ -33,7 +33,7 @@ second `anyscale_cloud_resource` alongside `primary`.
 - Two IAM roles: a control-plane role Anyscale's control plane assumes cross-account (trust policy
   scoped to the cloud ID as the external ID), and a data-plane role attached to the Ray
   cluster nodes themselves
-- An `anyscale_cloud` resource with `name`, `auto_add_user`, `cloud_provider`, `region`, and
+- An `anyscale_cloud` resource with `name`, `cloud_provider`, `region`, and
   `credentials` (the control-plane role's ARN, built from a fixed role name so the cloud can name it
   before the module creates it) - no `compute_stack`, no `aws_config`, not even `is_private_cloud` -
   otherwise deliberately empty, since a multi-resource cloud
@@ -82,7 +82,6 @@ themselves, so the ongoing cost is the VPC/NAT/S3 infrastructure itself, not com
 | `customer_ingress_cidr_ranges` | CIDR block allowed through the security group on 443 | *(required, no default)* |
 | `cloud_name` | Name of both the Anyscale cloud and its attached cloud resource | `tf-aws-basic-test` |
 | `is_private_cloud` | Whether the cloud resource is private | `false` |
-| `auto_add_user` | Whether to automatically add org users to the cloud. Applies only in an unconverted organization; leave it `false` or omit it in an organization converted to role bindings. | `false` |
 | `anyscale_deploy_env` | Deployment environment tag (`production`, `test`, or `development`) | `test` |
 | `common_prefix` | Prefix for AWS resource names; must be unique per scenario/run | `as-aws-basic-` |
 | `anyscale_s3_force_destroy` | Allow `terraform destroy` to remove a non-empty S3 bucket | `true` |

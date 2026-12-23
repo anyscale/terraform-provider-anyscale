@@ -25,15 +25,13 @@ Invitation limits, single sign-on and directory sync are in the [RBAC guide](../
 # anyscale_iam_organization_user manages MEMBERSHIP only - whether
 # someone is in the organization. Its only writable attributes are
 # email and reinvite_if_expired.
-# In an unconverted organization, to manage what a member can DO, use
-# anyscale_organization_user_role, which owns base_role and deny_roles.
-# In a converted organization, a new member gets only what the All
-# Users group holds, plus any roles and groups chosen for them in the
-# console when they were invited; grant more with
-# anyscale_iam_role_grant.
 #
-# The split is deliberate: only one resource ever writes a member's
-# role.
+# This resource works in every organization. To grant access, use
+# anyscale_iam_role_grant where the organization is converted to role
+# bindings and role bindings are enabled; a grant fails in an
+# unconverted organization or when the feature is off. For example,
+# grant Reader on a project plus Viewer on its cloud, as in
+# examples/guides/rbac-access-patterns/one-person.
 
 # Keyed by email, which names the same person before and after they
 # accept an invitation (identity_id and user_id exist only afterward).
@@ -61,40 +59,14 @@ resource "anyscale_iam_organization_user" "admin" {
   }
 }
 
-# In an unconverted organization, set the member's role with the
-# companion resource:
-resource "anyscale_organization_user_role" "existing_user" {
-  email     = anyscale_iam_organization_user.existing_user.email
-  base_role = "collaborator"
-
-  # deny_roles is omitted here, which leaves any existing
-  # container-image restrictions untouched and keeps this resource on
-  # the ungated endpoint that works in every organization. Set it -
-  # including to [] - only when you want Terraform to own that set.
-}
-
-# Read a member's current role without managing it:
-data "anyscale_iam_organization_user" "existing_user" {
-  email = anyscale_iam_organization_user.existing_user.email
-}
-
 output "user_email" {
   value       = anyscale_iam_organization_user.existing_user.email
   description = "Email address of the member"
 }
 
-output "user_base_role" {
-  value = (
-    data.anyscale_iam_organization_user.existing_user.base_role
-  )
-  description = "The member's base role, read from the data source"
-}
-
-output "user_additional_roles" {
-  value = (
-    data.anyscale_iam_organization_user.existing_user.additional_roles
-  )
-  description = "Image deny roles (the API's additional_roles field)"
+output "user_id" {
+  value       = anyscale_iam_organization_user.existing_user.user_id
+  description = "The member's user ID (usr_...); null until they accept an invitation; pass to anyscale_iam_role_grant.user_id"
 }
 ```
 

@@ -68,7 +68,7 @@ falling back to a sane default; see the [Compute Config guide](../../docs/guides
 an address that is not a member yet is sent a real invitation. Destroy never removes a member
 (it cancels a still-pending invitation). See
 [`organization_user_workflow`](../resources/organization_user_workflow/main.tf) for the full
-invite -> wait -> adopt -> manage lifecycle.
+invite -> wait -> add to groups -> grant roles flow.
 
 **Data sources** (`data_sources.tf`): most read back what the resources above just created - the
 singular lookups one record, the plural ones the whole set. `anyscale_user` and
@@ -215,7 +215,7 @@ terraform apply
 - [Container Images guide](../../docs/guides/container-images.md)
 - [aws-eks-basic](../aws-eks-basic/) - the module wiring this example's shared VPC/EKS cluster is
   based on, in isolation
-- [`organization_user_workflow`](../resources/organization_user_workflow/main.tf) - the invite/
-  import lifecycle for `anyscale_iam_organization_user`
+- [`organization_user_workflow`](../resources/organization_user_workflow/main.tf) - the invite,
+  wait for acceptance, group and role-grant workflow
 - Any `examples/resources/anyscale_*` or `examples/data-sources/anyscale_*` directory for a
   minimal, single-resource look at one schema in isolation

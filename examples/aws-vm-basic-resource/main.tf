@@ -14,7 +14,6 @@ resource "anyscale_cloud" "primary" {
   region         = var.aws_region
   credentials    = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.access_role_name}"
   # No file_storage block - EFS disabled
-  auto_add_user = var.auto_add_user
 }
 
 resource "anyscale_cloud_resource" "primary" {

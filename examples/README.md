@@ -93,7 +93,7 @@ every data source is in [`docs/data-sources/`](../docs/data-sources/).
 | [`resources/anyscale_service`](./resources/anyscale_service/) | Minimal `anyscale_service` configuration. |
 | [`resources/anyscale_system_cluster`](./resources/anyscale_system_cluster/) | Minimal `anyscale_system_cluster` configuration. |
 | [`resources/anyscale_warm_pool`](./resources/anyscale_warm_pool/) | Minimal `anyscale_warm_pool` configuration. |
-| [`resources/organization_user_workflow`](./resources/organization_user_workflow/) | Walkthrough: invite, wait for acceptance, import, then manage an organization member. |
+| [`resources/organization_user_workflow`](./resources/organization_user_workflow/) | Walkthrough: invite, wait for acceptance, add members to groups, then grant the groups roles. |
 | [`resources/role_binding_workflow`](./resources/role_binding_workflow/) | Step-by-step role bindings walkthrough, one file per step. |
 | [`resources/scheduler_config_composition`](./resources/scheduler_config_composition/) | Split a scheduler config across purpose-named files. |
 

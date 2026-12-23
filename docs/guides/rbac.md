@@ -231,7 +231,7 @@ organization; see [Organization access mode](#organization-access-mode).
 
 For a runnable, end-to-end tutorial of every RBAC resource, see
 [`examples/resources/role_binding_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/role_binding_workflow);
-for the unconverted-organization equivalent,
+for inviting people and then granting roles to groups, see
 [`examples/resources/organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/organization_user_workflow).
 
 ## First grant: an existing group on an existing project
@@ -1266,7 +1266,8 @@ resource "anyscale_organization_user_role" "team_member_roles" {
 
 `anyscale_organization_user_role` requires an already-accepted member, so the role loop above
 cannot apply in the same run as the invitation loop for someone who has not yet accepted - apply
-it in a second run once invitations are accepted. See the full staged workflow in
+it in a second run once invitations are accepted. For a workflow built on groups and role grants
+instead, see
 [`examples/resources/organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/resources/organization_user_workflow).
 
 ## Deprecated access resources and attributes

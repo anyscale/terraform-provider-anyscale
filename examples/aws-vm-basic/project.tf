@@ -1,7 +1,7 @@
 # Anyscale Project Example
 # This demonstrates creating projects with different configurations
 
-# Basic project without collaborators
+# Basic project
 resource "anyscale_project" "basic" {
   name        = "${var.cloud_name}-basic-project"
   cloud_id    = anyscale_cloud.primary.id

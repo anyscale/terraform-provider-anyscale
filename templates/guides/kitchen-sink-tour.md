@@ -126,7 +126,7 @@ away from a 404.
   (`org_user_email`, `enable_user_groups`, `enable_role_binding`); `anyscale_iam_organization_user` adopts an
   existing member (a new address gets a real invitation); see
   [`organization_user_workflow`](https://github.com/anyscale/terraform-provider-anyscale/blob/main/examples/resources/organization_user_workflow/main.tf)
-  for the invite -> adopt flow.
+  for the invite -> wait for acceptance -> grant roles flow.
 - **Warm pools** - `anyscale_warm_pool` on Cloud A's VM deployment, named by `cc_a_default`'s
   worker group. A pool holds no hosts until a node that names it ends, so an unused one adds no
   spend. See the [Compute Config guide](./compute-config.md#warm-pools).

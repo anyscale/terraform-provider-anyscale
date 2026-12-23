@@ -91,7 +91,6 @@ resource "anyscale_cloud" "primary" {
   compute_stack  = "VM"
 
   is_private_cloud = false
-  auto_add_user    = false
 
   gcp_config {
     project_id    = module.google_anyscale_v2.project_id
@@ -116,7 +115,7 @@ The `depends_on` sets teardown order: without it, `terraform destroy` can remove
 
 This resource calls the Anyscale API. Everything in `gcp_config` and `object_storage` comes from the module's outputs, so it only tells Anyscale about the infrastructure you already created.
 
-`is_private_cloud` and `auto_add_user` default to `false`; they are set here only because the full example wires them from variables. `subnet_names` and `firewall_policy_names` are lists holding one entry each; VM compute can spread across more than one subnet if you configure more.
+`is_private_cloud` defaults to `false`; it is set here only because the full example wires it from a variable. `subnet_names` and `firewall_policy_names` are lists holding one entry each; VM compute can spread across more than one subnet if you configure more.
 
 ## Step 4: Apply
 

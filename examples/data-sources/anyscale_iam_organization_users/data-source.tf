@@ -36,24 +36,3 @@ output "service_account_emails" {
   ]
   description = "Emails of every service account in the organization"
 }
-
-# base_role and additional_roles are deprecated: see the RBAC guide,
-# "Deprecated access resources and attributes".
-output "users_by_base_role" {
-  value = {
-    for u in data.anyscale_iam_organization_users.humans.users :
-    u.email => u.base_role
-  }
-  description = "Base role per human user; null in a converted org"
-}
-
-output "users_with_additional_roles" {
-  value = [
-    for u in data.anyscale_iam_organization_users.humans.users : u.email
-    # additional_roles is null (not empty) for a user with no user_id,
-    # rather than an empty list - coalesce it first so this doesn't
-    # error out on that case.
-    if length(coalesce(u.additional_roles, [])) > 0
-  ]
-  description = "Emails of users with additional restriction roles"
-}
