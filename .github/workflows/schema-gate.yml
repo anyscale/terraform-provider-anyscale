@@ -13,10 +13,15 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
+# Serialize runs per PR but never cancel an in-flight one: cancelling leaves a
+# cancelled check on the commit, which a re-run cannot clear and which reads
+# as a failed gate. Each run reads the PR's current labels from the API, so a
+# queued run that starts after a label toggle sees the new state.
 concurrency:
   group: schema-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   schema-gate:
@@ -44,7 +49,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # The gate script runs from the merge-base for the same reason the classifier does: a
         # PR must not edit the logic that judges it. Only the PR that adds the gate falls back
         # to its own copy.
@@ -58,4 +64,16 @@ jobs:
             echo "::notice::schema-gate: .github/scripts/schema-gate.sh does not exist at the merge-base ${merge_base}; running the PR head's copy. This only happens for the PR that adds the gate."
             cp .github/scripts/schema-gate.sh "$script"
           fi
+          # Read the PR's current labels from the API at run time, not from the
+          # event payload: a label applied after the event fired must still be
+          # seen. Fail closed if the API call or its output cannot be read.
+          if ! labels_json=$(gh api "repos/${REPO}/pulls/${PR_NUMBER}" --jq '.labels | map(.name)'); then
+            echo "::error::schema-gate: could not read the PR's labels from the API; failing closed."
+            exit 2
+          fi
+          if ! PR_LABELS_JSON=$(jq -c '.' <<<"$labels_json"); then
+            echo "::error::schema-gate: could not parse the PR's labels; failing closed."
+            exit 2
+          fi
+          export PR_LABELS_JSON
           bash "$script" gate "$BASE_SHA" "$HEAD_SHA"
