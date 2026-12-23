@@ -49,7 +49,7 @@ func (r *IAMUserGroupResource) Schema(ctx context.Context, req resource.SchemaRe
 	resp.Schema = schema.Schema{
 		MarkdownDescription: userGroupsBetaBanner +
 			"Manages an Anyscale user group in the token's organization; manage its members with `anyscale_iam_user_group_members`. " +
-			"Destroying the group first removes every member, including members added outside Terraform. " +
+			"Destroying the group first removes every member, including members added outside Terraform, and deletes every role grant the group holds, on any scope, including grants made outside Terraform. " +
 			"Groups synced from an identity provider (SCIM) cannot be managed or imported; read them with the `anyscale_iam_user_group` data source.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

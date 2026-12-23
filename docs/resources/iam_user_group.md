@@ -4,14 +4,14 @@ page_title: "anyscale_iam_user_group Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
   ~> Beta. May change incompatibly; breaking changes are listed in the changelog. See the RBAC guide ../guides/rbac.md#user-groups-beta.
-  Manages an Anyscale user group in the token's organization; manage its members with anyscale_iam_user_group_members. Destroying the group first removes every member, including members added outside Terraform. Groups synced from an identity provider (SCIM) cannot be managed or imported; read them with the anyscale_iam_user_group data source.
+  Manages an Anyscale user group in the token's organization; manage its members with anyscale_iam_user_group_members. Destroying the group first removes every member, including members added outside Terraform, and deletes every role grant the group holds, on any scope, including grants made outside Terraform. Groups synced from an identity provider (SCIM) cannot be managed or imported; read them with the anyscale_iam_user_group data source.
 ---
 
 # anyscale_iam_user_group (Resource)
 
 ~> **Beta.** May change incompatibly; breaking changes are listed in the changelog. See the [RBAC guide](../guides/rbac.md#user-groups-beta).
 
-Manages an Anyscale user group in the token's organization; manage its members with `anyscale_iam_user_group_members`. Destroying the group first removes every member, including members added outside Terraform. Groups synced from an identity provider (SCIM) cannot be managed or imported; read them with the `anyscale_iam_user_group` data source.
+Manages an Anyscale user group in the token's organization; manage its members with `anyscale_iam_user_group_members`. Destroying the group first removes every member, including members added outside Terraform, and deletes every role grant the group holds, on any scope, including grants made outside Terraform. Groups synced from an identity provider (SCIM) cannot be managed or imported; read them with the `anyscale_iam_user_group` data source.
 
 ## Example Usage
 

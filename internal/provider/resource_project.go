@@ -81,7 +81,7 @@ func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest
 		// resource_project_upgrade.go - see that file for why every existing
 		// anyscale_project state is affected, not just ones that used the block.
 		Version: 2,
-		MarkdownDescription: "Manages an Anyscale Project. Projects organize workspaces and resources within a cloud.\n\n" +
+		MarkdownDescription: "Manages an Anyscale Project. Projects organize workspaces and resources within a cloud. Destroying the project deletes its direct role grants, including grants made outside Terraform. Changing `name` or `cloud_id` replaces the project, so an ordinary apply that changes either deletes them too.\n\n" +
 			"Deleting a project created in the last five minutes can pause up to 90 seconds while Anyscale retries a transient permission-check race; set `TF_LOG=WARN` to see the retries. A real permission problem is not masked: an older project, or one with active jobs or services, fails immediately instead.",
 
 		Attributes: map[string]schema.Attribute{
@@ -96,7 +96,7 @@ func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest
 			// Cloud reference
 			"cloud_id": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The cloud ID for this project. If Anyscale later reports no associated cloud (an inconsistent state), the value is null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).",
+				MarkdownDescription: "The cloud ID for this project. Changing it replaces the project and deletes the project's direct role grants. If Anyscale later reports no associated cloud (an inconsistent state), the value is null rather than an empty string. To reference a cloud by name instead of by id, look it up with the [`anyscale_cloud` data source](../data-sources/cloud.md) (`cloud_id = data.anyscale_cloud.example.id`).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
@@ -105,7 +105,7 @@ func (r *ProjectResource) Schema(ctx context.Context, req resource.SchemaRequest
 			// Core attributes
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The name of the project. Use only ASCII letters, digits, `_` and single `-`: the API rewrites any other name into that form (a space becomes `-`, other characters are dropped), so such a name is rejected at plan time. The names `-` and `default` (case-insensitive) are reserved.",
+				MarkdownDescription: "The name of the project. Changing it replaces the project and deletes the project's direct role grants. Use only ASCII letters, digits, `_` and single `-`: the API rewrites any other name into that form (a space becomes `-`, other characters are dropped), so such a name is rejected at plan time. The names `-` and `default` (case-insensitive) are reserved.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
