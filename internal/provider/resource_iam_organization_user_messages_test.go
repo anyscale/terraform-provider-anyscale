@@ -893,15 +893,17 @@ func TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding(t *testin
 			}
 			detail := warnings[0].Detail()
 			for _, want := range []string{
-				"person@example.com has an invitation that this resource did not send, so destroying this resource did not cancel it, because it did not send it.",
-				"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
-				"Destroy the anyscale_iam_organization_invitation that owns it",
+				"Terraform has no record of sending or importing the invitation for person@example.com, so destroying this resource did not cancel it.",
+				"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+				"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 			} {
 				if !strings.Contains(detail, want) {
 					t.Errorf("warning detail missing %q:\n%s", want, detail)
 				}
 			}
 			requireNoDiagnosticText(t, diags,
+				"did not send",
+				"keep their access",
 				"has a pending invitation that this resource adopted rather than sent",
 				"can still accept it",
 				messagesInvitationID,

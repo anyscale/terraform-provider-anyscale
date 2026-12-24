@@ -452,9 +452,13 @@ func TestAccIAMOrganizationUserResource_RefreshRecoveryLeavesInvitationStanding(
 
 	destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
 	pmExpectWarning(t, destroyLines, "Organization Invitation Left Standing",
-		originTestInvitedEmail+" has an invitation that this resource did not send",
-		"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
+		"Terraform has no record of sending or importing the invitation for "+originTestInvitedEmail+", so destroying this resource did not cancel it.",
+		"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+		"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 	)
+	if text := strings.ToLower(cliAllDiagnostics(destroyLines)); strings.Contains(text, "did not send") || strings.Contains(text, "keep their access") {
+		t.Errorf("left-standing warning must not say did not send or keep their access:\n%s", text)
+	}
 	if _, invalidate, _ := origin.snapshot(); invalidate {
 		t.Error("destroy cancelled an invitation Read recovered without a record of sending it")
 	}
