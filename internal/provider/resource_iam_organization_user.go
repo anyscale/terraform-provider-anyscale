@@ -39,8 +39,8 @@ func NewOrganizationUserResource() resource.Resource {
 // invites them if not - so a successful apply means access was REQUESTED, not
 // granted.
 //
-// It is NOT import-only, and destroy does NOT evict: it cancels only a still
-// pending invitation this resource itself sent. Removing a human from the
+// It is NOT import-only, and destroy does NOT evict: it cancels a still
+// pending invitation it sent or that was imported. Removing a human from the
 // organization is deliberately not something this resource can do.
 //
 // The API's own vocabulary (organization_collaborators) is preserved in the
@@ -97,10 +97,10 @@ func organizationUserSchemaV1() schema.Schema {
 		Version: 1,
 
 		MarkdownDescription: "Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. " +
-			"If they are already a member, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. " +
-			"Otherwise it sends an invitation.\n\n" +
+			"If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. " +
+			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused.\n\n" +
 			"~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.\n\n" +
-			"~> **Destroying this resource never removes a member.** It cancels only a still-pending invitation it sent. Members (adopted, imported or since accepted) keep full access, and the apply warns. An imported pending invitation stays redeemable until you cancel it separately. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
+			"~> **Destroying this resource never removes a member.** It cancels a still-pending invitation it sent or that you imported; one it only found by email during a plan is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
 			"Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). In an unconverted organization, roles are separate, managed by `anyscale_organization_user_role`; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with `anyscale_iam_role_grant`.",
 
 		Attributes: map[string]schema.Attribute{
@@ -149,7 +149,7 @@ func organizationUserSchemaV1() schema.Schema {
 				// a no-op, so Read is the only place this attribute can be acted on. Set to
 				// true, a lapsed resource is dropped from state during refresh, which makes
 				// the next plan a visible create.
-				MarkdownDescription: "Issue a new invitation if a previous one expired unaccepted (default `false`). When `false`, each `terraform plan` warns and sends nothing. When `true`, Terraform drops the lapsed resource and the plan shows a create; the new invitation has a new link (the old one stays dead) and counts against the daily invitation limit.",
+				MarkdownDescription: "Issue a new invitation if a previous one expired unaccepted (default `false`). When `false`, each `terraform plan` warns and sends nothing. When `true`, Terraform drops the lapsed resource from state; if your configuration still declares it, the next plan shows a create, and applying sends a new invitation with a new link (the old one stays dead) that counts against the daily invitation limit.",
 			},
 
 			"user_id": schema.StringAttribute{
@@ -389,7 +389,7 @@ func (r *OrganizationUserResource) Read(ctx context.Context, req resource.ReadRe
 		return
 
 	case locationAbsent:
-		tflog.Warn(ctx, "Organization user is neither a member nor invited; removing from state", map[string]any{
+		tflog.Warn(ctx, "Organization user was not found, or is not visible to this token, and has no pending invitation; removing from state", map[string]any{
 			"email_domain": getEmailDomain(email),
 		})
 		// Read cannot see the configuration, so the warning is conditional: the
@@ -594,7 +594,8 @@ func (r *OrganizationUserResource) resolveMembership(
 		default:
 			diags.AddError(
 				"Could Not Read Organization Invitation",
-				fmt.Sprintf("Failed to read the recorded invitation for %s: %s", email, invErr.Error()),
+				fmt.Sprintf("Failed to read the recorded invitation for %s: %s",
+					email, redactInvitationID(invErr.Error(), resolution.Membership.InvitationID)),
 			)
 			return resolution, diags
 		}
@@ -657,13 +658,13 @@ func (r *OrganizationUserResource) reportLapsedInvitation(
 	if state.ReinviteIfExpired.ValueBool() {
 		resp.Diagnostics.AddAttributeWarning(
 			path.Root("reinvite_if_expired"),
-			"A New Organization Invitation Will Be Sent",
+			"Organization Invitation Expired and Resource Dropped From State",
 			fmt.Sprintf("The invitation for %s expired on %s without being accepted, and reinvite_if_expired is "+
-				"true, so this resource has been dropped from state and the next plan will show it being created "+
-				"again. Applying that plan sends a NEW invitation, which counts against the organization's daily "+
-				"invitation limit.\n\nNothing is resent: the expired invitation is dead and the new one carries a "+
-				"new link, so tell %s to use the new email - the link in the original will not work.\n\nSet "+
-				"reinvite_if_expired back to false if you would rather be warned and left alone.",
+				"true, so this resource has been dropped from state. If your configuration still declares them, the "+
+				"next plan shows it being created again, and applying that plan sends a NEW invitation, which counts "+
+				"against the organization's daily invitation limit.\n\nNothing is resent: the expired invitation is "+
+				"dead and the new one carries a new link, so tell %s to use the new email - the link in the original "+
+				"will not work.\n\nSet reinvite_if_expired back to false if you would rather be warned and left alone.",
 				email, lapsedAt, email),
 		)
 		resp.State.RemoveResource(ctx)
@@ -672,7 +673,7 @@ func (r *OrganizationUserResource) reportLapsedInvitation(
 
 	resp.Diagnostics.AddWarning(
 		"Organization Invitation Expired Without Being Accepted",
-		fmt.Sprintf("The invitation for %s expired on %s and was never accepted, so they still do not have access. "+
+		fmt.Sprintf("The invitation for %s expired on %s and was never accepted. "+
 			"Nothing has been sent - this resource does not silently invite people again because an invitation "+
 			"aged out.\n\nSet reinvite_if_expired = true on this resource to have Terraform issue a new invitation "+
 			"(it shows up as a create in the next plan, and counts against the organization's daily invitation "+
@@ -760,17 +761,19 @@ func (r *OrganizationUserResource) Update(ctx context.Context, req resource.Upda
 // the person got here, read from private state - which DeleteRequest does carry,
 // unlike CreateRequest:
 //
-//   - invited, still pending -> invalidate it. Terraform sent it, so Terraform
-//     can take it back, and the recipient can no longer accept.
+//   - invited, still pending -> invalidate it. Terraform sent it, or the
+//     resource was imported with a pending invitation, so Terraform can take it
+//     back, and the recipient can no longer accept.
 //   - invited, already accepted -> nothing, and say so. They are a member now;
 //     that membership outlived the invitation and is not ours to undo.
 //   - invited, already expired -> nothing to cancel.
 //   - adopted -> nothing, and say so. They were a member before Terraform
 //     declared it and stay one afterward.
-//   - imported/absent -> nothing. This resource has no record of creating
-//     anything, so it destroys nothing. That default must stay safe on its own:
-//     Read seeds a marker for resources that never had one, but a destroy that
-//     happens before any refresh still lands here.
+//   - imported/absent -> nothing. An invitation only found by email during a
+//     refresh is left standing, and with no record this resource destroys
+//     nothing. That default must stay safe on its own: Read seeds a marker for
+//     resources that never had one, but a destroy that happens before any
+//     refresh still lands here.
 func (r *OrganizationUserResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state OrganizationUserResourceModel
 
@@ -856,7 +859,8 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 		resp.Diagnostics.AddError(
 			"Could Not Determine Organization Invitation Status",
 			fmt.Sprintf("Failed to read the recorded invitation for %s before cancelling it: %s\n\nNothing was "+
-				"cancelled. Re-run the destroy once the API is reachable.", email, err.Error()),
+				"cancelled. Re-run the destroy once the API is reachable.",
+				email, redactInvitationID(err.Error(), membership.InvitationID)),
 		)
 		return
 	}
@@ -874,7 +878,7 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Could Not Cancel Organization Invitation",
-				invitationErrorDetail(err),
+				invitationErrorDetail(err, membership.InvitationID),
 			)
 		}
 
@@ -904,23 +908,25 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 func (r *OrganizationUserResource) reportMemberLeftInPlaceByLookup(
 	ctx context.Context, email, provenMemberDetail string, resp *resource.DeleteResponse,
 ) {
-	_, err := findOrgCollaboratorByEmail(ctx, r.client, email)
+	collaborator, err := listOrgCollaboratorByEmail(ctx, r.client, email)
 	switch {
-	case err == nil:
-		resp.Diagnostics.AddWarning("Organization Member Left In Place", provenMemberDetail)
-
-	case errors.Is(err, ErrNotFound):
-		resp.Diagnostics.AddWarning(
-			"Organization Member Not Found or Not Visible",
-			fmt.Sprintf("%s was not found, or is not visible to this token. Destroying this resource removed no one "+
-				"from the organization; if they are still a member, they keep their access.", email),
-		)
-
-	default:
+	case err != nil:
+		// Includes a 404 from the list route itself, which findOrgCollaboratorByEmail
+		// would turn into ErrNotFound and mistake for nobody found.
 		resp.Diagnostics.AddWarning(
 			"Organization Membership Could Not Be Checked",
 			fmt.Sprintf("Destroying this resource removed no one from the organization. Whether %s is a member "+
 				"could not be checked: %s\n\nIf they are a member, they keep their access.", email, err.Error()),
+		)
+
+	case collaborator != nil:
+		resp.Diagnostics.AddWarning("Organization Member Left In Place", provenMemberDetail)
+
+	default:
+		resp.Diagnostics.AddWarning(
+			"Organization Member Not Found or Not Visible",
+			fmt.Sprintf("%s was not found, or is not visible to this token. Destroying this resource removed no one "+
+				"from the organization; if they are still a member, they keep their access.", email),
 		)
 	}
 }
@@ -1011,8 +1017,8 @@ func (r *OrganizationUserResource) ImportState(ctx context.Context, req resource
 		if pendErr != nil {
 			resp.Diagnostics.AddError(
 				"Could Not Import Organization User",
-				fmt.Sprintf("%s is not a member of the organization, and the pending-invitation list could not be "+
-					"checked: %s", email, pendErr.Error()),
+				fmt.Sprintf("%s was not found, or is not visible to this token, and the pending-invitation list "+
+					"could not be checked: %s", email, pendErr.Error()),
 			)
 			return
 		}
@@ -1157,15 +1163,17 @@ func findPendingOrganizationInvitation(ctx context.Context, client *Client, emai
 const organizationUserMembershipKey = "membership"
 
 const (
-	// membershipOriginInvited - this resource sent the invitation. The only
-	// origin that permits destroy to call the API.
+	// membershipOriginInvited - this resource sent the invitation, or ImportState
+	// found a pending invitation and recorded it with this origin so destroy can
+	// cancel it. The only origin that permits destroy to call the API.
 	membershipOriginInvited = "invited"
 	// membershipOriginAdopted - already a member when this resource first saw
 	// them. Destroy leaves them alone.
 	membershipOriginAdopted = "adopted"
-	// membershipOriginImported - an invitation somebody else sent, picked up by
-	// import or by Read's by-email recovery. Destroy leaves it standing: the
-	// resource did not create it, so it does not get to revoke it.
+	// membershipOriginImported - an invitation somebody else sent, found only by
+	// Read's by-email recovery (not by import, which records invited). Destroy
+	// leaves it standing: the resource did not create it, so it does not get to
+	// revoke it.
 	membershipOriginImported = "imported"
 )
 
@@ -1308,9 +1316,22 @@ func directorySyncedInvitationDiagnostic(email, backendDetail string) (summary s
 }
 
 // invitationErrorDetail surfaces the backend's own error text for an invitation
-// call, in place of the "unexpected status NNN: {raw json}" wrapper.
-func invitationErrorDetail(err error) string {
-	return extractAPIErrorDetail(err)
+// call, in place of the "unexpected status NNN: {raw json}" wrapper, with the
+// invitation id redacted.
+func invitationErrorDetail(err error, invitationID string) string {
+	return redactInvitationID(extractAPIErrorDetail(err), invitationID)
+}
+
+// redactInvitationID removes an invitation id from text shown to the user. The
+// by-ID invitation route needs no permission, so the id works as a secret: a
+// transport error carries the request URL and path, a retry message repeats the
+// path, and a backend error body can name the id too. Everything else in the
+// text is kept so the cause is still readable.
+func redactInvitationID(text, invitationID string) string {
+	if invitationID == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, invitationID, "[REDACTED]")
 }
 
 // hydrateCollaboratorRoles enriches a list-derived OrganizationCollaboratorResult

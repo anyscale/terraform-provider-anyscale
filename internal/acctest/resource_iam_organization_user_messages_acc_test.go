@@ -319,6 +319,67 @@ func TestAccIAMOrganizationUserResource_DestroyWarnsFromLookup(t *testing.T) {
 	}
 }
 
+// TestAccIAMOrganizationUserResource_ImportedPendingInvitationCancelledOnDestroy
+// pins that importing a pending invitation records ownership, so destroying the
+// resource cancels that invitation. An invitation only found by a refresh's
+// by-email recovery is left standing; import is different.
+func TestAccIAMOrganizationUserResource_ImportedPendingInvitationCancelledOnDestroy(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	const (
+		addr       = "anyscale_iam_organization_user.test"
+		importedID = "invite_origin_mock_imported"
+	)
+	server, origin := newMockOrganizationUserOriginServer(t, "")
+	// A pending invitation sent outside Terraform, so import has one to find.
+	origin.mu.Lock()
+	origin.invitations[importedID] = &mockOriginInvitation{
+		ID:        importedID,
+		Email:     strings.ToLower(originTestInvitedEmail),
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+	origin.mu.Unlock()
+
+	run := cliDevWorkspace(t, originTestConfig(server.URL, originTestInvitedEmail))
+
+	importLines := pmRunOK(t, run, "import", "-json", addr, originTestInvitedEmail)
+	if strings.Contains(cliAllDiagnostics(importLines), importedID) {
+		t.Errorf("import diagnostics printed the invitation id:\n%s", cliAllDiagnostics(importLines))
+	}
+	if _, listed, err := run("state", "list"); err != nil || !strings.Contains(listed, addr) {
+		t.Fatalf("import did not put %s in state: %v\n%s", addr, err, listed)
+	}
+	if eviction, invalidate, invited := origin.snapshot(); eviction || invalidate || invited {
+		t.Fatalf("import made API writes: eviction=%v invalidate=%v invited=%v", eviction, invalidate, invited)
+	}
+
+	destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
+	if text := strings.ToLower(cliAllDiagnostics(destroyLines)); strings.Contains(text, "invitation left standing") {
+		t.Errorf("destroy treated the imported invitation as not owned:\n%s", text)
+	}
+	if _, listed, _ := run("state", "list"); strings.Contains(listed, addr) {
+		t.Errorf("%s still in state after a successful destroy:\n%s", addr, listed)
+	}
+
+	eviction, invalidate, invited := origin.snapshot()
+	if eviction {
+		t.Error("destroy called the member-eviction endpoint")
+	}
+	if invited {
+		t.Error("destroy sent an invitation; the fixture seeds one directly")
+	}
+	if !invalidate {
+		t.Error("destroy did not cancel the imported pending invitation")
+	}
+	origin.mu.Lock()
+	inv := origin.invitations[importedID]
+	origin.mu.Unlock()
+	if inv == nil || inv.ExpiresAt != "2020-01-01T00:00:00Z" {
+		t.Errorf("imported invitation was not invalidated: %+v", inv)
+	}
+}
+
 // TestAccIAMOrganizationUserResource_CreateHiddenMemberAlreadyMember400 proves
 // the corrected 400 text reaches the CLI for a hidden member, no invitation is
 // created, and the only write attempted is the same invitation POST Create made

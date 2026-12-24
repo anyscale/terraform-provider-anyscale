@@ -1,4 +1,4 @@
 ```
 release-note:changed
-resource/anyscale_iam_organization_user: Warn when a person is not found or not visible to this token and the next apply tries to invite them, and stop saying on destroy that a person still has access when the lookup cannot find them or fails. The already-a-member invitation error now says the token may not be able to see them and that no invitation was sent.
+resource/anyscale_iam_organization_user: Warn when a person is not found or not visible to this token and say that the next apply tries to invite them if the configuration still declares them. On destroy, say whether the person is a member, was not found or not visible, or could not be checked, instead of claiming they left or still have access without proof; invitation IDs stay out of error messages. The already-a-member invitation error now says the token may not be able to see them and that no invitation was sent. Correct the import and destroy documentation to match.
 ```

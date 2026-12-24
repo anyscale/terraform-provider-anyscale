@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -44,6 +45,13 @@ type messagesMockConfig struct {
 	invitationStatus string
 	// invitationGetStatus, when non-zero, makes the by-ID invitation read fail.
 	invitationGetStatus int
+	// invitationListStatus, when non-zero, makes the pending-invitation list fail.
+	invitationListStatus int
+	// dropInvitationGet closes the connection on a by-ID invitation read instead
+	// of answering, so the error text carries the request URL and path.
+	dropInvitationGet bool
+	// dropInvalidation closes the connection on an invitation invalidate call.
+	dropInvalidation bool
 }
 
 type messagesMockServer struct {
@@ -57,6 +65,7 @@ type messagesMockServer struct {
 	invalidations      int
 	memberDeletes      int
 	releaseStateReads  int
+	singularReads      int
 }
 
 func newMessagesMockServer(t *testing.T, cfg messagesMockConfig) (*httptest.Server, *messagesMockServer) {
@@ -98,6 +107,7 @@ func (s *messagesMockServer) handle(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(resp)
 
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/v2/organization_collaborators/"):
+		s.singularReads++
 		userID := strings.TrimPrefix(path, "/api/v2/organization_collaborators/")
 		if s.cfg.hidden || s.cfg.member == nil || s.cfg.member.userID != userID {
 			w.WriteHeader(http.StatusNotFound)
@@ -107,6 +117,11 @@ func (s *messagesMockServer) handle(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(OrganizationCollaboratorSingularResponse{Result: s.collaboratorResult()})
 
 	case r.Method == http.MethodGet && path == "/api/v2/organization_invitations/":
+		if s.cfg.invitationListStatus != 0 {
+			w.WriteHeader(s.cfg.invitationListStatus)
+			_, _ = fmt.Fprint(w, `{"error":{"detail":"pending invitation list failed"}}`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"total":0,"next_paging_token":null}}`)
 
 	case r.Method == http.MethodPost && path == "/api/v2/organization_invitations/":
@@ -123,9 +138,12 @@ func (s *messagesMockServer) handle(w http.ResponseWriter, r *http.Request) {
 			messagesInvitationID, s.memberEmail())
 
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/api/v2/organization_invitations/"):
+		if s.cfg.dropInvitationGet {
+			panic(http.ErrAbortHandler)
+		}
 		if s.cfg.invitationGetStatus != 0 {
 			w.WriteHeader(s.cfg.invitationGetStatus)
-			_, _ = fmt.Fprint(w, `{"error":{"detail":"invitation read failed"}}`)
+			_, _ = fmt.Fprintf(w, `{"error":{"detail":"invitation read failed for id %s"}}`, messagesInvitationID)
 			return
 		}
 		id := strings.TrimPrefix(path, "/api/v2/organization_invitations/")
@@ -137,6 +155,9 @@ func (s *messagesMockServer) handle(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, s.invitationPayload())
 
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/invalidate"):
+		if s.cfg.dropInvalidation {
+			panic(http.ErrAbortHandler)
+		}
 		s.invalidations++
 		w.WriteHeader(http.StatusAccepted)
 		_, _ = fmt.Fprint(w, `{"result":{}}`)
@@ -211,6 +232,12 @@ func (s *messagesMockServer) counts() (invitationPosts, createdInvitations, inva
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.invitationPosts, s.createdInvitations, s.invalidations, s.memberDeletes, s.releaseStateReads
+}
+
+func (s *messagesMockServer) singularReadCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.singularReads
 }
 
 func messagesUserState() OrganizationUserResourceModel {
@@ -397,6 +424,27 @@ func TestOrganizationUserDelete_LookupDecidesTheWarning(t *testing.T) {
 			wantLookupFail: true,
 		},
 		{
+			name:        "accepted_invitation_list_route_404_is_not_found_or_not_visible",
+			cfg:         messagesMockConfig{invitationStatus: "accepted", listStatus: http.StatusNotFound},
+			membership:  accepted,
+			wantSummary: "Organization Membership Could Not Be Checked",
+			wantDetail: []string{
+				"Destroying this resource removed no one from the organization.",
+				"Whether person@example.com is a member could not be checked:",
+				"If they are a member, they keep their access.",
+			},
+			forbidDetail: []string{
+				"was not found, or is not visible",
+				"they still have access",
+				"is no longer a member",
+				"no longer a member",
+				"have no access",
+				"left the organization",
+				messagesInvitationID,
+			},
+			wantLookupFail: true,
+		},
+		{
 			name:        "accepted_invitation_hidden_member_email_empty_by_id_404",
 			cfg:         messagesMockConfig{invitationStatus: "accepted", hidden: true},
 			membership:  accepted,
@@ -485,6 +533,9 @@ func TestOrganizationUserDelete_LookupDecidesTheWarning(t *testing.T) {
 			if !strings.Contains(strings.ToLower(detail), "could not be checked") && tc.wantLookupFail {
 				t.Errorf("lookup-failed warning must say membership could not be checked:\n%s", detail)
 			}
+			if got := mock.singularReadCount(); got != 0 {
+				t.Errorf("destroy lookup issued %d per-user role read(s); deciding membership must only read the list", got)
+			}
 
 			posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()
 			if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
@@ -519,6 +570,8 @@ func TestOrganizationUser_InvitationReadErrorsDoNotPrintInvitationID(t *testing.
 		}
 		if text := diagsText(diags); strings.Contains(text, messagesInvitationID) {
 			t.Errorf("refresh diagnostic printed the invitation id:\n%s", text)
+		} else if !strings.Contains(text, "[REDACTED]") {
+			t.Errorf("refresh diagnostic dropped the error text instead of redacting the id:\n%s", text)
 		}
 	})
 
@@ -535,12 +588,276 @@ func TestOrganizationUser_InvitationReadErrorsDoNotPrintInvitationID(t *testing.
 		}
 		if text := diagsText(diags); strings.Contains(text, messagesInvitationID) {
 			t.Errorf("destroy diagnostic printed the invitation id:\n%s", text)
+		} else if !strings.Contains(text, "[REDACTED]") {
+			t.Errorf("destroy diagnostic dropped the error text instead of redacting the id:\n%s", text)
 		}
 		posts, created, invalidations, memberDeletes, _ := mock.counts()
 		if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
 			t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d deletes=%d", posts, created, invalidations, memberDeletes)
 		}
 	})
+}
+
+// TestOrganizationUser_InvitationErrorsRedactIDOnDroppedConnection covers the
+// three invitation calls whose transport error names the request URL or path,
+// each of which contains /api/v2/organization_invitations/{id}: the refresh
+// read, the read before cancelling, and the cancel itself. A dropped connection
+// must still leave the id out of the diagnostic and keep the rest of the error.
+func TestOrganizationUser_InvitationErrorsRedactIDOnDroppedConnection(t *testing.T) {
+	newResource := func(t *testing.T, serverURL string) *OrganizationUserResource {
+		t.Helper()
+		client := NewClientWithToken(serverURL, "test-token")
+		client.SetRetrySleep(func(context.Context, time.Duration) error { return nil })
+		return &OrganizationUserResource{client: client}
+	}
+	membership := organizationUserMembership{Origin: membershipOriginInvited, InvitationID: messagesInvitationID}
+
+	t.Run("refresh_read", func(t *testing.T) {
+		httpServer, _ := newMessagesMockServer(t, messagesMockConfig{
+			invitationStatus:  "pending",
+			dropInvitationGet: true,
+		})
+		r := newResource(t, httpServer.URL)
+
+		_, diags := r.resolveMembership(context.Background(), messagesTestEmail, membership)
+		if !diags.HasError() {
+			t.Fatal("expected the dropped connection to fail the invitation read")
+		}
+		text := diagsText(diags)
+		if strings.Contains(text, messagesInvitationID) {
+			t.Errorf("refresh diagnostic printed the invitation id:\n%s", text)
+		}
+		for _, want := range []string{
+			"Failed to read the recorded invitation for " + messagesTestEmail + ":",
+			"[REDACTED]",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("refresh diagnostic missing %q:\n%s", want, text)
+			}
+		}
+	})
+
+	t.Run("destroy_read_before_cancel", func(t *testing.T) {
+		httpServer, mock := newMessagesMockServer(t, messagesMockConfig{
+			invitationStatus:  "pending",
+			dropInvitationGet: true,
+		})
+		r := newResource(t, httpServer.URL)
+
+		diags := runOrgUserDelete(t, r, messagesUserState(), membership)
+		if !diags.HasError() {
+			t.Fatal("expected the dropped connection to fail the invitation read before cancelling")
+		}
+		text := diagsText(diags)
+		if strings.Contains(text, messagesInvitationID) {
+			t.Errorf("destroy diagnostic printed the invitation id:\n%s", text)
+		}
+		for _, want := range []string{
+			"Failed to read the recorded invitation for " + messagesTestEmail + " before cancelling it:",
+			"Nothing was cancelled.",
+			"[REDACTED]",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("destroy diagnostic missing %q:\n%s", want, text)
+			}
+		}
+		posts, created, invalidations, memberDeletes, _ := mock.counts()
+		if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
+			t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d deletes=%d", posts, created, invalidations, memberDeletes)
+		}
+	})
+
+	t.Run("destroy_cancel", func(t *testing.T) {
+		httpServer, mock := newMessagesMockServer(t, messagesMockConfig{
+			invitationStatus: "pending",
+			dropInvalidation: true,
+		})
+		r := newResource(t, httpServer.URL)
+
+		diags := runOrgUserDelete(t, r, messagesUserState(), membership)
+		if !diags.HasError() {
+			t.Fatal("expected the dropped connection to fail the invitation cancel")
+		}
+		text := diagsText(diags)
+		if strings.Contains(text, messagesInvitationID) {
+			t.Errorf("cancel diagnostic printed the invitation id:\n%s", text)
+		}
+		for _, want := range []string{
+			"Could Not Cancel Organization Invitation",
+			"[REDACTED]",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("cancel diagnostic missing %q:\n%s", want, text)
+			}
+		}
+		posts, created, _, memberDeletes, _ := mock.counts()
+		if posts != 0 || created != 0 || memberDeletes != 0 {
+			t.Errorf("cancel path made unrelated API writes: posts=%d created=%d deletes=%d", posts, created, memberDeletes)
+		}
+	})
+}
+
+// TestOrganizationUserImport_NotFoundOrNotVisibleWording pins the import error
+// wording: the person was not found or is not visible to this token, and the
+// pending-invitation list could not be checked. It must not claim they are not
+// a member.
+func TestOrganizationUserImport_NotFoundOrNotVisibleWording(t *testing.T) {
+	httpServer, mock := newMessagesMockServer(t, messagesMockConfig{
+		hidden:               true,
+		invitationListStatus: http.StatusInternalServerError,
+	})
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	resp := &resource.ImportStateResponse{}
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: messagesTestEmail}, resp)
+	if !resp.Diagnostics.HasError() {
+		t.Fatal("expected the pending-invitation list failure to fail the import")
+	}
+	text := diagsText(resp.Diagnostics)
+	for _, want := range []string{
+		"Could Not Import Organization User",
+		messagesTestEmail + " was not found, or is not visible to this token, and the pending-invitation list could not be checked:",
+		"pending invitation list failed",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("import diagnostic missing %q:\n%s", want, text)
+		}
+	}
+	requireNoDiagnosticText(t, resp.Diagnostics,
+		"is not a member of the organization",
+		"no longer a member",
+		messagesInvitationID,
+	)
+	posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()
+	if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
+		t.Errorf("import made API writes: posts=%d created=%d invalidations=%d deletes=%d", posts, created, invalidations, memberDeletes)
+	}
+	if releaseStateReads != 0 {
+		t.Errorf("import read the release state %d times; this change must not read it", releaseStateReads)
+	}
+}
+
+func runMessagesLapsed(t *testing.T, state OrganizationUserResourceModel, membership organizationUserMembership) *resource.ReadResponse {
+	t.Helper()
+	ctx := context.Background()
+	r := &OrganizationUserResource{}
+	var schemaResp resource.SchemaResponse
+	r.Schema(ctx, resource.SchemaRequest{}, &schemaResp)
+	if schemaResp.Diagnostics.HasError() {
+		t.Fatalf("failed to build schema: %v", schemaResp.Diagnostics)
+	}
+	rawType := schemaResp.Schema.Type().TerraformType(ctx)
+	holder := tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(rawType, nil)}
+	if diags := holder.Set(ctx, &state); diags.HasError() {
+		t.Fatalf("failed to build prior-state fixture: %v", diags)
+	}
+	resp := &resource.ReadResponse{State: holder}
+	r.reportLapsedInvitation(ctx, &state, membershipResolution{Membership: membership, Location: locationLapsed}, resp)
+	return resp
+}
+
+// TestOrganizationUserLapsed_WarningWording pins the lapsed-invitation warnings:
+// the default warning keeps "was never accepted" and claims nothing about
+// access, and the reinvite_if_expired warning is conditional on the
+// configuration still declaring the resource. State handling is unchanged.
+func TestOrganizationUserLapsed_WarningWording(t *testing.T) {
+	lapsed := organizationUserMembership{
+		Origin:       membershipOriginInvited,
+		InvitationID: messagesInvitationID,
+		LapsedAt:     "2026-01-01T00:00:00Z",
+	}
+
+	t.Run("reinvite_false_never_claims_no_access", func(t *testing.T) {
+		state := messagesUserState()
+		resp := runMessagesLapsed(t, state, lapsed)
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("lapsed refresh must warn, not fail: %v", resp.Diagnostics)
+		}
+		warnings := resp.Diagnostics.Warnings()
+		if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Expired Without Being Accepted" {
+			t.Fatalf("warnings = %v, want one Organization Invitation Expired Without Being Accepted warning", diagsText(resp.Diagnostics))
+		}
+		detail := warnings[0].Detail()
+		for _, want := range []string{
+			"expired on 2026-01-01T00:00:00Z and was never accepted.",
+			"Nothing has been sent",
+		} {
+			if !strings.Contains(detail, want) {
+				t.Errorf("warning detail missing %q:\n%s", want, detail)
+			}
+		}
+		requireNoDiagnosticText(t, resp.Diagnostics,
+			"still do not have access",
+			"have no access",
+			"do not have access",
+			messagesInvitationID,
+		)
+		if resp.State.Raw.IsNull() {
+			t.Error("reinvite_if_expired=false must still keep the lapsed resource in state")
+		}
+	})
+
+	t.Run("reinvite_true_is_conditional_on_configuration", func(t *testing.T) {
+		state := messagesUserState()
+		state.ReinviteIfExpired = types.BoolValue(true)
+		resp := runMessagesLapsed(t, state, lapsed)
+		if resp.Diagnostics.HasError() {
+			t.Fatalf("lapsed refresh must warn, not fail: %v", resp.Diagnostics)
+		}
+		warnings := resp.Diagnostics.Warnings()
+		if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Expired and Resource Dropped From State" {
+			t.Fatalf("warnings = %v, want one Organization Invitation Expired and Resource Dropped From State warning", diagsText(resp.Diagnostics))
+		}
+		detail := warnings[0].Detail()
+		for _, want := range []string{
+			"so this resource has been dropped from state.",
+			"If your configuration still declares them, the next plan shows it being created again, and applying that plan sends a NEW invitation",
+			"Set reinvite_if_expired back to false if you would rather be warned and left alone.",
+		} {
+			if !strings.Contains(detail, want) {
+				t.Errorf("warning detail missing %q:\n%s", want, detail)
+			}
+		}
+		requireNoDiagnosticText(t, resp.Diagnostics,
+			"A New Organization Invitation Will Be Sent",
+			"the next plan will show it being created again",
+			"so this resource has been dropped from state and the next plan",
+			messagesInvitationID,
+		)
+		if !resp.State.Raw.IsNull() {
+			t.Error("reinvite_if_expired=true must still drop the lapsed resource from state")
+		}
+	})
+}
+
+// TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding pins the
+// other side of the destroy rule: an invitation that only Read's by-email
+// recovery found (origin imported) is left standing, with no API write.
+func TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding(t *testing.T) {
+	httpServer, mock := newMessagesMockServer(t, messagesMockConfig{invitationStatus: "pending"})
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	diags := runOrgUserDelete(t, r, messagesUserState(), organizationUserMembership{
+		Origin:       membershipOriginImported,
+		InvitationID: messagesInvitationID,
+	})
+	if diags.HasError() {
+		t.Fatalf("destroy must not fail: %v", diags)
+	}
+	warnings := diags.Warnings()
+	if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Left Standing" {
+		t.Fatalf("warnings = %v, want one Organization Invitation Left Standing warning", diagsText(diags))
+	}
+	if strings.Contains(diagsText(diags), messagesInvitationID) {
+		t.Errorf("destroy diagnostic printed the invitation id:\n%s", diagsText(diags))
+	}
+	posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()
+	if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
+		t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d deletes=%d", posts, created, invalidations, memberDeletes)
+	}
+	if releaseStateReads != 0 {
+		t.Errorf("destroy read the release state %d times; this change must not read it", releaseStateReads)
+	}
 }
 
 // TestInvitationCreateDiagnostic_AlreadyMember pins the corrected 400 text: the

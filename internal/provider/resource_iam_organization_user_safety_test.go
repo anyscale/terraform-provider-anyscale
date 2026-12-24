@@ -305,7 +305,7 @@ func TestOrganizationUserDelete_NeverEvictsAHuman(t *testing.T) {
 		{name: "no record at all (predates the re-key)", membership: organizationUserMembership{}},
 		{name: "adopted an existing member", membership: organizationUserMembership{Origin: membershipOriginAdopted}},
 		{name: "invited, invitation still recorded", membership: organizationUserMembership{Origin: membershipOriginInvited, InvitationID: "inv_mock"}},
-		{name: "imported a pending invitation", membership: organizationUserMembership{Origin: membershipOriginImported, InvitationID: "inv_mock"}},
+		{name: "found by refresh recovery, not imported", membership: organizationUserMembership{Origin: membershipOriginImported, InvitationID: "inv_mock"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			httpServer, mock := newMockOrgUserServer(t)
