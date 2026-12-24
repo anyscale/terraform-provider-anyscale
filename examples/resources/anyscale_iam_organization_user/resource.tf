@@ -16,11 +16,14 @@
 #   terraform import \
 #     anyscale_iam_organization_user.existing_user user@example.com
 #
-# Someone who is not yet a member is sent an invitation, and must accept
-# it before they have access. Destroying this resource never removes a
-# member: an adopted member keeps full access and a warning says so.
-# Remove members from the Anyscale console, or through your identity
-# provider if the organization uses directory sync.
+# Someone who is not yet a member and already has a pending
+# invitation is adopted with no email, so the link they have still
+# works; otherwise an invitation is sent, and they must accept it
+# before they have access. Destroying this resource never removes a
+# member: an adopted member keeps full access and a warning says so,
+# and an invitation Terraform found without sending it is left
+# standing. Remove members from the Anyscale console, or through
+# your identity provider if the organization uses directory sync.
 resource "anyscale_iam_organization_user" "existing_user" {
   email = "user@example.com"
 }

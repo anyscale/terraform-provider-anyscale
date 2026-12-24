@@ -61,10 +61,18 @@ type mockOrganizationUserOriginServer struct {
 	invitations map[string]*mockOriginInvitation
 	nextID      int
 
+	// invitationListStatus, when non-zero, makes the pending-invitation list
+	// fail with that HTTP status. invitationListRawBody, when non-empty, is
+	// returned verbatim as a 200 response to that list, for malformed-answer
+	// cases.
+	invitationListStatus  int
+	invitationListRawBody string
+
 	// The two facts these tests turn on.
-	evictionCalled   bool // DELETE /api/v2/organization_collaborators/{identity_id}
-	invalidateCalled bool // POST   /api/v2/organization_invitations/{id}/invalidate
-	inviteCreated    bool // POST   /api/v2/organization_invitations
+	evictionCalled     bool // DELETE /api/v2/organization_collaborators/{identity_id}
+	invalidateCalled   bool // POST   /api/v2/organization_invitations/{id}/invalidate
+	inviteCreated      bool // POST   /api/v2/organization_invitations
+	invitePostAttempts int  // every POST /api/v2/organization_invitations attempt
 }
 
 type mockOriginInvitation struct {
@@ -187,6 +195,16 @@ func (s *mockOrganizationUserOriginServer) handleListCollaborators(w http.Respon
 // accepted_at IS NULL) - so an invalidated invitation disappears from it while
 // remaining fetchable by id.
 func (s *mockOrganizationUserOriginServer) handleListInvitations(w http.ResponseWriter, r *http.Request) {
+	if s.invitationListStatus != 0 {
+		w.WriteHeader(s.invitationListStatus)
+		_, _ = fmt.Fprintf(w, `{"error":{"detail":"pending invitation list failed with %d"}}`, s.invitationListStatus)
+		return
+	}
+	if s.invitationListRawBody != "" {
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprint(w, s.invitationListRawBody)
+		return
+	}
 	wanted := r.URL.Query().Get("email")
 	results := []map[string]any{}
 	for _, inv := range s.invitations {
@@ -212,6 +230,7 @@ func (s *mockOrganizationUserOriginServer) handleCreateInvitation(w http.Respons
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	s.inviteCreated = true
+	s.invitePostAttempts++
 	s.nextID++
 	id := fmt.Sprintf("invite_origin_mock_%d", s.nextID)
 	// Real backend lower-cases at INSERT (users_dao/org invites both normalize).
