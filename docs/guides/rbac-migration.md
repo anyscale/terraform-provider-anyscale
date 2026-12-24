@@ -175,7 +175,11 @@ and conversion is one-way.
 | Writes the API refuses (HTTP 409) | `anyscale_iam_role_grant` | The resources in the Unconverted column |
 | Not affected by mode | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md), [`anyscale_iam_organization_user`](../resources/iam_organization_user.md), [`anyscale_project`](../resources/project.md), [`anyscale_cloud`](../resources/cloud.md) (except `auto_add_user`) | same |
 
-The provider does not detect the mode in advance; the API refuses the write and the provider reports it.
+The write resources do not check the mode in advance; the API refuses the write and the provider
+reports it. To see the mode, read `uses_role_bindings` from the
+[`anyscale_organization`](../data-sources/organization.md) data source: `true` when converted,
+`false` when not, and null with a warning when the state cannot be read. `false` does not mean the
+collaborator-model writes work: they are refused while a conversion is running.
 Role bindings are also behind a feature flag (see [Role bindings (Beta)](./rbac.md#role-bindings-beta)). A
 new organization starts converted; an existing one stays unconverted until an admin converts it.
 
@@ -191,12 +195,15 @@ detected.
 
 For the general diagnostics, including role grants, role bindings, user groups and conversion errors, see the [Diagnostics](./rbac.md#diagnostics) table in the RBAC guide; the two errors specific to the deprecated access resources are in [Deprecated access diagnostics](#deprecated-access-diagnostics) below.
 
-Terraform **cannot detect** a conversion: afterwards `anyscale_organization_user_role` reads with
-no base role and warns, keeping its last recorded value, and `anyscale_cloud_access` warns and keeps
-the member list it last recorded. Any write through either fails with "Organization Uses Role
-Bindings". Destroying `anyscale_cloud_access` works: it warns and leaves the members in place. To
-retire either, replace it with a `removed` block (`destroy = false`), as step 7 of [What to do
-before and after converting](#what-to-do-before-and-after-converting) describes.
+Terraform's access resources do not switch over when an organization converts; the API's refusal
+remains the authority, and the [`anyscale_organization`](../data-sources/organization.md) data
+source reports the conversion in `uses_role_bindings` for configurations that need to check it.
+Afterwards `anyscale_organization_user_role` reads with no base role and warns, keeping its last
+recorded value, and `anyscale_cloud_access` warns and keeps the member list it last recorded. Any
+write through either fails with "Organization Uses Role Bindings". Destroying
+`anyscale_cloud_access` works: it warns and leaves the members in place. To retire either, replace
+it with a `removed` block (`destroy = false`), as step 7 of [What to do before and after
+converting](#what-to-do-before-and-after-converting) describes.
 
 To import converted bindings, use an `import` block as in [Adopting access that already
 exists](./rbac.md#adopting-access-that-already-exists); one with `for_each` adopts many at once
