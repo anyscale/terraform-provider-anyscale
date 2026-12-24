@@ -431,7 +431,7 @@ func TestOrganizationUserDelete_LookupDecidesTheWarning(t *testing.T) {
 			wantLookupFail: true,
 		},
 		{
-			name:        "accepted_invitation_list_route_404_is_not_found_or_not_visible",
+			name:        "accepted_invitation_list_route_404_is_could_not_be_checked",
 			cfg:         messagesMockConfig{invitationStatus: "accepted", listStatus: http.StatusNotFound},
 			membership:  accepted,
 			wantSummary: "Organization Membership Could Not Be Checked",
