@@ -361,6 +361,35 @@ func caDepPendingInvitationFor(needle string) func(http.ResponseWriter, *http.Re
 	}
 }
 
+// caDepInterceptRolesWithdrawingBaseRoles answers the cloud roles read without
+// a base role for the named members, as if their roles could not be read.
+func caDepInterceptRolesWithdrawingBaseRoles(m *cloudAccessConvertedMock, withdraw map[string]bool) func(http.ResponseWriter, *http.Request) bool {
+	return func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/collaborators/roles") {
+			return false
+		}
+		m.inner.mu.Lock()
+		results := make([]map[string]any, 0, len(m.inner.members))
+		for email, mem := range m.inner.members {
+			base := []string{fmt.Sprint(mem["permission_level"])}
+			if withdraw[email] {
+				base = []string{}
+			}
+			results = append(results, map[string]any{
+				"user_id":    mem["user_id"],
+				"base_roles": base,
+				"deny_roles": []string{},
+			})
+		}
+		m.inner.mu.Unlock()
+		writeMockJSON(w, http.StatusOK, map[string]any{
+			"results":  results,
+			"metadata": map[string]any{"next_paging_token": nil},
+		})
+		return true
+	}
+}
+
 func caDepOwner(hcl, email string) string {
 	i := strings.Index(hcl, email)
 	if i < 0 {
@@ -639,6 +668,36 @@ func TestAccCloudAccessResource_DepartedStillInCloudMemberListSkipsRevokes(t *te
 	caDepRemoveOrgMemberOnly(w.m, caDepBob)
 	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
 	r := w.apply("apply: bob still in the cloud's member list")
+	w.want(!r.revoked(), "no revoke")
+	w.want(w.m.hasMember(caDepCarol), "carol keeps access")
+	w.want(r.has(r.warns, caDepBob), "warning names bob")
+	w.want(r.has(r.warns, "still in the cloud's member list"), "warning names the cloud member list")
+	w.want(r.has(r.warns, "If their email changed"), "still-member warning suggests checking the email")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "bob not recorded as departed")
+}
+
+// Check 3 matches the email as well as the recorded user ID. When the cloud's
+// member list holds bob's email under a different user ID, and the by-ID
+// lookup answers 404, the departure is not proven and revokes are skipped.
+// Refresh is disabled so the recorded ID stays the one from setup; a refresh
+// would record the cloud row's user ID and check 3 would match on ID too.
+func TestAccCloudAccessResource_DepartedStillInCloudListUnderDifferentUserIDSkipsRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	caDepLeave(w.m, caDepBob)
+	w.m.inner.mu.Lock()
+	w.m.inner.members[caDepBob] = map[string]any{
+		"email":            caDepBob,
+		"user_id":          "usr_mock_bob_other",
+		"permission_level": "writer",
+		"deny_roles":       []string{},
+	}
+	w.m.inner.mu.Unlock()
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
+	r := w.do("apply without refresh: bob's email remains on the cloud under another user ID", "apply", "-auto-approve", "-refresh=false")
+	w.want(r.ok, "apply with refresh disabled")
 	w.want(!r.revoked(), "no revoke")
 	w.want(w.m.hasMember(caDepCarol), "carol keeps access")
 	w.want(r.has(r.warns, caDepBob), "warning names bob")
@@ -998,6 +1057,136 @@ func TestAccCloudAccessResource_RejoinedWithNewIDRecordsNewIDAndSkipsStaleProof(
 	w.want(r.has(r.warns, caDepBob), "warning names bob")
 	w.want(r.has(r.warns, "still in the cloud's member list"), "warning names the cloud member list")
 	w.want(r.has(r.warns, "If their email changed"), "still-member warning suggests checking the email")
+}
+
+// Removing a person from member drops their recorded user ID, because an
+// apply keeps only declared emails. If they later leave the organization and
+// are declared again, Terraform has no recorded ID for them, so revokes stay
+// skipped.
+func TestAccCloudAccessResource_RemovedMemberIDPrunedThenReaddedSkipsRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	ids := caDepRecordedUserIDs(t, w.workDir)
+	w.want(ids[caDepBob] == "usr_mock_bob", "bob's user ID recorded at setup")
+
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepCarol))
+	w.apply("remove bob from member")
+	ids = caDepRecordedUserIDs(t, w.workDir)
+	_, hasBob := ids[caDepBob]
+	w.want(!hasBob, "removing bob from member drops his recorded user ID")
+	w.want(ids[caDepAlice] != "" && ids[caDepCarol] != "", "declared members keep their recorded user IDs")
+
+	// Bob leaves the organization and an undeclared member is on the cloud.
+	// Declaring bob again cannot prove his departure without a recorded ID.
+	caDepLeave(w.m, caDepBob)
+	w.m.inner.mu.Lock()
+	w.m.inner.members[caDepDave] = map[string]any{
+		"email":            caDepDave,
+		"user_id":          "usr_mock_dave",
+		"permission_level": "writer",
+		"deny_roles":       []string{},
+	}
+	w.m.inner.orgMembers[caDepDave] = struct{ identityID, userID string }{identityID: "ide_mock_dave", userID: "usr_mock_dave"}
+	w.m.inner.mu.Unlock()
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	r := w.apply("apply: bob declared again with no recorded user ID")
+	w.want(!r.revoked(), "no revoke")
+	w.want(w.m.hasMember(caDepDave), "dave keeps access")
+	w.want(r.has(r.warns, caDepBob), "warning names bob")
+	w.want(r.has(r.warns, "recorded no user ID"), "warning explains no user ID was recorded")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && !strings.Contains(reason, "no longer a member of the organization"), "bob not recorded as departed")
+}
+
+// The owner guard counts a member whose roles could not be read (empty
+// base_roles) as possibly an owner. Only declared owner bob departed; carol,
+// the one undeclared cloud member, reports no base role, so no revoke runs.
+func TestAccCloudAccessResource_OnlyOwnerDepartedMemberWithNoBaseRoleSkipsRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	initial := caDepOwner(cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol), caDepBob)
+	w := caDepSetupDeparted(t, initial)
+	caDepLeave(w.m, caDepBob)
+	w.rec.setIntercept(caDepInterceptRolesWithdrawingBaseRoles(w.m, map[string]bool{caDepCarol: true}))
+	w.config(caDepOwner(cloudAccessConvertedHCL(false, caDepAlice, caDepBob), caDepBob))
+	r := w.apply("apply: only declared owner departed, undeclared member has no base role")
+	w.want(!r.revoked(), "no revoke")
+	w.want(w.m.hasMember(caDepCarol), "carol keeps access")
+	w.want(r.has(r.warns, "could leave the cloud without an owner"), "warning explains the owner guard")
+	w.want(r.has(r.warns, "First declare another owner who is a member of the organization, then delete the departed entries"), "warning gives owner-guard advice")
+	unmanaged := w.unmanaged()
+	w.want(len(unmanaged) == 1 && strings.Contains(fmt.Sprint(unmanaged[0]["reason"]), "every revoke was skipped because no declared owner could be granted"), "unmanaged grants records the owner-guard skip")
+}
+
+// On upgrade, Read records user IDs during an apply with no configuration
+// change. Once bob leaves, that recorded ID proves the departure and the
+// undeclared carol is revoked.
+func TestAccCloudAccessResource_NoChangeApplyRecordsIDsForLaterDeparture(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	outer := caDepPrivateOuter(t, w.workDir)
+	delete(outer, "member_user_ids")
+	caDepWritePrivateOuter(t, w.workDir, outer)
+	w.want(len(caDepRecordedUserIDs(t, w.workDir)) == 0, "no recorded IDs before the no-change apply")
+
+	r := w.apply("apply with no configuration change")
+	w.want(len(r.writes) == 0, "no-change apply writes nothing")
+	ids := caDepRecordedUserIDs(t, w.workDir)
+	w.want(ids[caDepAlice] != "" && ids[caDepBob] != "" && ids[caDepCarol] != "", "Read recorded every visible member's user ID")
+
+	caDepLeave(w.m, caDepBob)
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
+	r = w.apply("apply: bob departed and carol dropped")
+	w.want(r.revoked(), "carol revoked")
+	w.want(!w.m.hasMember(caDepCarol), "carol is gone")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
+}
+
+// A declared email whose lookup failed keeps its recorded ID across applies.
+// After a departed apply, a new undeclared member on the cloud is still
+// revoked, and the departed member is still proven departed.
+func TestAccCloudAccessResource_DepartedMemberKeepsRecordedIDAcrossApplies(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
+	caDepLeave(w.m, caDepBob)
+	w.config(cloudAccessConvertedHCL(false, caDepAlice, caDepBob))
+	r := w.apply("first apply: bob departed, carol dropped")
+	w.want(r.revoked(), "carol revoked")
+	reason, ok := w.ungrantedReason(caDepBob)
+	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob recorded as departed")
+	ids := caDepRecordedUserIDs(t, w.workDir)
+	w.want(ids[caDepBob] == "usr_mock_bob", "bob's recorded ID kept after the departed apply")
+
+	w.m.inner.mu.Lock()
+	w.m.inner.members[caDepDave] = map[string]any{
+		"email":            caDepDave,
+		"user_id":          "usr_mock_dave",
+		"permission_level": "writer",
+		"deny_roles":       []string{},
+	}
+	w.m.inner.orgMembers[caDepDave] = struct{ identityID, userID string }{identityID: "ide_mock_dave", userID: "usr_mock_dave"}
+	w.m.inner.mu.Unlock()
+	r = w.apply("second apply: new undeclared member joins")
+	w.want(r.revoked(), "dave revoked")
+	w.want(!w.m.hasMember(caDepDave), "dave is gone")
+	reason, ok = w.ungrantedReason(caDepBob)
+	w.want(ok && strings.Contains(reason, "no longer a member of the organization"), "bob still recorded as departed")
+	if r.has(r.warns, "recorded no user ID") {
+		t.Error("a kept recorded ID must not be reported as missing")
+	}
+}
+
+// A 404 from the email list route is an error, not "nobody found": with a
+// recorded ID and a by-ID 404, revokes must stay skipped.
+func TestAccCloudAccessResource_EmailLookupNotFoundSkipsRevokes(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w, r := caDepNotProvenApply(t, caDepInterceptEmailLookupFor("bob", http.StatusNotFound))
+	w.want(r.has(r.warns, "skipped every revoke"), "warning says revokes were skipped")
 }
 
 func TestAccCloudAccessResource_PendingInviteeSkipsRevokes(t *testing.T) {
