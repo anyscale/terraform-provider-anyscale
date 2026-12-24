@@ -872,31 +872,50 @@ func TestOrganizationUserLapsed_WarningWording(t *testing.T) {
 
 // TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding pins the
 // other side of the destroy rule: an invitation that only Read's by-email
-// recovery found (origin imported) is left standing, with no API write.
+// recovery found (origin imported) is left standing, with no API write. The
+// warning is conditional, since the origin and id are kept after they accept.
 func TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding(t *testing.T) {
-	httpServer, mock := newMessagesMockServer(t, messagesMockConfig{invitationStatus: "pending"})
-	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+	for _, invitationStatus := range []string{"pending", "accepted"} {
+		t.Run(invitationStatus, func(t *testing.T) {
+			httpServer, mock := newMessagesMockServer(t, messagesMockConfig{invitationStatus: invitationStatus})
+			r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
 
-	diags := runOrgUserDelete(t, r, messagesUserState(), organizationUserMembership{
-		Origin:       membershipOriginImported,
-		InvitationID: messagesInvitationID,
-	})
-	if diags.HasError() {
-		t.Fatalf("destroy must not fail: %v", diags)
-	}
-	warnings := diags.Warnings()
-	if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Left Standing" {
-		t.Fatalf("warnings = %v, want one Organization Invitation Left Standing warning", diagsText(diags))
-	}
-	if strings.Contains(diagsText(diags), messagesInvitationID) {
-		t.Errorf("destroy diagnostic printed the invitation id:\n%s", diagsText(diags))
-	}
-	posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()
-	if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
-		t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d deletes=%d", posts, created, invalidations, memberDeletes)
-	}
-	if releaseStateReads != 0 {
-		t.Errorf("destroy read the release state %d times; this change must not read it", releaseStateReads)
+			diags := runOrgUserDelete(t, r, messagesUserState(), organizationUserMembership{
+				Origin:       membershipOriginImported,
+				InvitationID: messagesInvitationID,
+			})
+			if diags.HasError() {
+				t.Fatalf("destroy must not fail: %v", diags)
+			}
+			warnings := diags.Warnings()
+			if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Left Standing" {
+				t.Fatalf("warnings = %v, want one Organization Invitation Left Standing warning", diagsText(diags))
+			}
+			detail := warnings[0].Detail()
+			for _, want := range []string{
+				"Terraform has no record of sending or importing the invitation for person@example.com, so destroying this resource did not cancel it.",
+				"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+				"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
+			} {
+				if !strings.Contains(detail, want) {
+					t.Errorf("warning detail missing %q:\n%s", want, detail)
+				}
+			}
+			requireNoDiagnosticText(t, diags,
+				"has a pending invitation that this resource adopted rather than sent",
+				"can still accept it",
+				"did not send",
+				"keep their access",
+				messagesInvitationID,
+			)
+			posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()
+			if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
+				t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d deletes=%d", posts, created, invalidations, memberDeletes)
+			}
+			if releaseStateReads != 0 {
+				t.Errorf("destroy read the release state %d times; this change must not read it", releaseStateReads)
+			}
+		})
 	}
 }
 

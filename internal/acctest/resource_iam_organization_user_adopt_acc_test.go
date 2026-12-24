@@ -158,9 +158,9 @@ func TestAccIAMOrganizationUserResource_CreateAdoptsPendingInvitation(t *testing
 
 	destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
 	pmExpectWarning(t, destroyLines, "Organization Invitation Left Standing",
-		"has an invitation that this resource did not send",
-		"did not cancel it",
-		"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
+		"Terraform has no record of sending or importing the invitation for "+adoptAccEmail,
+		"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+		"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 	)
 	if strings.Contains(cliAllDiagnostics(destroyLines), adoptAccSeededInvitation) {
 		t.Errorf("destroy diagnostics printed the invitation id:\n%s", cliAllDiagnostics(destroyLines))
@@ -374,8 +374,9 @@ func TestAccIAMOrganizationUserResource_AdoptedPendingInvitationFollowThrough(t 
 		pmRunOK(t, run, "plan", "-detailed-exitcode", "-json")
 		destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
 		pmExpectWarning(t, destroyLines, "Organization Invitation Left Standing",
-			"did not cancel it",
-			"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
+			"Terraform has no record of sending or importing the invitation for "+adoptAccEmail,
+			"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+			"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 		)
 		if strings.Contains(cliAllDiagnostics(destroyLines), adoptAccSeededInvitation) {
 			t.Errorf("destroy diagnostics printed the invitation id:\n%s", cliAllDiagnostics(destroyLines))
@@ -399,8 +400,9 @@ func TestAccIAMOrganizationUserResource_AdoptedPendingInvitationFollowThrough(t 
 		pmRunOK(t, run, "plan", "-detailed-exitcode", "-json")
 		destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
 		pmExpectWarning(t, destroyLines, "Organization Invitation Left Standing",
-			"did not cancel it",
-			"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
+			"Terraform has no record of sending or importing the invitation for "+adoptAccEmail,
+			"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+			"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 		)
 		adoptAssertNoDestructiveCall(t, mock)
 		adoptAssertPending(t, mock, adoptAccReplacement)
@@ -428,8 +430,9 @@ func TestAccIAMOrganizationUserResource_AdoptedPendingInvitationFollowThrough(t 
 		}
 		destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
 		pmExpectWarning(t, destroyLines, "Organization Invitation Left Standing",
-			"did not cancel it",
-			"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
+			"Terraform has no record of sending or importing the invitation for "+adoptAccEmail,
+			"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+			"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 		)
 		adoptAssertNoDestructiveCall(t, mock)
 	})

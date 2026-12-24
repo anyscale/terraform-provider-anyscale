@@ -591,15 +591,15 @@ func TestOrganizationUserDelete_ImportedInvitationWarningIsConditional(t *testin
 	}
 	detail := warnings[0].Detail()
 	for _, want := range []string{
-		"has an invitation that this resource did not send",
-		"did not cancel it",
-		"If the invitation is still pending, they can accept it; if they already accepted it, they keep their access.",
+		"Terraform has no record of sending or importing the invitation for person@example.com, so destroying this resource did not cancel it.",
+		"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+		"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
 	} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("warning detail missing %q:\n%s", want, detail)
 		}
 	}
-	requireNoDiagnosticText(t, diags, adoptSecretInvitationID)
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, "did not send", "keep their access")
 	posts, created, invalidations, memberDeletes := mock.counts()
 	if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
 		t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d memberDeletes=%d",

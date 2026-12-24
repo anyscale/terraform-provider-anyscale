@@ -1,11 +1,15 @@
 package acctest
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -380,6 +384,148 @@ func TestAccIAMOrganizationUserResource_ImportedPendingInvitationCancelledOnDest
 	origin.mu.Unlock()
 	if inv == nil || inv.ExpiresAt != "2020-01-01T00:00:00Z" {
 		t.Errorf("imported invitation was not invalidated: %+v", inv)
+	}
+}
+
+func clearOrganizationUserPrivateState(t *testing.T, workDir string) {
+	t.Helper()
+	statePath := filepath.Join(workDir, "terraform.tfstate")
+	raw, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatalf("reading state: %v", err)
+	}
+	var state map[string]any
+	if err := json.Unmarshal(raw, &state); err != nil {
+		t.Fatalf("parsing state: %v", err)
+	}
+	resources, _ := state["resources"].([]any)
+	found := false
+	for _, r := range resources {
+		rm, _ := r.(map[string]any)
+		if rm["type"] != "anyscale_iam_organization_user" || rm["name"] != "test" {
+			continue
+		}
+		instances, _ := rm["instances"].([]any)
+		if len(instances) == 0 {
+			continue
+		}
+		inst, _ := instances[0].(map[string]any)
+		// Terraform stores provider private state as base64 of the framework's
+		// map[string][]byte JSON; "{}" is an empty map, so no membership key.
+		inst["private"] = base64.StdEncoding.EncodeToString([]byte("{}"))
+		found = true
+	}
+	if !found {
+		t.Fatal("no anyscale_iam_organization_user.test in state")
+	}
+	out, err := json.Marshal(state)
+	if err != nil {
+		t.Fatalf("encoding state: %v", err)
+	}
+	if err := os.WriteFile(statePath, out, 0o600); err != nil {
+		t.Fatalf("writing state: %v", err)
+	}
+}
+
+// TestAccIAMOrganizationUserResource_RefreshRecoveryLeavesInvitationStanding
+// starts with no membership record, lets a refresh find the pending invitation
+// (which records origin imported), then destroys: no cancel call.
+func TestAccIAMOrganizationUserResource_RefreshRecoveryLeavesInvitationStanding(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	const addr = "anyscale_iam_organization_user.test"
+	server, origin := newMockOrganizationUserOriginServer(t, "")
+	workDir, cliConfigPath := writeCLIWorkspace(t, buildProviderBinaryForCLICheck(t), originTestConfig(server.URL, originTestInvitedEmail))
+	run := func(args ...string) ([]tfApplyJSONLine, string, error) {
+		out, err := runTerraformCLI(workDir, cliConfigPath, args...)
+		return parseTFJSONLines(out), string(out), err
+	}
+
+	pmRunOK(t, run, "apply", "-auto-approve", "-json")
+	if _, _, invited := origin.snapshot(); !invited {
+		t.Fatal("setup apply did not send an invitation")
+	}
+	clearOrganizationUserPrivateState(t, workDir)
+
+	pmRunOK(t, run, "apply", "-refresh-only", "-auto-approve", "-json")
+
+	destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
+	pmExpectWarning(t, destroyLines, "Organization Invitation Left Standing",
+		"Terraform has no record of sending or importing the invitation for "+originTestInvitedEmail,
+		"If it is still pending, it can still be accepted; if it was accepted, destroying this resource does not remove them from the organization.",
+		"To withdraw a pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate it from the Anyscale console.",
+	)
+	if all := strings.ToLower(cliAllDiagnostics(destroyLines)); strings.Contains(all, "did not send") || strings.Contains(all, "keep their access") {
+		t.Errorf("destroy warning must not say the resource did not send the invitation or that they keep their access:\n%s", all)
+	}
+	if _, invalidate, _ := origin.snapshot(); invalidate {
+		t.Error("destroy cancelled an invitation Read recovered without a record of sending it")
+	}
+	origin.mu.Lock()
+	for id, inv := range origin.invitations {
+		if inv.ExpiresAt != "2099-01-01T00:00:00Z" {
+			t.Errorf("invitation %s was invalidated: expires_at=%s", id, inv.ExpiresAt)
+		}
+	}
+	origin.mu.Unlock()
+	if _, listed, _ := run("state", "list"); strings.Contains(listed, addr) {
+		t.Errorf("%s still in state after a successful destroy:\n%s", addr, listed)
+	}
+}
+
+// TestAccIAMOrganizationUserResource_ReplacementInvitationCancelledOnDestroy
+// replaces a recorded invitation with a newer pending one, lets a refresh take
+// over the replacement, then destroys: the replacement is cancelled.
+func TestAccIAMOrganizationUserResource_ReplacementInvitationCancelledOnDestroy(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	const addr = "anyscale_iam_organization_user.test"
+	const replacementID = "invite_origin_mock_replacement"
+	server, origin := newMockOrganizationUserOriginServer(t, "")
+	run := cliDevWorkspace(t, originTestConfig(server.URL, originTestInvitedEmail))
+
+	pmRunOK(t, run, "apply", "-auto-approve", "-json")
+
+	origin.mu.Lock()
+	var originalID string
+	for id := range origin.invitations {
+		originalID = id
+	}
+	if originalID == "" {
+		origin.mu.Unlock()
+		t.Fatal("setup apply did not record an invitation")
+	}
+	origin.invitations[originalID].ExpiresAt = "2020-01-01T00:00:00Z"
+	origin.invitations[replacementID] = &mockOriginInvitation{
+		ID:        replacementID,
+		Email:     strings.ToLower(originTestInvitedEmail),
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}
+	origin.mu.Unlock()
+
+	refreshLines := pmRunOK(t, run, "apply", "-refresh-only", "-auto-approve", "-json")
+	if text := strings.ToLower(cliAllDiagnostics(refreshLines)); strings.Contains(text, "dropped from state") || strings.Contains(text, "expired without being accepted") {
+		t.Errorf("refresh treated a replaced invitation as lapsed:\n%s", text)
+	}
+
+	destroyLines := pmRunOK(t, run, "destroy", "-auto-approve", "-json")
+	if text := strings.ToLower(cliAllDiagnostics(destroyLines)); strings.Contains(text, "invitation left standing") {
+		t.Errorf("destroy left the replacement invitation standing:\n%s", text)
+	}
+
+	origin.mu.Lock()
+	replacement := origin.invitations[replacementID]
+	origin.mu.Unlock()
+	if replacement == nil || replacement.ExpiresAt != "2020-01-01T00:00:00Z" {
+		t.Errorf("destroy did not cancel the replacement invitation: %+v", replacement)
+	}
+	if _, invalidate, _ := origin.snapshot(); !invalidate {
+		t.Error("destroy did not call the invitation invalidate endpoint")
+	}
+	if _, listed, _ := run("state", "list"); strings.Contains(listed, addr) {
+		t.Errorf("%s still in state after a successful destroy:\n%s", addr, listed)
 	}
 }
 

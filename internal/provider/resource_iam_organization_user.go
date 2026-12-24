@@ -41,7 +41,7 @@ func NewOrganizationUserResource() resource.Resource {
 //
 // It is NOT import-only, and destroy does NOT evict: it cancels a still-pending
 // invitation it sent or that you imported, or one that has since replaced it;
-// one it only found on create or refresh is left standing. Removing a human
+// one Terraform has no record of sending or importing is left standing. Removing a human
 // from the organization is deliberately not something this resource can do.
 //
 // The API's own vocabulary (organization_collaborators) is preserved in the
@@ -102,7 +102,7 @@ func organizationUserSchemaV1() schema.Schema {
 			"If they have a pending invitation, this adopts that invitation and sends no email, so the link they already have still works. " +
 			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused.\n\n" +
 			"~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.\n\n" +
-			"~> **Destroying this resource never removes a member.** It cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform found without sending or importing any is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
+			"~> **Destroying this resource never removes a member.** It cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
 			"Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). In an unconverted organization, roles are separate, managed by `anyscale_organization_user_role`; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with `anyscale_iam_role_grant`.",
 
 		Attributes: map[string]schema.Attribute{
@@ -827,20 +827,20 @@ func (r *OrganizationUserResource) Update(ctx context.Context, req resource.Upda
 // the person got here, read from private state - which DeleteRequest does carry,
 // unlike CreateRequest:
 //
-//   - invited, still pending -> invalidate it. Terraform sent it, or the
-//     resource was imported with a pending invitation, so Terraform can take it
-//     back, and the recipient can no longer accept. A replacement invitation
-//     Read took over keeps this origin and is invalidated too.
+//   - invited, still pending -> invalidate it. Terraform sent it, the resource
+//     was imported with a pending invitation, or Read took over a newer
+//     invitation that replaced the recorded one, so Terraform can take it back,
+//     and the recipient can no longer accept.
 //   - invited, already accepted -> nothing, and say so. They are a member now;
 //     that membership outlived the invitation and is not ours to undo.
 //   - invited, already expired -> nothing to cancel.
 //   - adopted -> nothing, and say so. They were a member before Terraform
 //     declared it and stay one afterward.
-//   - imported/absent -> nothing. An invitation it only found on create or
-//     refresh is left standing, and with no record this resource destroys
-//     nothing. That default must stay safe on its own: Read seeds a marker for
-//     resources that never had one, but a destroy that happens before any
-//     refresh still lands here.
+//   - imported/absent -> nothing. An invitation Terraform has no record of
+//     sending or importing is left standing, and with no record this resource
+//     destroys nothing. That default must stay safe on its own: Read seeds a
+//     marker for resources that never had one, but a destroy that happens before
+//     any refresh still lands here.
 func (r *OrganizationUserResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state OrganizationUserResourceModel
 
@@ -877,10 +877,11 @@ func (r *OrganizationUserResource) deleteMembership(
 		if membership.InvitationID != "" {
 			resp.Diagnostics.AddWarning(
 				"Organization Invitation Left Standing",
-				fmt.Sprintf("%s has an invitation that this resource did not send, so destroying this resource did "+
-					"not cancel it. If the invitation is still pending, they can accept it; if they already accepted "+
-					"it, they keep their access. Destroy the anyscale_iam_organization_invitation that owns it, or "+
-					"invalidate it from the Anyscale console, if it should not stand.", email),
+				fmt.Sprintf("Terraform has no record of sending or importing the invitation for %s, so destroying "+
+					"this resource did not cancel it. If it is still pending, it can still be accepted; if it was "+
+					"accepted, destroying this resource does not remove them from the organization. To withdraw a "+
+					"pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate "+
+					"it from the Anyscale console.", email),
 			)
 			return
 		}
@@ -1266,17 +1267,18 @@ const organizationUserMembershipKey = "membership"
 const (
 	// membershipOriginInvited - this resource sent the invitation, or ImportState
 	// found a pending invitation and recorded it with this origin so destroy can
-	// cancel it. A replacement invitation Read takes over keeps this origin, so
-	// destroy cancels that too. The only origin that permits destroy to call the
-	// API.
+	// cancel it. Read keeps this origin when it takes over a newer invitation
+	// that replaced the recorded one, so destroy cancels the replacement too. The
+	// only origin that permits destroy to call the API.
 	membershipOriginInvited = "invited"
 	// membershipOriginAdopted - already a member when this resource first saw
 	// them. Destroy leaves them alone.
 	membershipOriginAdopted = "adopted"
-	// membershipOriginImported - an invitation Terraform found without sending or
-	// importing it: Read's by-email recovery, or Create adopting a pending
-	// invitation. (ImportState records invited.) Destroy leaves it standing: the
-	// resource did not send it, so it does not get to revoke it.
+	// membershipOriginImported - an invitation Terraform has no record of sending
+	// or importing: Read's by-email recovery, or Create adopting a pending
+	// invitation. (ImportState records invited.) Destroy leaves it standing: it
+	// has no record of sending it, so it does not get to revoke it. A replacement
+	// invitation keeps this origin too, so it is also left standing.
 	membershipOriginImported = "imported"
 )
 
