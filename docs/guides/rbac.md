@@ -1012,7 +1012,7 @@ For the diagnostics of the deprecated access resources, see [Deprecated access d
 
 | Scope | Resource | Manages |
 |---|---|---|
-| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. Declaring it adopts a member this token can see with no API call; otherwise it tries to invite them, which Anyscale refuses if they are already a member this token cannot see. Destroying it removes nobody: it cancels a still-pending invitation it sent or that you imported, and leaves one it only found by email during a plan standing. |
+| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. Declaring it checks the member list and adopts a member this token can see with no API write; otherwise it tries to invite them, which Anyscale refuses if they are already a member this token cannot see. Destroying it removes nobody: it cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform found without sending or importing any is left standing. |
 | Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
 | User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
 | Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group, one user or one service account on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct grant on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
@@ -1055,8 +1055,9 @@ are subject to the same constraints.
   with a new `id`; letter case does not matter. A tracked earlier invitation then reads `expired`
   on its next plan.
 - **Destroying never removes a member.** Destroying `anyscale_iam_organization_user` cancels a
-  still-pending invitation it sent or that you imported, and leaves one it only found by email
-  during a plan standing; it never evicts anyone who had joined or was adopted. Destroying
+  still-pending invitation it sent or that you imported, or one that has since replaced it; one
+  Terraform found without sending or importing any is left standing. It never evicts anyone who had
+  joined or was adopted. Destroying
   `anyscale_iam_organization_invitation` revokes a pending invitation and has no effect on an accepted
   one. Neither resource can remove someone's access.
 
@@ -1150,7 +1151,7 @@ Read All Users with the data source rather than importing it.
 | `anyscale_project` | Every direct role grant on the project, including grants made outside Terraform |
 | `anyscale_iam_role_binding` | Every direct grant on its scope, whoever made it and whether or not the policy names it. It keeps the Terraform identity's own **direct** and frozen grants, and warns naming them; see [Keeping your own access](#keeping-your-own-access) |
 | `anyscale_iam_organization_invitation` | A pending invitation is revoked; an accepted one only removes a harmless record. The member is never removed |
-| `anyscale_iam_organization_user` | Nothing: it cancels a still-pending invitation it sent or that you imported, and leaves one it only found by email during a plan standing; it never removes a member |
+| `anyscale_iam_organization_user` | Nothing: it cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform found without sending or importing any is left standing. It never removes a member |
 
 Members of a deleted group lose everything they held through it. Changing a project's `name` or
 `cloud_id` replaces the project, so an ordinary apply can delete it and every direct grant on it;
