@@ -99,8 +99,8 @@ func organizationUserSchemaV1() schema.Schema {
 
 		MarkdownDescription: "Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. " +
 			"If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. " +
-			"If they have a pending invitation this token can find, this adopts that invitation and sends no email, so the link they already have still works. " +
-			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) sends another, which cancels the earlier link, with a warning.\n\n" +
+			"If they have a pending invitation this token can find, this adopts that invitation and sends no email, leaving the existing invitation and its link unchanged. " +
+			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) tries to send another, with a warning; a successful one cancels the earlier link.\n\n" +
 			"~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.\n\n" +
 			"~> **Destroying this resource never removes a member.** It cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
 			"Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). In an unconverted organization, roles are separate, managed by `anyscale_organization_user_role`; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with `anyscale_iam_role_grant`.",
@@ -309,9 +309,10 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 		resp.Diagnostics.AddWarning(
 			"Organization Invitation Adopted",
 			fmt.Sprintf("A pending invitation already existed for %s, so this resource adopted it and sent no email. "+
-				"The link they already have still works, and any roles or groups chosen for them in the Anyscale "+
-				"console are kept.\n\nDestroying this resource leaves the invitation standing, because Terraform has "+
-				"no record of sending or importing it; cancel it in the Anyscale console if it should not.", email),
+				"Adopting leaves the existing invitation and its link unchanged, and any roles or groups chosen for "+
+				"them in the Anyscale console are kept.\n\nDestroying this resource leaves the invitation standing, "+
+				"because Terraform has no record of sending or importing it; cancel it in the Anyscale console if it "+
+				"should not.", email),
 		)
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
@@ -346,7 +347,7 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 	// to whichever call site someone happens to be looking at.
 	invitation, err := createOrganizationInvitation(ctx, r.client, email, &resp.Diagnostics)
 	if err != nil {
-		if listForbidden {
+		if listForbidden && !errors.Is(err, errInvitationSSORequired) {
 			resp.Diagnostics.AddWarning(
 				"Could Not Check for an Existing Organization Invitation",
 				pendingListForbiddenDetail(email, true),

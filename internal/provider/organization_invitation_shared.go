@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -84,6 +85,19 @@ const ssoRequiredInviteDetail = "This organization requires single sign-on, so a
 	"resource adopts an existing member without sending anything.\n\n" +
 	"Organizations with SSO set to optional are unaffected and can be invited normally."
 
+// errInvitationSSORequired identifies the local refusal before any POST when
+// the organization requires single sign-on, so callers can tell it apart from
+// a request that may have reached Anyscale without matching message text.
+var errInvitationSSORequired = errors.New("organization requires single sign-on")
+
+// invitationSSORequiredError keeps the refusal's message unchanged while
+// matching errInvitationSSORequired with errors.Is.
+type invitationSSORequiredError struct{}
+
+func (invitationSSORequiredError) Error() string { return ssoRequiredInviteDetail }
+
+func (invitationSSORequiredError) Is(target error) bool { return target == errInvitationSSORequired }
+
 // createOrganizationInvitation sends an invitation, refusing first if the
 // organization requires SSO.
 //
@@ -98,7 +112,7 @@ func createOrganizationInvitation(
 	requiresSSO, determined := organizationRequiresSSO(ctx, client)
 	switch {
 	case requiresSSO:
-		return nil, fmt.Errorf("%s", ssoRequiredInviteDetail)
+		return nil, invitationSSORequiredError{}
 	case !determined && diags != nil:
 		// Fail open, loudly. See organizationRequiresSSO.
 		diags.AddWarning("Single Sign-On Check Did Not Run", ssoCheckSkippedDetail)

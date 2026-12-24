@@ -96,11 +96,11 @@ the end is read-only: `terraform plan` makes no changes.
    other error means the check did not run, so do not re-invite until you know they are missing.
    Not a member does not
    mean not invited: check **Pending invites** under **Users & IAM > Users** first. If an
-   invitation is there, wait for it: `anyscale_iam_organization_user` adopts it and sends no
-   email when its token can list pending invitations
+   invitation is there, wait for it: `anyscale_iam_organization_user` adopts it and leaves the
+   existing invitation and its link unchanged when its token can list pending invitations
    ([details](#inviting-people-limits-single-sign-on-directory-sync)), while
-   `anyscale_iam_organization_invitation` sends another and cancels the link they have. Only
-   with no pending invitation, invite first with
+   `anyscale_iam_organization_invitation` tries to send another; a successful one cancels the link
+   they have. Only with no pending invitation, invite first with
    [`anyscale_iam_organization_invitation`](../resources/iam_organization_invitation.md). In an
    organization using single sign-on or directory sync, Terraform may not be able to invite at
    all; see
@@ -603,7 +603,8 @@ Use `anyscale_iam_organization_invitation` to send an invitation to someone who 
 yet; use `anyscale_iam_organization_user` to adopt an existing member this token can see or a
 pending invitation it can find without sending an email, or to declare membership keyed by email.
 It tries to invite anyone else, and inviting a member this token cannot see is refused. A token
-that cannot list pending invitations sends another instead; see
+that cannot list pending invitations tries to send another instead; a successful one cancels the
+earlier link. See
 [Inviting people: limits, single sign-on, directory sync](#inviting-people-limits-single-sign-on-directory-sync).
 
 The full configuration is at
@@ -1018,7 +1019,7 @@ For the diagnostics of the deprecated access resources, see [Deprecated access d
 
 | Scope | Resource | Manages |
 |---|---|---|
-| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. Declaring it reads the member list and adopts a member this token can see with no API write, or adopts a pending invitation it can find with no email or API write (a token that cannot list pending invitations sends another; see [Inviting people](#inviting-people-limits-single-sign-on-directory-sync)); otherwise it tries to invite them, which Anyscale refuses if they are already a member this token cannot see. Destroying it removes nobody: it cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. |
+| Organization membership | [`anyscale_iam_organization_user`](../resources/iam_organization_user.md) | Whether the user is under Terraform management. Declaring it reads the member list and adopts a member this token can see with no API write, or adopts a pending invitation it can find with no email or API write (a token that cannot list pending invitations tries to send another, with a warning; a successful one cancels the earlier link; see [Inviting people](#inviting-people-limits-single-sign-on-directory-sync)); otherwise it tries to invite them, which Anyscale refuses if they are already a member this token cannot see. Destroying it removes nobody: it cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. |
 | Organization role | [`anyscale_organization_user_role`](../resources/organization_user_role.md) | One user's `base_role` and `deny_roles` in the organization. Authoritative over that one user's role - not over who is a member. |
 | User groups (Beta) | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md) | A group's name, and its **entire** member list. Not what the group may access - see role bindings, next row. See [User groups (Beta)](#user-groups-beta). |
 | Role grants (Beta) | [`anyscale_iam_role_grant`](../resources/iam_role_grant.md), [`anyscale_iam_role_binding`](../resources/iam_role_binding.md), [`anyscale_iam_role`](../data-sources/iam_role.md) and [`anyscale_iam_role_binding`](../data-sources/iam_role_binding.md) data sources | One role held by one user group, one user or one service account on one cloud, project, or the organization (`anyscale_iam_role_grant`), or every direct grant on a scope (`anyscale_iam_role_binding`). **Converted organizations only** - see [Organization access mode](#organization-access-mode). See [Role bindings (Beta)](#role-bindings-beta). |
@@ -1060,9 +1061,9 @@ are subject to the same constraints.
 - **Sending another invitation to a pending address** silently invalidates the earlier invitation and
   creates a new one with a new `id`; letter case does not matter. A tracked earlier invitation then
   reads `expired` on its next plan. Creating an `anyscale_iam_organization_invitation` does this.
-  `anyscale_iam_organization_user` adopts the pending invitation instead, and the existing link
-  keeps working; only when the token cannot list pending invitations (HTTP 403) does it send
-  another, with a warning.
+  `anyscale_iam_organization_user` adopts the pending invitation instead, leaving the existing
+  invitation and its link unchanged; only when the token cannot list pending invitations (HTTP
+  403) does it try to send another, with a warning, and a successful one cancels the earlier link.
 - **Destroying never removes a member.** Destroying `anyscale_iam_organization_user` cancels a
   still-pending invitation it sent or that you imported, or one that has since replaced it; one
   Terraform has no record of sending or importing is left standing. It never evicts anyone who

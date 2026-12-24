@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -104,6 +105,12 @@ func TestCreateOrganizationInvitation_SSOModeGuard(t *testing.T) {
 			if err == nil {
 				t.Fatal("sso_mode=required must refuse - the emailed link cannot be used and sending one " +
 					"consumes a rate-limited invitation")
+			}
+			if !errors.Is(err, errInvitationSSORequired) {
+				t.Errorf("refusal must be identifiable with errors.Is(err, errInvitationSSORequired); got: %v", err)
+			}
+			if err.Error() != ssoRequiredInviteDetail {
+				t.Errorf("refusal message changed:\ngot:  %s\nwant: %s", err.Error(), ssoRequiredInviteDetail)
 			}
 			if wasPosted() {
 				t.Error("sso_mode=required must refuse BEFORE sending. A POST was made, so an email went out " +

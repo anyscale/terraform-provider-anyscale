@@ -3,7 +3,7 @@
 page_title: "anyscale_iam_organization_user Resource - terraform-provider-anyscale"
 subcategory: ""
 description: |-
-  Non-authoritative. Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. If they have a pending invitation this token can find, this adopts that invitation and sends no email, so the link they already have still works. Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) sends another, which cancels the earlier link, with a warning.
+  Non-authoritative. Declares that a person should have access to the Anyscale organization, keyed by email. If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. If they have a pending invitation this token can find, this adopts that invitation and sends no email, leaving the existing invitation and its link unchanged. Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) tries to send another, with a warning; a successful one cancels the earlier link.
   ~> A successful apply means access was requested, not granted. The person must accept the emailed link before they have access; read the anyscale_iam_organization_user data source to see where they are.
   ~> Destroying this resource never removes a member. It cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.
   Invitation limits, single sign-on and directory sync are in the RBAC guide ../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync. In an unconverted organization, roles are separate, managed by anyscale_organization_user_role; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with anyscale_iam_role_grant.
@@ -11,7 +11,7 @@ description: |-
 
 # anyscale_iam_organization_user (Resource)
 
-Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. If they have a pending invitation this token can find, this adopts that invitation and sends no email, so the link they already have still works. Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) sends another, which cancels the earlier link, with a warning.
+Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. If they have a pending invitation this token can find, this adopts that invitation and sends no email, leaving the existing invitation and its link unchanged. Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) tries to send another, with a warning; a successful one cancels the earlier link.
 
 ~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.
 
@@ -41,16 +41,16 @@ Invitation limits, single sign-on and directory sync are in the [RBAC guide](../
 #     anyscale_iam_organization_user.existing_user user@example.com
 #
 # Someone who is not yet a member and has a pending invitation
-# this token can find is adopted with no email, so the link they
-# have still works; otherwise an invitation is sent, and they must
-# accept it before they have access. A token that cannot list
-# pending invitations (HTTP 403) sends another, cancelling the
-# earlier link, with a warning. Destroying this resource never
-# removes a member: an adopted member keeps full access and a
-# warning says so, and an invitation Terraform has no record of
-# sending or importing is left standing. Remove members from the
-# Anyscale console, or through your identity provider if the
-# organization uses directory sync.
+# this token can find is adopted with no email, leaving the existing
+# invitation and its link unchanged; otherwise an invitation is
+# sent, and they must accept it before they have access. A token
+# that cannot list pending invitations (HTTP 403) tries to send
+# another, with a warning; a successful one cancels the earlier
+# link. Destroying this resource never removes a member: an adopted
+# member keeps full access and a warning says so, and an invitation
+# Terraform has no record of sending or importing is left standing.
+# Remove members from the Anyscale console, or through your identity
+# provider if the organization uses directory sync.
 resource "anyscale_iam_organization_user" "existing_user" {
   email = "user@example.com"
 }

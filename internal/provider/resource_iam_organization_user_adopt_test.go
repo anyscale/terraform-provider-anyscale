@@ -44,6 +44,7 @@ type adoptMockServer struct {
 	postDrop      bool
 	postStatus    int
 	postErrorBody string
+	ssoMode       string
 	member        *adoptMockMember
 	invitations   map[string]*adoptMockInvitation
 	nextID        int
@@ -52,6 +53,7 @@ type adoptMockServer struct {
 	createdInvitations int
 	invalidations      int
 	memberDeletes      int
+	userinfoReads      int
 }
 
 func newAdoptMockServer(t *testing.T) (*httptest.Server, *adoptMockServer) {
@@ -108,6 +110,18 @@ func (s *adoptMockServer) setPostFailure(status int, body string) {
 	s.postErrorBody = body
 }
 
+func (s *adoptMockServer) setSSOMode(mode string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ssoMode = mode
+}
+
+func (s *adoptMockServer) userinfoReadCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.userinfoReads
+}
+
 func (s *adoptMockServer) counts() (posts, created, invalidations, memberDeletes int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -137,7 +151,12 @@ func (s *adoptMockServer) handle(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case r.Method == http.MethodGet && path == "/api/v2/userinfo/":
-		_, _ = fmt.Fprint(w, `{"result":{"organizations":[{"sso_mode":"off"}]}}`)
+		s.userinfoReads++
+		mode := s.ssoMode
+		if mode == "" {
+			mode = "off"
+		}
+		_, _ = fmt.Fprintf(w, `{"result":{"organizations":[{"sso_mode":%q}]}}`, mode)
 
 	case r.Method == http.MethodGet && path == "/api/v2/organization_collaborators/":
 		results := []OrganizationCollaboratorResult{}
@@ -305,8 +324,8 @@ func runAdoptCreate(t *testing.T, r *OrganizationUserResource, email string) (Or
 
 // TestOrganizationUserCreate_AdoptsPendingInvitationWithoutSending pins the
 // behavior: a pending invitation is adopted, no POST is made, the warning says
-// no email was sent and the existing link still works, and the invitation id
-// stays out of diagnostics.
+// no email was sent and leaves the existing invitation and its link unchanged,
+// and the invitation id stays out of diagnostics.
 func TestOrganizationUserCreate_AdoptsPendingInvitationWithoutSending(t *testing.T) {
 	httpServer, mock := newAdoptMockServer(t)
 	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
@@ -324,14 +343,14 @@ func TestOrganizationUserCreate_AdoptsPendingInvitationWithoutSending(t *testing
 	for _, want := range []string{
 		"pending invitation already existed for " + adoptTestEmail,
 		"sent no email",
-		"link they already have still works",
+		"Adopting leaves the existing invitation and its link unchanged",
 		"Destroying this resource leaves the invitation standing",
 	} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("warning detail missing %q:\n%s", want, detail)
 		}
 	}
-	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, "did not send")
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, "did not send", "still works", "keeps working")
 	if out.Email.ValueString() != adoptTestEmail {
 		t.Errorf("email = %q, want %q", out.Email.ValueString(), adoptTestEmail)
 	}
@@ -908,5 +927,68 @@ func TestOrganizationUserCreate_TreatsPastExpiryAsNotPending(t *testing.T) {
 	posts, created, _, _ := mock.counts()
 	if posts != 1 || created != 1 {
 		t.Errorf("invitation POSTs = %d, created = %d; want 1 and 1", posts, created)
+	}
+}
+
+func TestOrganizationUserCreate_AdoptsPendingInvitationUnderRequiredSSO(t *testing.T) {
+	httpServer, mock := newAdoptMockServer(t)
+	mock.setSSOMode("required")
+	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	_, diags := runAdoptCreate(t, r, adoptTestEmail)
+	if diags.HasError() {
+		t.Fatalf("adopting a pending invitation must succeed even when SSO is required: %v", diagsText(diags))
+	}
+	warnings := diags.Warnings()
+	if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Adopted" {
+		t.Fatalf("warnings = %v, want one Organization Invitation Adopted warning", diagsText(diags))
+	}
+	detail := warnings[0].Detail()
+	if !strings.Contains(detail, "Adopting leaves the existing invitation and its link unchanged") {
+		t.Errorf("warning detail must say adoption leaves the existing invitation and its link unchanged:\n%s", detail)
+	}
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, "still works", "keeps working", "link works")
+	posts, created, _, _ := mock.counts()
+	if posts != 0 || created != 0 {
+		t.Errorf("invitation POSTs = %d, created = %d; want 0 and 0", posts, created)
+	}
+	if got := mock.userinfoReadCount(); got != 0 {
+		t.Errorf("adoption read userinfo %d times; adopting a pending invitation needs no extra API read", got)
+	}
+}
+
+func TestOrganizationUserCreate_ForbiddenListWithRequiredSSOSkipsLinkWarning(t *testing.T) {
+	httpServer, mock := newAdoptMockServer(t)
+	mock.setSSOMode("required")
+	mock.setListStatus(http.StatusForbidden)
+	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	_, diags := runAdoptCreate(t, r, adoptTestEmail)
+	if !diags.HasError() {
+		t.Fatalf("expected the SSO refusal to fail Create, got: %s", diagsText(diags))
+	}
+	if got := len(diags.Warnings()); got != 0 {
+		t.Errorf("warnings = %d, want none when the SSO guard refused before any POST:\n%s", got, diagsText(diags))
+	}
+	text := diagsText(diags)
+	for _, want := range []string{
+		"Could Not Invite Organization Member",
+		ssoRequiredInviteDetail,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("error missing %q:\n%s", want, text)
+		}
+	}
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID,
+		"Could Not Check for an Existing Organization Invitation",
+		"earlier invitation", "link may no longer work", "its link no longer works")
+	posts, created, _, _ := mock.counts()
+	if posts != 0 || created != 0 {
+		t.Errorf("invitation POSTs = %d, created = %d; want 0 and 0; the SSO refusal must happen before sending", posts, created)
+	}
+	if inv, ok := mock.invitation(adoptSecretInvitationID); !ok || inv.ExpiresAt != "2099-01-01T00:00:00Z" {
+		t.Errorf("seeded invitation must be untouched, got ok=%v inv=%+v", ok, inv)
 	}
 }

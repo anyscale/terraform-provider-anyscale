@@ -169,8 +169,8 @@ func adoptAssertNoDestructiveCall(t *testing.T, mock *mockOrganizationUserOrigin
 
 // TestAccIAMOrganizationUserResource_CreateAdoptsPendingInvitation drives the
 // found case through the CLI: create sends no invitation, warns that no email
-// was sent and the existing link works, the next plan is empty, and destroy
-// leaves the adopted invitation standing.
+// was sent and leaves the existing invitation and its link unchanged, the next
+// plan is empty, and destroy leaves the adopted invitation standing.
 func TestAccIAMOrganizationUserResource_CreateAdoptsPendingInvitation(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
@@ -182,9 +182,12 @@ func TestAccIAMOrganizationUserResource_CreateAdoptsPendingInvitation(t *testing
 	lines := pmRunOK(t, run, "apply", "-auto-approve", "-json")
 	pmExpectWarning(t, lines, "Organization Invitation Adopted",
 		"sent no email",
-		"link they already have still works",
+		"Adopting leaves the existing invitation and its link unchanged",
 		"Destroying this resource leaves the invitation standing",
 	)
+	if all := cliAllDiagnostics(lines); strings.Contains(all, "still works") || strings.Contains(all, "keeps working") {
+		t.Errorf("apply diagnostics must not claim the link works:\n%s", all)
+	}
 	if strings.Contains(cliAllDiagnostics(lines), adoptAccSeededInvitation) {
 		t.Errorf("apply diagnostics printed the invitation id:\n%s", cliAllDiagnostics(lines))
 	}
