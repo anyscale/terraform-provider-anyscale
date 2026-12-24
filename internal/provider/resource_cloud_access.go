@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -265,7 +267,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// revoke failed, which genuinely changes between applies.
-				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking because another grant failed in the same apply, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
+				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking because another grant failed or an owner would have been removed, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{
@@ -288,25 +290,28 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// The grant-side twin of unmanaged_grants, and deliberately a SEPARATE
 				// attribute rather than folded into it: unmanaged_grants means "someone
 				// still has access this configuration says they should not have" (an
-				// unfinished revoke), while this means "someone lacks access this
+				// unfinished revoke), while this means "someone may lack access this
 				// configuration says they should have" (an unfinished grant) - opposite
 				// problems needing opposite responses, which `length(unmanaged_grants) >
 				// 0` alone could not distinguish if they shared one attribute.
 				//
-				// Populated when a grant fails partway through an apply. When that
-				// happens, this resource also skips every revoke it would otherwise have
-				// attempted in the same apply - see unmanaged_grants for who that affects,
-				// recorded there with a reason naming the skip. The apply still converges
-				// rather than failing: erroring after another member's grant already
-				// succeeded would leave state tainted, scheduling a destroy-then-recreate
-				// on the next apply that would revoke everyone this one DID manage to
-				// grant. Same discipline as unmanaged_grants, same reason it exists.
+				// Populated when a grant fails partway through an apply, and for a
+				// declared member Anyscale reports is no longer in the organization.
+				// A failed grant makes this resource skip every revoke it would
+				// otherwise have attempted in the same apply - see unmanaged_grants
+				// for who that affects, recorded there with a reason naming the skip.
+				// A departure does not skip revokes, once a user ID was recorded for
+				// that email. The apply still converges rather than failing: erroring
+				// after another member's grant already succeeded would leave state
+				// tainted, scheduling a destroy-then-recreate on the next apply that
+				// would revoke everyone this one DID manage to grant. Same discipline
+				// as unmanaged_grants, same reason it exists.
 				//
 				// Every branch that populates this must set it explicitly before the
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// grant failed, which genuinely changes between applies.
-				MarkdownDescription: "Members this apply could not grant the declared role, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. While it is non-empty the apply skips all revokes. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
+				MarkdownDescription: "Members this apply could not grant the declared role, including people reported as no longer in the organization, with a reason for each. Non-empty means someone may lack access the configuration declares or may still hold an earlier role, so alert on `length(...) > 0`. A failed grant skips all revokes in the same apply; a person reported as no longer in the organization does not, unless no declared owner could be granted and a pending revoke targets an owner or a member whose role could not be read. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{
@@ -384,8 +389,9 @@ func (r *CloudAccessResource) Create(ctx context.Context, req resource.CreateReq
 	// No prior state on a create, so no prior project declarations and therefore no
 	// project revokes. Undeclared roles on an in-scope project are not this
 	// resource's to remove - that is the authority boundary, not a create-only
-	// exception.
-	if converted := r.applyCloudAccess(ctx, &plan, types.MapNull(cloudAccessMemberType()), true, &resp.State, &resp.Diagnostics); converted {
+	// exception. Create also has no readable private state, so it never has a
+	// recorded user ID and a create always fails closed on a missing member.
+	if converted := r.applyCloudAccess(ctx, &plan, types.MapNull(cloudAccessMemberType()), true, map[string]string{}, resp.Private, &resp.State, &resp.Diagnostics); converted {
 		// Nothing was written, so leave nothing in state: an object kept beside
 		// the error would be tainted and planned for replacement.
 		resp.State.RemoveResource(ctx)
@@ -502,6 +508,19 @@ func (r *CloudAccessResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
+	// Record every visible member's user ID and never remove one. The record has
+	// to outlive the person: it is what later proves a declared member left.
+	known := readCloudAccessKnownUserIDs(ctx, req.Private)
+	for _, m := range visible {
+		if m.UserID != "" {
+			known[cloudAccessFoldEmail(m.Email)] = m.UserID
+		}
+	}
+	resp.Diagnostics.Append(writeCloudAccessKnownUserIDs(ctx, resp.Private, known)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	state.ID = types.StringValue(cloudID)
 	state.CloudID = types.StringValue(cloudID)
 	state.Member = memberMap
@@ -596,7 +615,8 @@ func (r *CloudAccessResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	if converted := r.applyCloudAccess(ctx, &plan, priorState.Member, false, &resp.State, &resp.Diagnostics); converted {
+	known := readCloudAccessKnownUserIDs(ctx, req.Private)
+	if converted := r.applyCloudAccess(ctx, &plan, priorState.Member, false, known, resp.Private, &resp.State, &resp.Diagnostics); converted {
 		// Nothing was written, so state keeps the prior members rather than the
 		// plan written above.
 		resp.State.Raw = req.State.Raw
@@ -620,6 +640,8 @@ func (r *CloudAccessResource) applyCloudAccess(
 	plan *CloudAccessResourceModel,
 	priorMember types.Map,
 	create bool,
+	known map[string]string,
+	private privateStateSetter,
 	state *tfsdk.State,
 	diags *diag.Diagnostics,
 ) (orgConverted bool) {
@@ -642,6 +664,7 @@ func (r *CloudAccessResource) applyCloudAccess(
 		RefuseWhenAutoAddUserEnabled: true,
 		RefuseWhenGroupPolicyBound:   true,
 		PriorProjects:                priorProjects,
+		Known:                        known,
 	})
 	diags.Append(reconcileDiags...)
 	if result.OrgConvertedRead != nil {
@@ -662,6 +685,21 @@ func (r *CloudAccessResource) applyCloudAccess(
 		return true
 	}
 
+	// Keep only declared emails, adding everyone this reconcile resolved. A
+	// declared email whose lookup failed keeps its previously recorded ID so a
+	// departure can still be proven on the next apply.
+	nextKnown := make(map[string]string, len(desired))
+	for folded := range desired {
+		if id, ok := result.Resolved[folded]; ok && id != "" {
+			nextKnown[folded] = id
+			continue
+		}
+		if id, ok := known[folded]; ok && id != "" {
+			nextKnown[folded] = id
+		}
+	}
+	diags.Append(writeCloudAccessKnownUserIDs(ctx, private, nextKnown)...)
+
 	// unmanaged_grants and ungranted_members are written even when the
 	// reconcile errored: a revoke or grant that failed before the error is
 	// still worth recording, and dropping it because a later step failed would
@@ -678,6 +716,73 @@ func (r *CloudAccessResource) applyCloudAccess(
 	}
 	diags.Append(state.Set(ctx, plan)...)
 	return false
+}
+
+// cloudAccessMemberUserIDsKey is the provider private state key holding the map
+// of lower-cased email to user ID recorded for members this resource has seen
+// or granted. It holds no secret: emails and user IDs are ordinary state for
+// other resources.
+const cloudAccessMemberUserIDsKey = "member_user_ids"
+
+// cloudAccessPrivateStateNil reports whether a private-state value is nil,
+// including a typed nil pointer passed through the interface. The framework
+// always supplies a real value at runtime; unit tests and hand-built requests
+// can omit it, and a nil must never panic.
+func cloudAccessPrivateStateNil(p any) bool {
+	if p == nil {
+		return true
+	}
+	v := reflect.ValueOf(p)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}
+
+// readCloudAccessKnownUserIDs reads the recorded email-to-user-ID map from
+// provider private state. An absent, unparseable or non-object value counts as
+// no record: no recorded ID means no revoke is proven, which fails closed.
+func readCloudAccessKnownUserIDs(ctx context.Context, private privateStateGetter) map[string]string {
+	out := make(map[string]string)
+	if cloudAccessPrivateStateNil(private) {
+		return out
+	}
+	raw, diags := private.GetKey(ctx, cloudAccessMemberUserIDsKey)
+	if diags.HasError() || len(raw) == 0 {
+		return out
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal(raw, &parsed); err != nil || parsed == nil {
+		return out
+	}
+	for email, id := range parsed {
+		if id == "" {
+			continue
+		}
+		out[cloudAccessFoldEmail(email)] = id
+	}
+	return out
+}
+
+// writeCloudAccessKnownUserIDs persists the recorded email-to-user-ID map.
+func writeCloudAccessKnownUserIDs(ctx context.Context, private privateStateSetter, known map[string]string) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if cloudAccessPrivateStateNil(private) {
+		return diags
+	}
+	clean := make(map[string]string, len(known))
+	for email, id := range known {
+		if id == "" {
+			continue
+		}
+		clean[cloudAccessFoldEmail(email)] = id
+	}
+	payload, err := json.Marshal(clean)
+	if err != nil {
+		diags.AddError(
+			"Could Not Record Cloud Access Private State",
+			fmt.Sprintf("Failed to serialize the recorded member user IDs: %s", err.Error()),
+		)
+		return diags
+	}
+	return private.SetKey(ctx, cloudAccessMemberUserIDsKey, payload)
 }
 
 // Delete revokes the members this resource manages.

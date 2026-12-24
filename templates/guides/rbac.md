@@ -49,15 +49,22 @@ the end is read-only: `terraform plan` makes no changes.
    [Organization access mode](#organization-access-mode) and
    [Migrate to role bindings](https://docs.anyscale.com/iam/access-control/migrate-access).
 
-   **Check whether your organization is converted.** In the console, click your user icon, then
-   **Users & IAM**, and look at the menu on the left:
+   **Check whether your organization is converted.** Read `uses_role_bindings` from the
+   [`anyscale_organization`](../data-sources/organization.md) data source: `true` when the
+   organization uses role bindings, `false` when it does not, and null with a warning when the
+   state cannot be read. Test it with `uses_role_bindings ? ... : ...`, which is recommended
+   because a null stops the plan. Comparisons with a null are always false, so `== false` makes an
+   unreadable state look converted; `== true` and `coalesce(uses_role_bindings, false)` make it
+   look unconverted. `false` does not mean the collaborator-model writes will succeed: they are
+   refused while a conversion is running. You can also look in the console: click your user icon,
+   then **Users & IAM**, and look at the menu on the left:
 
    - **Converted:** Users, Groups, Service accounts, Resource access, Roles.
    - **Not converted:** Users and Manage access. Organization owners may also see Migration.
 
-   Some unconverted organizations can show the converted menu too. If unsure, the first write
-   settles it: an unconverted organization refuses it with "Organization Not Converted to Role
-   Bindings", or ask an organization admin. The menu names count even when you cannot open them.
+   Some unconverted organizations show the converted menu too. If unsure, the first write settles
+   it: an unconverted organization refuses it with "Organization Not Converted to Role Bindings",
+   or ask an organization admin. The menu names count even when you cannot open them.
 
    If you are previewing a migration, exit the preview first: a preview shows the converted menu
    before anything has changed. Opening the Migration page changes nothing; do not apply a preview
@@ -101,11 +108,11 @@ the end is read-only: `terraform plan` makes no changes.
    Managed in Azure" - see [Organization access mode](./rbac-migration.md#organization-access-mode).
 
 Change the names and email to your own and run this configuration in an empty directory. It reads
-only. It does not check whether the organization is converted; use the console menu above. In an
-unconverted organization it can succeed with empty grants. The person lookup uses the plural
-`anyscale_iam_organization_users` data source, whose `email` filter is a partial match and which
-returns an empty list when nobody matches, so a person who has not joined does not hide the other
-results. **Expected:** `person_is_member` is false when nobody has that exact email; use
+only. It does not check whether the organization is converted; check `uses_role_bindings` as
+above. In an unconverted organization it can succeed with empty grants. The person lookup uses
+the plural `anyscale_iam_organization_users` data source, whose `email` filter is a partial match
+and which returns an empty list when nobody matches, so a person who has not joined does not hide
+the other results. **Expected:** `person_is_member` is false when nobody has that exact email; use
 `person_is_member`, not `person_user_id`, to decide about inviting, because a member can lack a
 `user_id`. It is also at
 [`check-prerequisites`](https://github.com/anyscale/terraform-provider-anyscale/tree/main/examples/guides/rbac-access-patterns/check-prerequisites).
@@ -782,14 +789,22 @@ in your configuration breaks the next apply:
 | `anyscale_iam_role_binding` listing their `user_id` | An update, warning "If applied, this change fails" | Fails; nothing on that scope changes |
 | `anyscale_iam_organization_user` data source by email | Fails ("User Not Found"), blocking every plan in that configuration | n/a |
 | `anyscale_organization_user_role` | 1 to add | Fails ("Could Not Find Organization Member") |
-| `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`, and every revoke on that cloud is skipped |
+| `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`. Revokes on that cloud run only once Terraform has recorded their user ID (the first apply after upgrading does); otherwise every revoke is skipped, and they are also skipped when no declared owner could be granted and a pending revoke targets an owner or a member whose role could not be read |
 | `anyscale_iam_organization_user` that Terraform adopted as an existing member | 1 to add, with a warning that they were not found, or are not visible to this token | **Tries to invite them**; refused if they are a member this token cannot see |
 
-Deleting their entry fixes each case with no extra write, except for `anyscale_cloud_access`: the
-revokes it had been skipping on that cloud run on that next apply. Expect them, because plan
-output does not list members you did not declare. For email lookups while someone may have left,
-use the plural `anyscale_iam_organization_users` data source: it returns an empty list instead of
-failing the plan. If they rejoin they get a new `user_id`; a literal old ID never works again, but
+Deleting their entry fixes each case with no extra write. For `anyscale_cloud_access`, an entry for
+someone who left before you upgraded has no recorded user ID, so the revokes on that cloud stay
+skipped until you delete it; once the user ID is recorded, keeping the entry no longer skips the
+revokes and only leaves an update in each plan. The revokes are still skipped when no declared
+owner could be granted because each one left the organization and a pending revoke targets an owner
+or a member whose role could not be read; first declare another owner who is a member of the
+organization, then delete the departed entries. A pending invitation blocks revokes only for
+someone Terraform holds no recorded user ID for; someone Terraform holds a recorded user ID for,
+removed and invited again, counts as departed until they accept, so the revokes run. Expect revokes when you delete
+the entry, because plan output does not list members you did not declare. For email lookups while
+someone may have left, use the plural `anyscale_iam_organization_users` data source: it returns an
+empty list instead of failing the plan. If they rejoin they get a new `user_id`; a literal old ID
+never works again, but
 an email in `members` or a grant fed by an email lookup gives the access back on the next apply.
 
 Planning never invites anyone. An **apply** can: if Terraform adopted the person as an

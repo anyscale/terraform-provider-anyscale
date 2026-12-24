@@ -175,7 +175,11 @@ and conversion is one-way.
 | Writes the API refuses (HTTP 409) | `anyscale_iam_role_grant` | The resources in the Unconverted column |
 | Not affected by mode | [`anyscale_iam_user_group`](../resources/iam_user_group.md), [`anyscale_iam_user_group_members`](../resources/iam_user_group_members.md), [`anyscale_iam_organization_user`](../resources/iam_organization_user.md), [`anyscale_project`](../resources/project.md), [`anyscale_cloud`](../resources/cloud.md) (except `auto_add_user`) | same |
 
-The provider does not detect the mode in advance; the API refuses the write and the provider reports it.
+The write resources do not check the mode in advance; the API refuses the write and the provider
+reports it. To see the mode, read `uses_role_bindings` from the
+[`anyscale_organization`](../data-sources/organization.md) data source: `true` when converted,
+`false` when not, and null with a warning when the state cannot be read. `false` does not mean the
+collaborator-model writes work: they are refused while a conversion is running.
 Role bindings are also behind a feature flag (see [Role bindings (Beta)](./rbac.md#role-bindings-beta)). A
 new organization starts converted; an existing one stays unconverted until an admin converts it.
 
@@ -191,12 +195,15 @@ detected.
 
 For the general diagnostics, including role grants, role bindings, user groups and conversion errors, see the [Diagnostics](./rbac.md#diagnostics) table in the RBAC guide; the two errors specific to the deprecated access resources are in [Deprecated access diagnostics](#deprecated-access-diagnostics) below.
 
-Terraform **cannot detect** a conversion: afterwards `anyscale_organization_user_role` reads with
-no base role and warns, keeping its last recorded value, and `anyscale_cloud_access` warns and keeps
-the member list it last recorded. Any write through either fails with "Organization Uses Role
-Bindings". Destroying `anyscale_cloud_access` works: it warns and leaves the members in place. To
-retire either, replace it with a `removed` block (`destroy = false`), as step 7 of [What to do
-before and after converting](#what-to-do-before-and-after-converting) describes.
+Terraform's access resources do not switch over when an organization converts; the API's refusal
+remains the authority, and the [`anyscale_organization`](../data-sources/organization.md) data
+source reports the conversion in `uses_role_bindings` for configurations that need to check it.
+Afterwards `anyscale_organization_user_role` reads with no base role and warns, keeping its last
+recorded value, and `anyscale_cloud_access` warns and keeps the member list it last recorded. Any
+write through either fails with "Organization Uses Role Bindings". Destroying
+`anyscale_cloud_access` works: it warns and leaves the members in place. To retire either, replace
+it with a `removed` block (`destroy = false`), as step 7 of [What to do before and after
+converting](#what-to-do-before-and-after-converting) describes.
 
 To import converted bindings, use an `import` block as in [Adopting access that already
 exists](./rbac.md#adopting-access-that-already-exists); one with `for_each` adopts many at once
@@ -317,14 +324,22 @@ It also refuses some applies:
 ### `anyscale_cloud_access` refused writes
 
 `anyscale_cloud_access` reports a write Anyscale refuses instead of failing the apply. `ungranted_members`
-lists the members it could not grant the declared role, and `unmanaged_grants` lists the grants it could not
-revoke, each with a reason. Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means
-someone lacks access your configuration declares, and a non-empty `unmanaged_grants` means someone has access
-Terraform intends them not to have.
+lists the members it could not grant the declared role, including declared people Anyscale reports are no
+longer organization members, and `unmanaged_grants` lists the grants it could not revoke, each with a reason.
+Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means someone may lack access your
+configuration declares or may still hold an earlier role, and a non-empty `unmanaged_grants` means someone has
+access Terraform intends them not to have.
 
-While `ungranted_members` is non-empty, the apply skips every revoke, so `unmanaged_grants` can also list
-grants that were skipped rather than refused. State for an affected member shows the planned values, not the
-granted ones, until the next plan retries.
+A failed grant skips every revoke in that apply, so `unmanaged_grants` can also list grants that were skipped
+rather than refused. A declared person reported as no longer in the organization does not skip revokes once
+Terraform has recorded their user ID, which the first apply after upgrading does; if they left before you
+upgraded, delete their entry to let the revokes run. Every plan still shows an update for such an entry until
+you delete it. Revokes are still skipped when no declared owner could be granted because each one left the
+organization and a pending revoke targets an owner or a member whose role could not be read; first declare
+another owner who is a member of the organization, then delete the departed entries. A pending invitation
+blocks revokes only for someone Terraform holds no recorded user ID for; someone Terraform holds a recorded
+user ID for, removed and invited again, counts as departed until they accept. State for an affected member
+shows the planned values, not the granted ones, until the next plan retries.
 
 In a converted organization a plan warns and keeps the last recorded members, so it can be
 empty while showing nobody's current access; any change fails at apply, and destroying the resource
