@@ -1061,8 +1061,8 @@ are subject to the same constraints.
   pending invitation and the existing link keeps working.
 - **Destroying never removes a member.** Destroying `anyscale_iam_organization_user` cancels a
   still-pending invitation it sent or that you imported, or one that has since replaced it; one
-  Terraform has no record of sending or importing is left standing. It never evicts anyone who had
-  joined or was adopted. Destroying
+  Terraform has no record of sending or importing is left standing. It never evicts anyone who
+  had joined or was adopted. Destroying
   `anyscale_iam_organization_invitation` revokes a pending invitation and has no effect on an accepted
   one. Neither resource can remove someone's access.
 

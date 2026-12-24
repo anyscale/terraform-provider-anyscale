@@ -839,8 +839,8 @@ func (r *OrganizationUserResource) Update(ctx context.Context, req resource.Upda
 //   - imported/absent -> nothing. An invitation Terraform has no record of
 //     sending or importing is left standing, and with no record this resource
 //     destroys nothing. That default must stay safe on its own: Read seeds a
-//     marker for resources that never had one, but a destroy that happens before
-//     any refresh still lands here.
+//     marker for resources that never had one, but a destroy that happens
+//     before any refresh still lands here.
 func (r *OrganizationUserResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state OrganizationUserResourceModel
 
@@ -880,8 +880,8 @@ func (r *OrganizationUserResource) deleteMembership(
 				fmt.Sprintf("Terraform has no record of sending or importing the invitation for %s, so destroying "+
 					"this resource did not cancel it. If it is still pending, it can still be accepted; if it was "+
 					"accepted, destroying this resource does not remove them from the organization. To withdraw a "+
-					"pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or invalidate "+
-					"it from the Anyscale console.", email),
+					"pending invitation, destroy the anyscale_iam_organization_invitation that owns it, or "+
+					"invalidate it from the Anyscale console.", email),
 			)
 			return
 		}
@@ -1266,18 +1266,19 @@ const organizationUserMembershipKey = "membership"
 
 const (
 	// membershipOriginInvited - this resource sent the invitation, or ImportState
-	// found a pending invitation and recorded it with this origin so destroy can
-	// cancel it. Read keeps this origin when it takes over a newer invitation
-	// that replaced the recorded one, so destroy cancels the replacement too. The
-	// only origin that permits destroy to call the API.
+	// imported a pending invitation, recording this origin so destroy can cancel
+	// it. Read keeps this origin when it takes over a newer invitation that
+	// replaced the recorded one, so destroy cancels the replacement too. The only
+	// origin that permits destroy to call the API.
 	membershipOriginInvited = "invited"
 	// membershipOriginAdopted - already a member when this resource first saw
 	// them. Destroy leaves them alone.
 	membershipOriginAdopted = "adopted"
-	// membershipOriginImported - an invitation Terraform has no record of sending
-	// or importing: Read's by-email recovery, or Create adopting a pending
-	// invitation. (ImportState records invited.) Destroy leaves it standing: it
-	// has no record of sending it, so it does not get to revoke it. A replacement
+	// membershipOriginImported - an invitation Terraform has no record of
+	// sending or importing, found by Read's by-email recovery or by Create
+	// adopting a pending invitation (not by import, which records invited).
+	// Destroy leaves it standing: Terraform has no record of sending or importing
+	// it, so it does not get to revoke it. A replacement
 	// invitation keeps this origin too, so it is also left standing.
 	membershipOriginImported = "imported"
 )

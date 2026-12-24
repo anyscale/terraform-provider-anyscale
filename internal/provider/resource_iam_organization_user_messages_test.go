@@ -902,6 +902,8 @@ func TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding(t *testin
 				}
 			}
 			requireNoDiagnosticText(t, diags,
+				"did not send",
+				"keep their access",
 				"has a pending invitation that this resource adopted rather than sent",
 				"can still accept it",
 				"did not send",
