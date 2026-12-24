@@ -41,6 +41,7 @@ type adoptMockServer struct {
 	listStatus    int
 	listErrorBody string
 	listRawBody   string
+	listDrop      bool
 	postDrop      bool
 	postStatus    int
 	postErrorBody string
@@ -95,6 +96,12 @@ func (s *adoptMockServer) setListRawBody(body string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.listRawBody = body
+}
+
+func (s *adoptMockServer) setListDrop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listDrop = true
 }
 
 func (s *adoptMockServer) setPostDrop() {
@@ -179,6 +186,9 @@ func (s *adoptMockServer) handle(w http.ResponseWriter, r *http.Request) {
 		}})
 
 	case r.Method == http.MethodGet && path == "/api/v2/organization_invitations/":
+		if s.listDrop {
+			panic(http.ErrAbortHandler)
+		}
 		if s.listStatus != 0 {
 			w.WriteHeader(s.listStatus)
 			if s.listErrorBody != "" {
@@ -322,6 +332,12 @@ func runAdoptCreate(t *testing.T, r *OrganizationUserResource, email string) (Or
 	})
 }
 
+func newAdoptTestResource(serverURL string) *OrganizationUserResource {
+	client := NewClientWithToken(serverURL, "test-token")
+	client.SetRetrySleep(func(context.Context, time.Duration) error { return nil })
+	return &OrganizationUserResource{client: client}
+}
+
 // TestOrganizationUserCreate_AdoptsPendingInvitationWithoutSending pins the
 // behavior: a pending invitation is adopted, no POST is made, the warning says
 // no email was sent and leaves the existing invitation and its link unchanged,
@@ -427,28 +443,76 @@ func TestOrganizationUserCreate_WarnsAndInvitesWhenPendingListForbidden(t *testi
 
 func TestOrganizationUserCreate_StopsWhenPendingListFails(t *testing.T) {
 	const errorSentinel = "inv_error_body_sentinel_secret"
+	for _, tc := range []struct {
+		name        string
+		status      int
+		wantDetails []string
+	}{
+		{name: "400", status: http.StatusBadRequest},
+		{name: "401", status: http.StatusUnauthorized},
+		{name: "404", status: http.StatusNotFound},
+		{name: "429_retried", status: http.StatusTooManyRequests, wantDetails: []string{"after 3 attempts", "re-run the command"}},
+		{name: "500", status: http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			httpServer, mock := newAdoptMockServer(t)
+			mock.setListStatus(tc.status)
+			mock.setListErrorBody(fmt.Sprintf(`{"error":{"detail":"failed for invitation %s"}}`, errorSentinel))
+			mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
+			r := newAdoptTestResource(httpServer.URL)
+
+			_, diags := runAdoptCreate(t, r, adoptTestEmail)
+			if !diags.HasError() {
+				t.Fatalf("a %d from the pending list must stop before sending; got diagnostics: %s", tc.status, diagsText(diags))
+			}
+			text := diagsText(diags)
+			wants := append([]string{
+				"Could Not Check Pending Organization Invitations",
+				"Failed to check whether " + adoptTestEmail + " already has a pending invitation before inviting them:",
+				fmt.Sprintf("HTTP status %d", tc.status),
+				"No invitation was sent.",
+			}, tc.wantDetails...)
+			for _, want := range wants {
+				if !strings.Contains(text, want) {
+					t.Errorf("error missing %q:\n%s", want, text)
+				}
+			}
+			requireNoDiagnosticText(t, diags, adoptSecretInvitationID, errorSentinel, "failed for invitation")
+			posts, created, invalidations, memberDeletes := mock.counts()
+			if posts != 0 || created != 0 {
+				t.Errorf("invitation POSTs = %d, created = %d; want 0 and 0 when the check fails", posts, created)
+			}
+			if invalidations != 0 || memberDeletes != 0 {
+				t.Errorf("unexpected writes: invalidations=%d memberDeletes=%d", invalidations, memberDeletes)
+			}
+			if inv, ok := mock.invitation(adoptSecretInvitationID); !ok || inv.ExpiresAt != "2099-01-01T00:00:00Z" {
+				t.Errorf("seeded pending invitation must be untouched, got ok=%v inv=%+v", ok, inv)
+			}
+		})
+	}
+}
+
+func TestOrganizationUserCreate_StopsWhenPendingListConnectionDropped(t *testing.T) {
 	httpServer, mock := newAdoptMockServer(t)
-	mock.setListStatus(http.StatusInternalServerError)
-	mock.setListErrorBody(fmt.Sprintf(`{"error":{"detail":"failed for invitation %s"}}`, errorSentinel))
+	mock.setListDrop()
 	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
-	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+	r := newAdoptTestResource(httpServer.URL)
 
 	_, diags := runAdoptCreate(t, r, adoptTestEmail)
 	if !diags.HasError() {
-		t.Fatalf("a 500 from the pending list must stop before sending; got diagnostics: %s", diagsText(diags))
+		t.Fatalf("a dropped pending-list connection must stop before sending; got diagnostics: %s", diagsText(diags))
 	}
 	text := diagsText(diags)
 	for _, want := range []string{
 		"Could Not Check Pending Organization Invitations",
 		"Failed to check whether " + adoptTestEmail + " already has a pending invitation before inviting them:",
-		"HTTP status 500",
 		"No invitation was sent.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("error missing %q:\n%s", want, text)
 		}
 	}
-	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, errorSentinel, "failed for invitation")
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, "HTTP status")
 	posts, created, invalidations, memberDeletes := mock.counts()
 	if posts != 0 || created != 0 {
 		t.Errorf("invitation POSTs = %d, created = %d; want 0 and 0 when the check fails", posts, created)
@@ -458,6 +522,61 @@ func TestOrganizationUserCreate_StopsWhenPendingListFails(t *testing.T) {
 	}
 	if inv, ok := mock.invitation(adoptSecretInvitationID); !ok || inv.ExpiresAt != "2099-01-01T00:00:00Z" {
 		t.Errorf("seeded pending invitation must be untouched, got ok=%v inv=%+v", ok, inv)
+	}
+}
+
+func TestOrganizationUserCreate_MemberWinsOverPendingInvitation(t *testing.T) {
+	httpServer, mock := newAdoptMockServer(t)
+	mock.mu.Lock()
+	mock.member = &adoptMockMember{identityID: "ide_adopt_member", userID: "usr_adopt_member", email: adoptTestEmail}
+	mock.mu.Unlock()
+	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	out, diags := runAdoptCreate(t, r, adoptTestEmail)
+	if diags.HasError() {
+		t.Fatalf("adopting an existing member must succeed: %v", diagsText(diags))
+	}
+	if got := len(diags.Warnings()); got != 0 {
+		t.Errorf("warnings = %d, want none: the member is adopted, not the pending invitation:\n%s", got, diagsText(diags))
+	}
+	requireNoDiagnosticText(t, diags, "Organization Invitation Adopted")
+	if out.IdentityID.ValueString() != "ide_adopt_member" || out.UserID.ValueString() != "usr_adopt_member" {
+		t.Errorf("member identity = (%q, %q), want (ide_adopt_member, usr_adopt_member)",
+			out.IdentityID.ValueString(), out.UserID.ValueString())
+	}
+	posts, created, invalidations, memberDeletes := mock.counts()
+	if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
+		t.Errorf("unexpected writes: posts=%d created=%d invalidations=%d memberDeletes=%d", posts, created, invalidations, memberDeletes)
+	}
+	if inv, ok := mock.invitation(adoptSecretInvitationID); !ok || inv.ExpiresAt != "2099-01-01T00:00:00Z" || inv.AcceptedAt != nil {
+		t.Errorf("pending invitation must be untouched, got ok=%v inv=%+v", ok, inv)
+	}
+}
+
+func TestOrganizationUserCreate_MixedCaseEmailAdoptsLowercaseInvitation(t *testing.T) {
+	const configured = "Adopt.Pending@Example.com"
+	httpServer, mock := newAdoptMockServer(t)
+	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	out, diags := runAdoptCreate(t, r, configured)
+	if diags.HasError() {
+		t.Fatalf("adopting a lowercase pending invitation with mixed-case config must succeed: %v", diagsText(diags))
+	}
+	warnings := diags.Warnings()
+	if len(warnings) != 1 || warnings[0].Summary() != "Organization Invitation Adopted" {
+		t.Fatalf("warnings = %v, want one Organization Invitation Adopted warning", diagsText(diags))
+	}
+	if out.Email.ValueString() != configured || out.ID.ValueString() != configured {
+		t.Errorf("state email/id = (%q, %q), want configured casing %q", out.Email.ValueString(), out.ID.ValueString(), configured)
+	}
+	posts, created, _, _ := mock.counts()
+	if posts != 0 || created != 0 {
+		t.Errorf("invitation POSTs = %d, created = %d; want 0 and 0 when adopting", posts, created)
+	}
+	if inv, ok := mock.invitation(adoptSecretInvitationID); !ok || inv.ExpiresAt != "2099-01-01T00:00:00Z" || inv.AcceptedAt != nil {
+		t.Errorf("pending invitation must be untouched, got ok=%v inv=%+v", ok, inv)
 	}
 }
 
