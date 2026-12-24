@@ -640,6 +640,16 @@ func listOrgCollaboratorByEmail(ctx context.Context, client *Client, email strin
 	}
 	switch len(matches) {
 	case 0:
+		// A returned row with a blank email cannot be compared with the
+		// lookup address and may be the member being asked about, with fields
+		// the response omitted. Report that as a malformed answer rather than
+		// "nobody found". This belongs here, not in the shared list helper: an
+		// unfiltered list may legitimately hold rows with no email.
+		for _, c := range collaborators {
+			if strings.TrimSpace(c.Email) == "" {
+				return nil, fmt.Errorf("error parsing response: organization collaborator lookup for %s returned a row with no email", email)
+			}
+		}
 		return nil, nil
 	case 1:
 		return &matches[0], nil
@@ -1139,6 +1149,12 @@ func stringListToSlice(ctx context.Context, l types.List) ([]string, diag.Diagno
 	return out, diags
 }
 
+// errNoOrgMember marks an email lookup that completed and matched no
+// organization member. It is deliberately separate from ErrNotFound, which a
+// 404 from any route also produces: a caller deciding whether someone has left
+// must know the lookup itself succeeded and found nobody.
+var errNoOrgMember = errors.New("no organization member found")
+
 // resolveIdentityForEmail resolves an org member's identity_id and user_id from their
 // email via the org-wide collaborator list (the same listAllOrganizationCollaborators
 // already shared with anyscale_iam_organization_user/users), mirroring the email-lookup
@@ -1156,7 +1172,7 @@ func resolveIdentityForEmail(ctx context.Context, client *Client, email string) 
 		return "", "", err
 	}
 	if c == nil {
-		return "", "", fmt.Errorf("no organization member found with email %s", email)
+		return "", "", fmt.Errorf("%w with email %s", errNoOrgMember, email)
 	}
 	if c.UserID == nil || *c.UserID == "" {
 		return "", "", fmt.Errorf("organization member %s has no user_id (some identity types do not have one) and cannot be granted a role through this resource", email)

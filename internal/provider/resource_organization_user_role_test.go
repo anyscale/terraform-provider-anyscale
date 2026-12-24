@@ -1108,6 +1108,12 @@ func TestResolveIdentityForEmail_NotFoundErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error for an email with no matching org member, got nil")
 	}
+	if !errors.Is(err, errNoOrgMember) {
+		t.Errorf("missing-member error must wrap errNoOrgMember, got: %v", err)
+	}
+	if errors.Is(err, ErrNotFound) {
+		t.Errorf("missing-member error must not satisfy errors.Is(ErrNotFound): %v", err)
+	}
 }
 
 // TestOrganizationUserRoleWrite_SelfModification_LegacyPath confirms the

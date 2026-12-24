@@ -1034,9 +1034,19 @@ func listAllOrganizationCollaborators(ctx context.Context, client *Client, extra
 
 	return PaginatedRequest(
 		ctx, client, "/api/v2/organization_collaborators/", params,
-		parseListPage("error parsing response", func(resp OrganizationCollaboratorsListResponse) ([]OrganizationCollaboratorResult, *string) {
-			return resp.Results, resp.Metadata.NextPagingToken
-		}),
+		func(body []byte) ([]OrganizationCollaboratorResult, *string, error) {
+			var resp OrganizationCollaboratorsListResponse
+			if err := json.Unmarshal(body, &resp); err != nil {
+				return nil, nil, fmt.Errorf("error parsing response: %w", err)
+			}
+			// An explicit empty list [] is a valid "nobody", but a missing or
+			// null results field is a malformed response. Reading it as empty
+			// would let callers act on "nobody found" without evidence.
+			if resp.Results == nil {
+				return nil, nil, fmt.Errorf("error parsing response: organization collaborators response has no results")
+			}
+			return resp.Results, resp.Metadata.NextPagingToken, nil
+		},
 	)
 }
 

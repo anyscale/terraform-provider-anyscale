@@ -284,7 +284,7 @@ func TestApplyProjectRoles_GrantFailureSkipsRevokesButNotOtherGrants(t *testing.
 		"toremove@example.com": {Email: "toremove@example.com", UserID: "usr_toremove@example.com"},
 	}
 
-	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, identityByFoldedEmail, false)
+	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, identityByFoldedEmail, false, "")
 	if diags.HasError() {
 		t.Fatalf("a project grant failure must not error: %v", diags)
 	}
@@ -330,7 +330,7 @@ func TestApplyProjectRoles_PriorCloudGrantFailureSkipsProjectRevokesToo(t *testi
 		"toremove@example.com": {Email: "toremove@example.com", UserID: "usr_toremove@example.com"},
 	}
 
-	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, identityByFoldedEmail, true)
+	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, identityByFoldedEmail, true, "")
 	if diags.HasError() {
 		t.Fatalf("unexpected error: %v", diags)
 	}
@@ -426,7 +426,7 @@ func TestApplyProjectRoles_GrantWrite403NamesBothCausesAndConverges(t *testing.T
 		Grants: []cloudAccessProjectGrant{{ProjectID: "prj_1", Email: "alice@example.com", Level: "write"}},
 	}
 
-	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, nil, false)
+	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, nil, false, "")
 	if diags.HasError() {
 		t.Fatalf("a 403 on a project-scope grant must not error the apply: %v", diags)
 	}
@@ -460,7 +460,7 @@ func TestApplyProjectRoles_RevokeWrite403NamesBothCausesAndConverges(t *testing.
 		"toremove@example.com": {Email: "toremove@example.com", UserID: "usr_toremove"},
 	}
 
-	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, identityByFoldedEmail, false)
+	unmanaged, ungranted, diags := applyProjectRoles(context.Background(), client, plan, identityByFoldedEmail, false, "")
 	if diags.HasError() {
 		t.Fatalf("a 403 on a project-scope revoke must not error the apply: %v", diags)
 	}
