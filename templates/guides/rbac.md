@@ -789,8 +789,8 @@ revokes and only leaves an update in each plan. The revokes are still skipped wh
 owner could be granted because each one left the organization and a pending revoke targets an owner
 or a member whose role could not be read; first declare another owner who is a member of the
 organization, then delete the departed entries. A pending invitation blocks revokes only for
-someone Terraform has never recorded as a member; someone recorded as a member, removed, and
-invited again counts as departed until they accept, so the revokes run. Expect revokes when you delete
+someone Terraform holds no recorded user ID for; someone Terraform holds a recorded user ID for,
+removed and invited again, counts as departed until they accept, so the revokes run. Expect revokes when you delete
 the entry, because plan output does not list members you did not declare. For email lookups while
 someone may have left, use the plural `anyscale_iam_organization_users` data source: it returns an
 empty list instead of failing the plan. If they rejoin they get a new `user_id`; a literal old ID

@@ -682,6 +682,8 @@ func TestAccCloudAccessResource_MalformedOrgLookupFailsClosed(t *testing.T) {
 	}{
 		{name: "empty object", body: "{}"},
 		{name: "null results", body: `{"results": null}`},
+		{name: "null row", body: `{"results":[null]}`},
+		{name: "blank row", body: `{"results":[{}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := caDepSetupDeparted(t, cloudAccessConvertedHCL(false, caDepAlice, caDepBob, caDepCarol))
@@ -784,7 +786,7 @@ func TestAccCloudAccessResource_OnlyOwnerDepartedDroppedProjectRoleUsesSameSkipR
 	foundProject := false
 	for _, u := range unmanaged {
 		reason := fmt.Sprint(u["reason"])
-		w.want(strings.Contains(reason, "skipped: no declared owner could be granted because each one left the organization"), "skip reason names the owner guard")
+		w.want(strings.Contains(reason, "skipped: every revoke was skipped because no declared owner could be granted (each one left the organization)"), "skip reason names the owner guard")
 		w.want(!strings.Contains(reason, "a grant this apply attempted failed"), "skip reason does not blame a grant")
 		if fmt.Sprint(u["project_id"]) == "prj_converted_mock" {
 			foundProject = true
@@ -832,7 +834,7 @@ func TestAccCloudAccessResource_TwoDepartedOwnersOwnerGuardWordingAndAdvice(t *t
 		w.want(ok && strings.Contains(reason, "no longer a member of the organization"), email+" recorded as departed")
 	}
 	unmanaged := w.unmanaged()
-	w.want(len(unmanaged) == 1 && strings.Contains(fmt.Sprint(unmanaged[0]["reason"]), "no declared owner could be granted because each one left the organization"), "skip reason uses plural owner-guard wording")
+	w.want(len(unmanaged) == 1 && strings.Contains(fmt.Sprint(unmanaged[0]["reason"]), "every revoke was skipped because no declared owner could be granted (each one left the organization)"), "skip reason uses plural owner-guard wording")
 }
 
 // their cloud removal cascades them, and either attempt would suppress the

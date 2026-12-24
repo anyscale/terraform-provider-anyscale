@@ -290,7 +290,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// The grant-side twin of unmanaged_grants, and deliberately a SEPARATE
 				// attribute rather than folded into it: unmanaged_grants means "someone
 				// still has access this configuration says they should not have" (an
-				// unfinished revoke), while this means "someone lacks access this
+				// unfinished revoke), while this means "someone may lack access this
 				// configuration says they should have" (an unfinished grant) - opposite
 				// problems needing opposite responses, which `length(unmanaged_grants) >
 				// 0` alone could not distinguish if they shared one attribute.
@@ -311,7 +311,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
 				// grant failed, which genuinely changes between applies.
-				MarkdownDescription: "Members this apply could not grant the declared role, including people reported as no longer in the organization, with a reason for each. Non-empty means someone lacks access the configuration declares, so alert on `length(...) > 0`. A failed grant skips all revokes in the same apply; a person reported as no longer in the organization does not, unless no declared owner could be granted and a pending revoke targets an owner or a member whose role could not be read. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
+				MarkdownDescription: "Members this apply could not grant the declared role, including people reported as no longer in the organization, with a reason for each. Non-empty means someone may lack access the configuration declares or may still hold an earlier role, so alert on `length(...) > 0`. A failed grant skips all revokes in the same apply; a person reported as no longer in the organization does not, unless no declared owner could be granted and a pending revoke targets an owner or a member whose role could not be read. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{

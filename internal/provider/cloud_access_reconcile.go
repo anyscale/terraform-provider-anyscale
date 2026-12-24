@@ -65,8 +65,8 @@ const (
 const (
 	cloudAccessGrantFailedSkipReason = "skipped: a grant this apply attempted failed, so no revokes were attempted " +
 		"this apply - see ungranted_members for what failed"
-	cloudAccessOwnerGuardSkipReason = "skipped: no declared owner could be granted because each one left the " +
-		"organization, and removing this member could leave the cloud without an owner"
+	cloudAccessOwnerGuardSkipReason = "skipped: every revoke was skipped because no declared owner could be granted " +
+		"(each one left the organization) and a pending revoke could leave the cloud without an owner"
 )
 
 // cloudAccessRetryableError reports whether err is a genuinely transient

@@ -640,6 +640,16 @@ func listOrgCollaboratorByEmail(ctx context.Context, client *Client, email strin
 	}
 	switch len(matches) {
 	case 0:
+		// A returned row with a blank email cannot be compared with the
+		// lookup address and may be the member being asked about, with fields
+		// the response omitted. Report that as a malformed answer rather than
+		// "nobody found". This belongs here, not in the shared list helper: an
+		// unfiltered list may legitimately hold rows with no email.
+		for _, c := range collaborators {
+			if strings.TrimSpace(c.Email) == "" {
+				return nil, fmt.Errorf("error parsing response: organization collaborator lookup for %s returned a row with no email", email)
+			}
+		}
 		return nil, nil
 	case 1:
 		return &matches[0], nil
