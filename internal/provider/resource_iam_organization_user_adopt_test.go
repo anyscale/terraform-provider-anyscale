@@ -272,7 +272,7 @@ func TestOrganizationUserCreate_AdoptsPendingInvitationWithoutSending(t *testing
 			t.Errorf("warning detail missing %q:\n%s", want, detail)
 		}
 	}
-	requireNoDiagnosticText(t, diags, adoptSecretInvitationID)
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, "did not send")
 	if out.Email.ValueString() != adoptTestEmail {
 		t.Errorf("email = %q, want %q", out.Email.ValueString(), adoptTestEmail)
 	}

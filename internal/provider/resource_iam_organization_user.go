@@ -292,7 +292,8 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 	switch {
 	case pendErr == nil && pending != nil:
 		// Adopt the pending invitation and send nothing. Recorded as imported, so
-		// destroy leaves it standing: the resource did not send it.
+		// destroy leaves it standing: Terraform has no record of sending or
+		// importing it.
 		clearMemberIdentity(&plan)
 		plan.CreatedAt = types.StringNull()
 		resp.Diagnostics.Append(writeMembershipRecord(ctx, resp.Private, organizationUserMembership{
@@ -309,8 +310,8 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 			"Organization Invitation Adopted",
 			fmt.Sprintf("A pending invitation already existed for %s, so this resource adopted it and sent no email. "+
 				"The link they already have still works, and any roles or groups chosen for them in the Anyscale "+
-				"console are kept.\n\nDestroying this resource leaves the invitation standing, because Terraform did "+
-				"not send it; cancel it in the Anyscale console if it should not.", email),
+				"console are kept.\n\nDestroying this resource leaves the invitation standing, because Terraform has "+
+				"no record of sending or importing it; cancel it in the Anyscale console if it should not.", email),
 		)
 		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
