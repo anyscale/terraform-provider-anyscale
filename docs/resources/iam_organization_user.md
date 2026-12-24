@@ -45,9 +45,10 @@ Invitation limits, single sign-on and directory sync are in the [RBAC guide](../
 # works; otherwise an invitation is sent, and they must accept it
 # before they have access. Destroying this resource never removes a
 # member: an adopted member keeps full access and a warning says so,
-# and an invitation Terraform found without sending it is left
-# standing. Remove members from the Anyscale console, or through
-# your identity provider if the organization uses directory sync.
+# and an invitation Terraform has no record of sending or importing
+# is left standing. Remove members from the Anyscale console, or
+# through your identity provider if the organization uses directory
+# sync.
 resource "anyscale_iam_organization_user" "existing_user" {
   email = "user@example.com"
 }

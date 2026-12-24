@@ -1055,10 +1055,10 @@ are subject to the same constraints.
   still be adopted and read. Manage membership through your identity provider.
 - **Sending another invitation to a pending address** silently invalidates the earlier invitation and
   creates a new one with a new `id`; letter case does not matter. A tracked earlier invitation then
-  reads `expired` on its next plan. Creating an `anyscale_iam_organization_invitation` does this;
-  `anyscale_iam_organization_user` does it only when it finds no pending invitation, or when the
-  token cannot list pending invitations (HTTP 403), in which case it warns. Otherwise it adopts the
-  pending invitation and the existing link keeps working.
+  reads `expired` on its next plan. Creating an `anyscale_iam_organization_invitation` does this.
+  `anyscale_iam_organization_user` adopts the pending invitation instead, and the existing link
+  keeps working; only when the token cannot list pending invitations (HTTP 403) does it send
+  another, with a warning.
 - **Destroying never removes a member.** Destroying `anyscale_iam_organization_user` cancels a
   still-pending invitation it sent or that you imported, or one that has since replaced it; one
   Terraform has no record of sending or importing is left standing. It never evicts anyone who

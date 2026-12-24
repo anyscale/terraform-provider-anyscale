@@ -906,8 +906,6 @@ func TestOrganizationUserDelete_ImportedOriginLeavesInvitationStanding(t *testin
 				"keep their access",
 				"has a pending invitation that this resource adopted rather than sent",
 				"can still accept it",
-				"did not send",
-				"keep their access",
 				messagesInvitationID,
 			)
 			posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()

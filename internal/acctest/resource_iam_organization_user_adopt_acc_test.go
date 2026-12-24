@@ -114,6 +114,18 @@ func adoptAssertPending(t *testing.T, mock *mockOrganizationUserOriginServer, id
 	}
 }
 
+func adoptAssertExpired(t *testing.T, mock *mockOrganizationUserOriginServer, id string) {
+	t.Helper()
+	inv, ok := mock.invitation(id)
+	if !ok {
+		t.Fatalf("seeded invitation %s disappeared from the mock", id)
+	}
+	if inv.ExpiresAt != "2020-01-01T00:00:00Z" || inv.AcceptedAt != nil {
+		t.Errorf("invitation %s should have been invalidated by the newer POST, got expires_at=%q accepted_at=%v",
+			id, inv.ExpiresAt, inv.AcceptedAt)
+	}
+}
+
 func adoptAssertNoDestructiveCall(t *testing.T, mock *mockOrganizationUserOriginServer) {
 	t.Helper()
 	eviction, invalidate, _ := mock.snapshot()
@@ -215,8 +227,8 @@ func TestAccIAMOrganizationUserResource_CreateInvitesWhenNoPendingInvitation(t *
 
 // TestAccIAMOrganizationUserResource_CreateInvitesWhenPendingListForbidden
 // pins the 403 fallback: the token cannot list pending invitations, so create
-// warns and sends an invitation as before. The newly sent invitation is the
-// one destroy cancels; the one seeded out of band is untouched.
+// warns and sends an invitation as before. Sending it invalidates the one
+// seeded out of band; the newly sent invitation is the one destroy cancels.
 func TestAccIAMOrganizationUserResource_CreateInvitesWhenPendingListForbidden(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
@@ -239,6 +251,7 @@ func TestAccIAMOrganizationUserResource_CreateInvitesWhenPendingListForbidden(t 
 	if got := mock.invitationPostCount(); got != 1 {
 		t.Errorf("invitation POST attempts = %d, want 1 on the 403 fallback", got)
 	}
+	adoptAssertExpired(t, mock, adoptAccSeededInvitation)
 	if _, listed, err := run("state", "list"); err != nil || !strings.Contains(listed, adoptAccResourceAddr) {
 		t.Fatalf("apply did not put %s in state: %v\n%s", adoptAccResourceAddr, err, listed)
 	}
@@ -257,7 +270,7 @@ func TestAccIAMOrganizationUserResource_CreateInvitesWhenPendingListForbidden(t 
 	if got := mock.invitationPostCount(); got != 1 {
 		t.Errorf("invitation POST attempts = %d, want 1 after destroy", got)
 	}
-	adoptAssertPending(t, mock, adoptAccSeededInvitation)
+	adoptAssertExpired(t, mock, adoptAccSeededInvitation)
 }
 
 // TestAccIAMOrganizationUserResource_CreateStopsWhenPendingListFails pins the

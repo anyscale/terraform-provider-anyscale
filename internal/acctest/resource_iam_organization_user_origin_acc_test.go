@@ -231,6 +231,13 @@ func (s *mockOrganizationUserOriginServer) handleCreateInvitation(w http.Respons
 
 	s.inviteCreated = true
 	s.invitePostAttempts++
+	// Creating a new invitation invalidates any earlier pending invitation for
+	// the same address (case ignored), as the real backend does.
+	for _, inv := range s.invitations {
+		if strings.EqualFold(inv.Email, req.Email) && inv.AcceptedAt == nil && inv.ExpiresAt >= "2026" {
+			inv.ExpiresAt = "2020-01-01T00:00:00Z"
+		}
+	}
 	s.nextID++
 	id := fmt.Sprintf("invite_origin_mock_%d", s.nextID)
 	// Real backend lower-cases at INSERT (users_dao/org invites both normalize).
