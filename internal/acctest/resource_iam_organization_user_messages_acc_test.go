@@ -343,9 +343,12 @@ func TestAccIAMOrganizationUserResource_ImportedPendingInvitationCancelledOnDest
 
 	run := cliDevWorkspace(t, originTestConfig(server.URL, originTestInvitedEmail))
 
-	importLines := pmRunOK(t, run, "import", "-json", addr, originTestInvitedEmail)
-	if strings.Contains(cliAllDiagnostics(importLines), importedID) {
-		t.Errorf("import diagnostics printed the invitation id:\n%s", cliAllDiagnostics(importLines))
+	_, importOut, err := run("import", addr, originTestInvitedEmail)
+	if err != nil {
+		t.Fatalf("terraform import failed: %v\n%s", err, importOut)
+	}
+	if strings.Contains(importOut, importedID) {
+		t.Errorf("import output printed the invitation id:\n%s", importOut)
 	}
 	if _, listed, err := run("state", "list"); err != nil || !strings.Contains(listed, addr) {
 		t.Fatalf("import did not put %s in state: %v\n%s", addr, err, listed)
