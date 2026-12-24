@@ -601,8 +601,8 @@ resource "anyscale_iam_organization_invitation" "new_member" {
 
 Use `anyscale_iam_organization_invitation` to send an invitation to someone who is not a member
 yet; use `anyscale_iam_organization_user` to adopt an existing member this token can see or a
-pending invitation it can find without sending an email, or to declare membership keyed by email
-- it tries to invite anyone else, and inviting a member this token cannot see is refused. A token
+pending invitation it can find without sending an email, or to declare membership keyed by email.
+It tries to invite anyone else, and inviting a member this token cannot see is refused. A token
 that cannot list pending invitations sends another instead; see
 [Inviting people: limits, single sign-on, directory sync](#inviting-people-limits-single-sign-on-directory-sync).
 
