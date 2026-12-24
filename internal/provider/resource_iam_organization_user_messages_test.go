@@ -47,6 +47,9 @@ type messagesMockConfig struct {
 	invitationGetStatus int
 	// invitationListStatus, when non-zero, makes the pending-invitation list fail.
 	invitationListStatus int
+	// listRawBody, when non-empty, is returned verbatim as a 200 response to the
+	// collaborator list, for malformed-answer cases.
+	listRawBody string
 	// dropInvitationGet closes the connection on a by-ID invitation read instead
 	// of answering, so the error text carries the request URL and path.
 	dropInvitationGet bool
@@ -96,6 +99,10 @@ func (s *messagesMockServer) handle(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.listStatus != 0 {
 			w.WriteHeader(s.cfg.listStatus)
 			_, _ = fmt.Fprint(w, `{"error":{"detail":"collaborator lookup failed"}}`)
+			return
+		}
+		if s.cfg.listRawBody != "" {
+			_, _ = fmt.Fprint(w, s.cfg.listRawBody)
 			return
 		}
 		results := []OrganizationCollaboratorResult{}
@@ -442,6 +449,39 @@ func TestOrganizationUserDelete_LookupDecidesTheWarning(t *testing.T) {
 				"left the organization",
 				messagesInvitationID,
 			},
+			wantLookupFail: true,
+		},
+		{
+			name: "accepted_invitation_list_null_results_is_could_not_be_checked",
+			cfg: messagesMockConfig{
+				invitationStatus: "accepted",
+				listRawBody:      `{"results":null,"metadata":{"total":0,"next_paging_token":null}}`,
+			},
+			membership:  accepted,
+			wantSummary: "Organization Membership Could Not Be Checked",
+			wantDetail: []string{
+				"Destroying this resource removed no one from the organization.",
+				"Whether person@example.com is a member could not be checked:",
+				"If they are a member, they keep their access.",
+			},
+			forbidDetail:   []string{"was not found, or is not visible", messagesInvitationID},
+			wantLookupFail: true,
+		},
+		{
+			name: "accepted_invitation_blank_email_row_is_could_not_be_checked",
+			cfg: messagesMockConfig{
+				invitationStatus: "accepted",
+				listRawBody: `{"results":[{"id":"ide_blank","email":"","permission_level":"collaborator",` +
+					`"created_at":"2026-01-01T00:00:00Z"}],"metadata":{"total":1,"next_paging_token":null}}`,
+			},
+			membership:  accepted,
+			wantSummary: "Organization Membership Could Not Be Checked",
+			wantDetail: []string{
+				"Destroying this resource removed no one from the organization.",
+				"Whether person@example.com is a member could not be checked:",
+				"If they are a member, they keep their access.",
+			},
+			forbidDetail:   []string{"was not found, or is not visible", messagesInvitationID},
 			wantLookupFail: true,
 		},
 		{
