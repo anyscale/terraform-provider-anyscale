@@ -1,10 +1,13 @@
 package acctest
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -53,6 +56,12 @@ func (s *mockOrganizationUserOriginServer) setInvitationListRawBody(body string)
 	s.invitationListRawBody = body
 }
 
+func (s *mockOrganizationUserOriginServer) setInvitationListErrorBody(body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.invitationListErrorBody = body
+}
+
 func (s *mockOrganizationUserOriginServer) invitationPostCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -72,6 +81,27 @@ func (s *mockOrganizationUserOriginServer) invitation(id string) (mockOriginInvi
 		copied.AcceptedAt = &at
 	}
 	return copied, true
+}
+
+func TestMockOrganizationUserOriginServer_ExpiryUsesParsedTime(t *testing.T) {
+	server, mock := newMockOrganizationUserOriginServer(t, "")
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	mock.seedPendingInvitation("invite_past", adoptAccEmail, past)
+
+	resp, err := http.Get(server.URL + "/api/v2/organization_invitations/?email=" + url.QueryEscape(adoptAccEmail))
+	if err != nil {
+		t.Fatalf("pending invitation list: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var body struct {
+		Results []map[string]any `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("decoding pending invitation list: %v", err)
+	}
+	if len(body.Results) != 0 {
+		t.Errorf("an invitation with a past RFC3339 expiry must not be listed as pending: %+v", body.Results)
+	}
 }
 
 func adoptStatusConfig(serverURL, email string, reinvite bool) string {
@@ -280,8 +310,10 @@ func TestAccIAMOrganizationUserResource_CreateStopsWhenPendingListFails(t *testi
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
+	const errorSentinel = "invite_adopt_secret_in_error_body"
 	server, mock := newMockOrganizationUserOriginServer(t, "")
 	mock.setInvitationListStatus(http.StatusInternalServerError)
+	mock.setInvitationListErrorBody(fmt.Sprintf(`{"error":{"detail":"list failed for invitation %s"}}`, errorSentinel))
 	mock.seedPendingInvitation(adoptAccSeededInvitation, adoptAccEmail, "2099-01-01T00:00:00Z")
 	run := cliDevWorkspace(t, originTestConfig(server.URL, adoptAccEmail))
 
@@ -290,11 +322,14 @@ func TestAccIAMOrganizationUserResource_CreateStopsWhenPendingListFails(t *testi
 		t.Fatalf("apply must fail when the pending-invitation list fails:\n%s", out)
 	}
 	adoptExpectError(t, lines, "Could Not Check Pending Organization Invitations",
-		"pending invitation list failed with 500",
+		"HTTP status 500",
 		"No invitation was sent.",
 	)
-	if strings.Contains(cliAllDiagnostics(lines), adoptAccSeededInvitation) {
-		t.Errorf("apply diagnostics printed the invitation id:\n%s", cliAllDiagnostics(lines))
+	all := cliAllDiagnostics(lines)
+	for _, forbidden := range []string{adoptAccSeededInvitation, errorSentinel, "list failed for invitation"} {
+		if strings.Contains(all, forbidden) {
+			t.Errorf("apply diagnostics carried %q:\n%s", forbidden, all)
+		}
 	}
 	if got := mock.invitationPostCount(); got != 0 {
 		t.Errorf("invitation POST attempts = %d, want 0 when the invitation check fails", got)

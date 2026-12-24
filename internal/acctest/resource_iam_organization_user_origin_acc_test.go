@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -62,11 +63,12 @@ type mockOrganizationUserOriginServer struct {
 	nextID      int
 
 	// invitationListStatus, when non-zero, makes the pending-invitation list
-	// fail with that HTTP status. invitationListRawBody, when non-empty, is
-	// returned verbatim as a 200 response to that list, for malformed-answer
-	// cases.
-	invitationListStatus  int
-	invitationListRawBody string
+	// fail with that HTTP status; invitationListErrorBody replaces its error
+	// response body. invitationListRawBody, when non-empty, is returned verbatim
+	// as a 200 response to that list, for malformed-answer cases.
+	invitationListStatus    int
+	invitationListErrorBody string
+	invitationListRawBody   string
 
 	// The two facts these tests turn on.
 	evictionCalled     bool // DELETE /api/v2/organization_collaborators/{identity_id}
@@ -197,7 +199,11 @@ func (s *mockOrganizationUserOriginServer) handleListCollaborators(w http.Respon
 func (s *mockOrganizationUserOriginServer) handleListInvitations(w http.ResponseWriter, r *http.Request) {
 	if s.invitationListStatus != 0 {
 		w.WriteHeader(s.invitationListStatus)
-		_, _ = fmt.Fprintf(w, `{"error":{"detail":"pending invitation list failed with %d"}}`, s.invitationListStatus)
+		if s.invitationListErrorBody != "" {
+			_, _ = fmt.Fprint(w, s.invitationListErrorBody)
+		} else {
+			_, _ = fmt.Fprintf(w, `{"error":{"detail":"pending invitation list failed with %d"}}`, s.invitationListStatus)
+		}
 		return
 	}
 	if s.invitationListRawBody != "" {
@@ -206,12 +212,13 @@ func (s *mockOrganizationUserOriginServer) handleListInvitations(w http.Response
 		return
 	}
 	wanted := r.URL.Query().Get("email")
+	now := time.Now().UTC()
 	results := []map[string]any{}
 	for _, inv := range s.invitations {
 		if wanted != "" && !strings.EqualFold(inv.Email, wanted) {
 			continue
 		}
-		if inv.AcceptedAt != nil || inv.ExpiresAt < "2026" {
+		if !mockOriginInvitationIsPending(inv, now) {
 			continue
 		}
 		results = append(results, invitationPayload(inv))
@@ -233,8 +240,9 @@ func (s *mockOrganizationUserOriginServer) handleCreateInvitation(w http.Respons
 	s.invitePostAttempts++
 	// Creating a new invitation invalidates any earlier pending invitation for
 	// the same address (case ignored), as the real backend does.
+	now := time.Now().UTC()
 	for _, inv := range s.invitations {
-		if strings.EqualFold(inv.Email, req.Email) && inv.AcceptedAt == nil && inv.ExpiresAt >= "2026" {
+		if strings.EqualFold(inv.Email, req.Email) && mockOriginInvitationIsPending(inv, now) {
 			inv.ExpiresAt = "2020-01-01T00:00:00Z"
 		}
 	}
@@ -259,6 +267,17 @@ func (s *mockOrganizationUserOriginServer) handleGetInvitation(w http.ResponseWr
 	}
 	w.WriteHeader(http.StatusOK)
 	_ = json.NewEncoder(w).Encode(map[string]any{"result": invitationPayload(inv)})
+}
+
+func mockOriginInvitationIsPending(inv *mockOriginInvitation, now time.Time) bool {
+	if inv.AcceptedAt != nil {
+		return false
+	}
+	expires, err := time.Parse(time.RFC3339, inv.ExpiresAt)
+	if err != nil {
+		return false
+	}
+	return expires.After(now)
 }
 
 func invitationPayload(inv *mockOriginInvitation) map[string]any {

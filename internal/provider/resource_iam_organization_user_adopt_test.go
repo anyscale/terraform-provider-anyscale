@@ -9,8 +9,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -36,11 +38,15 @@ type adoptMockInvitation struct {
 type adoptMockServer struct {
 	mu sync.Mutex
 
-	listStatus  int
-	listRawBody string
-	member      *adoptMockMember
-	invitations map[string]*adoptMockInvitation
-	nextID      int
+	listStatus    int
+	listErrorBody string
+	listRawBody   string
+	postDrop      bool
+	postStatus    int
+	postErrorBody string
+	member        *adoptMockMember
+	invitations   map[string]*adoptMockInvitation
+	nextID        int
 
 	invitationPosts    int
 	createdInvitations int
@@ -77,10 +83,29 @@ func (s *adoptMockServer) setListStatus(status int) {
 	s.listStatus = status
 }
 
+func (s *adoptMockServer) setListErrorBody(body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listErrorBody = body
+}
+
 func (s *adoptMockServer) setListRawBody(body string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.listRawBody = body
+}
+
+func (s *adoptMockServer) setPostDrop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.postDrop = true
+}
+
+func (s *adoptMockServer) setPostFailure(status int, body string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.postStatus = status
+	s.postErrorBody = body
 }
 
 func (s *adoptMockServer) counts() (posts, created, invalidations, memberDeletes int) {
@@ -137,7 +162,11 @@ func (s *adoptMockServer) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/api/v2/organization_invitations/":
 		if s.listStatus != 0 {
 			w.WriteHeader(s.listStatus)
-			_, _ = fmt.Fprintf(w, `{"error":{"detail":"pending invitation list failed with %d"}}`, s.listStatus)
+			if s.listErrorBody != "" {
+				_, _ = fmt.Fprint(w, s.listErrorBody)
+			} else {
+				_, _ = fmt.Fprintf(w, `{"error":{"detail":"pending invitation list failed with %d"}}`, s.listStatus)
+			}
 			return
 		}
 		if s.listRawBody != "" {
@@ -146,13 +175,14 @@ func (s *adoptMockServer) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		wanted := r.URL.Query().Get("email")
+		now := time.Now().UTC()
 		results := []map[string]any{}
 		for _, inv := range s.invitations {
 			if wanted != "" && !strings.EqualFold(inv.Email, wanted) {
 				continue
 			}
 			// The real list endpoint returns only live, unaccepted rows.
-			if inv.AcceptedAt != nil || inv.ExpiresAt < "2026" {
+			if !adoptInvitationIsPending(inv, now) {
 				continue
 			}
 			results = append(results, adoptInvitationPayload(inv))
@@ -164,10 +194,28 @@ func (s *adoptMockServer) handle(w http.ResponseWriter, r *http.Request) {
 
 	case r.Method == http.MethodPost && path == "/api/v2/organization_invitations/":
 		s.invitationPosts++
+		if s.postDrop {
+			panic(http.ErrAbortHandler)
+		}
 		var req struct {
 			Email string `json:"email"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
+		if s.postStatus != 0 {
+			w.WriteHeader(s.postStatus)
+			if s.postErrorBody != "" {
+				_, _ = fmt.Fprint(w, s.postErrorBody)
+			} else {
+				_, _ = fmt.Fprint(w, `{"error":{"detail":"invitation create failed"}}`)
+			}
+			return
+		}
+		now := time.Now().UTC()
+		for _, existing := range s.invitations {
+			if strings.EqualFold(existing.Email, req.Email) && adoptInvitationIsPending(existing, now) {
+				existing.ExpiresAt = "2020-01-01T00:00:00Z"
+			}
+		}
 		s.nextID++
 		s.createdInvitations++
 		id := fmt.Sprintf("inv_adopt_sent_%d", s.nextID)
@@ -208,6 +256,17 @@ func (s *adoptMockServer) handle(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = fmt.Fprintf(w, `{"error":{"detail":"unexpected %s %s"}}`, r.Method, path)
 	}
+}
+
+func adoptInvitationIsPending(inv *adoptMockInvitation, now time.Time) bool {
+	if inv.AcceptedAt != nil {
+		return false
+	}
+	expires, err := time.Parse(time.RFC3339, inv.ExpiresAt)
+	if err != nil {
+		return false
+	}
+	return expires.After(now)
 }
 
 func (s *adoptMockServer) memberResult() OrganizationCollaboratorResult {
@@ -338,6 +397,9 @@ func TestOrganizationUserCreate_WarnsAndInvitesWhenPendingListForbidden(t *testi
 		}
 	}
 	requireNoDiagnosticText(t, diags, adoptSecretInvitationID)
+	if inv, ok := mock.invitation(adoptSecretInvitationID); !ok || inv.ExpiresAt != "2020-01-01T00:00:00Z" {
+		t.Errorf("seeded invitation should have been invalidated by the new POST, got ok=%v inv=%+v", ok, inv)
+	}
 	posts, created, _, _ := mock.counts()
 	if posts != 1 || created != 1 {
 		t.Errorf("invitation POSTs = %d, created = %d; want 1 and 1 on the 403 fallback", posts, created)
@@ -345,8 +407,10 @@ func TestOrganizationUserCreate_WarnsAndInvitesWhenPendingListForbidden(t *testi
 }
 
 func TestOrganizationUserCreate_StopsWhenPendingListFails(t *testing.T) {
+	const errorSentinel = "inv_error_body_sentinel_secret"
 	httpServer, mock := newAdoptMockServer(t)
 	mock.setListStatus(http.StatusInternalServerError)
+	mock.setListErrorBody(fmt.Sprintf(`{"error":{"detail":"failed for invitation %s"}}`, errorSentinel))
 	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
 	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
 
@@ -358,13 +422,14 @@ func TestOrganizationUserCreate_StopsWhenPendingListFails(t *testing.T) {
 	for _, want := range []string{
 		"Could Not Check Pending Organization Invitations",
 		"Failed to check whether " + adoptTestEmail + " already has a pending invitation before inviting them:",
+		"HTTP status 500",
 		"No invitation was sent.",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("error missing %q:\n%s", want, text)
 		}
 	}
-	requireNoDiagnosticText(t, diags, adoptSecretInvitationID)
+	requireNoDiagnosticText(t, diags, adoptSecretInvitationID, errorSentinel, "failed for invitation")
 	posts, created, invalidations, memberDeletes := mock.counts()
 	if posts != 0 || created != 0 {
 		t.Errorf("invitation POSTs = %d, created = %d; want 0 and 0 when the check fails", posts, created)
@@ -378,14 +443,25 @@ func TestOrganizationUserCreate_StopsWhenPendingListFails(t *testing.T) {
 }
 
 func TestOrganizationUserCreate_StopsWhenPendingListMalformed(t *testing.T) {
+	const inconsistentID = "inv_inconsistent_secret"
 	blankEmailRow := `{"results":[{"id":"inv_blank_row","email":"","organization_id":"org_adopt_mock",` +
 		`"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z"}],` +
 		`"metadata":{"total":1,"next_paging_token":null}}`
 	rowWithoutID := fmt.Sprintf(`{"results":[{"email":%q,"organization_id":"org_adopt_mock",`+
 		`"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z"}],`+
 		`"metadata":{"total":1,"next_paging_token":null}}`, adoptTestEmail)
-
-	for _, tc := range []struct {
+	matchingRow := fmt.Sprintf(`{"id":%q,"email":%q,"organization_id":"org_adopt_mock",`+
+		`"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z","accepted_at":null}`,
+		inconsistentID, adoptTestEmail)
+	blankEmailOtherRow := `{"id":"inv_blank_other_secret","email":"","organization_id":"org_adopt_mock",` +
+		`"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z","accepted_at":null}`
+	secondMatchRow := fmt.Sprintf(`{"id":"inv_second_match_secret","email":%q,"organization_id":"org_adopt_mock",`+
+		`"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z","accepted_at":null}`,
+		adoptTestEmail)
+	acceptedMatchRow := fmt.Sprintf(`{"id":%q,"email":%q,"organization_id":"org_adopt_mock",`+
+		`"created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z","accepted_at":"2026-02-01T00:00:00Z"}`,
+		inconsistentID, adoptTestEmail)
+	inconsistentCases := []struct {
 		name string
 		body string
 	}{
@@ -394,7 +470,15 @@ func TestOrganizationUserCreate_StopsWhenPendingListMalformed(t *testing.T) {
 		{name: "invalid_json", body: `not-json`},
 		{name: "blank_email_row", body: blankEmailRow},
 		{name: "matching_row_without_id", body: rowWithoutID},
-	} {
+		{name: "matching_plus_null_row", body: `{"results":[` + matchingRow + `,null],"metadata":{"total":2,"next_paging_token":null}}`},
+		{name: "matching_plus_blank_email_row", body: `{"results":[` + matchingRow + `,` + blankEmailOtherRow + `],"metadata":{"total":2,"next_paging_token":null}}`},
+		{name: "matching_plus_blank_id_row", body: fmt.Sprintf(`{"results":[%s,{"id":"","email":"other@example.com","organization_id":"org_adopt_mock","created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z"}],"metadata":{"total":2,"next_paging_token":null}}`, matchingRow)},
+		{name: "two_matching_rows", body: `{"results":[` + matchingRow + `,` + secondMatchRow + `],"metadata":{"total":2,"next_paging_token":null}}`},
+		{name: "matching_already_accepted", body: `{"results":[` + acceptedMatchRow + `],"metadata":{"total":1,"next_paging_token":null}}`},
+		{name: "different_address_row_without_id", body: `{"results":[{"email":"other@example.com","organization_id":"org_adopt_mock","created_at":"2026-01-01T00:00:00Z","expires_at":"2099-01-01T00:00:00Z"}],"metadata":{"total":1,"next_paging_token":null}}`},
+	}
+
+	for _, tc := range inconsistentCases {
 		t.Run(tc.name, func(t *testing.T) {
 			httpServer, mock := newAdoptMockServer(t)
 			mock.setListRawBody(tc.body)
@@ -414,7 +498,8 @@ func TestOrganizationUserCreate_StopsWhenPendingListMalformed(t *testing.T) {
 					t.Errorf("error missing %q:\n%s", want, text)
 				}
 			}
-			requireNoDiagnosticText(t, diags, adoptSecretInvitationID)
+			requireNoDiagnosticText(t, diags, adoptSecretInvitationID, inconsistentID,
+				"inv_blank_row", "inv_blank_other_secret", "inv_second_match_secret")
 
 			posts, created, invalidations, memberDeletes := mock.counts()
 			if posts != 0 || created != 0 {
@@ -424,6 +509,29 @@ func TestOrganizationUserCreate_StopsWhenPendingListMalformed(t *testing.T) {
 				t.Errorf("unexpected writes: invalidations=%d memberDeletes=%d", invalidations, memberDeletes)
 			}
 		})
+	}
+}
+
+func TestOrganizationUserCreate_SkipsCompleteRowForDifferentAddress(t *testing.T) {
+	body := `{"results":[{"id":"inv_other_row_secret","email":"other@example.com",` +
+		`"organization_id":"org_adopt_mock","created_at":"2026-01-01T00:00:00Z",` +
+		`"expires_at":"2099-01-01T00:00:00Z","accepted_at":null}],` +
+		`"metadata":{"total":1,"next_paging_token":null}}`
+	httpServer, mock := newAdoptMockServer(t)
+	mock.setListRawBody(body)
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	_, diags := runAdoptCreate(t, r, adoptTestEmail)
+	if diags.HasError() {
+		t.Fatalf("a complete row for another address must be skipped, not rejected: %v", diagsText(diags))
+	}
+	if got := len(diags.Warnings()); got != 0 {
+		t.Errorf("warnings = %d, want none when the other-address row is skipped:\n%s", got, diagsText(diags))
+	}
+	requireNoDiagnosticText(t, diags, "inv_other_row_secret")
+	posts, created, _, _ := mock.counts()
+	if posts != 1 || created != 1 {
+		t.Errorf("invitation POSTs = %d, created = %d; want 1 and 1", posts, created)
 	}
 }
 
@@ -604,5 +712,201 @@ func TestOrganizationUserDelete_ImportedInvitationWarningIsConditional(t *testin
 	if posts != 0 || created != 0 || invalidations != 0 || memberDeletes != 0 {
 		t.Errorf("destroy made API writes: posts=%d created=%d invalidations=%d memberDeletes=%d",
 			posts, created, invalidations, memberDeletes)
+	}
+}
+
+func TestPendingInvitationListError_HidesResponseBody(t *testing.T) {
+	const sentinel = "inv_sentinel_in_error_body"
+	body := fmt.Sprintf(`{"error":{"detail":"echo %s"}}`, sentinel)
+
+	err := pendingInvitationListErrorFor(fmt.Errorf("pagination request failed: %w", &UnexpectedStatusError{
+		StatusCode: http.StatusInternalServerError, Body: body, Attempts: 1,
+	}))
+	text := err.Error()
+	if strings.Contains(text, sentinel) || strings.Contains(text, "echo") {
+		t.Errorf("sanitized error carried the response body:\n%s", text)
+	}
+	if !strings.Contains(text, "HTTP status 500") {
+		t.Errorf("sanitized error missing HTTP status:\n%s", text)
+	}
+	if !isHTTPStatus(err, http.StatusInternalServerError) {
+		t.Error("isHTTPStatus lost the underlying status through the sanitized error")
+	}
+
+	retried := pendingInvitationListErrorFor(fmt.Errorf("pagination request failed: %w", &UnexpectedStatusError{
+		StatusCode: http.StatusServiceUnavailable, Body: body, Attempts: 3,
+	}))
+	retriedText := retried.Error()
+	for _, want := range []string{"HTTP status 503", "after 3 attempts", "re-run the command"} {
+		if !strings.Contains(retriedText, want) {
+			t.Errorf("retried sanitized error missing %q:\n%s", want, retriedText)
+		}
+	}
+	if strings.Contains(retriedText, sentinel) {
+		t.Errorf("retried sanitized error carried the response body:\n%s", retriedText)
+	}
+	if !isHTTPStatus(retried, http.StatusServiceUnavailable) {
+		t.Error("isHTTPStatus lost the retried status through the sanitized error")
+	}
+
+	conn := fmt.Errorf("API request failed: dial tcp 127.0.0.1:1: connect: connection refused")
+	if got := pendingInvitationListErrorFor(conn); got.Error() != conn.Error() {
+		t.Errorf("connection error text changed: got %q, want %q", got.Error(), conn.Error())
+	}
+}
+
+// TestOrganizationUser_PendingListErrorsHideResponseBody pins all four callers
+// of findPendingOrganizationInvitation: a 500 whose body names a sentinel
+// invitation id reaches diagnostics as the HTTP status only.
+func TestOrganizationUser_PendingListErrorsHideResponseBody(t *testing.T) {
+	const sentinel = "inv_sentinel_refresh_or_import"
+	body := fmt.Sprintf(`{"error":{"detail":"failed for invitation %s"}}`, sentinel)
+	baseCfg := messagesMockConfig{
+		invitationListStatus:    http.StatusInternalServerError,
+		invitationListErrorBody: body,
+	}
+	check := func(t *testing.T, diags diag.Diagnostics, want ...string) {
+		t.Helper()
+		if !diags.HasError() {
+			t.Fatalf("expected the invitation list failure to fail, got: %s", diagsText(diags))
+		}
+		text := diagsText(diags)
+		for _, w := range append([]string{"HTTP status 500"}, want...) {
+			if !strings.Contains(text, w) {
+				t.Errorf("error missing %q:\n%s", w, text)
+			}
+		}
+		requireNoDiagnosticText(t, diags, sentinel, "failed for invitation")
+	}
+
+	t.Run("create", func(t *testing.T) {
+		httpServer, _ := newMessagesMockServer(t, baseCfg)
+		r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+		_, diags := runAdoptCreate(t, r, adoptTestEmail)
+		check(t, diags, "Could Not Check Pending Organization Invitations", "No invitation was sent.")
+	})
+
+	t.Run("refresh_expired_recorded_invitation", func(t *testing.T) {
+		cfg := baseCfg
+		cfg.invitationStatus = "expired"
+		httpServer, _ := newMessagesMockServer(t, cfg)
+		r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+		_, diags := r.resolveMembership(context.Background(), adoptTestEmail, organizationUserMembership{
+			Origin:       membershipOriginInvited,
+			InvitationID: messagesInvitationID,
+		})
+		check(t, diags, "has expired, but the pending-invitation list could not be checked")
+	})
+
+	t.Run("refresh_recovery", func(t *testing.T) {
+		httpServer, _ := newMessagesMockServer(t, baseCfg)
+		r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+		_, diags := r.resolveMembership(context.Background(), adoptTestEmail, organizationUserMembership{})
+		check(t, diags, "Failed to look for a pending invitation")
+	})
+
+	t.Run("import", func(t *testing.T) {
+		httpServer, _ := newMessagesMockServer(t, baseCfg)
+		r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+		resp := &resource.ImportStateResponse{}
+		r.ImportState(context.Background(), resource.ImportStateRequest{ID: adoptTestEmail}, resp)
+		check(t, resp.Diagnostics, "pending-invitation list could not be checked")
+	})
+}
+
+func TestOrganizationUserCreate_WarnsConditionallyWhenForbiddenListAndSendFails(t *testing.T) {
+	cases := []struct {
+		name             string
+		configure        func(*adoptMockServer)
+		wantErrorSummary string
+		wantErrorDetail  []string
+	}{
+		{
+			name:             "dropped_connection",
+			configure:        func(m *adoptMockServer) { m.setPostDrop() },
+			wantErrorSummary: "Could Not Invite Organization Member",
+		},
+		{
+			name: "refusal_4xx",
+			configure: func(m *adoptMockServer) {
+				m.setPostFailure(http.StatusBadRequest, `{"error":{"detail":"Cannot invite: more than 20 pending invitations"}}`)
+			},
+			wantErrorSummary: "Organization Pending Invitation Limit Reached",
+			wantErrorDetail:  []string{"No invitation was sent for " + adoptTestEmail + "."},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			httpServer, mock := newAdoptMockServer(t)
+			mock.setListStatus(http.StatusForbidden)
+			mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, "2099-01-01T00:00:00Z")
+			tc.configure(mock)
+			r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+			_, diags := runAdoptCreate(t, r, adoptTestEmail)
+			if !diags.HasError() {
+				t.Fatalf("expected the failed send to fail Create, got: %s", diagsText(diags))
+			}
+			warnings := diags.Warnings()
+			if len(warnings) != 1 || warnings[0].Summary() != "Could Not Check for an Existing Organization Invitation" {
+				t.Fatalf("warnings = %v, want one Could Not Check for an Existing Organization Invitation warning", diagsText(diags))
+			}
+			detail := warnings[0].Detail()
+			for _, want := range []string{
+				"HTTP 403",
+				"could not check whether " + adoptTestEmail + " already had an earlier invitation",
+				"Sending the invitation failed; if the request reached Anyscale, an earlier invitation's link may no longer work",
+				"token that can manage the organization's access",
+			} {
+				if !strings.Contains(detail, want) {
+					t.Errorf("warning detail missing %q:\n%s", want, detail)
+				}
+			}
+			requireNoDiagnosticText(t, diags, adoptSecretInvitationID,
+				"its link no longer works", "was replaced", "cancels", "replaced by")
+
+			foundError := false
+			for _, d := range diags.Errors() {
+				if d.Summary() != tc.wantErrorSummary {
+					continue
+				}
+				foundError = true
+				for _, want := range tc.wantErrorDetail {
+					if !strings.Contains(d.Detail(), want) {
+						t.Errorf("error detail missing %q:\n%s", want, d.Detail())
+					}
+				}
+			}
+			if !foundError {
+				t.Errorf("missing error summary %q; got:\n%s", tc.wantErrorSummary, diagsText(diags))
+			}
+			posts, created, _, _ := mock.counts()
+			if posts != 1 {
+				t.Errorf("invitation POST attempts = %d, want 1", posts)
+			}
+			if created != 0 {
+				t.Errorf("created invitations = %d, want 0", created)
+			}
+		})
+	}
+}
+
+func TestOrganizationUserCreate_TreatsPastExpiryAsNotPending(t *testing.T) {
+	httpServer, mock := newAdoptMockServer(t)
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	mock.seedInvitation(adoptSecretInvitationID, adoptTestEmail, past)
+	r := &OrganizationUserResource{client: NewClientWithToken(httpServer.URL, "test-token")}
+
+	_, diags := runAdoptCreate(t, r, adoptTestEmail)
+	if diags.HasError() {
+		t.Fatalf("unexpected error: %v", diagsText(diags))
+	}
+	if got := len(diags.Warnings()); got != 0 {
+		t.Errorf("warnings = %d, want none for an expired invitation:\n%s", got, diagsText(diags))
+	}
+	posts, created, _, _ := mock.counts()
+	if posts != 1 || created != 1 {
+		t.Errorf("invitation POSTs = %d, created = %d; want 1 and 1", posts, created)
 	}
 }

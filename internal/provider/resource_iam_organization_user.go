@@ -99,8 +99,8 @@ func organizationUserSchemaV1() schema.Schema {
 
 		MarkdownDescription: "Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. " +
 			"If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. " +
-			"If they have a pending invitation, this adopts that invitation and sends no email, so the link they already have still works. " +
-			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused.\n\n" +
+			"If they have a pending invitation this token can find, this adopts that invitation and sends no email, so the link they already have still works. " +
+			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) sends another, which cancels the earlier link, with a warning.\n\n" +
 			"~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.\n\n" +
 			"~> **Destroying this resource never removes a member.** It cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
 			"Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). In an unconverted organization, roles are separate, managed by `anyscale_organization_user_role`; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with `anyscale_iam_role_grant`.",
@@ -346,6 +346,12 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 	// to whichever call site someone happens to be looking at.
 	invitation, err := createOrganizationInvitation(ctx, r.client, email, &resp.Diagnostics)
 	if err != nil {
+		if listForbidden {
+			resp.Diagnostics.AddWarning(
+				"Could Not Check for an Existing Organization Invitation",
+				pendingListForbiddenDetail(email, true),
+			)
+		}
 		summary, detail := invitationCreateDiagnostic(email, err)
 		resp.Diagnostics.AddError(summary, detail)
 		return
@@ -354,10 +360,7 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 	if listForbidden {
 		resp.Diagnostics.AddWarning(
 			"Could Not Check for an Existing Organization Invitation",
-			fmt.Sprintf("This token cannot list the organization's pending invitations (HTTP 403), so Terraform could "+
-				"not check whether %s already had one before sending this invitation. If an invitation was already "+
-				"pending, its link no longer works. A token that can manage the organization's access can list "+
-				"pending invitations.", email),
+			pendingListForbiddenDetail(email, false),
 		)
 	}
 
@@ -1208,6 +1211,11 @@ func getOrganizationInvitation(ctx context.Context, client *Client, invitationID
 // Matched case-insensitively client-side as well: the backend already compares
 // LOWER(email), but the server-side filter is treated as a narrowing hint
 // everywhere else in this provider and this keeps that consistent.
+//
+// Every row is validated before one is selected or "none" concluded: a blank
+// email or id, more than one match, or an already-accepted match is an error; a
+// complete row for a different address is skipped. A failed request's error
+// hides the response body, which can carry an invitation id.
 func findPendingOrganizationInvitation(ctx context.Context, client *Client, email string) (*OrganizationInvitationResult, error) {
 	invitations, err := PaginatedRequest(
 		ctx, client, "/api/v2/organization_invitations/",
@@ -1228,28 +1236,83 @@ func findPendingOrganizationInvitation(ctx context.Context, client *Client, emai
 		},
 	)
 	if err != nil {
-		return nil, err
+		return nil, pendingInvitationListErrorFor(err)
 	}
 
+	// Validate every row before selecting one or concluding "none". A blank
+	// email or id makes a row unusable, even alongside a matching row; more than
+	// one match or an already-accepted match contradicts the filtered lookup's
+	// contract. A complete row for a different address is skipped: it cannot be
+	// the invitation asked about.
+	matchIndex := -1
 	for i := range invitations {
-		if strings.EqualFold(invitations[i].Email, email) {
-			// A matching row with no id cannot be recorded for Read to follow.
-			if strings.TrimSpace(invitations[i].ID) == "" {
-				return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned a row with no id", email)
-			}
-			return &invitations[i], nil
-		}
-	}
-	// A returned row with a blank email cannot be compared with the lookup
-	// address and may be the invitation being asked about, with fields the
-	// response omitted. Report that as a malformed answer rather than "none",
-	// as the email-filtered collaborator lookup does.
-	for _, invitation := range invitations {
-		if strings.TrimSpace(invitation.Email) == "" {
+		row := &invitations[i]
+		if strings.TrimSpace(row.Email) == "" {
 			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned a row with no email", email)
 		}
+		if strings.TrimSpace(row.ID) == "" {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned a row with no id", email)
+		}
+		if !strings.EqualFold(row.Email, email) {
+			continue
+		}
+		if matchIndex != -1 {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned more than one matching invitation", email)
+		}
+		if row.AcceptedAt != nil && strings.TrimSpace(*row.AcceptedAt) != "" {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned an invitation that has already been accepted", email)
+		}
+		matchIndex = i
 	}
-	return nil, nil
+	if matchIndex == -1 {
+		return nil, nil
+	}
+	return &invitations[matchIndex], nil
+}
+
+// pendingInvitationListError carries the status and retry hint of a failed
+// pending-invitation list request without its response body. A failed list body
+// can name or echo an invitation row, and an invitation id works as a secret.
+// Unwrap keeps errors.As(*UnexpectedStatusError) and errors.Is working.
+type pendingInvitationListError struct {
+	statusCode int
+	attempts   int
+	err        error
+}
+
+func (e *pendingInvitationListError) Error() string {
+	if e.attempts > 1 {
+		return fmt.Sprintf("pending invitation list request failed with HTTP status %d (after %d attempts; this is usually a transient Anyscale API problem, re-run the command)", e.statusCode, e.attempts)
+	}
+	return fmt.Sprintf("pending invitation list request failed with HTTP status %d", e.statusCode)
+}
+
+func (e *pendingInvitationListError) Unwrap() error { return e.err }
+
+// pendingInvitationListErrorFor keeps transport errors as they are and replaces
+// an HTTP status failure with the body-free status error.
+func pendingInvitationListErrorFor(err error) error {
+	var statusErr *UnexpectedStatusError
+	if !errors.As(err, &statusErr) {
+		return err
+	}
+	return &pendingInvitationListError{statusCode: statusErr.StatusCode, attempts: statusErr.Attempts, err: err}
+}
+
+// pendingListForbiddenDetail is the warning for a token that cannot list
+// pending invitations and therefore sent an invitation anyway. On a failed send
+// the outcome is unknown, so it must not claim an earlier link was replaced.
+func pendingListForbiddenDetail(email string, sendFailed bool) string {
+	if sendFailed {
+		return fmt.Sprintf("This token cannot list the organization's pending invitations (HTTP 403), so Terraform could "+
+			"not check whether %s already had an earlier invitation. Sending the invitation failed; if the request "+
+			"reached Anyscale, an earlier invitation's link may no longer work. A token that can manage the "+
+			"organization's access can list pending invitations.", email)
+	}
+	return fmt.Sprintf("This token cannot list the organization's pending invitations (HTTP 403), so Terraform could "+
+		"not check whether %s already had one before sending this invitation. If an invitation was already "+
+		"pending, its link no longer works. A token that can manage the organization's access can list "+
+		"pending invitations.", email)
 }
 
 // Private state: what this resource DID, which is the only thing that decides

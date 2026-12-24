@@ -47,6 +47,8 @@ type messagesMockConfig struct {
 	invitationGetStatus int
 	// invitationListStatus, when non-zero, makes the pending-invitation list fail.
 	invitationListStatus int
+	// invitationListErrorBody, when non-empty, replaces that failure's response body.
+	invitationListErrorBody string
 	// listRawBody, when non-empty, is returned verbatim as a 200 response to the
 	// collaborator list, for malformed-answer cases.
 	listRawBody string
@@ -126,7 +128,11 @@ func (s *messagesMockServer) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "/api/v2/organization_invitations/":
 		if s.cfg.invitationListStatus != 0 {
 			w.WriteHeader(s.cfg.invitationListStatus)
-			_, _ = fmt.Fprint(w, `{"error":{"detail":"pending invitation list failed"}}`)
+			if s.cfg.invitationListErrorBody != "" {
+				_, _ = fmt.Fprint(w, s.cfg.invitationListErrorBody)
+			} else {
+				_, _ = fmt.Fprint(w, `{"error":{"detail":"pending invitation list failed"}}`)
+			}
 			return
 		}
 		_, _ = fmt.Fprint(w, `{"results":[],"metadata":{"total":0,"next_paging_token":null}}`)
@@ -757,7 +763,7 @@ func TestOrganizationUserImport_NotFoundOrNotVisibleWording(t *testing.T) {
 	for _, want := range []string{
 		"Could Not Import Organization User",
 		messagesTestEmail + " was not found, or is not visible to this token, and the pending-invitation list could not be checked:",
-		"pending invitation list failed",
+		"HTTP status 500",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("import diagnostic missing %q:\n%s", want, text)
@@ -766,6 +772,7 @@ func TestOrganizationUserImport_NotFoundOrNotVisibleWording(t *testing.T) {
 	requireNoDiagnosticText(t, resp.Diagnostics,
 		"is not a member of the organization",
 		"no longer a member",
+		"pending invitation list failed",
 		messagesInvitationID,
 	)
 	posts, created, invalidations, memberDeletes, releaseStateReads := mock.counts()
