@@ -392,6 +392,16 @@ func (r *OrganizationUserResource) Read(ctx context.Context, req resource.ReadRe
 		tflog.Warn(ctx, "Organization user is neither a member nor invited; removing from state", map[string]any{
 			"email_domain": getEmailDomain(email),
 		})
+		// Read cannot see the configuration, so the warning is conditional: the
+		// person may be gone, or a member this token cannot see. The resource is
+		// still removed from state, as before; the warning only explains what the
+		// next apply will try to do and how to stop it.
+		resp.Diagnostics.AddWarning(
+			"Organization User Not Found or Not Visible",
+			fmt.Sprintf("%s was not found, or is not visible to this token, and has no pending invitation. If your "+
+				"configuration still declares them, the next apply tries to invite them. Delete the block if they left.",
+				email),
+		)
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -584,8 +594,7 @@ func (r *OrganizationUserResource) resolveMembership(
 		default:
 			diags.AddError(
 				"Could Not Read Organization Invitation",
-				fmt.Sprintf("Failed to read invitation %s for %s: %s",
-					resolution.Membership.InvitationID, email, invErr.Error()),
+				fmt.Sprintf("Failed to read the recorded invitation for %s: %s", email, invErr.Error()),
 			)
 			return resolution, diags
 		}
@@ -788,12 +797,11 @@ func (r *OrganizationUserResource) deleteMembership(
 		r.deleteInvitedMembership(ctx, email, membership, resp)
 
 	case membershipOriginAdopted:
-		resp.Diagnostics.AddWarning(
-			"Organization Member Left In Place",
+		r.reportMemberLeftInPlaceByLookup(ctx, email,
 			fmt.Sprintf("%s was already a member of the organization when this resource adopted them, so destroying "+
 				"it removed nothing - they still have access. This resource cannot remove people from the "+
 				"organization; do that from the Anyscale console if that is what you intend.", email),
-		)
+			resp)
 
 	case membershipOriginImported:
 		if membership.InvitationID != "" {
@@ -847,8 +855,8 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 		// state so a retry can finish the job.
 		resp.Diagnostics.AddError(
 			"Could Not Determine Organization Invitation Status",
-			fmt.Sprintf("Failed to read invitation %s for %s before cancelling it: %s\n\nNothing was cancelled. "+
-				"Re-run the destroy once the API is reachable.", membership.InvitationID, email, err.Error()),
+			fmt.Sprintf("Failed to read the recorded invitation for %s before cancelling it: %s\n\nNothing was "+
+				"cancelled. Re-run the destroy once the API is reachable.", email, err.Error()),
 		)
 		return
 	}
@@ -871,18 +879,49 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 		}
 
 	case invitationStatusAccepted:
-		resp.Diagnostics.AddWarning(
-			"Organization Member Left In Place",
+		r.reportMemberLeftInPlaceByLookup(ctx, email,
 			fmt.Sprintf("%s accepted their invitation and is now a member of the organization, so destroying this "+
 				"resource removed nothing - they still have access. Cancelling an invitation that has already been "+
 				"used does not undo the membership it created; remove them from the Anyscale console if that is "+
 				"what you intend.", email),
-		)
+			resp)
 
 	default:
 		tflog.Debug(ctx, "Recorded invitation had already expired; nothing to cancel", map[string]any{
 			"invitation_id": membership.InvitationID,
 		})
+	}
+}
+
+// reportMemberLeftInPlaceByLookup explains what destroy did not undo, wording
+// the warning from a fresh member lookup. The lookup decides only the wording:
+// it never fails the destroy, and an unproven "still have access" is not shown.
+// provenMemberDetail is today's wording for a member the lookup found; it is the
+// only branch allowed to say they still have access, because only the lookup
+// proved it. A token that cannot see a member gets the same empty answer as a
+// person who really left, so the other branches never claim someone left and
+// never print the invitation id, which works as a secret on its own.
+func (r *OrganizationUserResource) reportMemberLeftInPlaceByLookup(
+	ctx context.Context, email, provenMemberDetail string, resp *resource.DeleteResponse,
+) {
+	_, err := findOrgCollaboratorByEmail(ctx, r.client, email)
+	switch {
+	case err == nil:
+		resp.Diagnostics.AddWarning("Organization Member Left In Place", provenMemberDetail)
+
+	case errors.Is(err, ErrNotFound):
+		resp.Diagnostics.AddWarning(
+			"Organization Member Not Found or Not Visible",
+			fmt.Sprintf("%s was not found, or is not visible to this token. Destroying this resource removed no one "+
+				"from the organization; if they are still a member, they keep their access.", email),
+		)
+
+	default:
+		resp.Diagnostics.AddWarning(
+			"Organization Membership Could Not Be Checked",
+			fmt.Sprintf("Destroying this resource removed no one from the organization. Whether %s is a member "+
+				"could not be checked: %s\n\nIf they are a member, they keep their access.", email, err.Error()),
+		)
 	}
 }
 
@@ -1234,10 +1273,10 @@ func invitationCreateDiagnostic(email string, err error) (summary string, detail
 
 	case strings.Contains(lowered, "already a member of your organization"):
 		return "Email Already Belongs to an Organization Member",
-			fmt.Sprintf("%s\n\nThis resource adopts existing members instead of inviting them, so this should not "+
-				"normally surface - seeing it means %s became a member in between this resource checking the member "+
-				"list and sending the invitation. Re-run the apply: the membership check will find them and adopt "+
-				"them, with no invitation sent.", backendDetail, email)
+			fmt.Sprintf("%s\n\n%s is already a member of the organization, but this token may not be able to see them "+
+				"in the member list - for example in an organization converted to role bindings. No invitation was "+
+				"sent.\n\nRe-running the apply adopts them only if this token can see them. If it cannot, delete this "+
+				"block, or apply with a token that can see them.", backendDetail, email)
 	}
 
 	return "Could Not Invite Organization Member",

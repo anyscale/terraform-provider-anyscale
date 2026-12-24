@@ -780,7 +780,7 @@ in your configuration breaks the next apply:
 | `anyscale_iam_organization_user` data source by email | Fails ("User Not Found"), blocking every plan in that configuration | n/a |
 | `anyscale_organization_user_role` | 1 to add | Fails ("Could Not Find Organization Member") |
 | `anyscale_cloud_access` member | An update | Succeeds with warnings: they go to `ungranted_members`, and every revoke on that cloud is skipped |
-| `anyscale_iam_organization_user` that Terraform adopted as an existing member | 1 to add, with no warning that they left | **Sends a new invitation** |
+| `anyscale_iam_organization_user` that Terraform adopted as an existing member | 1 to add, with a warning that they were not found, or are not visible to this token | **Tries to invite them**; refused if they are a member this token cannot see |
 
 Deleting their entry fixes each case with no extra write, except for `anyscale_cloud_access`: the
 revokes it had been skipping on that cloud run on that next apply. Expect them, because plan
