@@ -945,6 +945,24 @@ func TestCloudAccessRekeyPriorProjects(t *testing.T) {
 			remote: []cloudAccessRemoteMember{{Email: old, UserID: "usr_other"}, {Email: now, UserID: "usr_d"}},
 		},
 		{
+			name:  "not on the cloud, and the address belongs to someone else",
+			prior: projects{old: entry, "carol@example.com": entry}, want: projects{"carol@example.com": entry},
+			known:  map[string]string{old: "usr_d"},
+			remote: []cloudAccessRemoteMember{{Email: old, UserID: "usr_other"}},
+		},
+		{
+			name:  "not on the cloud, and the address was just granted to someone else",
+			prior: projects{old: entry}, want: projects{},
+			known:    map[string]string{old: "usr_d"},
+			resolved: map[string]string{old: "usr_other"},
+		},
+		{
+			name:  "not on the cloud, and the member at the address has no user ID",
+			prior: projects{old: entry}, want: projects{old: entry},
+			known:  map[string]string{old: "usr_d"},
+			remote: []cloudAccessRemoteMember{{Email: old}},
+		},
+		{
 			name: "two addresses, one person",
 			prior: projects{
 				old: {"prj_1": "readonly", "prj_2": "write"},

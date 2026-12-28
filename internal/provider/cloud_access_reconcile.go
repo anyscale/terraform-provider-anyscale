@@ -914,26 +914,14 @@ func cloudAccessDropDeclared(toRevoke []cloudAccessRemoteMember, resolved map[st
 }
 
 // cloudAccessRekeyPriorProjects moves the project roles state declared for a
-// person to the address they have now: the declared address that resolved to
-// them, or else the one in the member list. An address with no recorded user ID
-// uses the ID the member list shows for it, which covers an email that changed
-// after that list was read. Where two addresses are one person their projects are
-// joined, and the current address wins a conflict. prior is not modified.
+// person to the address they have now, by the rule of cloudAccessPriorAddresses.
+// Where two addresses are one person their projects are joined, and the current
+// address wins a conflict. prior is not modified.
 func cloudAccessRekeyPriorProjects(
 	prior map[string]map[string]string, known map[string]string, remote []cloudAccessRemoteMember, resolved map[string]string,
 ) map[string]map[string]string {
-	userIDs := make(map[string]string, len(known)+len(remote))
-	for _, m := range remote {
-		userIDs[cloudAccessFoldEmail(m.Email)] = m.UserID
-	}
-	maps.Copy(userIDs, known)
-	addressByID := cloudAccessAddressByID(remote)
-	for folded, userID := range resolved {
-		addressByID[userID] = folded
-	}
-
 	out := make(map[string]map[string]string, len(prior))
-	for current, addresses := range cloudAccessPriorAddresses(slices.Collect(maps.Keys(prior)), userIDs, addressByID) {
+	for current, addresses := range cloudAccessPriorAddresses(slices.Collect(maps.Keys(prior)), known, remote, resolved) {
 		joined := map[string]string{}
 		for _, address := range addresses {
 			maps.Copy(joined, prior[address])
@@ -943,30 +931,52 @@ func cloudAccessRekeyPriorProjects(
 	return out
 }
 
-// cloudAccessAddressByID maps each member's user ID to their folded email.
-func cloudAccessAddressByID(members []cloudAccessRemoteMember) map[string]string {
-	out := make(map[string]string, len(members))
-	for _, m := range members {
+// cloudAccessPriorAddresses groups the folded emails of prior entries by the
+// address each person has now: the declared address that resolved to them, or
+// else the one in the member list.
+//
+//   - An entry follows its recorded user ID. With none recorded it uses the ID the
+//     member list shows for its address, which covers an email that changed after
+//     that list was read.
+//   - If that person is not on the cloud but someone else has the address, the
+//     entry is in no group. It is not the new holder's, whose own roles must not be
+//     revoked from it, and the first person's went with their cloud access.
+//   - If there is no ID, or nobody to compare it with, the entry stays under its
+//     own email.
+//
+// Each group is sorted, with the current address last so that it wins when the
+// entries are joined in order.
+func cloudAccessPriorAddresses(
+	prior []string, known map[string]string, remote []cloudAccessRemoteMember, resolved map[string]string,
+) map[string][]string {
+	holder := make(map[string]string, len(remote)+len(resolved)) // address to the user ID it belongs to
+	addressByID := make(map[string]string, len(remote)+len(resolved))
+	for _, m := range remote {
 		if m.UserID != "" {
-			out[m.UserID] = cloudAccessFoldEmail(m.Email)
+			holder[cloudAccessFoldEmail(m.Email)] = m.UserID
+			addressByID[m.UserID] = cloudAccessFoldEmail(m.Email)
 		}
 	}
-	return out
-}
+	listed := maps.Clone(holder)
+	for folded, userID := range resolved {
+		if userID != "" {
+			holder[folded] = userID
+			addressByID[userID] = folded
+		}
+	}
 
-// cloudAccessPriorAddresses groups the folded emails of prior entries by the
-// address each person has now. An entry follows its user ID while that person is
-// in addressByID, so an address since given to someone else does not pass the
-// entry on to them. Without an ID, or when the person is not there, it stays
-// under its own email. Each group is sorted, with the current address last so
-// that it wins when the entries are joined in order.
-func cloudAccessPriorAddresses(prior []string, userIDs, addressByID map[string]string) map[string][]string {
 	groups := make(map[string][]string, len(prior))
 	for _, address := range slices.Sorted(slices.Values(prior)) {
+		userID := known[address]
+		if userID == "" {
+			userID = listed[address]
+		}
 		current := address
-		if userID := userIDs[address]; userID != "" {
+		if userID != "" {
 			if now, ok := addressByID[userID]; ok {
 				current = now
+			} else if holder[address] != "" {
+				continue // someone else has the address now
 			}
 		}
 		groups[current] = append(groups[current], address)

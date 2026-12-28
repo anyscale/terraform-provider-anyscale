@@ -506,7 +506,8 @@ func (r *CloudAccessResource) Read(ctx context.Context, req resource.ReadRequest
 
 	// The recorded IDs are read before this refresh adds its own: when an email has
 	// passed to someone else, the new record would replace the one that says whose
-	// entry it was.
+	// entry it was. State and record then change together, so the next run finds
+	// neither the old entry nor the old ID under that email.
 	known := readCloudAccessKnownUserIDs(ctx, req.Private)
 	memberMap, diags := cloudAccessMembersToState(ctx, visible, state.Member, projectRoles, known)
 	resp.Diagnostics.Append(diags...)
@@ -1143,7 +1144,8 @@ func cloudAccessMembersToState(
 
 	// A prior entry follows the person, by recorded user ID, to the email they have
 	// now. Their entry is then keyed by the new email, so the plan shows the change.
-	priorAddresses := cloudAccessPriorAddresses(slices.Collect(maps.Keys(prior)), known, cloudAccessAddressByID(remote))
+	// Whoever holds the old email now starts with no prior entry.
+	priorAddresses := cloudAccessPriorAddresses(slices.Collect(maps.Keys(prior)), known, remote, nil)
 
 	elements := make(map[string]attr.Value, len(remote))
 	for _, m := range remote {

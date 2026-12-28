@@ -52,6 +52,23 @@ func caRenRename(m *cloudAccessConvertedMock, from, to string) {
 	}
 }
 
+// caRenGiveOldAddress puts someone else on the cloud under the old address, with
+// the cloud role in row.
+func caRenGiveOldAddress(m *cloudAccessConvertedMock, row map[string]any) {
+	caDepAddOrgMember(m, caRenOld, "ide_mock_usr_mock_other", "usr_mock_other")
+	m.inner.mu.Lock()
+	defer m.inner.mu.Unlock()
+	other := maps.Clone(row)
+	other["email"], other["user_id"] = caRenOld, "usr_mock_other"
+	m.inner.members[caRenOld] = other
+}
+
+func caRenRow(m *cloudAccessConvertedMock, email string) map[string]any {
+	m.inner.mu.Lock()
+	defer m.inner.mu.Unlock()
+	return maps.Clone(m.inner.members[email])
+}
+
 // caRenLive formats the live project roles as "project:email=level".
 func caRenLive(m *cloudAccessConvertedMock) string {
 	m.inner.mu.Lock()
@@ -203,12 +220,7 @@ func TestAccCloudAccessResource_ProjectRolesFollowRenameCases(t *testing.T) {
 		t.Parallel()
 		w := caRenWorkspace(t, roles{caRenOld: caRenBoth()})
 		caRenRename(w.m, caRenOld, caRenNew)
-		caDepAddOrgMember(w.m, caRenOld, "ide_mock_usr_mock_other", "usr_mock_other")
-		w.m.inner.mu.Lock()
-		other := maps.Clone(w.m.inner.members[caRenNew])
-		other["email"], other["user_id"] = caRenOld, "usr_mock_other"
-		w.m.inner.members[caRenOld] = other
-		w.m.inner.mu.Unlock()
+		caRenGiveOldAddress(w.m, caRenRow(w.m, caRenNew))
 		w.config(caRenConfig(roles{caRenNew: caRenKeptOnly(), caRenOld: nil}))
 		w.apply("the original person's role is dropped")
 		w.want(w.m.memberUserID(caRenOld) == "usr_mock_other", "the new holder stays on the cloud")
@@ -281,4 +293,50 @@ func TestAccCloudAccessResource_ProjectRolesFollowRenameCases(t *testing.T) {
 		w.apply("no user ID is recorded")
 		caRenWantSettled(w, "after the apply", roles{caRenNew: caRenBoth()})
 	})
+}
+
+// The first person left the cloud and the old address, still declared, now
+// belongs to someone else who was given a project role outside Terraform. State
+// holds that same role for the first person, and the configuration drops it: the
+// new holder's own role must stay.
+func TestAccCloudAccessResource_ProjectRolesNotPassedToNewHolder(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	for _, path := range []string{"saved_plan", "ordinary", "refreshed_first"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			w := caRenWorkspace(t, map[string]map[string]string{caRenOld: caRenBoth()})
+			takeOver := func() {
+				row := caRenRow(w.m, caRenOld)
+				caDepLeave(w.m, caRenOld)
+				caRenGiveOldAddress(w.m, row)
+				w.m.inner.mu.Lock()
+				defer w.m.inner.mu.Unlock()
+				w.m.inner.projectCollaborators[caRenDropped][caRenOld] = struct{ identityID, permissionLevel string }{
+					"ide_mock_usr_mock_other", "write",
+				}
+			}
+			next := caRenConfig(map[string]map[string]string{caRenOld: caRenKeptOnly()})
+			switch path {
+			case "saved_plan":
+				w.config(next)
+				w.want(w.do("save the plan", "plan", "-out="+caRenPlanFile).ok, "the plan succeeds")
+				takeOver()
+				caRenApplySaved(w)
+			case "refreshed_first":
+				takeOver()
+				w.want(w.do("refresh only", "apply", "-refresh-only", "-auto-approve").ok, "the refresh succeeds")
+				w.config(next)
+				w.apply("plan and apply after the refresh was saved")
+			default:
+				takeOver()
+				w.config(next)
+				w.apply("refresh, plan and apply")
+			}
+			w.want(w.m.memberUserID(caRenOld) == "usr_mock_other", "the new holder stays on the cloud")
+			caRenWantSettled(w, "after the apply", map[string]map[string]string{
+				caRenOld: {caRenKept: "readonly", caRenDropped: "write"},
+			})
+		})
+	}
 }

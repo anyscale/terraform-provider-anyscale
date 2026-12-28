@@ -351,10 +351,14 @@ a member of the organization and apply again before you delete the failed owner'
 declares no owner is applied as written.
 
 If a member's email address changes in your identity provider, replace the old address with the new one in
-`member`. If Terraform had recorded their user ID before the change, which the first apply on v0.51.0 or
-later does, their project roles carry over and any you drop in the same change are revoked. Until you
-replace the address, each apply lists the old one in `ungranted_members` and skips every revoke on that
-cloud.
+`member` promptly. If Terraform had recorded their user ID before the change, which the first apply on
+v0.51.0 or later does, their project roles carry over. Any you drop in the same change are revoked only
+after every grant and earlier step in that apply succeeds.
+
+Until you replace the address, what an apply does depends on who has it now. If nobody does, the apply lists
+it in `ungranted_members` and skips every revoke on that cloud. If someone else in your organization has it,
+the apply grants that person the roles you declare for it and can revoke the original member, whose new
+address is not declared.
 
 In a converted organization a plan warns and keeps the last recorded members, so it can be
 empty while showing nobody's current access; any change fails at apply, and destroying the resource
