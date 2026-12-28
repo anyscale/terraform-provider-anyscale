@@ -10,5 +10,5 @@
     "wisdom": 9,
     "dexterity": 7
   },
-  "agent": "codex"
+  "agent": "codex -c model_reasoning_effort=medium"
 }
