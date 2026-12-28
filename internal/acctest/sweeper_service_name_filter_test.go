@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -395,17 +396,18 @@ func TestSweepServices_ZeroAgeBroadFilterRefusedWithoutRequests(t *testing.T) {
 }
 
 // A request that hangs is cut off at the shared deadline, so the sweep ends
-// near it instead of after a full sequential pass of slow requests.
+// near it and sends no further poll once the deadline has passed.
 func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
 	const (
 		wait = 300 * time.Millisecond
-		// Each hanging poll lasts 10s. This wall-clock limit leaves room for a
-		// busy machine while staying far below a single hanging poll, so a
-		// sweep that fails to honor its deadline still fails here.
+		// Each hanging poll lasts 10s. This wall-clock limit is only slack for a
+		// busy machine; it cannot distinguish the shared deadline from a fresh
+		// one per poll, so the poll count below enforces the shared deadline.
 		limit = 5 * time.Second
 	)
 	shortTerminateWait(t, wait, 5*time.Millisecond)
 	slow := make(chan struct{})
+	var polls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v2/services-v2/")
 		id := strings.Trim(strings.TrimSuffix(path, "/terminate"), "/")
@@ -420,6 +422,7 @@ func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
 		case r.Method == http.MethodPost:
 			w.WriteHeader(http.StatusAccepted)
 		case r.Method == http.MethodGet:
+			polls.Add(1)
 			select { // every poll hangs far longer than the deadline
 			case <-slow:
 			case <-r.Context().Done():
@@ -436,6 +439,9 @@ func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
 	elapsed := time.Since(start)
 	if err == nil {
 		t.Fatal("services that never answer a poll must fail the sweep")
+	}
+	if n := polls.Load(); n > 1 {
+		t.Fatalf("%d polls reached the server; after the shared deadline no further poll may be sent", n)
 	}
 	if elapsed > limit {
 		t.Fatalf("sweep took %s with three hanging polls; the %s shared deadline must cut them off within %s", elapsed, wait, limit)
