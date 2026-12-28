@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -811,9 +812,10 @@ func TestReconcileCloudAccess_GrantLoopContinuesPastAFailure(t *testing.T) {
 	}
 }
 
-// Grants run in a deterministic order (folded email) even though a Go map has
-// none, so which members were written before a failure is a property of the
-// configuration. The order shows in Ungranted when every grant fails.
+// Grants run in a deterministic order (folded email within each group of
+// cloudAccessGrantOrder) even though a Go map has none, so which members were
+// written before a failure is not left to chance. The order shows in Ungranted
+// when every grant fails.
 func TestReconcileCloudAccess_MemberOrderIsDeterministic(t *testing.T) {
 	const cloudID = "cld_order_deterministic"
 
@@ -844,6 +846,36 @@ func TestReconcileCloudAccess_MemberOrderIsDeterministic(t *testing.T) {
 		result.Ungranted[1].Email.ValueString() != "bob@example.com" {
 		t.Fatalf("grant order was [%s, %s], want folded-email order [alice@example.com, bob@example.com]",
 			result.Ungranted[0].Email.ValueString(), result.Ungranted[1].Email.ValueString())
+	}
+}
+
+// Owners are written first and possible demotions of a live owner last, by
+// folded email within each group.
+func TestCloudAccessGrantOrder(t *testing.T) {
+	desired := cloudAccessDesired(
+		cloudAccessDesiredMember{Email: "Anna@example.com", BaseRole: "writer"},
+		cloudAccessDesiredMember{Email: "bob@example.com", BaseRole: "writer"},
+		cloudAccessDesiredMember{Email: "carol@example.com", BaseRole: "collaborator"},
+		cloudAccessDesiredMember{Email: "dave@example.com", BaseRole: "writer"},
+		cloudAccessDesiredMember{Email: "erin@example.com", BaseRole: "writer"},
+		cloudAccessDesiredMember{Email: "yan@example.com", BaseRole: "owner"},
+		cloudAccessDesiredMember{Email: "zoe@example.com", BaseRole: "owner"},
+	)
+	remote := []cloudAccessRemoteMember{
+		{Email: "zoe@example.com", BaseRoles: []string{"owner"}},           // stays an owner
+		{Email: "dave@example.com", BaseRoles: []string{"writer"}},         // unchanged
+		{Email: "carol@example.com"},                                       // roles unreadable
+		{Email: "bob@example.com", BaseRoles: []string{"writer", "owner"}}, // one of several roles
+		{Email: "anna@Example.com", BaseRoles: []string{"owner"}},          // casing differs
+		{Email: "undeclared@example.com", BaseRoles: []string{"owner"}},    // not declared: not written
+	}
+	want := []string{
+		"yan@example.com", "zoe@example.com",
+		"dave@example.com", "erin@example.com",
+		"anna@example.com", "bob@example.com", "carol@example.com",
+	}
+	if got := cloudAccessGrantOrder(desired, remote); !slices.Equal(got, want) {
+		t.Errorf("grant order:\n got %v\nwant %v", got, want)
 	}
 }
 

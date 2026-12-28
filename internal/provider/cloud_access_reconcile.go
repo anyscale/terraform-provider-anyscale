@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -31,14 +32,19 @@ import (
 // THREE PROPERTIES ARE LOAD-BEARING, in the sense that changing any of them
 // changes who ends up with access:
 //
-//  1. Grants run BEFORE revokes. A configuration that replaces one owner with
-//     another must never pass through a moment where the cloud has no owner, and
-//     an apply that dies partway through should leave too much access rather
-//     than too little - too much is visible in the next plan, while too little
-//     is an outage for a real person.
+//  1. Grants run BEFORE revokes, and within the grants a write that lowers a
+//     live owner runs LAST (see cloudAccessGrantOrder). A configuration that
+//     replaces one owner with another, by dropping the old one or by declaring
+//     them with a lower role, must not pass through a moment where the cloud
+//     has no owner, and an apply that dies partway through should leave too
+//     much access rather than too little - too much is visible in the next
+//     plan, while too little is an outage for a real person. When the
+//     configuration declares an owner but none of the owners it declares holds
+//     the role, the lowering write is held: not sent, and recorded.
 //  2. A failed revoke does not fail the apply. It is recorded in
 //     unmanaged_grants and the reconcile continues, because one unrevokable
-//     member would otherwise block the entire set forever. The attribute is the
+//     member would otherwise block the entire set forever. A held demotion is
+//     recorded there too: it is also access left in place. The attribute is the
 //     alarm; see the schema's note on alerting on its length.
 //  3. The calling identity is never revoked. The token running Terraform is
 //     usually a collaborator on the cloud it manages and frequently its owner,
@@ -67,6 +73,10 @@ const (
 		"this apply - see ungranted_members for what failed"
 	cloudAccessOwnerGuardSkipReason = "skipped: every revoke was skipped because no declared owner could be granted " +
 		"(each one left the organization) and a pending revoke could leave the cloud without an owner"
+	// cloudAccessHeldDemotionReason takes the declared role that was not written.
+	cloudAccessHeldDemotionReason = "skipped: this member is, or may be, an owner of the cloud, and no owner this " +
+		"configuration declares holds the role yet, so their role was not changed to %q - see ungranted_members for the " +
+		"owner that could not be granted"
 )
 
 // cloudAccessRetryableError reports whether err is a genuinely transient
@@ -252,8 +262,9 @@ func fetchCloudAccessCallerIdentity(ctx context.Context, client *Client) (cloudA
 
 // cloudAccessReconcileResult is what a reconcile pass produced.
 type cloudAccessReconcileResult struct {
-	// Unmanaged is one entry per grant that could not be revoked, in the order
-	// the revokes were attempted.
+	// Unmanaged is one entry per piece of access left in place: first the held
+	// demotions, then the grants that could not be revoked, each in the order
+	// they were reached.
 	Unmanaged []CloudAccessUnmanagedGrantModel
 
 	// Ungranted is one entry per member the configuration declared but this
@@ -505,19 +516,22 @@ func reconcileCloudAccess(
 	// reconcile has already written real state taints the resource in Core, so
 	// the next apply becomes a destroy-then-recreate that revokes every member
 	// this apply DID manage to grant. A grant failure suppresses only the
-	// DESTRUCTIVE half below (project drops, cloud revokes), never the
-	// additive half.
-	// Sorted so a partial failure is deterministic: Go map order is random,
-	// and grants are applied in this order, so without it two identical
-	// applies would write the same members in different orders. That matters
-	// for reading a failure: when a grant fails partway through, a
-	// deterministic order makes which members were already written a
-	// property of the configuration rather than of chance.
+	// DESTRUCTIVE half (project drops and cloud revokes below, and lowering a
+	// possible owner in this loop), never the additive half.
+	//
+	// Written in cloudAccessGrantOrder: new owners first, demotions last. By the
+	// first possible demotion every declared owner has been attempted, so
+	// whether to hold is decided once, there, and reused.
 	departed := map[string]bool{}
 	var departedEmails, noRecord []string
 	var unproven []cloudAccessUnprovenDeparture
+	var heldEmails []string
 	ownerGranted, departedOwner, grantFailed := false, false, false
-	for _, folded := range slices.Sorted(maps.Keys(desired)) {
+	holdDemotions := sync.OnceValue(func() bool {
+		return cloudAccessDeclaresOwner(desired) && !ownerGranted &&
+			!cloudAccessDeclaredOwnerIsLive(ctx, client, cloudID, desired, result.Resolved)
+	})
+	for _, folded := range cloudAccessGrantOrder(desired, remote) {
 		m := desired[folded]
 		identityID, userID, resolveErr := resolveIdentityForEmail(ctx, client, m.Email)
 		if resolveErr != nil {
@@ -554,6 +568,20 @@ func reconcileCloudAccess(
 			continue
 		}
 		result.Resolved[folded] = userID
+		// Matched here rather than relying on the order alone: the user ID is known
+		// only now, and it still finds an owner whose email changed since the
+		// member list was read. A hold is not a failed grant, so it does not set
+		// grantFailed: the held owner keeps the cloud owned while revokes run.
+		if current, isLive := cloudAccessFindMember(remote, userID, folded); isLive &&
+			cloudAccessMayLowerOwner(m, current) && holdDemotions() {
+			heldEmails = append(heldEmails, m.Email)
+			result.Unmanaged = append(result.Unmanaged, CloudAccessUnmanagedGrantModel{
+				Email:     types.StringValue(m.Email),
+				ProjectID: types.StringNull(),
+				Reason:    types.StringValue(fmt.Sprintf(cloudAccessHeldDemotionReason, m.BaseRole)),
+			})
+			continue
+		}
 		grantDiags, convertedErr := grantCloudAccessMember(ctx, client, cloudID, m, identityID, userID)
 		if convertedErr != nil {
 			result.OrgConverted = convertedErr
@@ -584,7 +612,7 @@ func reconcileCloudAccess(
 	ownerGuardSkipped := false
 	if departedOwner && !ownerGranted {
 		for _, m := range toRevoke {
-			if len(m.BaseRoles) == 0 || slices.Contains(m.BaseRoles, cloudAccessCloudOwnerRole) {
+			if cloudAccessMayBeOwner(m) {
 				ownerGuardSkipped = true
 				break
 			}
@@ -691,9 +719,14 @@ func reconcileCloudAccess(
 				"next apply would then revoke everyone this one DID manage to grant. The next refresh will show the "+
 				"true state, and the next plan will retry what is still missing.", len(result.Ungranted), cloudID)
 			if len(noRecord) > 0 {
+				beforeDeleting := ""
+				if len(heldEmails) > 0 {
+					beforeDeleting = " Declare another owner before you delete an owner's entry."
+				}
 				detail += fmt.Sprintf("\n\nTerraform recorded no user ID for these members, so it cannot tell whether they "+
 					"left the organization: %s. If they left before you upgraded, delete their entry in member so revokes "+
-					"can run. If they have a pending invitation, revokes stay skipped until they accept.", strings.Join(noRecord, ", "))
+					"can run.%s If they have a pending invitation, revokes stay skipped until they accept.",
+					strings.Join(noRecord, ", "), beforeDeleting)
 			}
 			var stillMember, checkFailed []string
 			for _, u := range unproven {
@@ -717,11 +750,16 @@ func reconcileCloudAccess(
 		} else {
 			ran := "This apply ran its revokes as configured."
 			advice := "Delete their entries from member so the next plan shows no changes."
-			if ownerGuardSkipped {
+			if len(heldEmails) > 0 || ownerGuardSkipped {
+				advice = "First declare another owner who is a member of the organization, then delete the departed entries from member."
+			}
+			switch {
+			case ownerGuardSkipped:
 				ran = "Every revoke this apply would have attempted was skipped: no declared owner could be granted " +
 					"because each one left the organization, and removing someone who is or may be an owner could " +
 					"leave the cloud without an owner."
-				advice = "First declare another owner who is a member of the organization, then delete the departed entries from member."
+			case len(heldEmails) > 0:
+				ran = "This apply ran its revokes, but some owners kept their role; see the next warning."
 			}
 			detail := fmt.Sprintf("%d member(s) of cloud %s could not be granted the declared role because they are no "+
 				"longer members of the organization: %s. No grant was attempted for them, and they are recorded in "+
@@ -733,17 +771,139 @@ func reconcileCloudAccess(
 		}
 	}
 
-	if len(result.Unmanaged) > 0 {
+	if len(heldEmails) > 0 {
+		diags.AddWarning(
+			"Some Owners Were Not Lowered",
+			fmt.Sprintf("%d member(s) of cloud %s keep their current role instead of the one this configuration declares: "+
+				"%s. Each one is an owner, or their role could not be read, and no owner this configuration declares could be "+
+				"confirmed as an owner of the cloud. Changing them could have left the cloud without an owner. They are "+
+				"recorded in unmanaged_grants.\n\nFix the declared owner listed in ungranted_members, or declare another owner "+
+				"who is a member of the organization, then apply again. Do not delete the failed owner's entry first: a "+
+				"configuration that declares no owner is applied as written. State shows the declared role until the next "+
+				"refresh; the next plan then shows the change again.",
+				len(heldEmails), cloudID, strings.Join(heldEmails, ", ")),
+		)
+	}
+
+	// Held members have their own warning above.
+	if notRevoked := len(result.Unmanaged) - len(heldEmails); notRevoked > 0 {
 		diags.AddWarning(
 			"Some Members Could Not Be Revoked",
 			fmt.Sprintf("%d member(s) of cloud %s could not be removed and still have access this configuration says they "+
 				"should not have. They are recorded in unmanaged_grants with the reason for each.\n\nThe apply converged "+
 				"rather than failing, because one unrevokable member would otherwise block every other change to this "+
-				"cloud's members indefinitely. Alert on unmanaged_grants having a non-zero length.", len(result.Unmanaged), cloudID),
+				"cloud's members indefinitely. Alert on unmanaged_grants having a non-zero length.", notRevoked, cloudID),
 		)
 	}
 
 	return result, diags
+}
+
+// cloudAccessGrantOrder is the order the declared members are written in:
+//
+//  1. members declared as owner,
+//  2. everyone else,
+//  3. members whose write may lower a live owner (cloudAccessMayLowerOwner).
+//
+// A replacement owner is therefore written before the owner they replace is
+// lowered. Within each group the order is by folded email, because Go map order
+// is random: when a grant fails partway through, which members were already
+// written must be a property of the configuration and the cloud rather than of
+// chance.
+func cloudAccessGrantOrder(desired map[string]cloudAccessDesiredMember, remote []cloudAccessRemoteMember) []string {
+	live := make(map[string]cloudAccessRemoteMember, len(remote))
+	for _, m := range remote {
+		live[cloudAccessFoldEmail(m.Email)] = m
+	}
+
+	var owners, others, demotions []string
+	for _, folded := range slices.Sorted(maps.Keys(desired)) {
+		current, isLive := live[folded]
+		switch {
+		case desired[folded].BaseRole == cloudAccessCloudOwnerRole:
+			owners = append(owners, folded)
+		case isLive && cloudAccessMayLowerOwner(desired[folded], current):
+			demotions = append(demotions, folded)
+		default:
+			others = append(others, folded)
+		}
+	}
+	return slices.Concat(owners, others, demotions)
+}
+
+// cloudAccessMayLowerOwner reports whether writing desired over the live member
+// current could take ownership away: they are declared with a lower role and are
+// an owner now, or their live roles could not be read, so they may be one.
+func cloudAccessMayLowerOwner(desired cloudAccessDesiredMember, current cloudAccessRemoteMember) bool {
+	return desired.BaseRole != cloudAccessCloudOwnerRole && cloudAccessMayBeOwner(current)
+}
+
+// cloudAccessMayBeOwner reports whether a live member is an owner, or has no
+// readable role and so may be one.
+func cloudAccessMayBeOwner(m cloudAccessRemoteMember) bool {
+	return len(m.BaseRoles) == 0 || slices.Contains(m.BaseRoles, cloudAccessCloudOwnerRole)
+}
+
+// cloudAccessFindMember finds a person in a member list by user ID, and by
+// folded email when no entry carries that ID.
+func cloudAccessFindMember(members []cloudAccessRemoteMember, userID, folded string) (cloudAccessRemoteMember, bool) {
+	if userID != "" {
+		for _, m := range members {
+			if m.UserID == userID {
+				return m, true
+			}
+		}
+	}
+	for _, m := range members {
+		if cloudAccessFoldEmail(m.Email) == folded {
+			return m, true
+		}
+	}
+	return cloudAccessRemoteMember{}, false
+}
+
+// cloudAccessDeclaresOwner reports whether the configuration declares an owner.
+// One that declares none is applied as written: the caller can never be
+// declared, so a cloud owned only by the Terraform identity looks like this,
+// and holding its demotions could never clear.
+func cloudAccessDeclaresOwner(desired map[string]cloudAccessDesiredMember) bool {
+	for _, m := range desired {
+		if m.BaseRole == cloudAccessCloudOwnerRole {
+			return true
+		}
+	}
+	return false
+}
+
+// cloudAccessDeclaredOwnerIsLive re-reads the member list and reports whether
+// any owner the configuration declares is an owner now, although no owner's
+// grant succeeded in this apply. The read is fresh because a failed grant can
+// roll back a membership it created, so the earlier list can be wrong. A read
+// that fails confirms nobody.
+//
+// Only declared owners count. An undeclared one is on their way out, and
+// counting the calling identity would make the outcome depend on whose token
+// runs the apply.
+func cloudAccessDeclaredOwnerIsLive(
+	ctx context.Context, client *Client, cloudID string, desired map[string]cloudAccessDesiredMember, resolved map[string]string,
+) bool {
+	members, err := listCloudAccessMembers(ctx, client, cloudID)
+	if err != nil {
+		tflog.Warn(ctx, "Could not re-read the cloud's members to confirm an owner; holding demotions", map[string]interface{}{
+			"cloud_id": cloudID, "error": extractAPIErrorDetail(err),
+		})
+		return false
+	}
+	for folded, m := range desired {
+		if m.BaseRole != cloudAccessCloudOwnerRole {
+			continue
+		}
+		if live, ok := cloudAccessFindMember(members, resolved[folded], folded); ok &&
+			slices.Contains(live.BaseRoles, cloudAccessCloudOwnerRole) {
+			return true
+		}
+	}
+	return false
 }
 
 // grantCloudAccessMember establishes membership and then writes the role.

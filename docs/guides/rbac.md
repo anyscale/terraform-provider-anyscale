@@ -802,10 +802,11 @@ in your configuration breaks the next apply:
 Deleting their entry fixes each case with no extra write. For `anyscale_cloud_access`, an entry for
 someone who left before you upgraded has no recorded user ID, so the revokes on that cloud stay
 skipped until you delete it; once the user ID is recorded, keeping the entry no longer skips the
-revokes and only leaves an update in each plan. The revokes are still skipped when no declared
-owner could be granted because each one left the organization and a pending revoke targets an owner
-or a member whose role could not be read; first declare another owner who is a member of the
-organization, then delete the departed entries. A pending invitation blocks revokes only for
+revokes and only leaves an update in each plan. The revokes are still skipped, and current owners
+keep their role, when no declared owner could be granted because each one left the organization and a
+pending revoke targets an owner or a member whose role could not be read; first declare another owner
+who is a member of the organization, then delete the departed entries. A pending invitation blocks
+revokes only for
 someone Terraform holds no recorded user ID for; someone Terraform holds a recorded user ID for,
 removed and invited again, counts as departed until they accept, so the revokes run. Expect revokes when you delete
 the entry, because plan output does not list members you did not declare. For email lookups while

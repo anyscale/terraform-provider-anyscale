@@ -341,6 +341,12 @@ blocks revokes only for someone Terraform holds no recorded user ID for; someone
 user ID for, removed and invited again, counts as departed until they accept. State for an affected member
 shows the planned values, not the granted ones, until the next plan retries.
 
+An apply writes new owners first and lowers current owners last. If your configuration declares an owner but
+none of the owners it declares holds the role, members you declare with a lower role keep the one they have if
+they are an owner or their role could not be read. They are listed in `unmanaged_grants`, and the next plan
+shows the change again. Declare an owner who is a member of the organization and apply again before you delete
+the failed owner's entry: a configuration that declares no owner is applied as written.
+
 In a converted organization a plan warns and keeps the last recorded members, so it can be
 empty while showing nobody's current access; any change fails at apply, and destroying the resource
 works (it warns and leaves access in place). During conversion the API refuses these writes

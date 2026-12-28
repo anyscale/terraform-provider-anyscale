@@ -266,8 +266,9 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 				// Every branch that populates this must set it explicitly before the
 				// first State.Set - a Computed list-of-objects left unknown has crashed
 				// this provider before. No UseStateForUnknown: this tracks whether a
-				// revoke failed, which genuinely changes between applies.
-				MarkdownDescription: "Grants this resource could not revoke, or skipped revoking because another grant failed or an owner would have been removed, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
+				// revoke failed or a demotion was held, which genuinely changes
+				// between applies.
+				MarkdownDescription: "Access this resource could not remove, or left in place because another grant failed or the cloud could have lost its last owner, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"email": schema.StringAttribute{
@@ -280,7 +281,7 @@ func (r *CloudAccessResource) Schema(ctx context.Context, req resource.SchemaReq
 						},
 						"reason": schema.StringAttribute{
 							Computed:            true,
-							MarkdownDescription: "What the API reported when the revoke was attempted.",
+							MarkdownDescription: "Why the access is still in place: what the API reported, or why the change was skipped.",
 						},
 					},
 				},
