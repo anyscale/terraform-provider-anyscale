@@ -121,6 +121,14 @@ jobs:
         # ubuntu image ships; no credentials and no network.
         run: bash .github/scripts/verify-release-gate_test.sh
 
+      - name: Scenario test script table test
+        if: matrix.shard == 'lint-and-unit'
+        # The table test drives .github/scripts/scenario-test.sh with a fake
+        # terraform and mktemp on PATH, asserting its credential refusals, token
+        # resolution and export, and EXIT-trap cleanup conditions. Needs bash
+        # and jq, which the ubuntu image ships; no credentials and no network.
+        run: bash .github/scripts/scenario-test_test.sh
+
       - name: Mechanical checks
         if: matrix.shard == 'lint-and-unit'
         # The same scripts the pre-commit hooks run, so a contributor without

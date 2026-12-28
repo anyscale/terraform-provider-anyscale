@@ -62,6 +62,7 @@ jobs:
           go-version-file: "go.mod"
 
       - name: Changelog fragment presence check
+        id: presence
         # PR_NUM/HEAD_REF come in via env rather than being interpolated
         # straight into the script body: head.ref is attacker-controlled (a PR
         # author picks their branch name), so splicing it into an inline shell
@@ -88,20 +89,25 @@ jobs:
             SAME_REPO=true
           fi
           if [ "$SAME_REPO" = true ] && [[ "$HEAD_REF" =~ ^changelog/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            PRESENCE_REASON="branch $HEAD_REF is a 'make changelog-release' finalize PR, exempt from the fragment-presence check"
             echo "Branch $HEAD_REF is a 'make changelog-release' finalize PR -- it consumes fragments"
             echo "rather than adding one, by design. Exempt from the fragment-presence check."
           elif [ -s "$FRAGMENT" ]; then
+            PRESENCE_REASON="found changelog fragment $FRAGMENT"
             echo "Found changelog fragment: $FRAGMENT"
           elif [ "$HAS_SKIP_LABEL" = "true" ]; then
+            PRESENCE_REASON="'skip-changelog' label present"
             echo "No changelog fragment, but 'skip-changelog' label present -- OK."
           else
             echo "::error::Missing changelog fragment for this PR. Add $FRAGMENT containing one or more 'release-note:<type>' blocks (see CONTRIBUTING.md), or apply the 'skip-changelog' label if this PR has no user-facing effect."
             exit 1
           fi
+          echo "reason=$PRESENCE_REASON" >> "$GITHUB_OUTPUT"
 
       - name: Changelog fragment content check
         env:
           PR_NUM: ${{ github.event.pull_request.number }}
+          PRESENCE_REASON: ${{ steps.presence.outputs.reason }}
         run: |
           FRAGMENT=".changelog/${PR_NUM}.txt"
           if [ -s "$FRAGMENT" ]; then
@@ -109,7 +115,7 @@ jobs:
             cp "$FRAGMENT" "$CHECK_DIR/"
             go run ./tools/changelog-build -check -fragments "$CHECK_DIR"
           else
-            echo "No fragment for this PR (presence check already passed via skip-changelog label) -- nothing to validate."
+            echo "No fragment for this PR (presence check passed: ${PRESENCE_REASON:-reason not recorded}) -- nothing to validate."
           fi
 
       - name: Changelog headings and tags match
