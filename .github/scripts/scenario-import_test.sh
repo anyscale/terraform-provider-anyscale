@@ -250,6 +250,8 @@ check_judge_refusal before-not-object "a non-object before is refused" \
   "$(jq '.resource_changes[0].change.before = "not-an-object"' <<<"$base_plan")"
 check_judge_refusal after-not-object "a non-object after is refused" \
   "$(jq '.resource_changes[0].change.after = "not-an-object"' <<<"$base_plan")"
+check_judge_refusal output-change "a changed output is refused" \
+  "$(jq '.output_changes.x = {actions: ["update"]}' <<<"$base_plan")"
 
 if [ "$status" -ne 0 ]; then
   exit 1

@@ -407,7 +407,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"memorystore_endpoint": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Memorystore endpoint address. Unlike AWS MemoryDB, Memorystore does not support TLS for this connection. Derived from `memorystore_instance_name` when unset; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: "Memorystore endpoint address. Unlike AWS MemoryDB, Memorystore does not support TLS for this connection. On VM clouds, derived from `memorystore_instance_name` when unset and recorded at create; the API does not return it at import, so import leaves it null, and setting the instance name only plans no change on a VM import. On Kubernetes clouds, set it with `memorystore_instance_name`: the API rejects a name without it, and import does not recover `gcp_config`. On VM clouds, set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							stringplanmodifier.RequiresReplace(),

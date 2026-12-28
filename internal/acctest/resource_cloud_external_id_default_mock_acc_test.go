@@ -139,6 +139,12 @@ func newAWSExternalIDMock(t *testing.T, cloudID, resourceName string) (*httptest
 		if stack, _ := body["compute_stack"].(string); strings.EqualFold(stack, "VM") {
 			isVM = true
 		}
+		if !isVM && extIDK8SMemoryDBIncomplete(body) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprint(w, `{"error":{"detail":"missing MemoryDB cluster ARN and endpoint"}}`)
+			return
+		}
 		if isVM && !m.lookupAllowedLocked(body) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
@@ -208,6 +214,22 @@ func (m *awsExternalIDMock) lookupAllowedLocked(body map[string]any) bool {
 // extIDNeedsLookup reports whether the backend would look up data through the
 // customer role for this deployment: zones, EFS mount targets, or the MemoryDB
 // cluster's ARN and endpoint.
+// extIDK8SMemoryDBIncomplete reports a Kubernetes create that names a MemoryDB
+// cluster without its ARN and endpoint; the live API refuses that with 400.
+func extIDK8SMemoryDBIncomplete(body map[string]any) bool {
+	awsConfig, ok := body["aws_config"].(map[string]any)
+	if !ok {
+		return false
+	}
+	name, _ := awsConfig["memorydb_cluster_name"].(string)
+	if name == "" {
+		return false
+	}
+	arn, _ := awsConfig["memorydb_cluster_arn"].(string)
+	endpoint, _ := awsConfig["memorydb_cluster_endpoint"].(string)
+	return arn == "" || endpoint == ""
+}
+
 func extIDNeedsLookup(body map[string]any) bool {
 	if awsConfig, ok := body["aws_config"].(map[string]any); ok {
 		if name, _ := awsConfig["memorydb_cluster_name"].(string); name != "" {
@@ -437,7 +459,7 @@ resource "anyscale_cloud" "test" {
 `, cloudName, vmAWSConfigBlock(sg, externalID))
 }
 
-func k8sAWSConfigBlock(sg, memorydb string) string {
+func k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint string) string {
 	extra := ""
 	if sg != "" {
 		extra += fmt.Sprintf("\n    security_group_ids        = [%q]", sg)
@@ -445,19 +467,25 @@ func k8sAWSConfigBlock(sg, memorydb string) string {
 	if memorydb != "" {
 		extra += fmt.Sprintf("\n    memorydb_cluster_name     = %q", memorydb)
 	}
+	if memorydbARN != "" {
+		extra += fmt.Sprintf("\n    memorydb_cluster_arn      = %q", memorydbARN)
+	}
+	if memorydbEndpoint != "" {
+		extra += fmt.Sprintf("\n    memorydb_cluster_endpoint = %q", memorydbEndpoint)
+	}
 	return fmt.Sprintf(`
     controlplane_iam_role_arn = "arn:aws:iam::123456789012:role/cp"
     dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/dp"%s`, extra)
 }
 
-func k8sAWSConfigSection(sg, memorydb string, withAWS bool) string {
+func k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
 	if !withAWS {
 		return ""
 	}
-	return fmt.Sprintf("\n  aws_config {%s\n  }\n", k8sAWSConfigBlock(sg, memorydb))
+	return fmt.Sprintf("\n  aws_config {%s\n  }\n", k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint))
 }
 
-func externalIDK8SCloudResourceConfig(apiURL, cloudID, resourceName, sg, memorydb string, withAWS bool) string {
+func externalIDK8SCloudResourceConfig(apiURL, cloudID, resourceName, sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
 	return testAccProviderBlock(apiURL) + fmt.Sprintf(`
 resource "anyscale_cloud_resource" "test" {
   cloud_id       = %q
@@ -474,10 +502,10 @@ resource "anyscale_cloud_resource" "test" {
     bucket_name = "b"
   }
 %s}
-`, cloudID, resourceName, k8sAWSConfigSection(sg, memorydb, withAWS))
+`, cloudID, resourceName, k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint, withAWS))
 }
 
-func externalIDK8SCloudConfig(apiURL, cloudName, sg, memorydb string, withAWS bool) string {
+func externalIDK8SCloudConfig(apiURL, cloudName, sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
 	return testAccProviderBlock(apiURL) + fmt.Sprintf(`
 resource "anyscale_cloud" "test" {
   name           = %q
@@ -493,7 +521,7 @@ resource "anyscale_cloud" "test" {
     bucket_name = "b"
   }
 %s}
-`, cloudName, k8sAWSConfigSection(sg, memorydb, withAWS))
+`, cloudName, k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint, withAWS))
 }
 
 // TestAccCloudResource_ExternalIDDefaultedOnCreateImportAndUpdate_MockServer
@@ -731,7 +759,7 @@ func TestAccCloudResource_ExternalIDK8SCreateSendsCloudID_MockServer(t *testing.
 			mock.isK8S = true
 			mock.computeStack = "K8S"
 			if tc.cloudResource {
-				cfg := externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "", "", true)
+				cfg := externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "", "", "", "", true)
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{
@@ -742,7 +770,7 @@ func TestAccCloudResource_ExternalIDK8SCreateSendsCloudID_MockServer(t *testing.
 					},
 				})
 			} else {
-				cfg := externalIDK8SCloudConfig(server.URL, "extid-k8s-cloud", "", "", true)
+				cfg := externalIDK8SCloudConfig(server.URL, "extid-k8s-cloud", "", "", "", "", true)
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{
@@ -794,9 +822,9 @@ func TestAccCloudResource_ExternalIDK8SUpdateWithMemoryDB_MockServer(t *testing.
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{
-						{Config: externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "sg-1", "mdb", true)},
+						{Config: externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "sg-1", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true)},
 						{
-							Config: externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "sg-2", "mdb", true),
+							Config: externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "sg-2", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true),
 							Check: resource.ComposeAggregateTestCheckFunc(
 								resource.TestCheckResourceAttr("anyscale_cloud_resource.test", "aws_config.security_group_ids.0", "sg-2"),
 								checkAWSExternalIDUnset("anyscale_cloud_resource.test"),
@@ -808,9 +836,9 @@ func TestAccCloudResource_ExternalIDK8SUpdateWithMemoryDB_MockServer(t *testing.
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{
-						{Config: externalIDK8SCloudConfig(server.URL, cloudName, "sg-1", "mdb", true)},
+						{Config: externalIDK8SCloudConfig(server.URL, cloudName, "sg-1", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true)},
 						{
-							Config: externalIDK8SCloudConfig(server.URL, cloudName, "sg-2", "mdb", true),
+							Config: externalIDK8SCloudConfig(server.URL, cloudName, "sg-2", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true),
 							Check: resource.ComposeAggregateTestCheckFunc(
 								resource.TestCheckResourceAttr("anyscale_cloud.test", "aws_config.security_group_ids.0", "sg-2"),
 								checkAWSExternalIDUnset("anyscale_cloud.test"),
@@ -856,7 +884,7 @@ func TestAccCloudResource_ExternalIDK8SImportNoop_MockServer(t *testing.T) {
 			mock.isK8S = true
 			mock.computeStack = "K8S"
 			if tc.cloudResource {
-				cfg := externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "", "", false)
+				cfg := externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "", "", "", "", false)
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{
@@ -871,7 +899,7 @@ func TestAccCloudResource_ExternalIDK8SImportNoop_MockServer(t *testing.T) {
 					},
 				})
 			} else {
-				cfg := externalIDK8SCloudConfig(server.URL, "extid-k8s-import-cloud", "", "", false)
+				cfg := externalIDK8SCloudConfig(server.URL, "extid-k8s-import-cloud", "", "", "", "", false)
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{

@@ -129,6 +129,15 @@ resource "anyscale_cloud" "test" {
 				ImportStateVerifyIgnore: []string{
 					"credentials", "is_empty_cloud",
 				},
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("imported %d instances, want 1", len(states))
+					}
+					if got := states[0].Attributes["is_empty_cloud"]; got != "false" {
+						return fmt.Errorf("is_empty_cloud = %q, want \"false\" for a bare-ID import", got)
+					}
+					return nil
+				},
 			},
 		},
 	})
