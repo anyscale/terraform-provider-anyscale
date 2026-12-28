@@ -135,7 +135,11 @@ func DoRequestRaw(
 
 	// Check status code
 	if !isStatusExpected(httpResp.StatusCode, expectedStatuses) {
-		statusErr := &UnexpectedStatusError{StatusCode: httpResp.StatusCode, Body: string(bodyBytes), Attempts: requestAttempts(httpResp)}
+		statusErr := &UnexpectedStatusError{
+			StatusCode: httpResp.StatusCode,
+			Body:       redactInvitationIDsInBody(string(bodyBytes), path),
+			Attempts:   requestAttempts(httpResp),
+		}
 		if httpResp.StatusCode == http.StatusNotFound {
 			// Reuse the exact pre-sentinel phrasing ("unexpected status 404: ...")
 			// verbatim, not just a bare "404" digit. No production code depends on

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anyscale/terraform-provider-anyscale/internal/provider"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -49,6 +50,7 @@ func TestAccIAMOrganizationInvitationResource_RealAPI(t *testing.T) {
 		t.Fatalf("ANYSCALE_TEST_USER_EMAIL: %s", err)
 	}
 	t.Logf("inviting %s", email)
+	invitee := sweepRedactEmail(email)
 
 	var invitationID string
 	// Backstop if the run dies before destroy: revoke the invitation if it is
@@ -57,13 +59,13 @@ func TestAccIAMOrganizationInvitationResource_RealAPI(t *testing.T) {
 		if invitationID == "" {
 			return
 		}
-		if err := checkInvitationRevoked(invitationID); err == nil {
+		if err := checkInvitationRevoked(invitee, invitationID); err == nil {
 			return
 		}
 		status, body, err := orgAPI("POST", "/api/v2/organization_invitations/"+invitationID+"/invalidate", nil)
 		if err != nil || (status >= 300 && status != http.StatusNotFound) {
-			t.Errorf("CLEANUP FAILED: invitation %s for %s may still be pending (HTTP %d, %v): %s. "+
-				"Revoke it in the console.", invitationID, email, status, err, truncateBody(string(body), 256))
+			t.Errorf("CLEANUP FAILED: invitation for %s may still be pending (HTTP %d, %v): %s. "+
+				"Revoke it in the console.", invitee, status, err, truncateBody(provider.RedactInvitationIDs(string(body)), 256))
 		}
 	})
 
@@ -82,7 +84,7 @@ resource "anyscale_iam_organization_invitation" "test" {
 			if invitationID == "" {
 				return fmt.Errorf("no invitation ID was captured, so revocation cannot be checked")
 			}
-			return checkInvitationRevoked(invitationID)
+			return checkInvitationRevoked(invitee, invitationID)
 		},
 		Steps: []resource.TestStep{
 			{
@@ -144,7 +146,8 @@ type liveInvitation struct {
 }
 
 // readLiveInvitation fetches one invitation by ID; found=false on 404.
-func readLiveInvitation(id string) (inv liveInvitation, found bool, err error) {
+// invitee is the redacted invitee address used in failure messages.
+func readLiveInvitation(invitee, id string) (inv liveInvitation, found bool, err error) {
 	status, body, err := orgAPI("GET", "/api/v2/organization_invitations/"+id, nil)
 	if err != nil {
 		return inv, false, err
@@ -153,42 +156,43 @@ func readLiveInvitation(id string) (inv liveInvitation, found bool, err error) {
 		return inv, false, nil
 	}
 	if status != http.StatusOK {
-		return inv, false, fmt.Errorf("GET invitation %s: HTTP %d: %s", id, status, truncateBody(string(body), 256))
+		return inv, false, fmt.Errorf("GET invitation for %s: HTTP %d: %s", invitee, status, truncateBody(provider.RedactInvitationIDs(string(body)), 256))
 	}
 	var parsed struct {
 		Result liveInvitation `json:"result"`
 	}
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		return inv, false, fmt.Errorf("parse invitation %s: %w", id, err)
+		return inv, false, fmt.Errorf("parse invitation for %s: %w", invitee, err)
 	}
 	return parsed.Result, true, nil
 }
 
 func checkInvitationPending(id, email string) error {
-	inv, found, err := readLiveInvitation(id)
+	invitee := sweepRedactEmail(email)
+	inv, found, err := readLiveInvitation(invitee, id)
 	if err != nil {
 		return err
 	}
 	if !found {
-		return fmt.Errorf("API has no invitation %s after create", id)
+		return fmt.Errorf("API has no invitation for %s after create", invitee)
 	}
 	if !strings.EqualFold(inv.Email, email) {
-		return fmt.Errorf("API invitation %s is for %q, want %q", id, inv.Email, email)
+		return fmt.Errorf("API invitation for %s is for %q, want %q", invitee, sweepRedactEmail(inv.Email), invitee)
 	}
 	expires, err := parseInvitationTime(inv.ExpiresAt)
 	if err != nil {
 		return err
 	}
 	if inv.AcceptedAt != nil || !time.Now().Before(expires) {
-		return fmt.Errorf("API invitation %s is not pending (accepted_at=%v, expires_at=%s)", id, inv.AcceptedAt, inv.ExpiresAt)
+		return fmt.Errorf("API invitation for %s is not pending (accepted_at=%v, expires_at=%s)", invitee, inv.AcceptedAt, inv.ExpiresAt)
 	}
 	return nil
 }
 
 // checkInvitationRevoked passes when the invitation is gone or its expiry is
 // in the past: invalidating moves expires_at rather than deleting the row.
-func checkInvitationRevoked(id string) error {
-	inv, found, err := readLiveInvitation(id)
+func checkInvitationRevoked(invitee, id string) error {
+	inv, found, err := readLiveInvitation(invitee, id)
 	if err != nil {
 		return err
 	}
@@ -196,14 +200,14 @@ func checkInvitationRevoked(id string) error {
 		return nil
 	}
 	if inv.AcceptedAt != nil {
-		return fmt.Errorf("invitation %s was ACCEPTED (accepted_at=%s); a plus-address invitee should never accept", id, *inv.AcceptedAt)
+		return fmt.Errorf("invitation for %s was ACCEPTED (accepted_at=%s); a plus-address invitee should never accept", invitee, *inv.AcceptedAt)
 	}
 	expires, err := parseInvitationTime(inv.ExpiresAt)
 	if err != nil {
 		return err
 	}
 	if time.Now().Before(expires) {
-		return fmt.Errorf("invitation %s is still pending after destroy (expires_at=%s): it was not revoked", id, inv.ExpiresAt)
+		return fmt.Errorf("invitation for %s is still pending after destroy (expires_at=%s): it was not revoked", invitee, inv.ExpiresAt)
 	}
 	return nil
 }

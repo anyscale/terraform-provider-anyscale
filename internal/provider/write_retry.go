@@ -58,7 +58,7 @@ func doWriteWithRetry(
 		}
 
 		fields := map[string]any{
-			"method": method, "path": path, "attempt": attempt, "backoff": backoff.String(),
+			"method": method, "path": sanitizeRequestPath(path), "attempt": attempt, "backoff": backoff.String(),
 		}
 		if policy.warnFields != nil {
 			for k, v := range policy.warnFields(lastErr) {

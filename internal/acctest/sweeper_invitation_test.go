@@ -69,16 +69,16 @@ func sweepInvitations(_ string) error {
 
 		createdAt, perr := time.Parse(time.RFC3339, inv.CreatedAt)
 		if perr != nil {
-			log.Printf("[sweep:anyscale_iam_organization_invitation] KEEP %s (%s): unparseable created_at %q: %v", inv.ID, sweepRedactEmail(inv.Email), inv.CreatedAt, perr)
+			log.Printf("[sweep:anyscale_iam_organization_invitation] KEEP %s: unparseable created_at %q: %v", sweepRedactEmail(inv.Email), inv.CreatedAt, perr)
 			continue
 		}
 		if createdAt.After(cutoff) {
-			log.Printf("[sweep:anyscale_iam_organization_invitation] KEEP %s (%s): too young (created %s)", inv.ID, sweepRedactEmail(inv.Email), inv.CreatedAt)
+			log.Printf("[sweep:anyscale_iam_organization_invitation] KEEP %s: too young (created %s)", sweepRedactEmail(inv.Email), inv.CreatedAt)
 			continue
 		}
 
 		if derr := sweepInvalidateInvitation(ctx, client, inv); derr != nil {
-			failures = append(failures, fmt.Sprintf("%s: %v", inv.ID, derr))
+			failures = append(failures, fmt.Sprintf("%s: %v", sweepRedactEmail(inv.Email), derr))
 			continue
 		}
 		swept++
@@ -119,7 +119,7 @@ func TestListAllInvitationsForSweep_MultiPage(t *testing.T) {
 
 func sweepInvalidateInvitation(ctx context.Context, client *provider.Client, inv sweepInvitationResult) error {
 	if isSweepDryRun() {
-		log.Printf("[sweep:anyscale_iam_organization_invitation] DRY-RUN would INVALIDATE %s (%s)", inv.ID, sweepRedactEmail(inv.Email))
+		log.Printf("[sweep:anyscale_iam_organization_invitation] DRY-RUN would INVALIDATE %s", sweepRedactEmail(inv.Email))
 		return nil
 	}
 
@@ -127,18 +127,19 @@ func sweepInvalidateInvitation(ctx context.Context, client *provider.Client, inv
 	// implementation calls the same endpoint.
 	resp, err := client.DoRequest(ctx, "POST", fmt.Sprintf("/api/v2/organization_invitations/%s/invalidate", inv.ID), nil)
 	if err != nil {
-		log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE FAILED %s: %v", inv.ID, err)
+		log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE FAILED %s: %v", sweepRedactEmail(inv.Email), err)
 		return err
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
+	redactedBody := provider.RedactInvitationIDs(string(body))
 
 	if sweepDeleteStatusOK(resp.StatusCode) {
-		log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE OK %s (%s): status=%d", inv.ID, sweepRedactEmail(inv.Email), resp.StatusCode)
+		log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE OK %s: status=%d", sweepRedactEmail(inv.Email), resp.StatusCode)
 		return nil
 	}
-	log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE FAILED %s (%s): status=%d body=%s", inv.ID, sweepRedactEmail(inv.Email), resp.StatusCode, truncateBody(string(body), 256))
-	return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(string(body), 256))
+	log.Printf("[sweep:anyscale_iam_organization_invitation] DELETE FAILED %s: status=%d body=%s", sweepRedactEmail(inv.Email), resp.StatusCode, truncateBody(redactedBody, 256))
+	return fmt.Errorf("status %d: %s", resp.StatusCode, truncateBody(redactedBody, 256))
 }
 
 // sweepRedactEmail keeps the prefix segment for triage but drops the full

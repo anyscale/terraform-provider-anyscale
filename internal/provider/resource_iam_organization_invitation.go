@@ -139,6 +139,7 @@ func (r *OrganizationInvitationResource) Configure(ctx context.Context, req reso
 
 // Create creates a new organization invitation.
 func (r *OrganizationInvitationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	ctx = maskInvitationLogs(ctx)
 	var plan OrganizationInvitationResourceModel
 
 	// Read plan data
@@ -184,7 +185,7 @@ func (r *OrganizationInvitationResource) Create(ctx context.Context, req resourc
 	// Fetch full invitation details (API only returns ID on create)
 	invitation, err := r.getInvitationByID(ctx, invitationID)
 	if err != nil {
-		AddAPIError(&resp.Diagnostics, "read invitation "+invitationID+" after creating it", err)
+		AddAPIError(&resp.Diagnostics, "read the invitation after creating it", err)
 		return
 	}
 
@@ -217,6 +218,7 @@ func (r *OrganizationInvitationResource) Create(ctx context.Context, req resourc
 
 // Read reads the current state of an organization invitation.
 func (r *OrganizationInvitationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	ctx = maskInvitationLogs(ctx)
 	var state OrganizationInvitationResourceModel
 
 	// Read current state
@@ -242,7 +244,7 @@ func (r *OrganizationInvitationResource) Read(ctx context.Context, req resource.
 			resp.State.RemoveResource(ctx)
 			return
 		}
-		AddAPIError(&resp.Diagnostics, "read invitation "+invitationID, err)
+		AddAPIError(&resp.Diagnostics, "read the invitation", err)
 		return
 	}
 
@@ -292,6 +294,7 @@ func (r *OrganizationInvitationResource) Update(ctx context.Context, req resourc
 
 // Delete deletes an organization invitation (invalidates it).
 func (r *OrganizationInvitationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	ctx = maskInvitationLogs(ctx)
 	var state OrganizationInvitationResourceModel
 
 	// Read current state
@@ -310,7 +313,7 @@ func (r *OrganizationInvitationResource) Delete(ctx context.Context, req resourc
 	_, err := DoRequestRaw(ctx, r.client, "POST", fmt.Sprintf("/api/v2/organization_invitations/%s/invalidate", invitationID), nil,
 		http.StatusOK, http.StatusAccepted, http.StatusNoContent, http.StatusNotFound)
 	if err != nil {
-		AddAPIError(&resp.Diagnostics, fmt.Sprintf("invalidate invitation %s", invitationID), err)
+		AddAPIError(&resp.Diagnostics, "invalidate the invitation", err)
 		return
 	}
 
@@ -321,6 +324,7 @@ func (r *OrganizationInvitationResource) Delete(ctx context.Context, req resourc
 
 // ImportState imports an existing invitation by its ID.
 func (r *OrganizationInvitationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	ctx = maskInvitationLogs(ctx)
 	// Import by invitation_id
 	invitationID := req.ID
 
@@ -331,7 +335,7 @@ func (r *OrganizationInvitationResource) ImportState(ctx context.Context, req re
 	// Fetch invitation to validate it exists
 	invitation, err := r.getInvitationByID(ctx, invitationID)
 	if err != nil {
-		AddAPIError(&resp.Diagnostics, "import invitation "+invitationID, err)
+		AddAPIError(&resp.Diagnostics, "import the invitation", err)
 		return
 	}
 
