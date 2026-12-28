@@ -16,9 +16,15 @@
 #   terraform import \
 #     anyscale_iam_organization_user.existing_user user@example.com
 #
-# Someone who is not yet a member is sent an invitation, and must accept
-# it before they have access. Destroying this resource never removes a
-# member: an adopted member keeps full access and a warning says so.
+# Someone who is not yet a member and has a pending invitation
+# this token can find is adopted with no email, leaving the existing
+# invitation and its link unchanged; otherwise an invitation is
+# sent, and they must accept it before they have access. A token
+# that cannot list pending invitations (HTTP 403) tries to send
+# another, with a warning; a successful one cancels the earlier
+# link. Destroying this resource never removes a member: an adopted
+# member keeps full access and a warning says so, and an invitation
+# Terraform has no record of sending or importing is left standing.
 # Remove members from the Anyscale console, or through your identity
 # provider if the organization uses directory sync.
 resource "anyscale_iam_organization_user" "existing_user" {

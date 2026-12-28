@@ -35,13 +35,14 @@ func NewOrganizationUserResource() resource.Resource {
 }
 
 // OrganizationUserResource declares that a person SHOULD HAVE ACCESS to the
-// organization, keyed by email. It adopts them if they are already a member and
-// invites them if not - so a successful apply means access was REQUESTED, not
-// granted.
+// organization, keyed by email. It adopts them if they are already a member or
+// have a pending invitation, and invites them if not - so a successful apply
+// means access was REQUESTED, not granted.
 //
-// It is NOT import-only, and destroy does NOT evict: it cancels a still
-// pending invitation it sent or that was imported. Removing a human from the
-// organization is deliberately not something this resource can do.
+// It is NOT import-only, and destroy does NOT evict: it cancels a still-pending
+// invitation it sent or that you imported, or one that has since replaced it;
+// one Terraform has no record of sending or importing is left standing. Removing a human
+// from the organization is deliberately not something this resource can do.
 //
 // The API's own vocabulary (organization_collaborators) is preserved in the
 // shared request/response types and helpers below, since it accurately names
@@ -98,7 +99,8 @@ func organizationUserSchemaV1() schema.Schema {
 
 		MarkdownDescription: "Non-authoritative. Declares that a person **should have access** to the Anyscale organization, keyed by email. " +
 			"If they are already a member this token can see, this adopts them with no API write or email, so it is safe to declare people who joined before Terraform. " +
-			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused.\n\n" +
+			"If they have a pending invitation this token can find, this adopts that invitation and sends no email, leaving the existing invitation and its link unchanged. " +
+			"Otherwise it tries to send an invitation; inviting a member this token cannot see is refused. A token that cannot list pending invitations (HTTP 403) tries to send another, with a warning; a successful one cancels the earlier link.\n\n" +
 			"~> **A successful apply means access was requested, not granted.** The person must accept the emailed link before they have access; read the `anyscale_iam_organization_user` data source to see where they are.\n\n" +
 			"~> **Destroying this resource never removes a member.** It cancels a still-pending invitation it sent or that you imported, or one that has since replaced it; one Terraform has no record of sending or importing is left standing. Members (adopted, imported or since accepted) keep their access, and the apply warns. Remove members in the Anyscale console, or through your identity provider if the organization uses directory sync.\n\n" +
 			"Invitation limits, single sign-on and directory sync are in the [RBAC guide](../guides/rbac.md#inviting-people-limits-single-sign-on-directory-sync). In an unconverted organization, roles are separate, managed by `anyscale_organization_user_role`; in a converted organization, a new member gets only what the All Users group holds, plus any roles and groups chosen for them in the console when they were invited, and you grant more with `anyscale_iam_role_grant`.",
@@ -204,14 +206,18 @@ func (r *OrganizationUserResource) Configure(ctx context.Context, req resource.C
 
 // Create declares that the person named by email should have access.
 //
-// Two outcomes, neither of which ever removes or downgrades anyone:
+// Three outcomes, none of which ever removes or downgrades anyone:
 //
 //   - they are ALREADY a member: adopt them. No API write, no email, no error.
 //     This is what makes it safe to declare people who joined before Terraform,
 //     and safe to re-apply. The backend would reject a duplicate invite with a
 //     400 ("already a member of your organization"), so adopting first is also
 //     what keeps that error off the practitioner's screen.
-//   - they are not: send an invitation. A successful apply means access was
+//   - they are NOT a member but HAVE a pending invitation: adopt that invitation.
+//     Sending another would cancel the link they already have and any roles or
+//     groups chosen for them. It is recorded as imported, so destroy leaves it
+//     standing.
+//   - they have neither: send an invitation. A successful apply means access was
 //     REQUESTED - a human still has to click the link.
 //
 // The third branch the design called for - refusing to re-invite when a
@@ -276,10 +282,62 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	// Not a member: invite. Note the backend invalidates any pending invitation for
-	// this address and issues a fresh one, so this is safe to retry, but it does
-	// send another email and consume another unit of the daily quota.
+	// Not a member. Check for a pending invitation before sending one: another
+	// invitation invalidates the link they already have. Listing needs permission
+	// to manage the organization's access while inviting needs only permission to
+	// add members, so a 403 warns and invites as before; any other failure stops
+	// before sending.
+	pending, pendErr := findPendingOrganizationInvitation(ctx, r.client, email)
+	listForbidden := false
+	switch {
+	case pendErr == nil && pending != nil:
+		// Adopt the pending invitation and send nothing. Recorded as imported, so
+		// destroy leaves it standing: Terraform has no record of sending or
+		// importing it.
+		clearMemberIdentity(&plan)
+		plan.CreatedAt = types.StringNull()
+		resp.Diagnostics.Append(writeMembershipRecord(ctx, resp.Private, organizationUserMembership{
+			Origin:       membershipOriginImported,
+			InvitationID: pending.ID,
+		})...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		tflog.Info(ctx, "Adopted pending organization invitation", map[string]any{
+			"email_domain": getEmailDomain(email),
+		})
+		resp.Diagnostics.AddWarning(
+			"Organization Invitation Adopted",
+			fmt.Sprintf("A pending invitation already existed for %s, so this resource adopted it and sent no email. "+
+				"Adopting leaves the existing invitation and its link unchanged, and any roles or groups chosen for "+
+				"them in the Anyscale console are kept.\n\nDestroying this resource leaves the invitation standing, "+
+				"because Terraform has no record of sending or importing it; cancel it in the Anyscale console if it "+
+				"should not.", email),
+		)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		return
 
+	case pendErr != nil && isHTTPStatus(pendErr, http.StatusForbidden):
+		// The token cannot list pending invitations. Warn and invite as before so
+		// tokens that could invite before this check keep working.
+		listForbidden = true
+
+	case pendErr != nil:
+		// Any other failure, a malformed answer included, is not "no pending
+		// invitation": inviting on it could cancel a link already in someone's
+		// inbox.
+		resp.Diagnostics.AddError(
+			"Could Not Check Pending Organization Invitations",
+			fmt.Sprintf("Failed to check whether %s already has a pending invitation before inviting them: %s\n\n"+
+				"No invitation was sent.", email, pendErr.Error()),
+		)
+		return
+	}
+
+	// No pending invitation, or the token could not check. Note the backend
+	// invalidates any pending invitation for this address and issues a fresh one,
+	// so inviting consumes another unit of the daily quota and can replace a link
+	// the token could not see.
 	tflog.Info(ctx, "Inviting organization member", map[string]any{
 		"email_domain": getEmailDomain(email),
 	})
@@ -289,9 +347,22 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 	// to whichever call site someone happens to be looking at.
 	invitation, err := createOrganizationInvitation(ctx, r.client, email, &resp.Diagnostics)
 	if err != nil {
+		if listForbidden && !errors.Is(err, errInvitationSSORequired) {
+			resp.Diagnostics.AddWarning(
+				"Could Not Check for an Existing Organization Invitation",
+				pendingListForbiddenDetail(email, true),
+			)
+		}
 		summary, detail := invitationCreateDiagnostic(email, err)
 		resp.Diagnostics.AddError(summary, detail)
 		return
+	}
+
+	if listForbidden {
+		resp.Diagnostics.AddWarning(
+			"Could Not Check for an Existing Organization Invitation",
+			pendingListForbiddenDetail(email, false),
+		)
 	}
 
 	// Every Computed attribute must be resolved before Create returns - the plan
@@ -1141,24 +1212,108 @@ func getOrganizationInvitation(ctx context.Context, client *Client, invitationID
 // Matched case-insensitively client-side as well: the backend already compares
 // LOWER(email), but the server-side filter is treated as a narrowing hint
 // everywhere else in this provider and this keeps that consistent.
+//
+// Every row is validated before one is selected or "none" concluded: a blank
+// email or id, more than one match, or an already-accepted match is an error; a
+// complete row for a different address is skipped. A failed request's error
+// hides the response body, which can carry an invitation id.
 func findPendingOrganizationInvitation(ctx context.Context, client *Client, email string) (*OrganizationInvitationResult, error) {
 	invitations, err := PaginatedRequest(
 		ctx, client, "/api/v2/organization_invitations/",
 		url.Values{"count": []string{"50"}, "email": []string{email}},
-		parseListPage("error parsing response", func(resp OrganizationInvitationsListResponse) ([]OrganizationInvitationResult, *string) {
-			return resp.Results, resp.Metadata.NextPagingToken
-		}),
+		func(body []byte) ([]OrganizationInvitationResult, *string, error) {
+			var resp OrganizationInvitationsListResponse
+			if err := json.Unmarshal(body, &resp); err != nil {
+				return nil, nil, fmt.Errorf("error parsing response: %w", err)
+			}
+			// An explicit empty list [] is a valid "none", but a missing or
+			// null results field is a malformed response. Reading it as empty
+			// would let Create send a new invitation without knowing whether one
+			// was already pending.
+			if resp.Results == nil {
+				return nil, nil, fmt.Errorf("error parsing response: organization invitations response has no results")
+			}
+			return resp.Results, resp.Metadata.NextPagingToken, nil
+		},
 	)
 	if err != nil {
-		return nil, err
+		return nil, pendingInvitationListErrorFor(err)
 	}
 
+	// Validate every row before selecting one or concluding "none". A blank
+	// email or id makes a row unusable, even alongside a matching row; more than
+	// one match or an already-accepted match contradicts the filtered lookup's
+	// contract. A complete row for a different address is skipped: it cannot be
+	// the invitation asked about.
+	matchIndex := -1
 	for i := range invitations {
-		if strings.EqualFold(invitations[i].Email, email) {
-			return &invitations[i], nil
+		row := &invitations[i]
+		if strings.TrimSpace(row.Email) == "" {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned a row with no email", email)
 		}
+		if strings.TrimSpace(row.ID) == "" {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned a row with no id", email)
+		}
+		if !strings.EqualFold(row.Email, email) {
+			continue
+		}
+		if matchIndex != -1 {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned more than one matching invitation", email)
+		}
+		if row.AcceptedAt != nil && strings.TrimSpace(*row.AcceptedAt) != "" {
+			return nil, fmt.Errorf("error parsing response: organization invitation lookup for %s returned an invitation that has already been accepted", email)
+		}
+		matchIndex = i
 	}
-	return nil, nil
+	if matchIndex == -1 {
+		return nil, nil
+	}
+	return &invitations[matchIndex], nil
+}
+
+// pendingInvitationListError carries the status and retry hint of a failed
+// pending-invitation list request without its response body. A failed list body
+// can name or echo an invitation row, and an invitation id works as a secret.
+// Unwrap keeps errors.As(*UnexpectedStatusError) and errors.Is working.
+type pendingInvitationListError struct {
+	statusCode int
+	attempts   int
+	err        error
+}
+
+func (e *pendingInvitationListError) Error() string {
+	if e.attempts > 1 {
+		return fmt.Sprintf("pending invitation list request failed with HTTP status %d (after %d attempts; this is usually a transient Anyscale API problem, re-run the command)", e.statusCode, e.attempts)
+	}
+	return fmt.Sprintf("pending invitation list request failed with HTTP status %d", e.statusCode)
+}
+
+func (e *pendingInvitationListError) Unwrap() error { return e.err }
+
+// pendingInvitationListErrorFor keeps transport errors as they are and replaces
+// an HTTP status failure with the body-free status error.
+func pendingInvitationListErrorFor(err error) error {
+	var statusErr *UnexpectedStatusError
+	if !errors.As(err, &statusErr) {
+		return err
+	}
+	return &pendingInvitationListError{statusCode: statusErr.StatusCode, attempts: statusErr.Attempts, err: err}
+}
+
+// pendingListForbiddenDetail is the warning for a token that cannot list
+// pending invitations and therefore sent an invitation anyway. On a failed send
+// the outcome is unknown, so it must not claim an earlier link was replaced.
+func pendingListForbiddenDetail(email string, sendFailed bool) string {
+	if sendFailed {
+		return fmt.Sprintf("This token cannot list the organization's pending invitations (HTTP 403), so Terraform could "+
+			"not check whether %s already had an earlier invitation. Sending the invitation failed; if the request "+
+			"reached Anyscale, an earlier invitation's link may no longer work. A token that can manage the "+
+			"organization's access can list pending invitations.", email)
+	}
+	return fmt.Sprintf("This token cannot list the organization's pending invitations (HTTP 403), so Terraform could "+
+		"not check whether %s already had one before sending this invitation. If an invitation was already "+
+		"pending, its link no longer works. A token that can manage the organization's access can list "+
+		"pending invitations.", email)
 }
 
 // Private state: what this resource DID, which is the only thing that decides
@@ -1185,9 +1340,10 @@ const (
 	// them. Destroy leaves them alone.
 	membershipOriginAdopted = "adopted"
 	// membershipOriginImported - an invitation Terraform has no record of
-	// sending or importing, found by Read's by-email recovery (not by import,
-	// which records invited). Destroy leaves it standing: Terraform has no record
-	// of sending or importing it, so it does not get to revoke it. A replacement
+	// sending or importing, found by Read's by-email recovery or by Create
+	// adopting a pending invitation (not by import, which records invited).
+	// Destroy leaves it standing: Terraform has no record of sending or importing
+	// it, so it does not get to revoke it. A replacement
 	// invitation keeps this origin too, so it is also left standing.
 	membershipOriginImported = "imported"
 )
