@@ -1,4 +1,4 @@
 ```
 release-note:fixed
-resource/anyscale_cloud_access: Replacing a cloud's owner no longer leaves the cloud without one. New owners are now written before current owners are lowered, and if no owner the configuration declares holds the role, current owners keep theirs, are listed in `unmanaged_grants` with a warning, and are retried on the next apply.
+resource/anyscale_cloud_access: Replacing a cloud's owner no longer leaves the cloud without one. New owners are now written before current owners are lowered. If the configuration declares an owner but none of the owners it declares holds the role, members it declares with a lower role who are, or may be, owners keep their current role, are listed in `unmanaged_grants` with a warning, and are retried on the next apply.
 ```
