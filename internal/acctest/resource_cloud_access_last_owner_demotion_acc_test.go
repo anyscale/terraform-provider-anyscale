@@ -2,12 +2,14 @@ package acctest
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -199,7 +201,7 @@ func caLastOwnerAssertHeld(
 			n++
 			reason := fmt.Sprint(u["reason"])
 			w.want(u["project_id"] == nil, "a held role is recorded at cloud scope")
-			w.want(strings.Contains(reason, "no owner this configuration declares holds the role yet") &&
+			w.want(strings.Contains(reason, "no owner this configuration declares could be confirmed as holding the role") &&
 				strings.Contains(reason, fmt.Sprintf("their role was not changed to %q", members[email].BaseRole)),
 				"the held reason, got: "+reason)
 		}
@@ -219,8 +221,90 @@ func caLastOwnerAssertHeld(
 		got, _ := inState[email].(map[string]any)
 		w.want(got["base_role"] == decl.BaseRole, fmt.Sprintf("state shows %s as %s, got %v", email, decl.BaseRole, got["base_role"]))
 	}
-	next := w.do("next plan", "plan")
-	w.want(next.ok && next.has(next.actions, "anyscale_cloud_access.test:update"), "the next plan proposes the change again")
+	// The next plan retries each held change: it starts from the live role, not
+	// the declared one that state shows.
+	planned := caLastOwnerPlannedMembers(t, w)
+	live := w.m.liveRoles()
+	for email := range held {
+		before, declared := planned[email], members[email].BaseRole
+		w.want(before == live[email] && before != declared,
+			fmt.Sprintf("the next plan changes %s from the live role %q to %q, got before=%q", email, live[email], declared, before))
+	}
+}
+
+// caLastOwnerPlannedMembers plans again and returns each member's base_role
+// before the planned change.
+func caLastOwnerPlannedMembers(t *testing.T, w *caDepWorkspace) map[string]string {
+	t.Helper()
+	const file = "next.tfplan"
+	next := w.do("next plan", "plan", "-out="+file)
+	w.want(next.ok && next.has(next.actions, "anyscale_cloud_access.test:update"), "the next plan is an update")
+	_, raw, err := w.run("show", "-json", file)
+	if err != nil {
+		t.Fatalf("terraform show -json %s: %v\n%s", file, err, raw)
+	}
+	var plan struct {
+		ResourceChanges []struct {
+			Address string `json:"address"`
+			Change  struct {
+				Before struct {
+					Member map[string]struct {
+						BaseRole string `json:"base_role"`
+					} `json:"member"`
+				} `json:"before"`
+			} `json:"change"`
+		} `json:"resource_changes"`
+	}
+	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+		t.Fatalf("parsing the plan: %v\n%s", err, raw)
+	}
+	out := map[string]string{}
+	for _, rc := range plan.ResourceChanges {
+		if rc.Address != "anyscale_cloud_access.test" {
+			continue
+		}
+		for email, m := range rc.Change.Before.Member {
+			out[email] = m.BaseRole
+		}
+	}
+	return out
+}
+
+// caLastOwnerRenameMidApply changes a person's email between the reconcile's
+// member-list read and its organization lookup of the new address. Every later
+// read shows the new address, on the cloud and on its projects. The refresh
+// reads the member list once before the reconcile does, and planning looks
+// declared members up too, so the change waits for the second list read.
+func caLastOwnerRenameMidApply(m *cloudAccessConvertedMock, from, to string) caLastOwnerIntercept {
+	var mu sync.Mutex
+	listReads, renamed := 0, false
+	return func(_ http.ResponseWriter, r *http.Request, _ string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if isLegacyMemberRead(r) {
+			listReads++
+			return false
+		}
+		if renamed || listReads < 2 || r.URL.Path != "/api/v2/organization_collaborators/" || r.URL.Query().Get("email") != to {
+			return false
+		}
+		renamed = true
+		m.inner.mu.Lock()
+		defer m.inner.mu.Unlock()
+		m.inner.orgMembers[to] = m.inner.orgMembers[from]
+		delete(m.inner.orgMembers, from)
+		row := m.inner.members[from]
+		row["email"] = to
+		m.inner.members[to] = row
+		delete(m.inner.members, from)
+		for _, rows := range m.inner.projectCollaborators {
+			if c, ok := rows[from]; ok {
+				rows[to] = c
+				delete(rows, from)
+			}
+		}
+		return false
+	}
 }
 
 func caLastOwnerAssertNothingHeld(t *testing.T, w *caDepWorkspace, r caDepResult) {
@@ -512,11 +596,164 @@ func TestAccCloudAccessResource_LastOwnerEmailChangedStillHeld(t *testing.T) {
 	const renamed = "bob.new@example.com"
 	w := caLastOwnerWorkspace(t)
 	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{caDepBob: {BaseRole: "owner"}}))
-	caDepRemoveOrgMemberOnly(w.m, caDepBob)
-	caDepAddOrgMember(w.m, renamed, "ide_mock_usr_mock_bob", "usr_mock_bob")
+	rename, refuse := caLastOwnerRenameMidApply(w.m, caDepBob, renamed), caLastOwnerRefuseDave()
 	members := caLastOwnerPair(renamed, caDepDave)
-	r, _ := caLastOwnerApply(t, w, 1, members, caLastOwnerRefuseDave())
+	r, _ := caLastOwnerApply(t, w, 1, members, func(w http.ResponseWriter, r *http.Request, body string) bool {
+		return rename(w, r, body) || refuse(w, r, body)
+	})
 	caLastOwnerAssertHeld(t, w, r, members, map[string]string{renamed: "usr_mock_bob"})
+}
+
+// The replacement's email changes between the member-list read and the
+// organization lookup. They are written under the new address, so the entry the
+// earlier list holds under the old one must not be revoked: it is the same
+// person, now the only owner. Their project roles follow them: the one still
+// declared stays, and only the dropped one is removed.
+func TestAccCloudAccessResource_LastOwnerReplacementRenamedNotRevoked(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	const renamed, droppedProject = "dave.new@example.com", "prj_dropped_mock"
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepBob:  {BaseRole: "owner"},
+		caDepDave: {BaseRole: "writer", Projects: map[string]string{caLastOwnerProject: "readonly", droppedProject: "readonly"}},
+	}))
+	r, tr := caLastOwnerApply(t, w, 1, map[string]caDepMemberDecl{
+		caDepBob: {BaseRole: "writer"},
+		renamed:  {BaseRole: "owner", Projects: map[string]string{caLastOwnerProject: "readonly"}},
+	}, caLastOwnerRenameMidApply(w.m, caDepDave, renamed))
+
+	var deletes []string
+	for _, req := range r.writes {
+		if strings.HasPrefix(req, "DELETE ") {
+			deletes = append(deletes, req)
+		}
+	}
+	w.want(len(deletes) == 1 && strings.Contains(deletes[0], "/projects/"+droppedProject+"/"),
+		fmt.Sprintf("one DELETE, for the dropped project role only, got %v", deletes))
+	caLastOwnerAssertNothingHeld(t, w, r)
+	w.want(len(w.ungranted()) == 0, "no ungranted members")
+	w.want(tr.ownerless == 0, "no write begins while the cloud has no owner")
+	roles := w.m.liveRoles()
+	w.want(len(roles) == 2 && roles[renamed] == "owner" && roles[caDepBob] == "writer",
+		"the replacement is owner and bob is writer, got "+caLastOwnerFormat(roles))
+	w.m.inner.mu.Lock()
+	defer w.m.inner.mu.Unlock()
+	w.want(w.m.inner.projectCollaborators[caLastOwnerProject][renamed].permissionLevel == "readonly", "the declared project role is kept")
+}
+
+// Nothing is held, because no live owner is declared lower, but the only
+// declared owner cannot be resolved. Deleting that entry would let the next
+// apply revoke the undeclared live owner, so the warning says what to do first.
+func TestAccCloudAccessResource_LastOwnerUnresolvedOwnerDeleteAdvice(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	const advice = "Declare another owner before you delete an owner's entry."
+	apply := func(t *testing.T, members map[string]caDepMemberDecl) (*caDepWorkspace, caDepResult) {
+		w := caLastOwnerWorkspace(t)
+		w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{caDepAlice: {BaseRole: "writer"}}))
+		caLastOwnerSeed(w.m, caDepCarol, "usr_mock_carol")
+		r, _ := caLastOwnerApply(t, w, 1, members, nil)
+		w.want(r.ok && !r.has(r.warns, caLastOwnerHeldWarning), "nothing is held")
+		w.want(r.has(r.warns, "delete their entry in member so revokes can run"), "the delete advice is present")
+		w.want(!r.revoked() && w.m.liveRoles()[caDepCarol] == "owner", "the undeclared live owner is not revoked")
+		return w, r
+	}
+	t.Run("no_declared_owner_granted", func(t *testing.T) {
+		w, r := apply(t, map[string]caDepMemberDecl{caDepAlice: {BaseRole: "writer"}, caLastOwnerZoe: {BaseRole: "owner"}})
+		w.want(r.has(r.warns, advice), "advice to declare another owner first")
+	})
+	t.Run("another_declared_owner_granted", func(t *testing.T) {
+		w, r := apply(t, map[string]caDepMemberDecl{caDepAlice: {BaseRole: "owner"}, caLastOwnerZoe: {BaseRole: "owner"}})
+		w.want(!r.has(r.warns, advice), "no such advice once a declared owner was granted")
+	})
+}
+
+// The only declared owner left the organization, and the live owner is the
+// identity running Terraform. Nothing is held and no guard fires, but deleting
+// the departed entry would let an apply by someone else revoke that owner.
+func TestAccCloudAccessResource_LastOwnerDepartedCallerOwnsAdvice(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepAlice: {BaseRole: "owner"}, caDepBob: {BaseRole: "writer"}, caDepCarol: {BaseRole: "writer"},
+	}))
+	caLastOwnerSeed(w.m, caLastOwnerCaller, "usr_mock_caller")
+	caDepLeave(w.m, caDepAlice)
+	r, _ := caLastOwnerApply(t, w, 1, map[string]caDepMemberDecl{caDepAlice: {BaseRole: "owner"}, caDepBob: {BaseRole: "writer"}}, nil)
+	caLastOwnerAssertNothingHeld(t, w, r)
+	w.want(!w.m.hasMember(caDepCarol), "the undeclared writer is revoked")
+	w.want(r.has(r.warns, "This apply ran its revokes as configured. First declare another owner"), "advice to declare another owner first")
+	w.want(!r.has(r.warns, "so the next plan shows no changes"), "no advice to delete the departed entry for a clean plan")
+}
+
+// Only a declared owner's grant lifts the hold: an unrelated member granted
+// earlier in the same apply does not.
+func TestAccCloudAccessResource_LastOwnerUnrelatedGrantStillHeld(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{caDepBob: {BaseRole: "owner"}}))
+	members := map[string]caDepMemberDecl{caDepBob: {BaseRole: "writer"}, caDepCarol: {BaseRole: "writer"}, caDepDave: {BaseRole: "owner"}}
+	r, _ := caLastOwnerApply(t, w, 1, members, caLastOwnerRefuseDave())
+	caLastOwnerAssertHeld(t, w, r, members, map[string]string{caDepBob: "usr_mock_bob"})
+	w.want(w.m.liveRoles()[caDepCarol] == "writer", "the unrelated member was granted")
+}
+
+// A declared owner who is live counts even when looking them up fails, because
+// the member list still shows them holding the role.
+func TestAccCloudAccessResource_LastOwnerUnresolvedLiveOwnerCounts(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{caDepAlice: {BaseRole: "owner"}, caDepBob: {BaseRole: "owner"}}))
+	lookup := caDepInterceptEmailLookupFor("alice", http.StatusForbidden)
+	r, _ := caLastOwnerApply(t, w, 2, caLastOwnerPair(caDepBob, caDepAlice),
+		func(w http.ResponseWriter, r *http.Request, _ string) bool { return lookup(w, r) })
+	caLastOwnerAssertNothingHeld(t, w, r)
+	_, ungranted := w.ungrantedReason(caDepAlice)
+	w.want(ungranted, "the owner whose lookup failed is in ungranted_members")
+	roles := w.m.liveRoles()
+	w.want(roles[caDepAlice] == "owner" && roles[caDepBob] == "writer", "alice stays owner and bob is lowered, got "+caLastOwnerFormat(roles))
+}
+
+// An owner granted in this apply is enough on their own: a member list that
+// cannot be read afterwards does not hold the demotion.
+func TestAccCloudAccessResource_LastOwnerGrantedOwnerNeedsNoRead(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{caDepBob: {BaseRole: "owner"}}))
+	var granted atomic.Bool
+	r, _ := caLastOwnerApply(t, w, 1, caLastOwnerPair(caDepBob, caDepDave),
+		func(w http.ResponseWriter, r *http.Request, _ string) bool {
+			if caLastOwnerIsRoleWrite(r, "usr_mock_dave") {
+				granted.Store(true)
+				return false
+			}
+			if granted.Load() && isLegacyMemberRead(r) {
+				writeMockFail(w, http.StatusForbidden, "member read refused")
+				return true
+			}
+			return false
+		})
+	caLastOwnerAssertNothingHeld(t, w, r)
+	roles := w.m.liveRoles()
+	w.want(roles[caDepDave] == "owner" && roles[caDepBob] == "writer", "dave is owner and bob is lowered, got "+caLastOwnerFormat(roles))
+}
+
+// Held members have their own warning, so the one for skipped revokes counts
+// only the member whose revoke was skipped.
+func TestAccCloudAccessResource_LastOwnerHeldNotCountedAsRevoke(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{caDepBob: {BaseRole: "owner"}}))
+	caLastOwnerSeed(w.m, caDepCarol, "usr_mock_carol")
+	r, _ := caLastOwnerApply(t, w, 2, caLastOwnerPair(caDepBob, caDepDave), caLastOwnerRefuseDave())
+	w.want(r.has(r.warns, caLastOwnerHeldWarning), "bob's demotion is held")
+	w.want(r.has(r.warns, "1 member(s) of cloud "+cloudAccessConvertedCloud+" could not be removed"), "one skipped revoke, for carol")
 }
 
 // The sole owner is the calling identity: declaring it lower is refused.

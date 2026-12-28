@@ -809,14 +809,15 @@ so the revokes on that cloud stay skipped until you delete it; once the user ID 
 entry no longer skips the revokes and only leaves an update in each plan. The revokes are still skipped
 when no declared owner could be granted because each one left the organization and a pending revoke
 targets an owner or a member whose role could not be read. Separately, if you declare an owner but none
-of the owners you declare holds the role, members you declare with a lower role keep the role they have
-if they are an owner or their role could not be read. In both cases, first declare another owner who is
-a member of the organization, then delete the departed entries.
+of the owners you declare could be confirmed as holding the role, members you declare with a lower role
+keep the role they have if they are an owner or their role could not be read. In both cases, first
+declare another owner who is a member of the organization, then delete the departed entries.
 
 A pending invitation blocks revokes only for someone Terraform holds no recorded user ID for;
 someone Terraform holds a recorded user ID for, removed and invited again, counts as departed until
-they accept, so the revokes run. Expect revokes when you delete the entry, because plan output does
-not list members you did not declare. For email lookups while someone may have left, use the plural
+they accept, so the revokes run unless no owner you declare could be granted and the owner rule
+above skips them. Expect revokes when you delete the entry, because plan output does not list
+members you did not declare. For email lookups while someone may have left, use the plural
 `anyscale_iam_organization_users` data source: it returns an empty list instead of failing the plan.
 If they rejoin they get a new `user_id`; a literal old ID never works again, but an email in
 `members` or a grant fed by an email lookup gives the access back on the next apply.

@@ -1219,8 +1219,8 @@ Three constraints on the fix:
 
   One write in the grant loop is the exception, because it removes access: lowering a member who is, or may
   be, a cloud owner belongs to the destructive half. Those writes go last, and they are held and recorded in
-  `unmanaged_grants` while the configuration declares an owner and none of the owners it declares holds the
-  role.
+  `unmanaged_grants` while the configuration declares an owner and none of the owners it declares can be
+  confirmed as holding the role.
 
   The original comment's reasoning survives under this narrower reading and is worth carrying into the
   replacement. Configuration declares A, B and C; B's grant fails; revoking everyone outside that set

@@ -39,8 +39,9 @@ import (
 //     has no owner, and an apply that dies partway through should leave too
 //     much access rather than too little - too much is visible in the next
 //     plan, while too little is an outage for a real person. When the
-//     configuration declares an owner but none of the owners it declares holds
-//     the role, the lowering write is held: not sent, and recorded.
+//     configuration declares an owner but none of the owners it declares can be
+//     confirmed as holding the role, the lowering write is held: not sent, and
+//     recorded.
 //  2. A failed revoke does not fail the apply. It is recorded in
 //     unmanaged_grants and the reconcile continues, because one unrevokable
 //     member would otherwise block the entire set forever. A held demotion is
@@ -75,8 +76,8 @@ const (
 		"(each one left the organization) and a pending revoke could leave the cloud without an owner"
 	// cloudAccessHeldDemotionReason takes the declared role that was not written.
 	cloudAccessHeldDemotionReason = "skipped: this member is, or may be, an owner of the cloud, and no owner this " +
-		"configuration declares holds the role yet, so their role was not changed to %q - see ungranted_members for the " +
-		"owner that could not be granted"
+		"configuration declares could be confirmed as holding the role, so their role was not changed to %q - see " +
+		"ungranted_members for the owner that could not be granted"
 )
 
 // cloudAccessRetryableError reports whether err is a genuinely transient
@@ -599,6 +600,17 @@ func reconcileCloudAccess(
 		ownerGranted = ownerGranted || m.BaseRole == cloudAccessCloudOwnerRole
 	}
 
+	// The revoke set was built by email before anyone was resolved. Someone whose
+	// email changed in between was just written under their declared address and
+	// still appears here under the old one; revoking that entry would remove the
+	// same person, possibly the cloud's new owner. The user ID settles it: someone
+	// declared is never undeclared.
+	toRevoke, priorProjects := cloudAccessSettleRenamed(toRevoke, result.Resolved, opts.PriorProjects)
+	// Until a declared owner is granted, deleting a failed or departed owner's
+	// entry can lift every owner guard on the next apply, whether or not one
+	// acted in this one.
+	noOwnerGranted := cloudAccessDeclaresOwner(desired) && !ownerGranted
+
 	// A grant failure anywhere in this apply (cloud-scope above, or
 	// project-scope below) suppresses every destructive action for the rest of
 	// this reconcile: a revoke outside an apply that never reached its
@@ -647,7 +659,7 @@ func reconcileCloudAccess(
 	}
 
 	projectUnmanaged, projectUngranted, projectDiags := reconcileProjectRoles(
-		ctx, client, cloudID, present, opts.PriorProjects, cascaded, suppressRevokes, priorSkipReason,
+		ctx, client, cloudID, present, priorProjects, cascaded, suppressRevokes, priorSkipReason,
 	)
 	result.Unmanaged = append(result.Unmanaged, projectUnmanaged...)
 	result.Ungranted = append(result.Ungranted, projectUngranted...)
@@ -720,7 +732,7 @@ func reconcileCloudAccess(
 				"true state, and the next plan will retry what is still missing.", len(result.Ungranted), cloudID)
 			if len(noRecord) > 0 {
 				beforeDeleting := ""
-				if len(heldEmails) > 0 {
+				if noOwnerGranted {
 					beforeDeleting = " Declare another owner before you delete an owner's entry."
 				}
 				detail += fmt.Sprintf("\n\nTerraform recorded no user ID for these members, so it cannot tell whether they "+
@@ -750,7 +762,7 @@ func reconcileCloudAccess(
 		} else {
 			ran := "This apply ran its revokes as configured."
 			advice := "Delete their entries from member so the next plan shows no changes."
-			if len(heldEmails) > 0 || ownerGuardSkipped {
+			if noOwnerGranted {
 				advice = "First declare another owner who is a member of the organization, then delete the departed entries from member."
 			}
 			switch {
@@ -860,6 +872,42 @@ func cloudAccessFindMember(members []cloudAccessRemoteMember, userID, folded str
 		}
 	}
 	return cloudAccessRemoteMember{}, false
+}
+
+// cloudAccessSettleRenamed drops from toRevoke everyone whose user ID was
+// resolved for a declared member: their email changed after the member list was
+// read. The project roles state declared under the old address move to the
+// declared one, so that a role still declared is kept and a dropped one is
+// revoked, instead of both being reported for an address nobody has. Where both
+// addresses declare a project, the declared address wins. priorProjects itself
+// is not modified.
+func cloudAccessSettleRenamed(
+	toRevoke []cloudAccessRemoteMember, resolved map[string]string, priorProjects map[string]map[string]string,
+) ([]cloudAccessRemoteMember, map[string]map[string]string) {
+	declaredByID := make(map[string]string, len(resolved))
+	for folded, userID := range resolved {
+		if userID != "" {
+			declaredByID[userID] = folded
+		}
+	}
+
+	kept := make([]cloudAccessRemoteMember, 0, len(toRevoke))
+	moved := maps.Clone(priorProjects)
+	for _, m := range toRevoke {
+		declared, renamed := declaredByID[m.UserID]
+		if !renamed {
+			kept = append(kept, m)
+			continue
+		}
+		old := cloudAccessFoldEmail(m.Email)
+		if projects, ok := moved[old]; ok {
+			merged := maps.Clone(projects)
+			maps.Copy(merged, moved[declared])
+			moved[declared] = merged
+			delete(moved, old)
+		}
+	}
+	return kept, moved
 }
 
 // cloudAccessDeclaresOwner reports whether the configuration declares an owner.

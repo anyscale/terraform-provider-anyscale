@@ -879,6 +879,41 @@ func TestCloudAccessGrantOrder(t *testing.T) {
 	}
 }
 
+// Someone declared under a new address is dropped from the revokes, and the
+// project roles recorded under the old one follow them.
+func TestCloudAccessSettleRenamed(t *testing.T) {
+	toRevoke := []cloudAccessRemoteMember{
+		{Email: "Dave@example.com", UserID: "usr_d"},
+		{Email: "carol@example.com", UserID: "usr_c"},
+		{Email: "noid@example.com"},
+	}
+	resolved := map[string]string{"dave.new@example.com": "usr_d", "bob@example.com": "usr_b", "empty@example.com": ""}
+	prior := map[string]map[string]string{
+		"dave@example.com":     {"prj_1": "readonly", "prj_2": "write"},
+		"dave.new@example.com": {"prj_2": "owner"},
+		"carol@example.com":    {"prj_1": "write"},
+	}
+
+	kept, moved := cloudAccessSettleRenamed(toRevoke, resolved, prior)
+
+	if len(kept) != 2 || kept[0].Email != "carol@example.com" || kept[1].Email != "noid@example.com" {
+		t.Errorf("kept = %+v, want carol and the member with no user ID", kept)
+	}
+	want := map[string]map[string]string{
+		"dave.new@example.com": {"prj_1": "readonly", "prj_2": "owner"},
+		"carol@example.com":    {"prj_1": "write"},
+	}
+	if !maps.EqualFunc(moved, want, maps.Equal[map[string]string, map[string]string]) {
+		t.Errorf("moved = %v, want %v", moved, want)
+	}
+	if len(prior) != 3 || len(prior["dave.new@example.com"]) != 1 || len(prior["dave@example.com"]) != 2 {
+		t.Errorf("the caller's map was modified: %v", prior)
+	}
+	if kept, moved := cloudAccessSettleRenamed(toRevoke, resolved, nil); len(kept) != 2 || len(moved) != 0 {
+		t.Errorf("with no prior projects: kept %v, moved %v", kept, moved)
+	}
+}
+
 // A declared service account that already holds its role is resolved like any other member:
 // nothing is recorded as ungranted, so removals of undeclared members still run. Before the
 // fix, the organization lookup hid service accounts, the account landed in ungranted_members on
