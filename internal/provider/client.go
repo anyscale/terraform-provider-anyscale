@@ -520,9 +520,10 @@ func sanitizeErrorURL(raw string) string {
 	if rawPath == "" {
 		rawPath = u.EscapedPath()
 	}
-	u.RawPath = ""
-	u.Path = redactInvitationPath(u.Path)
-	if redactedRaw := redactInvitationPath(rawPath); redactedRaw != rawPath {
+	redactedPath := redactInvitationPath(u.Path)
+	redactedRaw := redactInvitationPath(rawPath)
+	if redactedPath != u.Path || redactedRaw != rawPath {
+		u.Path = redactedPath
 		u.RawPath = redactedRaw
 	}
 	return u.String()

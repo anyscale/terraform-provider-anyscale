@@ -166,6 +166,8 @@ func TestInvitationPathsAreRedacted(t *testing.T) {
 			{"https://api.example.com/api/v2/organization_invitations/" + invitationID, "https://api.example.com/api/v2/organization_invitations/[REDACTED]"},
 			{"https://api.example.com/api/v2/organization_invitations/" + invitationID + "/invalidate?token=secret", "https://api.example.com/api/v2/organization_invitations/[REDACTED]/invalidate"},
 			{"https://api.example.com/api/v2/organization_invitations/opaque_id", "https://api.example.com/api/v2/organization_invitations/[REDACTED]"},
+			{"https://api.example.com/api/v2/x/a%2Fb/c", "https://api.example.com/api/v2/x/a%2Fb/c"},
+			{"https://api.example.com/api/v2/x/a%2Fb/organization_invitations/" + invitationID + "/invalidate", "https://api.example.com/api/v2/x/a%2Fb/organization_invitations/[REDACTED]/invalidate"},
 		} {
 			if got := sanitizeErrorURL(tc.in); got != tc.want {
 				t.Errorf("sanitizeErrorURL(%q) = %q, want %q", tc.in, got, tc.want)
