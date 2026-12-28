@@ -10,5 +10,5 @@ resource/anyscale_cloud_resource: When `aws_config.external_id` is unset, the pr
 
 ```
 release-note:fixed
-resource/anyscale_cloud: Importing with `cloud_id:empty` now records `is_empty_cloud = true`, so the plan after import stays empty for a split-pattern cloud whose resource is already attached.
+resource/anyscale_cloud: Importing with `cloud_id:empty` now records `is_empty_cloud = true`. Before, it was recorded as false, so an output that uses it changed after import.
 ```
