@@ -48,7 +48,7 @@ func TestAppliedSettingWarningConvertingRefusalOmitsAPIText(t *testing.T) {
 		"applying auto_add_user failed: " + convertingSettingRefusalReason,
 		"the cloud was left untouched, since this provider did not create it",
 		"Terraform has recorded the configured value in state, so until the next refresh the state may misreport auto_add_user.",
-		"Wait for the conversion to finish, then plan again",
+		"Wait for the conversion to finish; " + orgConvertingStoppedAdvice + ". When it finishes, plan again.",
 		"If the plan still shows auto_add_user, use the converted-organization fix. " + convertedAutoAddUserAdvice,
 	} {
 		if !strings.Contains(detail, want) {
@@ -77,7 +77,7 @@ func TestAppliedSettingWarningConvertingRefusalOtherSettingDoesNotNameAutoAddUse
 	for _, want := range []string{
 		"applying lineage_tracking_enabled failed: " + convertingSettingRefusalReason,
 		"Terraform has recorded the configured value in state, so until the next refresh the state may misreport lineage_tracking_enabled.",
-		"Wait for the conversion to finish, then plan again.",
+		"Wait for the conversion to finish; " + orgConvertingStoppedAdvice + ". When it finishes, plan again.",
 	} {
 		if !strings.Contains(detail, want) {
 			t.Errorf("warning detail %q does not contain %q", detail, want)
@@ -109,7 +109,7 @@ func TestAppliedSettingWarningOtherErrorsKeepAPIText(t *testing.T) {
 				t.Errorf("%s: warning detail %q does not keep the shared ending %q", name, detail, want)
 			}
 		}
-		for _, banned := range []string{convertingSettingRefusalReason, "Wait for the conversion to finish", convertedAutoAddUserAdvice} {
+		for _, banned := range []string{convertingSettingRefusalReason, "Wait for the conversion to finish", orgConvertingStoppedAdvice, convertedAutoAddUserAdvice} {
 			if strings.Contains(detail, banned) {
 				t.Errorf("%s: warning detail %q must not contain %q for another error", name, detail, banned)
 			}

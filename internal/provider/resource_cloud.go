@@ -1176,16 +1176,18 @@ const convertingSettingRefusalReason = "Anyscale refuses the write while the org
 // the next plan is an update that fails with the same error; while the
 // conversion runs that is not what happens: once it finishes, the setting can
 // read as already matching the configuration, or the write is refused as a
-// converted organization. Of the setting routes this warning covers, only
+// converted organization. A conversion that stopped refuses until it is
+// retried in the migration wizard, so every setting says so before the
+// plan-again advice. Of the setting routes this warning covers, only
 // auto_add_user has the converting refusal, so only that setting names the
 // converted-organization fix.
 func convertingSettingRefusalEnding(setting string) string {
 	ending := "Terraform has recorded the configured value in state, so until the next refresh the state may misreport " +
-		setting + ". Wait for the conversion to finish, then plan again"
+		setting + ". Wait for the conversion to finish; " + orgConvertingStoppedAdvice + ". When it finishes, plan again."
 	if setting != "auto_add_user" {
-		return ending + "."
+		return ending
 	}
-	return ending + ". If the plan still shows auto_add_user, use the converted-organization fix. " + convertedAutoAddUserAdvice
+	return ending + " If the plan still shows auto_add_user, use the converted-organization fix. " + convertedAutoAddUserAdvice
 }
 
 // addAppliedSettingWarning is the exit-(b) diagnostic shared by every path

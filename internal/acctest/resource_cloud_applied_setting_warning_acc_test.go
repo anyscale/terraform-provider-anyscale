@@ -40,7 +40,8 @@ var (
 	// The shared ending promises a refused update; the converting refusal gets
 	// its own ending and must not carry it.
 	warnSharedUpdateEnding = regexp.MustCompile(`the\s+next\s+plan\s+is\s+an\s+update\s+of\s+it`)
-	warnConvertingEnding   = regexp.MustCompile(`Wait\s+for\s+the\s+conversion\s+to\s+finish,\s+then\s+plan\s+again`)
+	warnConvertingStopped  = regexp.MustCompile(`if\s+it\s+stopped,\s+retry\s+the\s+conversion\s+in\s+the\s+migration\s+wizard`)
+	warnConvertingEnding   = regexp.MustCompile(`Wait\s+for\s+the\s+conversion\s+to\s+finish;\s+if\s+it\s+stopped,\s+retry\s+the\s+conversion\s+in\s+the\s+migration\s+wizard\.\s+When\s+it\s+finishes,\s+plan\s+again\.`)
 	warnConvertedFix       = regexp.MustCompile(`If\s+the\s+plan\s+still\s+shows\s+auto_add_user,\s+use\s+the\s+converted-organization\s+fix\.\s+Set\s+auto_add_user\s+=\s+false\s+or\s+remove\s+it\s+from\s+the\s+configuration,\s+then\s+apply\s+again\.`)
 )
 
@@ -71,6 +72,7 @@ func TestAccCloudResource_AdoptedSettingConvertingRefusalWarningOmitsAPIText(t *
 		warnConvertingReason,
 		regexp.MustCompile(`the\s+cloud\s+was\s+left\s+untouched,\s+since\s+this\s+provider\s+did\s+not\s+create\s+it`),
 		regexp.MustCompile(`Terraform\s+has\s+recorded\s+the\s+configured\s+value\s+in\s+state,\s+so\s+until\s+the\s+next\s+refresh\s+the\s+state\s+may\s+misreport\s+auto_add_user\.`),
+		warnConvertingStopped,
 		warnConvertingEnding,
 		warnConvertedFix,
 	} {
@@ -113,6 +115,7 @@ func TestAccCloudResource_CreateRollbackFailedConvertingRefusalWarningOmitsAPITe
 		warnConvertingReason,
 		regexp.MustCompile(`rolling\s+the\s+create\s+back\s+by\s+deleting\s+the\s+cloud\s+also\s+failed`),
 		regexp.MustCompile(`Terraform\s+has\s+recorded\s+the\s+configured\s+value\s+in\s+state,\s+so\s+until\s+the\s+next\s+refresh\s+the\s+state\s+may\s+misreport\s+auto_add_user\.`),
+		warnConvertingStopped,
 		warnConvertingEnding,
 		warnConvertedFix,
 	} {
@@ -153,7 +156,7 @@ func TestAccCloudResource_NonConvertingSettingRefusalWarningKeepsAPIText(t *test
 			t.Errorf("warning detail %q is missing %s", detail, want)
 		}
 	}
-	for _, banned := range []*regexp.Regexp{warnConvertingReason, warnConvertingEnding, warnConvertedFix} {
+	for _, banned := range []*regexp.Regexp{warnConvertingReason, warnConvertingStopped, warnConvertingEnding, warnConvertedFix} {
 		if banned.MatchString(detail) {
 			t.Errorf("warning detail %q must not carry the converting wording matching %s", detail, banned)
 		}
