@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/hashicorp/terraform-plugin-log/tfsdklog"
 )
@@ -141,6 +142,41 @@ func TestDoRequestRawRedactsInvitationIDInErrorBody(t *testing.T) {
 			}
 			if !strings.Contains(text, unrelatedText) {
 				t.Errorf("error lost the readable detail %q: %s", unrelatedText, text)
+			}
+		})
+	}
+}
+
+func TestBackendErrorDetailRedactsEscapedInvitationID(t *testing.T) {
+	const (
+		escapedID = `orginv\u005fAbCdEf0123456789abcdefghij`
+		decodedID = "orginv_AbCdEf0123456789abcdefghij"
+	)
+	cases := []struct{ name, body string }{
+		{"detail", `{"error":{"detail":"No invitation found with id ` + escapedID + `"}}`},
+		{"message", `{"error":{"detail":[],"message":"Failed for ` + escapedID + `"}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := &UnexpectedStatusError{StatusCode: http.StatusNotFound, Body: tc.body}
+
+			detail := extractAPIErrorDetail(err)
+			if strings.Contains(detail, decodedID) {
+				t.Errorf("extractAPIErrorDetail still contains the invitation id: %s", detail)
+			}
+			if !strings.Contains(detail, redactedInvitationValue) {
+				t.Errorf("extractAPIErrorDetail does not show %q: %s", redactedInvitationValue, detail)
+			}
+
+			var diags diag.Diagnostics
+			AddAPIError(&diags, "read the invitation", err)
+			if len(diags) != 1 {
+				t.Fatalf("AddAPIError produced %d diagnostics, want 1", len(diags))
+			}
+			if got := diags[0].Detail(); strings.Contains(got, decodedID) {
+				t.Errorf("AddAPIError detail still contains the invitation id: %s", got)
+			} else if !strings.Contains(got, redactedInvitationValue) {
+				t.Errorf("AddAPIError detail does not show %q: %s", redactedInvitationValue, got)
 			}
 		})
 	}

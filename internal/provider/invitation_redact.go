@@ -73,6 +73,12 @@ func RedactInvitationIDs(text string) string {
 	return invitationIDPattern.ReplaceAllString(text, redactedInvitationValue)
 }
 
+// RedactInvitationPath replaces an invitation id segment in a request path
+// with [REDACTED].
+func RedactInvitationPath(path string) string {
+	return redactInvitationPath(path)
+}
+
 // maskInvitationLogs masks invitation ids in the logs a resource operation
 // writes: the invitation_id and previous_invitation_id fields by key, and the
 // orginv_ pattern in any message or field value.

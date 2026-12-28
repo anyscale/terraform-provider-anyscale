@@ -49,10 +49,11 @@ func TestAccIAMOrganizationInvitationResource_RealAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ANYSCALE_TEST_USER_EMAIL: %s", err)
 	}
-	t.Logf("inviting %s", email)
 	invitee := sweepRedactEmail(email)
+	t.Logf("inviting %s", invitee)
 
 	var invitationID string
+	createdAttrs := make(map[string]string)
 	// Backstop if the run dies before destroy: revoke the invitation if it is
 	// still pending. Idempotent; 404 is fine.
 	t.Cleanup(func() {
@@ -98,7 +99,20 @@ resource "anyscale_iam_organization_invitation" "test" {
 					resource.TestCheckNoResourceAttr(addr, "accepted_at"),
 					resource.TestCheckResourceAttrSet(addr, "organization_id"),
 					resource.TestCheckResourceAttrSet(addr, "expires_at"),
-					CaptureResourceAttr(addr, "id", &invitationID),
+					func(s *terraform.State) error {
+						rs, ok := s.RootModule().Resources[addr]
+						if !ok {
+							return fmt.Errorf("%s not found in state after create", addr)
+						}
+						invitationID = rs.Primary.Attributes["id"]
+						if invitationID == "" {
+							return fmt.Errorf("created invitation has an empty id")
+						}
+						for _, attr := range []string{"email", "status", "organization_id", "created_at", "expires_at"} {
+							createdAttrs[attr] = rs.Primary.Attributes[attr]
+						}
+						return nil
+					},
 					func(*terraform.State) error { return checkInvitationPending(invitationID, email) },
 				),
 			},
@@ -111,13 +125,39 @@ resource "anyscale_iam_organization_invitation" "test" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					// State keeps the original casing and the same invitation.
 					resource.TestCheckResourceAttr(addr, "email", email),
-					VerifyResourceAttrUnchanged(addr, "id", &invitationID),
+					func(s *terraform.State) error {
+						rs, ok := s.RootModule().Resources[addr]
+						if !ok {
+							return fmt.Errorf("%s not found in state after the case-only email change", addr)
+						}
+						if got := rs.Primary.Attributes["id"]; got != invitationID {
+							return fmt.Errorf("%s id changed after the case-only email change (expected update-in-place, not replacement)", addr)
+						}
+						return nil
+					},
 				),
 			},
 			{
-				ResourceName:      addr,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName: addr,
+				ImportState:  true,
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("import produced %d states, want 1", len(states))
+					}
+					attrs := states[0].Attributes
+					if attrs["id"] != invitationID {
+						return fmt.Errorf("imported invitation id differs from the created invitation")
+					}
+					for _, attr := range []string{"email", "status", "organization_id", "created_at", "expires_at"} {
+						if attrs[attr] != createdAttrs[attr] {
+							return fmt.Errorf("imported %s differs from the created invitation", attr)
+						}
+					}
+					if v, ok := attrs["accepted_at"]; ok && v != "" {
+						return fmt.Errorf("imported invitation has accepted_at set before acceptance")
+					}
+					return nil
+				},
 			},
 		},
 	})
