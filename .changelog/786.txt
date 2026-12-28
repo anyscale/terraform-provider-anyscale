@@ -1,0 +1,9 @@
+```
+release-note:security
+resource/anyscale_iam_organization_invitation: Invitation IDs are treated as secrets and no longer appear in provider logs or error messages from `anyscale_iam_organization_invitation`. Logs captured with earlier versions can contain them, so remove them before sharing.
+```
+
+```
+release-note:security
+resource/anyscale_iam_organization_user: Invitation IDs are treated as secrets and no longer appear in provider logs or error messages from `anyscale_iam_organization_user`. Logs captured with earlier versions can contain them, so remove them before sharing.
+```
