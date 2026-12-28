@@ -184,6 +184,11 @@ func addOrgConvertedReadKept(diags *diag.Diagnostics, member types.Map, err erro
 // refused while a conversion to role bindings is running.
 const orgConvertingSummary = "Organization Is Converting to Role Bindings"
 
+// orgConvertingStoppedAdvice is what to do when the conversion refusing the
+// write has stopped rather than still running: waiting never clears it, so it
+// is retried in the migration wizard.
+const orgConvertingStoppedAdvice = "if it stopped, retry the conversion in the migration wizard"
+
 // orgConvertingDetail explains a legacy write refused while the conversion is
 // running: access is not migrated to role bindings yet, and retrying the same
 // plan while the conversion runs is refused again. When the conversion
@@ -196,8 +201,8 @@ const orgConvertingSummary = "Organization Is Converting to Role Bindings"
 func orgConvertingDetail(_ error) string {
 	return "A conversion of this organization to role bindings is running, so Anyscale refuses writes through the " +
 		"deprecated access resources until it finishes. Do not retry this plan before the conversion finishes. When " +
-		"the conversion finishes, plan again and retire the deprecated access it uses; if it stopped, retry the " +
-		"conversion in the migration wizard. Until then, do not change the access this configuration declares - " +
+		"the conversion finishes, plan again and retire the deprecated access it uses; " + orgConvertingStoppedAdvice +
+		". Until then, do not change the access this configuration declares - " +
 		"nothing needs migrating by hand. " + orgAccessModeGuide
 }
 

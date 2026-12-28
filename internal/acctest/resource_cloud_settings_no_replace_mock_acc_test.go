@@ -37,6 +37,10 @@ type cloudSettingsGateServer struct {
 	autoStatus    int
 	logsStatus    int
 
+	// autoDetail, when set, is the API detail for a scripted auto_add_user
+	// refusal; unset falls back to lineageDetailOf(autoStatus).
+	autoDetail string
+
 	// logsFailFrom fails the aggregated-logs PUT from the Nth call on
 	// (1-based, 0 = never), for the readback-re-attempt tests.
 	logsCalls    int
@@ -80,8 +84,12 @@ func newCloudSettingsGateServer(t *testing.T) (*httptest.Server, *cloudSettingsG
 			s.base.setLineageTracking(r.URL.Query().Get("lineage_tracking_enabled") == "true")
 		case r.Method == http.MethodPut && r.URL.Path == "/api/v2/clouds/"+s.cloudID+"/auto_add_user":
 			if s.autoStatus != 0 {
+				detail := s.autoDetail
+				if detail == "" {
+					detail = lineageDetailOf(s.autoStatus)
+				}
 				w.WriteHeader(s.autoStatus)
-				_, _ = fmt.Fprintf(w, `{"error":{"detail":%q}}`, lineageDetailOf(s.autoStatus))
+				_, _ = fmt.Fprintf(w, `{"error":{"detail":%q}}`, detail)
 				s.mu.Unlock()
 				return
 			}
@@ -408,6 +416,12 @@ func (s *cloudSettingsGateServer) setLineageStatus(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lineageStatus = status
+}
+
+func (s *cloudSettingsGateServer) setAutoStatus(status int, detail string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.autoStatus, s.autoDetail = status, detail
 }
 
 func (s *cloudSettingsGateServer) setDeleteStatus(status int) {
