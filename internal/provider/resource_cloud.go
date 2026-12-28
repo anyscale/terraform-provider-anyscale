@@ -1831,6 +1831,9 @@ func (r *CloudResource) ImportState(ctx context.Context, req resource.ImportStat
 	if emptyPattern {
 		// The configuration's resources are separate anyscale_cloud_resource resources, which own
 		// the config blocks; recovering them here would plan their removal from this cloud.
+		// An empty parent stays is_empty_cloud = true after a resource is attached, so record
+		// that here: Read keeps a known value, and a fresh :empty import starts with none.
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("is_empty_cloud"), true)...)
 		return
 	}
 

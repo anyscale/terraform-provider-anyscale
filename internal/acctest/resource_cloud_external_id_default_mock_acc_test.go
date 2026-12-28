@@ -313,7 +313,9 @@ func (m *awsExternalIDMock) handleUpdate(w http.ResponseWriter, r *http.Request)
 	stored["is_default"] = true
 	m.fillDerivedMemoryDB(stored)
 	m.stored = stored
-	_, _ = fmt.Fprint(w, `{"result": {}}`)
+	// The live PUT /resources answers a null body.
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprint(w, `null`)
 }
 
 func (m *awsExternalIDMock) addBodiesSnapshot() []map[string]any {

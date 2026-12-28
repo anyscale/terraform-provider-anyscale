@@ -12,7 +12,11 @@
 # Asserts:
 #   - a clean import of 3 instances passes, with a plan of
 #     "3 to import, 0 to add, 0 to change, 0 to destroy";
-#   - an import ID that differs from the expected one fails the judge.
+#   - an import ID that differs from the expected one fails the judge;
+#   - a plan that changes anything fails the judge;
+#   - the judge accepts a recorded-credentials update on an imported
+#     anyscale_cloud, refuses variations of it, and never prints the
+#     configured credential value.
 #
 # Requires Terraform >= 1.15 and jq. Nothing is downloaded: the configuration
 # uses only the built-in terraform provider.
@@ -112,6 +116,7 @@ run_case() {
   local name=$1 imports=$2 expected=$3 dir="$WORK/$1" rc=0
   mkdir -p "$dir"
   cp "$WORK/example/main.tf" "$dir/main.tf"
+  printf '%s\n' "${EXTRA_CONFIG:-}" >>"$dir/main.tf"
   cp "$WORK/example/fixture.tfstate" "$dir/fixture.tfstate"
   (
     cd "$dir"
@@ -160,6 +165,91 @@ if [ "$rc" -ne 0 ] && grep -q 'did not import terraform_data.mount_target\[2\] w
   ok=1
 fi
 check "a wrong import ID fails the judge" "$ok"
+
+rc=0
+out=$(EXTRA_CONFIG='resource "terraform_data" "extra" {}' run_case extra-change "$expected" "$expected") || rc=$?
+ok=0
+if [ "$rc" -ne 0 ] && grep -q 'plan is not empty after import' <<<"$out"; then
+  ok=1
+fi
+check "a plan that changes anything fails the judge" "$ok"
+
+# Fixture JSON for judge_import_plan_json: an imported anyscale_cloud whose
+# only change is recording configured credentials.
+credential_value='SUPER-SECRET-CREDENTIAL-VALUE-123'
+base_plan=$(jq -n --arg cred "$credential_value" '{
+  complete: true,
+  resource_changes: [{
+    address: "anyscale_cloud.test",
+    type: "anyscale_cloud",
+    change: {
+      actions: ["update"],
+      importing: { id: "cld_x:empty" },
+      before: { id: "cld_x", credentials: null, name: "c" },
+      after: { id: "cld_x", credentials: $cred, name: "c" },
+      after_unknown: { credentials: false, name: false }
+    }
+  }],
+  output_changes: {}
+}')
+
+# judge_fixture <name> <plan-json> runs only the extracted judge on that JSON.
+judge_fixture() {
+  local name=$1 json=$2 dir="$WORK/judge-$1" rc=0
+  mkdir -p "$dir"
+  (
+    # shellcheck disable=SC2329 # invoked by the extracted helpers
+    fail() { printf '\nFAIL %s\n' "$*" >&2; exit 1; }
+    # shellcheck source=/dev/null
+    source "$WORK/helpers.sh"
+    judge_import_plan_json "$name" "$json" ""
+  ) >"$dir/output.log" 2>&1 || rc=$?
+  cat "$dir/output.log"
+  return "$rc"
+}
+
+rc=0
+out=$(judge_fixture good "$base_plan") || rc=$?
+ok=0
+if [ "$rc" -eq 0 ] && grep -q 'accepted: anyscale_cloud.test records credentials (documented)' <<<"$out" &&
+  ! grep -qF "$credential_value" <<<"$out"; then
+  ok=1
+fi
+check "recorded credentials on an imported anyscale_cloud pass the judge" "$ok"
+
+# check_judge_refusal <name> <description> <plan-json>
+check_judge_refusal() {
+  local name=$1 desc=$2 json=$3 rc=0 out ok=0
+  out=$(judge_fixture "$name" "$json") || rc=$?
+  if [ "$rc" -ne 0 ] && grep -q 'plan is not empty after import' <<<"$out" &&
+    ! grep -qF "$credential_value" <<<"$out"; then
+    ok=1
+  fi
+  check "$desc" "$ok"
+}
+
+check_judge_refusal before-set "credentials already set and different are refused" \
+  "$(jq '.resource_changes[0].change.before.credentials = "old-secret"' <<<"$base_plan")"
+check_judge_refusal second-attr "a second changed attribute is refused" \
+  "$(jq '.resource_changes[0].change.after.name = "other"' <<<"$base_plan")"
+check_judge_refusal something-unknown "any unknown value is refused" \
+  "$(jq '.resource_changes[0].change.after_unknown.name = true' <<<"$base_plan")"
+check_judge_refusal credentials-unknown "unknown credentials are refused" \
+  "$(jq '.resource_changes[0].change.after.credentials = null | .resource_changes[0].change.after_unknown.credentials = true' <<<"$base_plan")"
+check_judge_refusal credentials-empty "empty credentials are refused" \
+  "$(jq '.resource_changes[0].change.after.credentials = ""' <<<"$base_plan")"
+check_judge_refusal credentials-nonstring "non-string credentials are refused" \
+  "$(jq '.resource_changes[0].change.after.credentials = 123' <<<"$base_plan")"
+check_judge_refusal no-importing "a change without importing is refused" \
+  "$(jq 'del(.resource_changes[0].change.importing)' <<<"$base_plan")"
+check_judge_refusal replace "a replace is refused" \
+  "$(jq '.resource_changes[0].change.actions = ["delete", "create"]' <<<"$base_plan")"
+check_judge_refusal other-resource "another resource type is refused" \
+  "$(jq '.resource_changes[0].type = "anyscale_cloud_resource"' <<<"$base_plan")"
+check_judge_refusal before-not-object "a non-object before is refused" \
+  "$(jq '.resource_changes[0].change.before = "not-an-object"' <<<"$base_plan")"
+check_judge_refusal after-not-object "a non-object after is refused" \
+  "$(jq '.resource_changes[0].change.after = "not-an-object"' <<<"$base_plan")"
 
 if [ "$status" -ne 0 ]; then
   exit 1

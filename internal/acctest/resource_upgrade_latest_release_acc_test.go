@@ -308,3 +308,59 @@ resource "anyscale_cloud" "test" {
 `
 	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_cloud.test", "id", "cloud_resource_id", "is_empty_cloud")})
 }
+
+// TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID is the shape users
+// are in: the released provider sends no aws_config.external_id when unset. The
+// config leaves the MemoryDB name out so the mock accepts that create; after the
+// upgrade the first in-place change must send the cloud ID.
+func TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	useReleasedProviderFromRegistry(t)
+
+	const cloudID = "cld_extid_upgrade"
+	server, mock := newAWSExternalIDMock(t, cloudID, "extid-upgrade")
+	config := func(securityGroup string) string {
+		return testAccProviderBlock(server.URL) + fmt.Sprintf(`
+resource "anyscale_cloud" "test" {
+  name           = "extid-upgrade"
+  cloud_provider = "AWS"
+  compute_stack  = "VM"
+  region         = "us-west-2"
+
+  aws_config {
+    vpc_id = "vpc-1"
+    subnet_ids_to_az = {
+      "subnet-a" = "us-west-2a"
+      "subnet-b" = "us-west-2b"
+    }
+    security_group_ids        = [%q]
+    controlplane_iam_role_arn = "arn:aws:iam::123456789012:role/cp"
+    dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/dp"
+  }
+
+  object_storage {
+    bucket_name = "b"
+  }
+}
+`, securityGroup)
+	}
+
+	steps := upgradeSteps(config("sg-1"), "anyscale_cloud.test", "id", "cloud_resource_id", "is_empty_cloud")
+	steps = append(steps, resource.TestStep{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		Config:                   config("sg-2"),
+		Check: resource.ComposeAggregateTestCheckFunc(
+			resource.TestCheckResourceAttr("anyscale_cloud.test", "aws_config.security_group_ids.0", "sg-2"),
+			checkAWSExternalIDUnset("anyscale_cloud.test"),
+		),
+	})
+	resource.Test(t, resource.TestCase{Steps: steps})
+
+	updates := mock.updateBodiesSnapshot()
+	if len(updates) != 1 {
+		t.Fatalf("resources PUT calls = %d, want 1", len(updates))
+	}
+	if ext, present := awsConfigExternalID(updates[0]); !present || ext != cloudID {
+		t.Errorf("resources PUT after upgrade aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
+	}
+}
