@@ -2,12 +2,13 @@
 # Table-driven tests for .github/scripts/scenario-test.sh.
 #
 # Drives the script with a fake `terraform` on PATH that logs each invocation,
-# the directory it ran in and whether ANYSCALE_CLI_TOKEN matched the expected
-# dummy token (never the value), and exits nonzero at the configured steps. A
-# `mktemp` wrapper records each temporary file so the trap's cleanup can be
-# checked on every platform. Covers the credential refusals, token resolution
-# and export, and the EXIT trap's cleanup conditions. No real cloud, API or
-# terraform is called.
+# the directory it ran in, whether ANYSCALE_CLI_TOKEN matched the expected
+# dummy token (never the value) and whether imports.tf existed at that moment,
+# and exits nonzero at the configured steps. A `mktemp` wrapper records each
+# temporary file so the trap's cleanup can be checked on every platform. Covers
+# the credential refusals, token resolution and export, and the EXIT trap's
+# cleanup conditions, including a successful run and a run that fails after
+# writing its own imports.tf. No real cloud, API or terraform is called.
 #
 #   bash .github/scripts/scenario-test_test.sh
 #   SCENARIO_TEST_SCRIPT=/path/to/mutated.sh bash .github/scripts/scenario-test_test.sh
@@ -43,10 +44,23 @@ elif [ -n "${FAKE_EXPECTED_TOKEN:-}" ] && [ "$ANYSCALE_CLI_TOKEN" = "$FAKE_EXPEC
 else
   token_check=mismatch
 fi
-printf 'cmd=%s cwd=%s token-check=%s\n' "${1:-}" "$PWD" "$token_check" >> "$FAKE_TERRAFORM_LOG"
+if [ -e "$PWD/imports.tf" ]; then
+  imports_tf=present
+else
+  imports_tf=absent
+fi
+printf 'cmd=%s cwd=%s token-check=%s imports-tf=%s\n' \
+  "${1:-}" "$PWD" "$token_check" "$imports_tf" >> "$FAKE_TERRAFORM_LOG"
+if [ "${1:-}" = "show" ] && [ -n "${FAKE_TERRAFORM_SHOW_FILE:-}" ]; then
+  cat "$FAKE_TERRAFORM_SHOW_FILE"
+fi
 for fail_cmd in ${FAKE_TERRAFORM_FAIL_ON:-init}; do
   [ "${1:-}" = "$fail_cmd" ] && exit 1
 done
+if [ -n "${FAKE_TERRAFORM_FAIL_ARGS_CONTAINS:-}" ] &&
+  [[ "$*" == *"$FAKE_TERRAFORM_FAIL_ARGS_CONTAINS"* ]]; then
+  exit 1
+fi
 exit 0
 EOF
 chmod +x "$FAKEBIN/terraform"
@@ -81,6 +95,8 @@ CASES=(
   trap_apply_fails_empty_state
   trap_failed_cleanup_destroy_reported
   trap_keeps_foreign_imports_tf
+  run_succeeds_no_cloud
+  trap_removes_own_imports_tf_before_destroy
 )
 
 setup_refuse_with_config_yaml() {
@@ -187,6 +203,42 @@ setup_trap_keeps_foreign_imports_tf() {
   c_want_out="FAIL [example] apply failed
 cleanup: destroying after a failed step"
   c_want_cmds="init apply destroy"
+  c_presence_default="present"
+}
+
+setup_run_succeeds_no_cloud() {
+  write_credentials "$c_home_arg" "$TOKEN"
+  c_fail_on="never"
+  c_no_cloud="1"
+  c_show_file="$c_dir/show.json"
+  printf '{"values":{"root_module":{"resources":[]}}}\n' > "$c_show_file"
+  c_want_rc=0
+  c_want_out="==> [example] destroy (no cloud in this scenario: import round-trip and cloud check skipped)
+==> [example] PASS"
+  c_want_cmds="init apply plan show destroy"
+}
+
+setup_trap_removes_own_imports_tf_before_destroy() {
+  write_credentials "$c_home_arg" "$TOKEN"
+  c_fail_on="never"
+  c_fail_args="-out="
+  c_show_file="$c_dir/show.json"
+  cat > "$c_show_file" <<'JSON'
+{"values":{"root_module":{"resources":[{"mode":"managed","type":"anyscale_cloud","address":"anyscale_cloud.example","values":{"id":"cloud_123","aws_config":null,"gcp_config":null,"kubernetes_config":null}}]}}}
+JSON
+  c_want_rc=1
+  c_want_out="import round-trip: import through import blocks, then plan
+FAIL [example] plan after import: plan errored (exit 1; full plan output above)
+cleanup: destroying after a failed step"
+  c_want_cmds="init apply plan show state plan destroy"
+  # The plan that fails after writing imports.tf sees it; the cleanup destroy must not.
+  c_want_presence_list="absent
+absent
+absent
+absent
+absent
+present
+absent"
 }
 
 pass=0
@@ -218,8 +270,13 @@ for name in "${CASES[@]}"; do
   c_token_env=""
   c_profile_env=""
   c_fail_on="init"
+  c_fail_args=""
+  c_show_file=""
+  c_no_cloud="0"
   c_state_initial="dummy-state-from-earlier-run"
   c_imports_tf_sentinel=""
+  c_presence_default="absent"
+  c_want_presence_list=""
   c_want_rc=1
   c_want_out=""
   c_want_cmds=""
@@ -236,6 +293,9 @@ for name in "${CASES[@]}"; do
     FAKE_MKTEMP_LOG="$c_mktemp_log" \
     FAKE_EXPECTED_TOKEN="$TOKEN" \
     FAKE_TERRAFORM_FAIL_ON="$c_fail_on" \
+    FAKE_TERRAFORM_FAIL_ARGS_CONTAINS="$c_fail_args" \
+    FAKE_TERRAFORM_SHOW_FILE="$c_show_file" \
+    SCENARIO_NO_CLOUD="$c_no_cloud" \
     ANYSCALE_CLI_TOKEN="$c_token_env" \
     ANYSCALE_PROFILE="$c_profile_env" \
     bash "$SCRIPT" "$PROVIDER" "$c_example" "$c_state") >"$c_out" 2>&1 || rc=$?
@@ -260,7 +320,12 @@ for name in "${CASES[@]}"; do
   want_lines=0
   for cmd in $c_want_cmds; do
     want_lines=$((want_lines + 1))
-    want_line="cmd=$cmd cwd=$c_example token-check=match"
+    if [ -n "$c_want_presence_list" ]; then
+      presence_expected="$(sed -n "${want_lines}p" <<< "$c_want_presence_list")"
+    else
+      presence_expected="$c_presence_default"
+    fi
+    want_line="cmd=$cmd cwd=$c_example token-check=match imports-tf=$presence_expected"
     got_line="$(sed -n "${want_lines}p" "$c_log" 2>/dev/null || true)"
     if [ "$got_line" != "$want_line" ]; then
       issue "$name" "terraform call $want_lines: got [$got_line], want [$want_line]"
@@ -296,7 +361,14 @@ for name in "${CASES[@]}"; do
     if [ "$now_imports" != "$c_imports_tf_sentinel" ]; then
       issue "$name" "pre-existing imports.tf was removed or changed"
     fi
+  elif [ -e "$c_example/imports.tf" ]; then
+    issue "$name" "imports.tf left behind"
   fi
+  for f in "$c_state.import" "$c_state.import.plan" "$c_state.import.plan.log" \
+    "$c_state.import".*backup; do
+    [ -e "$f" ] || continue
+    issue "$name" "left behind: $f"
+  done
 
   # A token must never reach output or a log.
   if grep -qF -e "$TOKEN" -e "$WRONG_TOKEN" "$c_out" "$c_log" 2>/dev/null; then
