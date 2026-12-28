@@ -52,10 +52,11 @@ resource "anyscale_cloud_resource" "primary" {
     dataplane_iam_role_arn    = module.aws_anyscale_v2.anyscale_iam_role_cluster_node_arn
     external_id               = module.aws_anyscale_v2.anyscale_iam_role_external_id
 
-    # MemoryDB for Ray GCS fault tolerance (only if enabled)
-    memorydb_cluster_name     = var.enable_memorydb ? module.aws_anyscale_v2.anyscale_memorydb_cluster_id : null
-    memorydb_cluster_arn      = var.enable_memorydb ? module.aws_anyscale_v2.anyscale_memorydb_cluster_arn : null
-    memorydb_cluster_endpoint = var.enable_memorydb ? module.aws_anyscale_v2.anyscale_memorydb_cluster_endpoint_address : null
+    # MemoryDB for Ray GCS fault tolerance (only if enabled). Set the
+    # cluster name only: Anyscale looks up its ARN and endpoint, and the
+    # API does not return them on the cloud resource, so setting them here
+    # would make the import plan want to replace this primary resource.
+    memorydb_cluster_name = var.enable_memorydb ? module.aws_anyscale_v2.anyscale_memorydb_cluster_id : null
   }
 
   # Object Storage (S3)

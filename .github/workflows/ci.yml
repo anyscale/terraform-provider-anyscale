@@ -121,6 +121,14 @@ jobs:
         # ubuntu image ships; no credentials and no network.
         run: bash .github/scripts/verify-release-gate_test.sh
 
+      - name: Scenario import-plan helper test
+        if: matrix.shard == 'lint-and-unit'
+        # Drives the import-plan helpers extracted from scenario-test.sh
+        # against a built-in-provider config of the same shape (an empty
+        # for_each data source behind a local count) and a fixture state.
+        # Needs only Terraform and jq; nothing is downloaded.
+        run: bash .github/scripts/scenario-import_test.sh
+
       - name: Mechanical checks
         if: matrix.shard == 'lint-and-unit'
         # The same scripts the pre-commit hooks run, so a contributor without
