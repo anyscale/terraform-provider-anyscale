@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -259,5 +260,96 @@ func rewriteInvitationStateType(t *testing.T, workDir, fromType, toType string) 
 	}
 	if err := os.WriteFile(statePath, out, 0o600); err != nil {
 		t.Fatalf("writing state: %v", err)
+	}
+}
+
+// Step 1 of the organization_user_workflow example applies unchanged against
+// the mock with the Sensitive id schema, and its team_invitations output
+// stays non-sensitive and shows each invitation's status: it does not output
+// the id, so the status is not hidden at apply.
+func TestAccIAMOrganizationInvitationResource_WorkflowExampleStep1ShowsStatus(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate test file to find the example")
+	}
+	examplePath := filepath.Join(filepath.Dir(thisFile), "..", "..", "examples", "resources", "organization_user_workflow", "main.tf")
+	example, err := os.ReadFile(examplePath)
+	if err != nil {
+		t.Fatalf("reading example: %v", err)
+	}
+
+	httpServer, mock := newMockInvitationServer(t, false)
+	workDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workDir, "main.tf"), example, 0o600); err != nil {
+		t.Fatalf("writing example: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(workDir, "provider.tf"), []byte(testAccProviderBlock(httpServer.URL)), 0o600); err != nil {
+		t.Fatalf("writing provider override: %v", err)
+	}
+	cliConfigPath := filepath.Join(workDir, "dev.tfrc")
+	devOverrides := fmt.Sprintf(`
+provider_installation {
+  dev_overrides {
+    "anyscale/anyscale" = %q
+  }
+  direct {}
+}
+`, buildProviderBinaryForCLICheck(t))
+	if err := os.WriteFile(cliConfigPath, []byte(devOverrides), 0o600); err != nil {
+		t.Fatalf("writing CLI config: %v", err)
+	}
+
+	out, err := runTerraformCLI(workDir, cliConfigPath, "apply", "-auto-approve")
+	if err != nil {
+		t.Fatalf("example step 1 apply failed: %v\n%s", err, stripANSI(string(out)))
+	}
+	applyText := stripANSI(string(out))
+	if !strings.Contains(applyText, "team_invitations = {") {
+		t.Errorf("apply output does not show team_invitations:\n%s", applyText)
+	}
+	if got := strings.Count(applyText, `"status" = "pending"`); got != 3 {
+		t.Errorf("apply output shows %d pending statuses, want 3:\n%s", got, applyText)
+	}
+
+	out, err = runTerraformCLI(workDir, cliConfigPath, "output", "-json")
+	if err != nil {
+		t.Fatalf("terraform output -json failed: %v\n%s", err, stripANSI(string(out)))
+	}
+	var outputs map[string]struct {
+		Sensitive bool                      `json:"sensitive"`
+		Value     map[string]map[string]any `json:"value"`
+	}
+	if err := json.Unmarshal(out, &outputs); err != nil {
+		t.Fatalf("parsing terraform output -json: %v\n%s", err, out)
+	}
+	team, ok := outputs["team_invitations"]
+	if !ok {
+		t.Fatalf("team_invitations output missing from %s", out)
+	}
+	if team.Sensitive {
+		t.Errorf("team_invitations output is still sensitive")
+	}
+	if len(team.Value) != 3 {
+		t.Errorf("team_invitations has %d entries, want 3: %v", len(team.Value), team.Value)
+	}
+	for email, fields := range team.Value {
+		if fields["status"] != "pending" {
+			t.Errorf("%s status = %v, want pending", email, fields["status"])
+		}
+		if _, ok := fields["expires_at"]; !ok {
+			t.Errorf("%s has no expires_at: %v", email, fields)
+		}
+		if _, ok := fields["id"]; ok {
+			t.Errorf("%s still outputs the invitation id: %v", email, fields)
+		}
+	}
+
+	mock.mu.Lock()
+	defer mock.mu.Unlock()
+	if len(mock.invitations) != 3 {
+		t.Errorf("mock received %d invitations, want 3", len(mock.invitations))
 	}
 }

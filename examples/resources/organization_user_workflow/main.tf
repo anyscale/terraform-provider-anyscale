@@ -48,13 +48,11 @@ output "team_invitations" {
     for email, invitation in
     anyscale_iam_organization_invitation.team_members :
     email => {
-      id         = invitation.id
       status     = invitation.status
       expires_at = invitation.expires_at
     }
   }
   description = "Status of all team member invitations"
-  sensitive   = true
 }
 
 # Step 2: after every invitation above is accepted, uncomment this block
