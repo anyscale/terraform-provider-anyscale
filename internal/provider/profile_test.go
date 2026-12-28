@@ -175,12 +175,12 @@ func TestResolveProfile(t *testing.T) {
 			configYAML: strPtr(profileConfigYAML("prod", "aws-production", true)),
 			tokenFiles: map[string]string{"prod": prodTokenFileJSON("prod-token", "https://console.anyscale.com")},
 			explicit:   "staging", explicitSource: "the `profile` argument",
-			wantErr: []string{`profile "staging"`, "does not define it", ".anyscale/config.yaml"},
+			wantErr: []string{`profile "staging"`, "does not define it", filepath.Join(".anyscale", "config.yaml")},
 		},
 		{
 			name:     "undefined explicit profile with no config file",
 			explicit: "prod", explicitSource: "the `profile` argument",
-			wantErr: []string{`profile "prod"`, "does not exist", ".anyscale/config.yaml"},
+			wantErr: []string{`profile "prod"`, "does not exist", filepath.Join(".anyscale", "config.yaml")},
 		},
 		{
 			name:           "invalid explicit name is not echoed",
@@ -218,7 +218,7 @@ func TestResolveProfile(t *testing.T) {
 			name:       "without a token source the profile has no token",
 			configYAML: strPtr(profileConfigYAML("prod", "aws-production", false)),
 			explicit:   "prod", explicitSource: "the `profile` argument",
-			wantErr: []string{`profile "prod" has no token`, "ANYSCALE_TOKEN__PROD", ".anyscale/tokens/prod.json"},
+			wantErr: []string{`profile "prod" has no token`, "ANYSCALE_TOKEN__PROD", filepath.Join(".anyscale", "tokens", "prod.json")},
 		},
 		{
 			// An empty cli_token is not a token: it must not authenticate as a
@@ -228,7 +228,7 @@ func TestResolveProfile(t *testing.T) {
 			credentialsJSON: strPtr(`{"cli_token": "file-token"}`),
 			tokenFiles:      map[string]string{"prod": prodTokenFileJSON("", "https://console.anyscale.com")},
 			explicit:        "prod", explicitSource: "the `profile` argument",
-			wantErr:    []string{`profile "prod" has no token`, `"cli_token"`, ".anyscale/tokens/prod.json"},
+			wantErr:    []string{`profile "prod" has no token`, `"cli_token"`, filepath.Join(".anyscale", "tokens", "prod.json")},
 			notWantErr: []string{"file-token"},
 		},
 		{
@@ -245,7 +245,7 @@ func TestResolveProfile(t *testing.T) {
 			configYAML: strPtr(profileConfigYAML("prod", "aws-production", false)),
 			tokenFiles: map[string]string{"prod": prodTokenFileJSON("prod-token", "https://console.azure.anyscale.com")},
 			explicit:   "prod", explicitSource: "the `profile` argument",
-			wantErr:    []string{"aws-production", "https://console.anyscale.com", ".anyscale/tokens/prod.json"},
+			wantErr:    []string{"aws-production", "https://console.anyscale.com", filepath.Join(".anyscale", "tokens", "prod.json")},
 			notWantErr: []string{"console.azure.anyscale.com"},
 		},
 		{
@@ -253,7 +253,7 @@ func TestResolveProfile(t *testing.T) {
 			configYAML: strPtr(profileConfigYAML("local", "staging", false)),
 			tokenFiles: map[string]string{"local": prodTokenFileJSON("local-token", "https://example.invalid/api")},
 			explicit:   "local", explicitSource: "the `profile` argument",
-			wantErr:    []string{"is not a valid API host", ".anyscale/tokens/local.json"},
+			wantErr:    []string{"is not a valid API host", filepath.Join(".anyscale", "tokens", "local.json")},
 			notWantErr: []string{"example.invalid"},
 		},
 		{
@@ -269,14 +269,14 @@ func TestResolveProfile(t *testing.T) {
 			configYAML: strPtr(profileConfigYAML("local", "staging", false)),
 			tokenFiles: map[string]string{"local": prodTokenFileJSON("local-token", "https://user:sk_live_secret@example.invalid")},
 			explicit:   "local", explicitSource: "the `profile` argument",
-			wantErr:    []string{"is not a valid API host", ".anyscale/tokens/local.json"},
+			wantErr:    []string{"is not a valid API host", filepath.Join(".anyscale", "tokens", "local.json")},
 			notWantErr: []string{"sk_live_secret", "user:"},
 		},
 		{
 			name:       "malformed YAML",
 			configYAML: strPtr("profiles: [}\n"),
 			explicit:   "prod", explicitSource: "the `profile` argument",
-			wantErr: []string{"not valid", ".anyscale/config.yaml"},
+			wantErr: []string{"not valid", filepath.Join(".anyscale", "config.yaml")},
 		},
 		{
 			// yaml.v3 quotes the duplicated key in its error, and a key pasted
@@ -287,7 +287,7 @@ func TestResolveProfile(t *testing.T) {
 				"  sk_live_secret_key:\n    environment: aws-production\n" +
 				"  sk_live_secret_key:\n    environment: aws-production\n"),
 			explicit: "prod", explicitSource: "the `profile` argument",
-			wantErr:    []string{"duplicate key", ".anyscale/config.yaml"},
+			wantErr:    []string{"duplicate key", filepath.Join(".anyscale", "config.yaml")},
 			notWantErr: []string{"sk_live_secret_key"},
 		},
 		{
@@ -306,7 +306,7 @@ func TestResolveProfile(t *testing.T) {
 			configYAML: strPtr(profileConfigYAML("prod", "aws-production", false)),
 			tokenFiles: map[string]string{"prod": `{"cli_token": "prod-token",`},
 			explicit:   "prod", explicitSource: "the `profile` argument",
-			wantErr:    []string{"not valid JSON", ".anyscale/tokens/prod.json"},
+			wantErr:    []string{"not valid JSON", filepath.Join(".anyscale", "tokens", "prod.json")},
 			notWantErr: []string{"prod-token"},
 		},
 		{
@@ -1837,7 +1837,7 @@ func TestResolveAuthToken_Profiles(t *testing.T) {
 			configYAML:      strPtr(profileConfigYAML("prod", "aws-production", true)),
 			credentialsJSON: strPtr(`{"cli_token": "file-token"}`),
 			tokenFiles:      map[string]string{"prod": prodTokenFileJSON("", "https://console.anyscale.com")},
-			wantErr:         []string{"has no token", ".anyscale/tokens/prod.json"},
+			wantErr:         []string{"has no token", filepath.Join(".anyscale", "tokens", "prod.json")},
 			notWantErr:      []string{"file-token"},
 		},
 	}

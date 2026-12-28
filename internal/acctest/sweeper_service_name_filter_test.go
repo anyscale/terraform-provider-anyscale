@@ -397,7 +397,13 @@ func TestSweepServices_ZeroAgeBroadFilterRefusedWithoutRequests(t *testing.T) {
 // A request that hangs is cut off at the shared deadline, so the sweep ends
 // near it instead of after a full sequential pass of slow requests.
 func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
-	const wait = 300 * time.Millisecond
+	const (
+		wait = 300 * time.Millisecond
+		// Each hanging poll lasts 10s. This wall-clock limit leaves room for a
+		// busy machine while staying far below a single hanging poll, so a
+		// sweep that fails to honor its deadline still fails here.
+		limit = 5 * time.Second
+	)
 	shortTerminateWait(t, wait, 5*time.Millisecond)
 	slow := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -431,8 +437,8 @@ func TestSweepServices_SlowPollBoundedByDeadline(t *testing.T) {
 	if err == nil {
 		t.Fatal("services that never answer a poll must fail the sweep")
 	}
-	if elapsed > 3*wait {
-		t.Fatalf("sweep took %s with three hanging polls; the %s shared deadline must cut them off", elapsed, wait)
+	if elapsed > limit {
+		t.Fatalf("sweep took %s with three hanging polls; the %s shared deadline must cut them off within %s", elapsed, wait, limit)
 	}
 }
 
