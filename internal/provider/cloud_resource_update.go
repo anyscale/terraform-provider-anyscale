@@ -127,13 +127,13 @@ func buildCloudResourceUpdateBody(
 		}
 		applyBlockOverlay(base, changes.block("aws_config"))
 		// The live listing blanks an external ID equal to the cloud ID, so an
-		// unchanged AWS VM external ID comes back missing, null or "". Resend
-		// the cloud ID so the role assumption this update may need (zones,
-		// mount targets, MemoryDB lookup) uses the value the role trusts.
-		// An explicit value is sent unchanged.
-		if strings.EqualFold(live.Provider, "AWS") && strings.EqualFold(live.ComputeStack, "VM") {
-			current, _ := base["external_id"].(string)
-			base["external_id"] = defaultAWSVMExternalID(current, cloudID, live.Provider, live.ComputeStack)
+		// unchanged external ID comes back missing, null or "". Resend the
+		// cloud ID so the role assumption this update may need (zones, mount
+		// targets, MemoryDB lookup) uses the value the role trusts on every
+		// AWS stack. An explicit value is sent unchanged.
+		current, _ := base["external_id"].(string)
+		if ext := defaultAWSExternalID(current, cloudID, live.Provider); ext != current {
+			base["external_id"] = ext
 		}
 		body["aws_config"] = base
 	}

@@ -1,9 +1,9 @@
 ```
 release-note:fixed
-resource/anyscale_cloud: Default `aws_config.external_id` to the cloud ID when unset on AWS VM clouds, so the control plane can assume the control-plane role for zone, EFS and MemoryDB lookups and in-place updates.
+resource/anyscale_cloud: When `aws_config.external_id` is unset, the provider now sends the cloud ID. Before, creating a cloud or changing `aws_config` in place could fail with a bare HTTP 500 when Anyscale had to look up zones, an EFS mount target or a MemoryDB cluster through a role that trusts the cloud ID.
 ```
 
 ```
 release-note:fixed
-resource/anyscale_cloud_resource: Default `aws_config.external_id` to the cloud ID when unset on AWS VM clouds, so the control plane can assume the control-plane role for zone, EFS and MemoryDB lookups and in-place updates.
+resource/anyscale_cloud_resource: When `aws_config.external_id` is unset, the provider now sends the cloud ID. Before, creating the cloud resource or changing `aws_config` in place could fail with a bare HTTP 500 when Anyscale had to look up zones, an EFS mount target or a MemoryDB cluster through a role that trusts the cloud ID.
 ```

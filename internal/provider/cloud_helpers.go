@@ -413,17 +413,18 @@ func findDefaultInCloudResources(results []CloudDeploymentResult) *CloudDeployme
 	return nil
 }
 
-// defaultAWSVMExternalID returns the external_id to send on an AWS VM request:
-// the configured value unchanged when non-empty, otherwise cloudID. The
-// control plane assumes the control-plane role with exactly the external_id
-// the request carries; the cloud foundation modules scope their trust policy
-// to the cloud ID when no external ID is configured, so omitting it makes the
-// role assumption fail. Only AWS VM deployments get the default: Kubernetes
-// does not use aws_config.external_id for the role assumption, and GCP/Azure
-// have no AWS role. The API blanks an external ID equal to the cloud ID on
-// read, so a defaulted request leaves the attribute unset in Terraform.
-func defaultAWSVMExternalID(current, cloudID, provider, computeStack string) string {
-	if !strings.EqualFold(provider, "AWS") || !strings.EqualFold(computeStack, "VM") {
+// defaultAWSExternalID returns the external_id to send on an AWS request that
+// carries aws_config: the configured value unchanged when non-empty,
+// otherwise cloudID. Both create and in-place update run the lookup through
+// the control-plane role using exactly the external_id the request carries;
+// the cloud foundation modules scope their trust policy to the cloud ID when
+// no external ID is configured, so omitting it makes the role assumption
+// fail. Every AWS stack gets the default: storing and reading the external ID
+// depend on the provider, not the stack. GCP and Azure have no AWS role. The
+// API blanks an external ID equal to the cloud ID on read, so a defaulted
+// request leaves the attribute unset in Terraform.
+func defaultAWSExternalID(current, cloudID, provider string) string {
+	if !strings.EqualFold(provider, "AWS") {
 		return current
 	}
 	if current != "" {

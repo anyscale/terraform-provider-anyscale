@@ -331,7 +331,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"external_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "External ID Anyscale passes when assuming the control-plane role for this resource; it must match the role's trust policy. On AWS VM clouds, defaults to the cloud ID when unset. Anyscale external IDs start with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`). The cloud-level external ID, which services use, is set by `anyscale_cloud`'s `aws_config.external_id`. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.",
+						MarkdownDescription: "External ID Anyscale passes when assuming the control-plane role for this resource; it must match the role's trust policy. Defaults to the cloud ID when unset. Anyscale external IDs start with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`). The cloud-level external ID, which services use, is set by `anyscale_cloud`'s `aws_config.external_id`. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.",
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -791,7 +791,7 @@ func (r *CloudResourceResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	if deployReq.AWSConfig != nil {
-		deployReq.AWSConfig.ExternalID = defaultAWSVMExternalID(deployReq.AWSConfig.ExternalID, cloudID, provider, computeStack)
+		deployReq.AWSConfig.ExternalID = defaultAWSExternalID(deployReq.AWSConfig.ExternalID, cloudID, provider)
 	}
 
 	if resp.Diagnostics.HasError() {
