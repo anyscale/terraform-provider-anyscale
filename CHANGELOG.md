@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.0] - 2026-12-28
+
+### Added
+
+- data-source/anyscale_organization: Add `uses_role_bindings`, which reports whether the organization has converted to role bindings, or null when that cannot be read.
+
+### Changed
+
+- resource/anyscale_cloud_access: In an organization converted to role bindings, a refresh now warns and keeps the last recorded members instead of failing every plan. Changes still fail at apply, and destroying the resource now works.
+- resource/anyscale_iam_organization_user: **Creating or recreating this resource no longer replaces a pending invitation that Terraform has no record of sending or importing; to send a fresh one, cancel the existing invitation in the Anyscale console first.** An invitation that Terraform sent or that you imported is still cancelled on destroy, so recreating the resource sends a new one. Creating the resource for someone who already has a pending invitation now adopts that invitation and sends no email, leaving the existing invitation and its link unchanged and any roles or groups chosen for them in the Anyscale console in place; destroy leaves an adopted invitation standing. If the token cannot list pending invitations (HTTP 403), it warns and tries to send an invitation as before, unless the single sign-on check blocks sending; any other lookup failure stops before sending.
+- resource/anyscale_iam_organization_user: When a person is not found or not visible to this token, refresh now warns and says that the next apply tries to invite them if the configuration still declares them. On destroy, the warning says whether the person is a member, was not found or not visible, or could not be checked, instead of claiming they left or still have access without proof. The already-a-member invitation error now says the token may not be able to see them and that no invitation was sent, and invitation IDs no longer appear in error messages. The import and destroy documentation is corrected to match.
+
+### Fixed
+
+- resource/anyscale_cloud_access: A declared member who has left the organization no longer stops an apply from revoking other members' access, unless no declared owner could be granted because each one left the organization and a pending revoke targets an owner or a member whose role could not be read. This applies once Terraform has recorded that member's user ID; if they left before you upgraded, delete their entry.
+
 ## [0.50.3] - 2026-12-23
 
 ### Fixed
@@ -1730,7 +1746,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.50.3...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.51.0
 [0.50.3]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.3
 [0.50.2]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.2
 [0.50.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.1
