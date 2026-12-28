@@ -17,7 +17,8 @@ import (
 // cloud ID (or trustExternalID when a test overrides it). Like the real
 // control plane, add_resource and the in-place resources PUT reject a lookup
 // when aws_config.external_id is not that trusted value: the API returns a
-// plain-text 500 body, the same body the provider surfaces. A lookup is needed
+// JSON 500 body {"error":{"detail":"Internal Server Error"}}, the same body
+// the provider surfaces as "Internal Server Error". A lookup is needed
 // for a MemoryDB cluster name without an endpoint, subnets without zones, or
 // file_storage_id without mount_targets.
 //
@@ -32,7 +33,7 @@ type awsExternalIDMock struct {
 	cloudName    string
 	trustID      string
 	// listExternalIDShape selects how a blanked external_id appears in the
-	// list JSON: "missing" (default), "null", or "empty".
+	// list JSON: "null" (default, as the live API returns), "missing", or "empty".
 	listExternalIDShape string
 	isK8S               bool
 	computeStack        string
@@ -52,7 +53,7 @@ func newAWSExternalIDMock(t *testing.T, cloudID, resourceName string) (*httptest
 		resourceName:        resourceName,
 		cloudName:           "extid-cloud",
 		trustID:             cloudID,
-		listExternalIDShape: "missing",
+		listExternalIDShape: "null",
 		computeStack:        "VM",
 	}
 
@@ -139,7 +140,9 @@ func newAWSExternalIDMock(t *testing.T, cloudID, resourceName string) (*httptest
 			isVM = true
 		}
 		if isVM && !m.lookupAllowedLocked(body) {
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprint(w, `{"error":{"detail":"Internal Server Error"}}`)
 			return
 		}
 		stored := extIDCopyMap(body)
@@ -289,7 +292,9 @@ func (m *awsExternalIDMock) handleUpdate(w http.ResponseWriter, r *http.Request)
 	defer m.mu.Unlock()
 	m.updateBodies = append(m.updateBodies, extIDCopyMap(body))
 	if !m.lookupAllowedLocked(body) {
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = fmt.Fprint(w, `{"error":{"detail":"Internal Server Error"}}`)
 		return
 	}
 	stored := map[string]any{}
