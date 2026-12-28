@@ -73,7 +73,8 @@ func organizationInvitationSchema() schema.Schema {
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The unique identifier of the invitation (invitation_id).",
+				Sensitive:           true,
+				MarkdownDescription: "The unique identifier of the invitation (invitation_id). Treat it as a secret: Terraform marks it sensitive, so plan output and `terraform show` display `(sensitive value)`, and a root output that uses it needs `sensitive = true`.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},

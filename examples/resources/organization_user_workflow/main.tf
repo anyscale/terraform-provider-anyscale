@@ -54,6 +54,7 @@ output "team_invitations" {
     }
   }
   description = "Status of all team member invitations"
+  sensitive   = true
 }
 
 # Step 2: after every invitation above is accepted, uncomment this block

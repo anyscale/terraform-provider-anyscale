@@ -39,6 +39,7 @@ output "invitation_status" {
 output "invitation_id" {
   value       = anyscale_iam_organization_invitation.new_user.id
   description = "The unique invitation ID"
+  sensitive   = true
 }
 
 # Send a second invitation to a different address -- invitations behave
@@ -69,7 +70,7 @@ output "second_user_accepted" {
 - `accepted_at` (String) Timestamp when the invitation was accepted. Null if not yet accepted.
 - `created_at` (String) Timestamp when the invitation was created.
 - `expires_at` (String) Timestamp when the invitation expires.
-- `id` (String) The unique identifier of the invitation (invitation_id).
+- `id` (String, Sensitive) The unique identifier of the invitation (invitation_id). Treat it as a secret: Terraform marks it sensitive, so plan output and `terraform show` display `(sensitive value)`, and a root output that uses it needs `sensitive = true`.
 - `organization_id` (String) The organization ID this invitation belongs to.
 - `status` (String) One of `pending`, `accepted`, or `expired`, derived from `accepted_at` and `expires_at`. Re-inviting the same address expires this invitation immediately, so the next `terraform plan` shows `expired` rather than an error.
 
