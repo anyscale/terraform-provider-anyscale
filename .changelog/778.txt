@@ -1,0 +1,4 @@
+```
+release-note:changed
+resource/anyscale_iam_organization_user: Creating this resource for someone with a pending invitation now adopts that invitation and sends no email, so the link they already have keeps working; destroy leaves an adopted invitation standing. If the token cannot list pending invitations (HTTP 403), it warns and sends an invitation as before; any other lookup failure stops before sending. Recreating the resource no longer resends a pending invitation: cancel it in the Anyscale console first.
+```
