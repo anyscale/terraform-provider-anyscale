@@ -964,7 +964,7 @@ func (r *CloudResource) Create(ctx context.Context, req resource.CreateRequest, 
 					name, setting, settingErr.Error()))
 			return
 		} else {
-			addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", setting, settingErr,
+			addAppliedSettingWarning(ctx, &resp.Diagnostics, cloudID, "created", setting, settingErr,
 				fmt.Sprintf("rolling the create back by deleting the cloud also failed (%s)", extractAPIErrorDetail(delErr)))
 			// Exit (b): the create finishes; state records the configured
 			// value for the refused setting (reapplySettingsAfterReadback
@@ -1037,12 +1037,17 @@ type autoAddUserRefusal struct {
 	warnReason string
 }
 
+// convertedAutoAddUserAdvice is the fix for an auto_add_user write refused in
+// a converted organization, shared by the cloud-create refusal and the
+// "Cloud Setting Not Applied" warning.
+const convertedAutoAddUserAdvice = "Set auto_add_user = false or remove it from the configuration, then apply again."
+
 var (
 	// The organization has converted: say to drop auto_add_user.
 	convertedAutoAddUserRefusal = &autoAddUserRefusal{
 		addError: addOrgConvertedError,
 		outcome: "The cloud was not created: Terraform deleted the cloud it had just " +
-			"created because Anyscale refused auto_add_user. Set auto_add_user = false or remove it from the configuration, then apply again.",
+			"created because Anyscale refused auto_add_user. " + convertedAutoAddUserAdvice,
 		warnReason: "Anyscale refuses auto_add_user in this organization",
 	}
 	// A conversion is running: say to wait it out, the refusal is temporary.
@@ -1091,7 +1096,7 @@ func (r *CloudResource) undoCreateRefusedAutoAddUser(ctx context.Context, cloudI
 		return true
 	}
 	tflog.Error(ctx, "Failed to delete the cloud after auto_add_user was refused", map[string]any{"id": cloudID, "error": delErr.Error()})
-	addAppliedSettingWarning(&resp.Diagnostics, cloudID, "created", "auto_add_user", cause,
+	addAppliedSettingWarning(ctx, &resp.Diagnostics, cloudID, "created", "auto_add_user", cause,
 		fmt.Sprintf("%s, and rolling the create back by deleting the cloud also failed (%s)", refusal.warnReason, extractAPIErrorDetail(delErr)))
 	return false
 }
@@ -1159,6 +1164,32 @@ func (r *CloudResource) deleteJustCreatedCloud(ctx context.Context, cloudID stri
 	return err
 }
 
+// convertingSettingRefusalReason replaces the API's own error text in
+// addAppliedSettingWarning for the converting-organization 409. The API detail
+// says "Try again when the conversion finishes", which is not advice this
+// warning can give; logOrgConvertingRefusal records the detail in the provider
+// log instead.
+const convertingSettingRefusalReason = "Anyscale refuses the write while the organization is converting to role bindings"
+
+// convertingSettingRefusalEnding closes the "Cloud Setting Not Applied"
+// warning for the converting-organization refusal. The shared ending promises
+// the next plan is an update that fails with the same error; while the
+// conversion runs that is not what happens: once it finishes, the setting can
+// read as already matching the configuration, or the write is refused as a
+// converted organization. A conversion that stopped refuses until it is
+// retried in the migration wizard, so every setting says so before the
+// plan-again advice. Of the setting routes this warning covers, only
+// auto_add_user has the converting refusal, so only that setting names the
+// converted-organization fix.
+func convertingSettingRefusalEnding(setting string) string {
+	ending := "Terraform has recorded the configured value in state, so until the next refresh the state may misreport " +
+		setting + ". Wait for the conversion to finish; " + orgConvertingStoppedAdvice + ". When it finishes, plan again."
+	if setting != "auto_add_user" {
+		return ending
+	}
+	return ending + " If the plan still shows auto_add_user, use the converted-organization fix. " + convertedAutoAddUserAdvice
+}
+
 // addAppliedSettingWarning is the exit-(b) diagnostic shared by every path
 // where a setting could not be applied but the create must still succeed:
 // adopted clouds, failed rollback deletes, and failed read-back re-attempts.
@@ -1166,13 +1197,21 @@ func (r *CloudResource) deleteJustCreatedCloud(ctx context.Context, cloudID stri
 // the adopt path reaches this warning without anything having been created.
 // State records the configured value, so until the next refresh the state
 // misreports the setting (either way: over- or under-) and the next plan is an
-// update of it - the warning says both.
-func addAppliedSettingWarning(diags *diag.Diagnostics, cloudID, verb, setting string, err error, escalation string) {
+// update of it - the shared ending says both. Every error keeps its own API
+// text and the shared ending except the converting-organization refusal, whose
+// text is logged instead and which gets convertingSettingRefusalEnding.
+func addAppliedSettingWarning(ctx context.Context, diags *diag.Diagnostics, cloudID, verb, setting string, err error, escalation string) {
+	reason := err.Error()
+	ending := fmt.Sprintf("Terraform has recorded the configured value in state, so until the next refresh the state misreports %s, "+
+		"and the next plan is an update of it; that update fails with the same error until the setting, or access to it, is fixed.", setting)
+	if isOrgConvertingConflict(err) {
+		logOrgConvertingRefusal(ctx, err)
+		reason = convertingSettingRefusalReason
+		ending = convertingSettingRefusalEnding(setting)
+	}
 	diags.AddWarning("Cloud Setting Not Applied",
-		fmt.Sprintf("Cloud %s was %s, but applying %s failed: %s (%s). Terraform has recorded the configured value "+
-			"in state, so until the next refresh the state misreports %s, and the next plan is an update of it; that "+
-			"update fails with the same error until the setting, or access to it, is fixed.",
-			cloudID, verb, setting, err.Error(), escalation, setting))
+		fmt.Sprintf("Cloud %s was %s, but applying %s failed: %s (%s). %s",
+			cloudID, verb, setting, reason, escalation, ending))
 }
 
 // reconcileAdoptedCloudSettings reconciles the settings of a cloud Create is
@@ -1185,21 +1224,21 @@ func addAppliedSettingWarning(diags *diag.Diagnostics, cloudID, verb, setting st
 func (r *CloudResource) reconcileAdoptedCloudSettings(ctx context.Context, cloudID string, plan *CloudResourceModel, configured cloudSettings, diags *diag.Diagnostics) {
 	if settingDiffers(configured.AutoAddUser, plan.AutoAddUser) {
 		if err := r.updateCloudBoolField(ctx, cloudID, "auto_add_user", configured.AutoAddUser.ValueBool()); err != nil {
-			addAppliedSettingWarning(diags, cloudID, "adopted", "auto_add_user", err,
+			addAppliedSettingWarning(ctx, diags, cloudID, "adopted", "auto_add_user", err,
 				"the cloud was left untouched, since this provider did not create it")
 		}
 		plan.AutoAddUser = configured.AutoAddUser
 	}
 	if settingDiffers(configured.LineageTracking, plan.LineageTrackingEnabled) {
 		if err := r.updateCloudBoolField(ctx, cloudID, "lineage_tracking_enabled", configured.LineageTracking.ValueBool()); err != nil {
-			addAppliedSettingWarning(diags, cloudID, "adopted", "lineage_tracking_enabled", err,
+			addAppliedSettingWarning(ctx, diags, cloudID, "adopted", "lineage_tracking_enabled", err,
 				"the cloud was left untouched, since this provider did not create it")
 		}
 		plan.LineageTrackingEnabled = configured.LineageTracking
 	}
 	if settingDiffers(configured.AggregatedLogsEnabled, plan.AggregatedLogsEnabled) {
 		if err := r.updateCloudAggregatedLogsConfig(ctx, cloudID, configured.AggregatedLogsEnabled.ValueBool()); err != nil {
-			addAppliedSettingWarning(diags, cloudID, "adopted", "aggregated_logs_enabled", err,
+			addAppliedSettingWarning(ctx, diags, cloudID, "adopted", "aggregated_logs_enabled", err,
 				"the cloud was left untouched, since this provider did not create it")
 		}
 		plan.AggregatedLogsEnabled = configured.AggregatedLogsEnabled
@@ -1227,7 +1266,7 @@ func reapplySettingsAfterReadback(ctx context.Context, r *CloudResource, cloudID
 			return
 		}
 		if err := put(ctx, plannedValue.ValueBool()); err != nil {
-			addAppliedSettingWarning(diags, cloudID, "created", field, err, "the read-back re-attempt also failed")
+			addAppliedSettingWarning(ctx, diags, cloudID, "created", field, err, "the read-back re-attempt also failed")
 		}
 		set(plannedValue)
 	}
