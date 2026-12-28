@@ -3,8 +3,10 @@ package acctest
 import (
 	"fmt"
 	"maps"
+	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -61,6 +63,16 @@ func caRenGiveOldAddress(m *cloudAccessConvertedMock, row map[string]any) {
 	other := maps.Clone(row)
 	other["email"], other["user_id"] = caRenOld, "usr_mock_other"
 	m.inner.members[caRenOld] = other
+}
+
+// caRenGrantNewHolder gives the holder of the old address a role on the dropped
+// project, as someone would outside Terraform.
+func caRenGrantNewHolder(m *cloudAccessConvertedMock) {
+	m.inner.mu.Lock()
+	defer m.inner.mu.Unlock()
+	m.inner.projectCollaborators[caRenDropped][caRenOld] = struct{ identityID, permissionLevel string }{
+		"ide_mock_usr_mock_other", "write",
+	}
 }
 
 func caRenRow(m *cloudAccessConvertedMock, email string) map[string]any {
@@ -310,11 +322,7 @@ func TestAccCloudAccessResource_ProjectRolesNotPassedToNewHolder(t *testing.T) {
 				row := caRenRow(w.m, caRenOld)
 				caDepLeave(w.m, caRenOld)
 				caRenGiveOldAddress(w.m, row)
-				w.m.inner.mu.Lock()
-				defer w.m.inner.mu.Unlock()
-				w.m.inner.projectCollaborators[caRenDropped][caRenOld] = struct{ identityID, permissionLevel string }{
-					"ide_mock_usr_mock_other", "write",
-				}
+				caRenGrantNewHolder(w.m)
 			}
 			next := caRenConfig(map[string]map[string]string{caRenOld: caRenKeptOnly()})
 			switch path {
@@ -339,4 +347,46 @@ func TestAccCloudAccessResource_ProjectRolesNotPassedToNewHolder(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The old address changes hands during the apply: the reconcile's member list
+// still shows the first person there, and its lookup finds the new holder. The
+// refresh reads the member list once before that, so the change waits for the
+// second read.
+func TestAccCloudAccessResource_ProjectRolesAddressChangesHandsMidApply(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	w := caRenWorkspace(t, map[string]map[string]string{caRenOld: caRenBoth()})
+	var mu sync.Mutex
+	listReads, changed := 0, false
+	w.rec.setIntercept(func(_ http.ResponseWriter, r *http.Request) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if isLegacyMemberRead(r) {
+			listReads++
+		}
+		if changed || listReads < 2 || r.URL.Path != "/api/v2/organization_collaborators/" || r.URL.Query().Get("email") != caRenOld {
+			return false
+		}
+		changed = true
+		row := caRenRow(w.m, caRenOld)
+		caRenRename(w.m, caRenOld, caRenNew)
+		caRenGiveOldAddress(w.m, row)
+		caRenGrantNewHolder(w.m)
+		return false
+	})
+	w.config(caRenConfig(map[string]map[string]string{caRenOld: caRenKeptOnly()}))
+	r := w.apply("the address changes hands during the apply")
+	w.rec.setIntercept(nil)
+
+	newHolder := map[string]string{caRenKept: "readonly", caRenDropped: "write"}
+	w.want(changed, "the address changed hands")
+	w.want(!r.revoked(), "nothing is revoked from the new holder")
+	w.want(len(w.unmanaged()) == 0, "nothing in unmanaged_grants")
+	caRenWant(w, "after the apply", map[string]map[string]string{caRenOld: newHolder, caRenNew: caRenBoth()})
+
+	// The first person is not declared under their new address.
+	w.apply("the next apply")
+	w.want(!w.m.hasMember(caRenNew), "the first person is off the cloud")
+	caRenWantSettled(w, "after the next apply", map[string]map[string]string{caRenOld: newHolder})
 }

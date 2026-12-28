@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -957,6 +958,26 @@ func TestCloudAccessRekeyPriorProjects(t *testing.T) {
 			resolved: map[string]string{old: "usr_other"},
 		},
 		{
+			name:  "the address passed to someone else after the member list was read",
+			prior: projects{old: entry}, want: projects{},
+			known:    map[string]string{old: "usr_d"},
+			remote:   []cloudAccessRemoteMember{{Email: old, UserID: "usr_d"}},
+			resolved: map[string]string{old: "usr_other"},
+		},
+		{
+			name:  "the same with no recorded ID",
+			prior: projects{old: entry}, want: projects{},
+			remote:   []cloudAccessRemoteMember{{Email: old, UserID: "usr_d"}},
+			resolved: map[string]string{old: "usr_other"},
+		},
+		{
+			name:  "the new address passed to someone else after the member list was read",
+			prior: projects{old: entry}, want: projects{},
+			known:    map[string]string{old: "usr_d"},
+			remote:   []cloudAccessRemoteMember{{Email: now, UserID: "usr_d"}},
+			resolved: map[string]string{now: "usr_other"},
+		},
+		{
 			name:  "not on the cloud, and the member at the address has no user ID",
 			prior: projects{old: entry}, want: projects{old: entry},
 			known:  map[string]string{old: "usr_d"},
@@ -992,6 +1013,82 @@ func TestCloudAccessRekeyPriorProjects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Every mix of recorded ID, member list and lookup for one prior entry and two
+// addresses. An entry never lands on an address known to be someone else's, and
+// it lands on its own person's address whenever one is known and not contradicted.
+func TestCloudAccessPriorAddresses_NeverSomeoneElses(t *testing.T) {
+	const old, now, person, other, noID = "dave@example.com", "dave.new@example.com", "usr_d", "usr_other", "no ID"
+	ids := []string{"", person, other}
+	checked := 0
+	for _, recorded := range []string{"", person} {
+		for _, listOld := range []string{"", person, other, noID} {
+			for _, listNow := range []string{"", person, other, noID} {
+				for _, lookupOld := range ids {
+					for _, lookupNow := range ids {
+						if (listOld != "" && listOld != noID && listOld == listNow) || (lookupOld != "" && lookupOld == lookupNow) {
+							continue // one person has one address in each read
+						}
+						known, resolved := map[string]string{}, map[string]string{}
+						var remote []cloudAccessRemoteMember
+						set := func(m map[string]string, address, id string) {
+							if id != "" {
+								m[address] = id
+							}
+						}
+						list := func(address, id string) {
+							if id != "" {
+								remote = append(remote, cloudAccessRemoteMember{Email: address, UserID: strings.TrimSuffix(id, noID)})
+							}
+						}
+						set(known, old, recorded)
+						set(resolved, old, lookupOld)
+						set(resolved, now, lookupNow)
+						list(old, listOld)
+						list(now, listNow)
+
+						groups := cloudAccessPriorAddresses([]string{old}, known, remote, resolved)
+
+						// Whose the entry is, and who has each address: the lookup is newer.
+						owner := cmp.Or(recorded, strings.TrimSuffix(listOld, noID))
+						holds := map[string]string{
+							old: cmp.Or(lookupOld, strings.TrimSuffix(listOld, noID)),
+							now: cmp.Or(lookupNow, strings.TrimSuffix(listNow, noID)),
+						}
+						// A lookup of the person decides; otherwise the list, unless a
+						// lookup gave that address to someone else.
+						want := old
+						switch {
+						case owner == "":
+						case lookupOld == owner:
+						case lookupNow == owner:
+							want = now
+						case listNow == owner:
+							want = now
+						}
+						if owner != "" && holds[want] != "" && holds[want] != owner {
+							want = ""
+						}
+
+						got := ""
+						for address := range groups {
+							got = address
+						}
+						checked++
+						if got != want || len(groups) > 1 {
+							t.Errorf("recorded=%q list(old)=%q list(new)=%q lookup(old)=%q lookup(new)=%q: entry at %v, want %q",
+								recorded, listOld, listNow, lookupOld, lookupNow, groups, want)
+						}
+						if owner != "" && got != "" && holds[got] != "" && holds[got] != owner {
+							t.Errorf("the entry of %s landed on %s, which belongs to %s", owner, got, holds[got])
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Logf("%d combinations", checked)
 }
 
 // A declared service account that already holds its role is resolved like any other member:

@@ -352,8 +352,9 @@ declares no owner is applied as written.
 
 If a member's email address changes in your identity provider, replace the old address with the new one in
 `member` promptly. If Terraform had recorded their user ID before the change, which the first apply on
-v0.51.0 or later does, their project roles carry over. Any you drop in the same change are revoked only
-after every grant and earlier step in that apply succeeds.
+v0.51.0 or later does, their project roles carry over. The apply also revokes any you drop in the same
+change, unless it skips its revokes for one of the reasons above, such as a failed grant. A revoke that
+fails or is skipped is listed in `unmanaged_grants`.
 
 Until you replace the address, what an apply does depends on who has it now. If nobody does, the apply lists
 it in `ungranted_members` and skips every revoke on that cloud. If someone else in your organization has it,

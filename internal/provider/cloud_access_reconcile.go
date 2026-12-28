@@ -938,9 +938,11 @@ func cloudAccessRekeyPriorProjects(
 //   - An entry follows its recorded user ID. With none recorded it uses the ID the
 //     member list shows for its address, which covers an email that changed after
 //     that list was read.
-//   - If that person is not on the cloud but someone else has the address, the
-//     entry is in no group. It is not the new holder's, whose own roles must not be
-//     revoked from it, and the first person's went with their cloud access.
+//   - If the address that gives belongs to someone else, the entry is in no group:
+//     the new holder's own roles must not be revoked from it. That happens when the
+//     person left the cloud and their address was reused, or when the address
+//     changed hands after the member list was read. A lookup is newer than the
+//     list, so it decides who has an address.
 //   - If there is no ID, or nobody to compare it with, the entry stays under its
 //     own email.
 //
@@ -972,12 +974,11 @@ func cloudAccessPriorAddresses(
 			userID = listed[address]
 		}
 		current := address
-		if userID != "" {
-			if now, ok := addressByID[userID]; ok {
-				current = now
-			} else if holder[address] != "" {
-				continue // someone else has the address now
-			}
+		if now, ok := addressByID[userID]; ok {
+			current = now
+		}
+		if owner := holder[current]; userID != "" && owner != "" && owner != userID {
+			continue
 		}
 		groups[current] = append(groups[current], address)
 	}
