@@ -3,12 +3,14 @@
 #
 # Drives the script with a fake `terraform` on PATH that logs each invocation,
 # the directory it ran in, whether ANYSCALE_CLI_TOKEN matched the expected
-# dummy token (never the value) and whether imports.tf existed at that moment,
-# and exits nonzero at the configured steps. A `mktemp` wrapper records each
-# temporary file so the trap's cleanup can be checked on every platform. Covers
-# the credential refusals, token resolution and export, and the EXIT trap's
-# cleanup conditions, including a successful run and a run that fails after
-# writing its own imports.tf. No real cloud, API or terraform is called.
+# dummy token (never the value), whether imports.tf existed at that moment and
+# the state file the call targeted, and exits nonzero at the configured steps.
+# A `mktemp` wrapper records each temporary file, and the fake writes the saved
+# plan and state backup before the import plan fails, so the trap's cleanup can
+# be checked on every platform. Covers the credential refusals, token resolution
+# and export, and the EXIT trap's cleanup conditions, including a successful run
+# and a run that fails after writing its own imports.tf. No real cloud, API or
+# terraform is called.
 #
 #   bash .github/scripts/scenario-test_test.sh
 #   SCENARIO_TEST_SCRIPT=/path/to/mutated.sh bash .github/scripts/scenario-test_test.sh
@@ -49,10 +51,31 @@ if [ -e "$PWD/imports.tf" ]; then
 else
   imports_tf=absent
 fi
-printf 'cmd=%s cwd=%s token-check=%s imports-tf=%s\n' \
-  "${1:-}" "$PWD" "$token_check" "$imports_tf" >> "$FAKE_TERRAFORM_LOG"
+state_target=""
+out_plan=""
+last_arg=""
+for arg in "$@"; do
+  case "$arg" in
+    -state=*) state_target=${arg#-state=} ;;
+    -out=*) out_plan=${arg#-out=} ;;
+  esac
+  last_arg=$arg
+done
+if [ -z "$state_target" ]; then
+  if [ "${1:-}" = "show" ]; then
+    state_target=$last_arg
+  else
+    state_target=none
+  fi
+fi
+printf 'cmd=%s cwd=%s token-check=%s imports-tf=%s state=%s\n' \
+  "${1:-}" "$PWD" "$token_check" "$imports_tf" "$state_target" >> "$FAKE_TERRAFORM_LOG"
 if [ "${1:-}" = "show" ] && [ -n "${FAKE_TERRAFORM_SHOW_FILE:-}" ]; then
   cat "$FAKE_TERRAFORM_SHOW_FILE"
+fi
+if [ -n "$out_plan" ]; then
+  printf 'saved plan\n' > "$out_plan"
+  printf 'state backup\n' > "${state_target}.backup"
 fi
 for fail_cmd in ${FAKE_TERRAFORM_FAIL_ON:-init}; do
   [ "${1:-}" = "$fail_cmd" ] && exit 1
@@ -119,6 +142,8 @@ Unset ANYSCALE_PROFILE and export ANYSCALE_CLI_TOKEN"
 setup_token_with_config_yaml() {
   mkdir -p "$c_home_arg/.anyscale"
   printf 'profiles:\n  prod:\n    environment: aws-production\n' > "$c_home_arg/.anyscale/config.yaml"
+  # A credentials.json holding another token must not win over the environment.
+  write_credentials "$c_home_arg" "$WRONG_TOKEN"
   c_token_env="$TOKEN"
   c_want_rc=1
   c_want_out="==> [example] init
@@ -239,6 +264,15 @@ absent
 absent
 present
 absent"
+  # apply, plan after apply, show and cleanup destroy target the real state;
+  # state rm and the import plan target the copy.
+  c_want_state_list="none
+$c_state
+$c_state
+$c_state
+$c_state.import
+$c_state.import
+$c_state"
 }
 
 pass=0
@@ -277,6 +311,7 @@ for name in "${CASES[@]}"; do
   c_imports_tf_sentinel=""
   c_presence_default="absent"
   c_want_presence_list=""
+  c_want_state_list=""
   c_want_rc=1
   c_want_out=""
   c_want_cmds=""
@@ -325,7 +360,16 @@ for name in "${CASES[@]}"; do
     else
       presence_expected="$c_presence_default"
     fi
-    want_line="cmd=$cmd cwd=$c_example token-check=match imports-tf=$presence_expected"
+    if [ -n "$c_want_state_list" ]; then
+      state_expected="$(sed -n "${want_lines}p" <<< "$c_want_state_list")"
+    else
+      case "$cmd" in
+        init) state_expected="none" ;;
+        state) state_expected="$c_state.import" ;;
+        *) state_expected="$c_state" ;;
+      esac
+    fi
+    want_line="cmd=$cmd cwd=$c_example token-check=match imports-tf=$presence_expected state=$state_expected"
     got_line="$(sed -n "${want_lines}p" "$c_log" 2>/dev/null || true)"
     if [ "$got_line" != "$want_line" ]; then
       issue "$name" "terraform call $want_lines: got [$got_line], want [$want_line]"
