@@ -1,4 +1,4 @@
 ```
 release-note:fixed
-resource/anyscale_cloud: Omit the API's retry advice from the "Cloud Setting Not Applied" warning when an organization conversion refuses a cloud setting; the refusal detail is logged instead.
+resource/anyscale_cloud: When an organization conversion refuses a cloud setting, the "Cloud Setting Not Applied" warning now omits the API's retry advice and says to wait for the conversion to finish before planning again; the refusal detail is logged instead.
 ```
