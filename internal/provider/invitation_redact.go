@@ -16,10 +16,11 @@ const (
 	organizationInvitationsPrefix = "/organization_invitations/"
 )
 
-// invitationIDPattern matches the ID prefix Anyscale gives invitations, for
-// values that arrive without a request path to take the id from (a response
-// body naming another invitation, for example).
-var invitationIDPattern = regexp.MustCompile(`orginv_[A-Za-z0-9]+`)
+// invitationIDPattern matches the ID prefix Anyscale gives invitations,
+// including the underscore JSON-escaped as \u005f or \u005F, for values that
+// arrive without a request path to take the id from (a response body naming
+// another invitation, for example).
+var invitationIDPattern = regexp.MustCompile(`orginv(?:\\u005[fF]|_)[A-Za-z0-9]+`)
 
 // invitationIDInPath returns the invitation id segment of path, or "" when
 // path names no invitation. The list path ends at the slash and has no id.

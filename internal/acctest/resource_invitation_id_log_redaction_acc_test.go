@@ -20,6 +20,12 @@ func invitationLogID(n int) string {
 	return fmt.Sprintf("orginv_%026d", n)
 }
 
+// escapedInvitationLogID is the same id with its underscore JSON-escaped, as
+// a raw response body can carry it.
+func escapedInvitationLogID(id string) string {
+	return strings.Replace(id, "orginv_", `orginv\u005f`, 1)
+}
+
 type invitationLogRecord struct {
 	ID         string
 	Email      string
@@ -253,11 +259,13 @@ func (m *invitationLogMock) handleGetInvitation(w http.ResponseWriter, id string
 		panic(http.ErrAbortHandler)
 	}
 	if m.getFailureStatus != 0 {
+		bodyID := id
 		if m.getFailureStatus == http.StatusServiceUnavailable {
 			w.Header().Set("Retry-After", "0")
+			bodyID = escapedInvitationLogID(id)
 		}
 		w.WriteHeader(m.getFailureStatus)
-		_, _ = fmt.Fprintf(w, `{"error":{"detail":"No invitation found with id %s"}}`, id)
+		_, _ = fmt.Fprintf(w, `{"error":{"detail":"No invitation found with id %s"}}`, bodyID)
 		return
 	}
 	inv, ok := m.invitations[id]
@@ -366,6 +374,19 @@ func assertNoInvitationIDInDiagnostics(t *testing.T, step, invitationID string, 
 	}
 }
 
+// assertNoEscapedInvitationID checks the JSON-escaped underscore form too.
+// Provider log lines can double the backslash when they quote a value, so both
+// forms are checked there.
+func assertNoEscapedInvitationID(t *testing.T, step, invitationID, logText string, lines []tfApplyJSONLine) {
+	t.Helper()
+	escaped := escapedInvitationLogID(invitationID)
+	doubleEscaped := strings.ReplaceAll(escaped, `\`, `\\`)
+	assertNoInvitationIDInProviderLogs(t, step, escaped, logText)
+	assertNoInvitationIDInProviderLogs(t, step, doubleEscaped, logText)
+	assertNoInvitationIDInDiagnostics(t, step, escaped, lines)
+	assertNoInvitationIDInDiagnostics(t, step, doubleEscaped, lines)
+}
+
 func requireLogSubstrings(t *testing.T, step, logText string, wants ...string) {
 	t.Helper()
 	for _, want := range wants {
@@ -422,6 +443,7 @@ resource "anyscale_iam_organization_invitation" "test" {
 	lines, _, logText = traceRunFail(t, cli, "apply", "-refresh-only", "-auto-approve", "-json")
 	assertNoInvitationIDInProviderLogs(t, "503", invitationID, logText)
 	assertNoInvitationIDInDiagnostics(t, "503", invitationID, lines)
+	assertNoEscapedInvitationID(t, "503", invitationID, logText, lines)
 	requireLogSubstrings(t, "503", logText, "Retrying Anyscale API read request", "Response contains error diagnostic")
 	if detail := cliAllDiagnostics(lines); !strings.Contains(detail, bodyDetail+" [REDACTED]") {
 		t.Errorf("503 diagnostic did not show the redacted body detail:\n%s", detail)
@@ -469,6 +491,7 @@ resource "anyscale_iam_organization_invitation" "test" {
 
 	allLogs := cli.logs.String()
 	assertNoInvitationIDInProviderLogs(t, "all steps", invitationID, allLogs)
+	assertNoEscapedInvitationID(t, "all steps", invitationID, allLogs, nil)
 	requireLogSubstrings(t, "all steps", allLogs,
 		"Retrying Anyscale API read request",
 		"Response contains error diagnostic",
@@ -513,11 +536,12 @@ func TestAccIAMOrganizationUserResource_InvitationIDNotInProviderLogs(t *testing
 	assertNoInvitationIDInDiagnostics(t, "read", originalID, lines)
 	requireLogSubstrings(t, "read", logText, "Reading organization user")
 
-	// 503 whose body names the id.
+	// 503 whose body names the id with a JSON-escaped underscore.
 	mock.setGetFailure(http.StatusServiceUnavailable, false)
 	lines, _, logText = traceRunFail(t, cli, "apply", "-refresh-only", "-auto-approve", "-json")
 	assertNoInvitationIDInProviderLogs(t, "503", originalID, logText)
 	assertNoInvitationIDInDiagnostics(t, "503", originalID, lines)
+	assertNoEscapedInvitationID(t, "503", originalID, logText, lines)
 	requireLogSubstrings(t, "503", logText, "Retrying Anyscale API read request", "Response contains error diagnostic")
 	if detail := cliAllDiagnostics(lines); !strings.Contains(detail, "No invitation found with id [REDACTED]") {
 		t.Errorf("503 diagnostic did not show the redacted body detail:\n%s", detail)
@@ -589,6 +613,7 @@ func TestAccIAMOrganizationUserResource_InvitationIDNotInProviderLogs(t *testing
 	allLogs := cli.logs.String()
 	for _, id := range []string{originalID, replacementID, adoptedID} {
 		assertNoInvitationIDInProviderLogs(t, "all steps", id, allLogs)
+		assertNoEscapedInvitationID(t, "all steps", id, allLogs, nil)
 	}
 	requireLogSubstrings(t, "all steps", allLogs,
 		"Retrying Anyscale API read request",

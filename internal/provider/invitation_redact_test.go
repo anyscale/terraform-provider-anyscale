@@ -147,6 +147,44 @@ func TestDoRequestRawRedactsInvitationIDInErrorBody(t *testing.T) {
 	}
 }
 
+func TestDoRequestRawRedactsEscapedInvitationID(t *testing.T) {
+	const (
+		decodedID    = "orginv_AbCdEf0123456789abcdefghij"
+		escapedLower = `orginv\u005fAbCdEf0123456789abcdefghij`
+		escapedUpper = `orginv\u005FAbCdEf0123456789abcdefghij`
+	)
+	for _, tc := range []struct{ name, bodyID string }{
+		{"lowercase escape", escapedLower},
+		{"uppercase escape", escapedUpper},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := fmt.Sprintf(`{"error":{"detail":"No invitation found with id %s"}}`, tc.bodyID)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = fmt.Fprint(w, body)
+			}))
+			t.Cleanup(server.Close)
+			client := NewClientWithToken(server.URL, "test-token")
+			client.SetRetrySleep(func(context.Context, time.Duration) error { return nil })
+
+			_, err := DoRequestRaw(context.Background(), client, http.MethodGet, "/api/v2/organization_invitations/", nil, http.StatusOK)
+			if err == nil {
+				t.Fatal("got success, want the 503 as an error")
+			}
+			text := err.Error()
+			for _, leaked := range []string{tc.bodyID, decodedID} {
+				if strings.Contains(text, leaked) {
+					t.Errorf("error still contains invitation id %q: %s", leaked, text)
+				}
+			}
+			if !strings.Contains(text, redactedInvitationValue) {
+				t.Errorf("error does not show %q: %s", redactedInvitationValue, text)
+			}
+		})
+	}
+}
+
 func TestBackendErrorDetailRedactsEscapedInvitationID(t *testing.T) {
 	const (
 		escapedID = `orginv\u005fAbCdEf0123456789abcdefghij`
