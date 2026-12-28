@@ -879,38 +879,100 @@ func TestCloudAccessGrantOrder(t *testing.T) {
 	}
 }
 
-// Someone declared under a new address is dropped from the revokes, and the
-// project roles recorded under the old one follow them.
-func TestCloudAccessSettleRenamed(t *testing.T) {
+func TestCloudAccessDropDeclared(t *testing.T) {
 	toRevoke := []cloudAccessRemoteMember{
 		{Email: "Dave@example.com", UserID: "usr_d"},
 		{Email: "carol@example.com", UserID: "usr_c"},
 		{Email: "noid@example.com"},
 	}
 	resolved := map[string]string{"dave.new@example.com": "usr_d", "bob@example.com": "usr_b", "empty@example.com": ""}
-	prior := map[string]map[string]string{
-		"dave@example.com":     {"prj_1": "readonly", "prj_2": "write"},
-		"dave.new@example.com": {"prj_2": "owner"},
-		"carol@example.com":    {"prj_1": "write"},
-	}
 
-	kept, moved := cloudAccessSettleRenamed(toRevoke, resolved, prior)
+	kept := cloudAccessDropDeclared(toRevoke, resolved)
 
 	if len(kept) != 2 || kept[0].Email != "carol@example.com" || kept[1].Email != "noid@example.com" {
 		t.Errorf("kept = %+v, want carol and the member with no user ID", kept)
 	}
-	want := map[string]map[string]string{
-		"dave.new@example.com": {"prj_1": "readonly", "prj_2": "owner"},
-		"carol@example.com":    {"prj_1": "write"},
+	if len(toRevoke) != 3 || toRevoke[0].UserID != "usr_d" {
+		t.Errorf("the caller's slice was modified: %+v", toRevoke)
 	}
-	if !maps.EqualFunc(moved, want, maps.Equal[map[string]string, map[string]string]) {
-		t.Errorf("moved = %v, want %v", moved, want)
-	}
-	if len(prior) != 3 || len(prior["dave.new@example.com"]) != 1 || len(prior["dave@example.com"]) != 2 {
-		t.Errorf("the caller's map was modified: %v", prior)
-	}
-	if kept, moved := cloudAccessSettleRenamed(toRevoke, resolved, nil); len(kept) != 2 || len(moved) != 0 {
-		t.Errorf("with no prior projects: kept %v, moved %v", kept, moved)
+}
+
+func TestCloudAccessRekeyPriorProjects(t *testing.T) {
+	type projects = map[string]map[string]string
+	const old, now = "dave@example.com", "dave.new@example.com"
+	entry := map[string]string{"prj_1": "readonly"}
+
+	for _, tc := range []struct {
+		name            string
+		prior, want     projects
+		known, resolved map[string]string
+		remote          []cloudAccessRemoteMember
+	}{
+		{
+			name:  "recorded ID, on the cloud under another address",
+			prior: projects{old: entry}, want: projects{now: entry},
+			known:  map[string]string{old: "usr_d"},
+			remote: []cloudAccessRemoteMember{{Email: "Dave.New@example.com", UserID: "usr_d"}},
+		},
+		{
+			name:  "the declared address wins over the one in the member list",
+			prior: projects{old: entry}, want: projects{now: entry},
+			known:    map[string]string{old: "usr_d"},
+			remote:   []cloudAccessRemoteMember{{Email: old, UserID: "usr_d"}},
+			resolved: map[string]string{now: "usr_d"},
+		},
+		{
+			name:  "no recorded ID, the member list still shows the old address",
+			prior: projects{old: entry}, want: projects{now: entry},
+			remote:   []cloudAccessRemoteMember{{Email: old, UserID: "usr_d"}},
+			resolved: map[string]string{now: "usr_d"},
+		},
+		{
+			name:  "no recorded ID, the member list shows the new address",
+			prior: projects{old: entry}, want: projects{old: entry},
+			remote:   []cloudAccessRemoteMember{{Email: now, UserID: "usr_d"}},
+			resolved: map[string]string{now: "usr_d"},
+		},
+		{
+			name:  "recorded ID, not on the cloud",
+			prior: projects{old: entry}, want: projects{old: entry},
+			known: map[string]string{old: "usr_d"},
+		},
+		{
+			name:  "the old address belongs to someone else",
+			prior: projects{old: entry}, want: projects{now: entry},
+			known:  map[string]string{old: "usr_d"},
+			remote: []cloudAccessRemoteMember{{Email: old, UserID: "usr_other"}, {Email: now, UserID: "usr_d"}},
+		},
+		{
+			name: "two addresses, one person",
+			prior: projects{
+				old: {"prj_1": "readonly", "prj_2": "write"},
+				now: {"prj_2": "owner", "prj_3": "write"},
+			},
+			want:   projects{now: {"prj_1": "readonly", "prj_2": "owner", "prj_3": "write"}},
+			known:  map[string]string{old: "usr_d", now: "usr_d"},
+			remote: []cloudAccessRemoteMember{{Email: now, UserID: "usr_d"}},
+		},
+		{
+			name:  "nobody renamed",
+			prior: projects{old: entry}, want: projects{old: entry},
+			known:    map[string]string{old: "usr_d"},
+			remote:   []cloudAccessRemoteMember{{Email: old, UserID: "usr_d"}, {Email: "noid@example.com"}},
+			resolved: map[string]string{old: "usr_d", "empty@example.com": ""},
+		},
+		{name: "no prior projects", want: projects{}, known: map[string]string{old: "usr_d"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := maps.Clone(tc.prior)
+			got := cloudAccessRekeyPriorProjects(tc.prior, tc.known, tc.remote, tc.resolved)
+			if !maps.EqualFunc(got, tc.want, maps.Equal[map[string]string, map[string]string]) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+			if !maps.EqualFunc(tc.prior, before, maps.Equal[map[string]string, map[string]string]) || len(entry) != 1 {
+				t.Errorf("the caller's map was modified: %v", tc.prior)
+			}
+		})
 	}
 }
 

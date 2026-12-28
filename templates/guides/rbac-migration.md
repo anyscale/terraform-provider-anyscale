@@ -350,6 +350,12 @@ organization keeps their role too, but is listed in `ungranted_members` instead.
 a member of the organization and apply again before you delete the failed owner's entry: a configuration that
 declares no owner is applied as written.
 
+If a member's email address changes in your identity provider, replace the old address with the new one in
+`member`. If Terraform had recorded their user ID before the change, which the first apply on v0.51.0 or
+later does, their project roles carry over and any you drop in the same change are revoked. Until you
+replace the address, each apply lists the old one in `ungranted_members` and skips every revoke on that
+cloud.
+
 In a converted organization a plan warns and keeps the last recorded members, so it can be
 empty while showing nobody's current access; any change fails at apply, and destroying the resource
 works (it warns and leaves access in place). During conversion the API refuses these writes
