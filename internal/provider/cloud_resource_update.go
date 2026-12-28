@@ -62,6 +62,7 @@ func findCloudResourceByName(results []CloudDeploymentResult, name string) *Clou
 // caller thinks it is, so this refuses rather than silently overwriting
 // under a possibly-wrong identity.
 func buildCloudResourceUpdateBody(
+	cloudID string,
 	live *CloudDeploymentResult,
 	liveRaw map[string]any,
 	planFileStorage *FileStorage,
@@ -125,6 +126,15 @@ func buildCloudResourceUpdateBody(
 			base["zones"] = subnets.zones
 		}
 		applyBlockOverlay(base, changes.block("aws_config"))
+		// The live listing blanks an external ID equal to the cloud ID, so an
+		// unchanged AWS VM external ID comes back missing, null or "". Resend
+		// the cloud ID so the role assumption this update may need (zones,
+		// mount targets, MemoryDB lookup) uses the value the role trusts.
+		// An explicit value is sent unchanged.
+		if strings.EqualFold(live.Provider, "AWS") && strings.EqualFold(live.ComputeStack, "VM") {
+			current, _ := base["external_id"].(string)
+			base["external_id"] = defaultAWSVMExternalID(current, cloudID, live.Provider, live.ComputeStack)
+		}
 		body["aws_config"] = base
 	}
 
