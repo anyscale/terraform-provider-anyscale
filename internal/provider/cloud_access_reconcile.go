@@ -74,6 +74,10 @@ const (
 		"this apply - see ungranted_members for what failed"
 	cloudAccessOwnerGuardSkipReason = "skipped: every revoke was skipped because no declared owner could be granted " +
 		"(each one left the organization) and a pending revoke could leave the cloud without an owner"
+	// cloudAccessSamePersonReason is recorded for a declared member who resolved
+	// to a person already declared under another email.
+	cloudAccessSamePersonReason = "not granted: this email resolves to the same person as %s, which this configuration " +
+		"also declares - declare that person only once, under their current email and with the role they should have"
 	// cloudAccessHeldDemotionReason takes the declared role that was not written.
 	cloudAccessHeldDemotionReason = "skipped: this member is, or may be, an owner of the cloud, and no owner this " +
 		"configuration declares could be confirmed as holding the role, so their role was not changed to %q - see " +
@@ -527,6 +531,7 @@ func reconcileCloudAccess(
 	var departedEmails, noRecord []string
 	var unproven []cloudAccessUnprovenDeparture
 	var heldEmails []string
+	declaredAs := map[string]string{} // user ID to the declared email it resolved for
 	ownerGranted, departedOwner, grantFailed := false, false, false
 	holdDemotions := sync.OnceValue(func() bool {
 		return cloudAccessDeclaresOwner(desired) && !ownerGranted &&
@@ -568,6 +573,21 @@ func reconcileCloudAccess(
 			})
 			continue
 		}
+		// An email that changes between two lookups can make two declared addresses
+		// resolve to one person. Writing both would let the second undo the first,
+		// lowering an owner just granted. Owners are written first, so the owner
+		// entry wins; the other is left out of Resolved, so that each user ID maps
+		// to one declared address.
+		if first, duplicate := declaredAs[userID]; duplicate && userID != "" {
+			grantFailed = true
+			result.Ungranted = append(result.Ungranted, CloudAccessUnmanagedGrantModel{
+				Email:     types.StringValue(m.Email),
+				ProjectID: types.StringNull(),
+				Reason:    types.StringValue(fmt.Sprintf(cloudAccessSamePersonReason, first)),
+			})
+			continue
+		}
+		declaredAs[userID] = m.Email
 		result.Resolved[folded] = userID
 		// Matched here rather than relying on the order alone: the user ID is known
 		// only now, and it still finds an owner whose email changed since the
@@ -881,6 +901,10 @@ func cloudAccessFindMember(members []cloudAccessRemoteMember, userID, folded str
 // revoked, instead of both being reported for an address nobody has. Where both
 // addresses declare a project, the declared address wins. priorProjects itself
 // is not modified.
+//
+// Only a change after that read is covered. After an earlier one, the member
+// list already shows the declared address, so nothing here matches the old one:
+// its project roles stay under it and are reported in unmanaged_grants.
 func cloudAccessSettleRenamed(
 	toRevoke []cloudAccessRemoteMember, resolved map[string]string, priorProjects map[string]map[string]string,
 ) ([]cloudAccessRemoteMember, map[string]map[string]string) {

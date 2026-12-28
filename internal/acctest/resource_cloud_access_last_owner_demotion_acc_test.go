@@ -642,6 +642,46 @@ func TestAccCloudAccessResource_LastOwnerReplacementRenamedNotRevoked(t *testing
 	w.want(w.m.inner.projectCollaborators[caLastOwnerProject][renamed].permissionLevel == "readonly", "the declared project role is kept")
 }
 
+// Both the old and the new address of one person are declared, and the email
+// changes between the two lookups, so both resolve to the same user. The owner
+// entry is written first; writing the other would lower them again.
+func TestAccCloudAccessResource_LastOwnerDeclaredTwiceNotLowered(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+	const renamed = "dave.new@example.com"
+	w := caLastOwnerWorkspace(t)
+	w.setup(caDepResourceHCL(false, map[string]caDepMemberDecl{
+		caDepBob: {BaseRole: "owner"}, caDepCarol: {BaseRole: "writer"}, caDepDave: {BaseRole: "writer"},
+	}))
+	rename := caLastOwnerRenameMidApply(w.m, caDepDave, renamed)
+	var roleWrites atomic.Int32
+	r, tr := caLastOwnerApply(t, w, 1, map[string]caDepMemberDecl{
+		caDepBob: {BaseRole: "writer"}, caDepDave: {BaseRole: "owner"}, renamed: {BaseRole: "writer"},
+	}, func(w http.ResponseWriter, r *http.Request, body string) bool {
+		if caLastOwnerIsRoleWrite(r, "usr_mock_dave") {
+			roleWrites.Add(1)
+		}
+		return rename(w, r, body)
+	})
+	w.want(r.ok && !r.has(r.warns, caLastOwnerHeldWarning), "the apply exits 0 and nothing is held")
+	w.want(roleWrites.Load() == 1, fmt.Sprintf("one roles write for the person declared twice, got %d", roleWrites.Load()))
+	w.want(tr.ownerless == 0, "no write begins while the cloud has no owner")
+	reason, listed := w.ungrantedReason(renamed)
+	w.want(listed && reason == "not granted: this email resolves to the same person as "+caDepDave+", which this configuration also declares - "+
+		"declare that person only once, under their current email and with the role they should have",
+		"the second address is in ungranted_members with the reason, got "+reason)
+	w.want(len(w.ungranted()) == 1, "nobody else is in ungranted_members")
+	// The unwritten entry is a failed grant, so the undeclared member stays.
+	w.want(!r.revoked(), "no DELETE for the undeclared member")
+	unmanaged := w.unmanaged()
+	w.want(len(unmanaged) == 1 && unmanaged[0]["email"] == caDepCarol && unmanaged[0]["project_id"] == nil &&
+		strings.HasPrefix(fmt.Sprint(unmanaged[0]["reason"]), "skipped: a grant this apply attempted failed"),
+		fmt.Sprintf("carol's revoke is recorded as skipped for a failed grant, got %v", unmanaged))
+	roles := w.m.liveRoles()
+	w.want(len(roles) == 3 && roles[caDepCarol] == "writer" && roles[renamed] == "owner" && roles[caDepBob] == "writer",
+		"the person declared twice stays owner and bob is lowered, got "+caLastOwnerFormat(roles))
+}
+
 // Nothing is held, because no live owner is declared lower, but the only
 // declared owner cannot be resolved. Deleting that entry would let the next
 // apply revoke the undeclared live owner, so the warning says what to do first.
