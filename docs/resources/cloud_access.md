@@ -105,7 +105,7 @@ output "production_ungranted_members" {
 
 - `id` (String) The ID of the cloud whose access this resource manages. Same value as `cloud_id`.
 - `ungranted_members` (Attributes List) Members this apply could not grant the declared role, including people reported as no longer in the organization, with a reason for each. Non-empty means someone may lack access the configuration declares or may still hold an earlier role, so alert on `length(...) > 0`. A failed grant skips all revokes in the same apply; a person reported as no longer in the organization does not, unless no declared owner could be granted and a pending revoke targets an owner or a member whose role could not be read. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes). (see [below for nested schema](#nestedatt--ungranted_members))
-- `unmanaged_grants` (Attributes List) Grants this resource could not revoke, or skipped revoking because another grant failed or an owner would have been removed, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes). (see [below for nested schema](#nestedatt--unmanaged_grants))
+- `unmanaged_grants` (Attributes List) Access this resource could not remove, or left in place because another grant failed or the cloud could have lost its last owner, with a reason for each. Non-empty means someone has access Terraform intends them not to have, so alert on `length(...) > 0`. Empty does not prove no access outside the projects you name. See [anyscale_cloud_access refused writes](../guides/rbac-migration.md#anyscale_cloud_access-refused-writes). (see [below for nested schema](#nestedatt--unmanaged_grants))
 
 <a id="nestedatt--member"></a>
 ### Nested Schema for `member`
@@ -147,7 +147,7 @@ Read-Only:
 
 - `email` (String) Email of the member whose grant could not be revoked.
 - `project_id` (String) Project the grant applies to, or null when it is the cloud-level grant.
-- `reason` (String) What the API reported when the revoke was attempted.
+- `reason` (String) Why the access is still in place: what the API reported, or why the change was skipped.
 
 ## Import
 

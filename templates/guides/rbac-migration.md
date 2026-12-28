@@ -325,21 +325,30 @@ It also refuses some applies:
 
 `anyscale_cloud_access` reports a write Anyscale refuses instead of failing the apply. `ungranted_members`
 lists the members it could not grant the declared role, including declared people Anyscale reports are no
-longer organization members, and `unmanaged_grants` lists the grants it could not revoke, each with a reason.
-Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means someone may lack access your
+longer organization members, and `unmanaged_grants` lists the access it could not remove or left in place,
+each with a reason. Alert on `length(...) > 0` for either one: a non-empty `ungranted_members` means someone may lack access your
 configuration declares or may still hold an earlier role, and a non-empty `unmanaged_grants` means someone has
 access Terraform intends them not to have.
 
-A failed grant skips every revoke in that apply, so `unmanaged_grants` can also list grants that were skipped
-rather than refused. A declared person reported as no longer in the organization does not skip revokes once
-Terraform has recorded their user ID, which the first apply after upgrading does; if they left before you
-upgraded, delete their entry to let the revokes run. Every plan still shows an update for such an entry until
-you delete it. Revokes are still skipped when no declared owner could be granted because each one left the
-organization and a pending revoke targets an owner or a member whose role could not be read; first declare
-another owner who is a member of the organization, then delete the departed entries. A pending invitation
-blocks revokes only for someone Terraform holds no recorded user ID for; someone Terraform holds a recorded
-user ID for, removed and invited again, counts as departed until they accept. State for an affected member
-shows the planned values, not the granted ones, until the next plan retries.
+A failed grant skips every revoke in that apply, so `unmanaged_grants` can also list grants that were
+skipped rather than refused. A declared person reported as no longer in the organization does not skip
+revokes once Terraform has recorded their user ID, which the first apply after upgrading does; if they left
+before you upgraded, delete their entry to let the revokes run, but if they are declared as an owner,
+declare another owner first. Every plan still shows an update for such an entry until you delete it. Revokes
+are still skipped when no declared owner could be granted because each one left the organization and a
+pending revoke targets an owner or a member whose role could not be read; first declare another owner who is
+a member of the organization, then delete the departed entries. A pending invitation blocks revokes only for
+someone Terraform holds no recorded user ID for; someone Terraform holds a recorded user ID for, removed and
+invited again, counts as departed until they accept. State for an affected member shows the planned values,
+not the granted ones, until the next plan retries.
+
+An apply writes new owners first and lowers current owners last. If your configuration declares an owner but
+none of the owners it declares could be confirmed as holding the role, members you declare with a lower role
+keep the one they have if they are an owner or their role could not be read. They are listed in
+`unmanaged_grants`, and the next plan shows the change again. A member who cannot be looked up in the
+organization keeps their role too, but is listed in `ungranted_members` instead. Declare another owner who is
+a member of the organization and apply again before you delete the failed owner's entry: a configuration that
+declares no owner is applied as written.
 
 In a converted organization a plan warns and keeps the last recorded members, so it can be
 empty while showing nobody's current access; any change fails at apply, and destroying the resource
