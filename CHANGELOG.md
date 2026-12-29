@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.52.0] - 2026-12-29
+
+### Changed
+
+- resource/anyscale_iam_organization_invitation: **`id` is now sensitive: a configuration whose root output uses it must add `sensitive = true` to that output, or plan now fails.** Plan output and `terraform show` show `(sensitive value)` in place of the ID. State and `terraform import` output still include it.
+
+### Fixed
+
+- resource/anyscale_cloud_access: Replacing a cloud's owner no longer leaves the cloud without one. New owners are now written before current owners are lowered. If the configuration declares an owner but none of the owners it declares could be confirmed as holding the role, members it declares with a lower role who are, or may be, owners keep their current role and are retried on the next apply. They are listed in `unmanaged_grants` with a warning, or in `ungranted_members` if they could not be looked up in the organization. A declared member whose email changes during an apply is no longer revoked under the old address. If two declared emails resolve to the same person during an apply, only one cloud role is written, an owner entry first, and the other email is listed in `ungranted_members`; project roles declared under either email are still attempted.
+- resource/anyscale_cloud: When an organization conversion refuses a cloud setting, the "Cloud Setting Not Applied" warning now omits the API's retry advice, says to wait for the conversion to finish (or retry it in the migration wizard if it stopped) before planning again, and logs the refusal detail instead.
+- resource/anyscale_cloud, resource/anyscale_cloud_resource: When `aws_config.external_id` is unset, the provider now sends the cloud ID. Before, creating a cloud or a cloud resource, or changing `aws_config` in place, could fail with a bare HTTP 500 when Anyscale had to look up zones, an EFS mount target or a MemoryDB cluster through a role that trusts the cloud ID.
+- resource/anyscale_cloud: Importing with `cloud_id:empty` now records `is_empty_cloud = true`. Before, it was recorded as false when the cloud already had resources attached, so an output that uses it changed after import. A cloud already imported keeps its value until you import it again.
+- resource/anyscale_cloud_access: Project roles now follow a member whose email address changes. Before, a project role removed in the same change that replaced the old address with the new one stayed in place, usually with nothing reported, and `unmanaged_grants` could list roles under the old address that were still declared. The apply now revokes such a role, unless it skips its revokes, as it does when a grant fails; a revoke that fails or is skipped is listed in `unmanaged_grants`. If the old address now belongs to someone else, that person's own project roles are no longer revoked because of roles recorded for the previous holder. This applies once Terraform has recorded the member's user ID, which the first apply on v0.51.0 or later does. Upgrading does not remove a role already left behind: if you have replaced a member's address, check that member's project roles in the Anyscale console against your configuration. To remove a leftover role with Terraform, add it under the new address and apply, then remove it and apply again.
+
+### Security
+
+- resource/anyscale_iam_organization_invitation, resource/anyscale_iam_organization_user: Invitation IDs are treated as secrets and no longer appear in provider logs or error messages from either resource. Logs captured with earlier versions can contain them, so remove them before sharing.
+
 ## [0.51.0] - 2026-12-28
 
 ### Added
@@ -1746,7 +1764,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.52.0
 [0.51.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.51.0
 [0.50.3]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.3
 [0.50.2]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.2
