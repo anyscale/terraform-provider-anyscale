@@ -18,6 +18,7 @@ output "invitation_status" {
 output "invitation_id" {
   value       = anyscale_iam_organization_invitation.new_user.id
   description = "The unique invitation ID"
+  sensitive   = true
 }
 
 # Send a second invitation to a different address -- invitations behave
