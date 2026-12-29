@@ -363,15 +363,17 @@ type cloudAccessReconcileOptions struct {
 	RefuseWhenGroupPolicyBound bool
 
 	// PriorProjects is what state previously declared, keyed by folded email then
-	// project ID. It is the ONLY source of project revokes: a pair that was
-	// declared and is now dropped gets removed, while a role merely observed on an
-	// in-scope project is left alone. Nil on a create, which has no prior
-	// declarations and therefore no project revokes.
+	// project ID. The reconcile moves an entry to the person's current email. It
+	// is the ONLY source of project revokes: a pair that was declared and is now
+	// dropped gets removed, while a role merely observed on an in-scope project is
+	// left alone. Nil on a create, which has no prior declarations and therefore no
+	// project revokes.
 	PriorProjects map[string]map[string]string
 
 	// Known maps folded email to the user ID recorded in provider private state.
 	// A declared email whose lookup finds nobody is only treated as a departure
-	// when it has an entry here and every check in departedPerson passes. Nil or
+	// when it has an entry here and every check in departedPerson passes. It also
+	// tells whose project roles a prior email held after that email changed. Nil or
 	// empty on a create, which has no prior private state, so a create always
 	// fails closed.
 	Known map[string]string
@@ -625,7 +627,8 @@ func reconcileCloudAccess(
 	// still appears here under the old one; revoking that entry would remove the
 	// same person, possibly the cloud's new owner. The user ID settles it: someone
 	// declared is never undeclared.
-	toRevoke, priorProjects := cloudAccessSettleRenamed(toRevoke, result.Resolved, opts.PriorProjects)
+	toRevoke = cloudAccessDropDeclared(toRevoke, result.Resolved)
+	priorProjects := cloudAccessRekeyPriorProjects(opts.PriorProjects, opts.Known, remote, result.Resolved)
 	// Until a declared owner is granted, deleting a failed or departed owner's
 	// entry can lift every owner guard on the next apply, whether or not one
 	// acted in this one.
@@ -894,44 +897,97 @@ func cloudAccessFindMember(members []cloudAccessRemoteMember, userID, folded str
 	return cloudAccessRemoteMember{}, false
 }
 
-// cloudAccessSettleRenamed drops from toRevoke everyone whose user ID was
-// resolved for a declared member: their email changed after the member list was
-// read. The project roles state declared under the old address move to the
-// declared one, so that a role still declared is kept and a dropped one is
-// revoked, instead of both being reported for an address nobody has. Where both
-// addresses declare a project, the declared address wins. priorProjects itself
-// is not modified.
+// cloudAccessDropDeclared drops from toRevoke everyone whose user ID was
+// resolved for a declared member, whatever address the member list has for them.
+func cloudAccessDropDeclared(toRevoke []cloudAccessRemoteMember, resolved map[string]string) []cloudAccessRemoteMember {
+	declared := make(map[string]bool, len(resolved))
+	for _, userID := range resolved {
+		declared[userID] = true
+	}
+	kept := make([]cloudAccessRemoteMember, 0, len(toRevoke))
+	for _, m := range toRevoke {
+		if m.UserID == "" || !declared[m.UserID] {
+			kept = append(kept, m)
+		}
+	}
+	return kept
+}
+
+// cloudAccessRekeyPriorProjects moves the project roles state declared for a
+// person to the address they have now, by the rule of cloudAccessPriorAddresses.
+// Where two addresses are one person their projects are joined, and the current
+// address wins a conflict. prior is not modified.
+func cloudAccessRekeyPriorProjects(
+	prior map[string]map[string]string, known map[string]string, remote []cloudAccessRemoteMember, resolved map[string]string,
+) map[string]map[string]string {
+	out := make(map[string]map[string]string, len(prior))
+	for current, addresses := range cloudAccessPriorAddresses(slices.Collect(maps.Keys(prior)), known, remote, resolved) {
+		joined := map[string]string{}
+		for _, address := range addresses {
+			maps.Copy(joined, prior[address])
+		}
+		out[current] = joined
+	}
+	return out
+}
+
+// cloudAccessPriorAddresses groups the folded emails of prior entries by the
+// address each person has now: the declared address that resolved to them, or
+// else the one in the member list.
 //
-// Only a change after that read is covered. After an earlier one, the member
-// list already shows the declared address, so nothing here matches the old one:
-// its project roles stay under it and are reported in unmanaged_grants.
-func cloudAccessSettleRenamed(
-	toRevoke []cloudAccessRemoteMember, resolved map[string]string, priorProjects map[string]map[string]string,
-) ([]cloudAccessRemoteMember, map[string]map[string]string) {
-	declaredByID := make(map[string]string, len(resolved))
+//   - An entry follows its recorded user ID. With none recorded it uses the ID the
+//     member list shows for its address, which covers an email that changed after
+//     that list was read.
+//   - If the address that gives belongs to someone else, the entry is in no group:
+//     the new holder's own roles must not be revoked from it. That happens when the
+//     person left the cloud and their address was reused, or when the address
+//     changed hands after the member list was read. A lookup is newer than the
+//     list, so it decides who has an address.
+//   - If there is no ID, or nobody to compare it with, the entry stays under its
+//     own email.
+//
+// Each group is sorted, with the current address last so that it wins when the
+// entries are joined in order.
+func cloudAccessPriorAddresses(
+	prior []string, known map[string]string, remote []cloudAccessRemoteMember, resolved map[string]string,
+) map[string][]string {
+	holder := make(map[string]string, len(remote)+len(resolved)) // address to the user ID it belongs to
+	addressByID := make(map[string]string, len(remote)+len(resolved))
+	for _, m := range remote {
+		if m.UserID != "" {
+			holder[cloudAccessFoldEmail(m.Email)] = m.UserID
+			addressByID[m.UserID] = cloudAccessFoldEmail(m.Email)
+		}
+	}
+	listed := maps.Clone(holder)
 	for folded, userID := range resolved {
 		if userID != "" {
-			declaredByID[userID] = folded
+			holder[folded] = userID
+			addressByID[userID] = folded
 		}
 	}
 
-	kept := make([]cloudAccessRemoteMember, 0, len(toRevoke))
-	moved := maps.Clone(priorProjects)
-	for _, m := range toRevoke {
-		declared, renamed := declaredByID[m.UserID]
-		if !renamed {
-			kept = append(kept, m)
+	groups := make(map[string][]string, len(prior))
+	for _, address := range slices.Sorted(slices.Values(prior)) {
+		userID := known[address]
+		if userID == "" {
+			userID = listed[address]
+		}
+		current := address
+		if now, ok := addressByID[userID]; ok {
+			current = now
+		}
+		if owner := holder[current]; userID != "" && owner != "" && owner != userID {
 			continue
 		}
-		old := cloudAccessFoldEmail(m.Email)
-		if projects, ok := moved[old]; ok {
-			merged := maps.Clone(projects)
-			maps.Copy(merged, moved[declared])
-			moved[declared] = merged
-			delete(moved, old)
+		groups[current] = append(groups[current], address)
+	}
+	for current, addresses := range groups {
+		if i := slices.Index(addresses, current); i >= 0 {
+			groups[current] = append(slices.Delete(addresses, i, i+1), current)
 		}
 	}
-	return kept, moved
+	return groups
 }
 
 // cloudAccessDeclaresOwner reports whether the configuration declares an owner.
