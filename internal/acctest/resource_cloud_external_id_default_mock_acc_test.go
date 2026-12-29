@@ -518,10 +518,7 @@ func k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint string) strin
     dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/dp"%s`, extra)
 }
 
-func k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
-	if !withAWS {
-		return ""
-	}
+func k8sAWSSection(sg, memorydb, memorydbARN, memorydbEndpoint string) string {
 	return fmt.Sprintf("\n  aws_config {%s\n  }\n", k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint))
 }
 
@@ -543,6 +540,13 @@ func assertExternalIDBody(t *testing.T, call string, bodies []map[string]any, wa
 // plan, then an in-place security-group change whose PUT body must carry the
 // same value. The unset case sends the cloud ID and keeps state unset; the
 // explicit case sends its configured value unchanged.
+//
+// Naming the MemoryDB cluster by name only is what makes the import a no-op:
+// the listing rebuilds the name from the ARN and omits the ARN and endpoint, so
+// those stay null and the Computed fields plan no change. Setting
+// memorydb_cluster_arn or memorydb_cluster_endpoint in the config instead makes
+// the import plan want to replace the primary resource, and the import is
+// refused.
 func TestAccCloudResource_ExternalIDSentOnCreateImportAndUpdate_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
@@ -636,21 +640,16 @@ func TestAccCloudResource_ExternalIDBlankShapes_MockServer(t *testing.T) {
 	}
 }
 
-// TestAccCloudResource_ExternalIDK8SCreateAndUpdate_MockServer proves an AWS
-// K8S create and in-place aws_config change send the cloud ID as
-// aws_config.external_id on both resources, and state keeps it unset. The
-// update PUT looks up MemoryDB for every stack, so it fails with HTTP 500
-// without the default.
-func TestAccCloudResource_ExternalIDK8SCreateAndUpdate_MockServer(t *testing.T) {
+// TestAccCloudResource_ExternalIDK8SCreateSendsCloudID_MockServer proves an
+// AWS K8S create sends the cloud ID as aws_config.external_id on both
+// resources, even when aws_config carries only the IAM roles, and keeps the
+// attribute unset in state. This bare block is the case a MemoryDB-conditional
+// default would miss.
+func TestAccCloudResource_ExternalIDK8SCreateSendsCloudID_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
 	const cloudID = "cld_extid_k8s"
-	k8sBlock := func(sg string) string {
-		return k8sAWSConfigSection(sg, "mdb",
-			"arn:aws:memorydb:us-west-2:123456789012:cluster/mdb",
-			"rediss://mdb.x.amazonaws.com:6379", true)
-	}
 	for _, res := range extIDResources {
 		res := res
 		t.Run(res.subtest, func(t *testing.T) {
@@ -662,9 +661,40 @@ func TestAccCloudResource_ExternalIDK8SCreateAndUpdate_MockServer(t *testing.T) 
 				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 				Steps: []resource.TestStep{
 					{
-						Config: res.k8sConfig(server.URL, cloudID, k8sBlock("sg-1")),
+						Config: res.k8sConfig(server.URL, cloudID, k8sAWSSection("", "", "", "")),
 						Check:  checkAWSExternalIDUnset(res.address),
 					},
+				},
+			})
+			assertExternalIDBody(t, "K8S add_resource", mock.addBodiesSnapshot(), cloudID)
+		})
+	}
+}
+
+// TestAccCloudResource_ExternalIDK8SUpdateWithMemoryDB_MockServer proves an
+// AWS K8S in-place aws_config change sends the cloud ID in the PUT body on
+// both resources, and keeps the attribute unset in state.
+func TestAccCloudResource_ExternalIDK8SUpdateWithMemoryDB_MockServer(t *testing.T) {
+	t.Parallel()
+	SkipIfNotAcceptanceTest(t)
+
+	const cloudID = "cld_extid_k8s_update"
+	k8sBlock := func(sg string) string {
+		return k8sAWSSection(sg, "mdb",
+			"arn:aws:memorydb:us-west-2:123456789012:cluster/mdb",
+			"rediss://mdb.x.amazonaws.com:6379")
+	}
+	for _, res := range extIDResources {
+		res := res
+		t.Run(res.subtest, func(t *testing.T) {
+			t.Parallel()
+			server, mock := newAWSExternalIDMock(t, cloudID, res.name)
+			mock.isK8S = true
+			mock.computeStack = "K8S"
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: res.k8sConfig(server.URL, cloudID, k8sBlock("sg-1"))},
 					{
 						Config: res.k8sConfig(server.URL, cloudID, k8sBlock("sg-2")),
 						Check: resource.ComposeAggregateTestCheckFunc(
@@ -674,7 +704,6 @@ func TestAccCloudResource_ExternalIDK8SCreateAndUpdate_MockServer(t *testing.T) 
 					},
 				},
 			})
-			assertExternalIDBody(t, "K8S add_resource", mock.addBodiesSnapshot(), cloudID)
 			assertExternalIDBody(t, "K8S resources PUT", mock.updateBodiesSnapshot(), cloudID)
 		})
 	}
