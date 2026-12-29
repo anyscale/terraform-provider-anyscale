@@ -555,11 +555,21 @@ func TestAccCloudResource_ExternalIDSentOnCreateImportAndUpdate_MockServer(t *te
 	for _, sent := range []struct {
 		name       string
 		configured string // "" leaves aws_config.external_id unset
+		// cloudResourceOnly keeps the case off anyscale_cloud, where a value
+		// without the org_ prefix is the cloud-level external ID and behaves
+		// differently.
+		cloudResourceOnly bool
 	}{
-		{"default", ""},
-		{"explicit", "org_extid123-explicit"},
+		{"default", "", false},
+		{"explicit", "org_extid123-explicit", false},
+		// A primary resource's external ID need not start with org_;
+		// import must recover it verbatim rather than dropping it.
+		{"non_org_primary", "ext-1", true},
 	} {
 		for _, res := range extIDResources {
+			if sent.cloudResourceOnly && res.isCloud {
+				continue
+			}
 			sent, res := sent, res
 			t.Run(sent.name+"_"+res.subtest, func(t *testing.T) {
 				t.Parallel()
