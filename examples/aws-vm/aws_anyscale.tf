@@ -47,6 +47,18 @@ module "aws_anyscale_v2" {
   # MemoryDB: Controlled by variable
   create_memorydb_resources = var.enable_memorydb
 
+  # Anyscale looks up the MemoryDB cluster's ARN and endpoint from its name,
+  # using the control-plane role. The module's default policies don't allow it.
+  anyscale_accessrole_custom_policy = var.enable_memorydb ? jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadMemoryDB"
+      Effect   = "Allow"
+      Action   = "memorydb:DescribeClusters"
+      Resource = "*"
+    }]
+  }) : null
+
   # S3 Configuration
   anyscale_s3_force_destroy = var.anyscale_s3_force_destroy
 }

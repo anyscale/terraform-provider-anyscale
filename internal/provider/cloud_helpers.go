@@ -413,6 +413,26 @@ func findDefaultInCloudResources(results []CloudDeploymentResult) *CloudDeployme
 	return nil
 }
 
+// defaultAWSExternalID returns the external_id to send on an AWS request that
+// carries aws_config: the configured value unchanged when non-empty,
+// otherwise cloudID. Both create and in-place update run the lookup through
+// the control-plane role using exactly the external_id the request carries;
+// the cloud foundation modules scope their trust policy to the cloud ID when
+// no external ID is configured, so omitting it makes the role assumption
+// fail. Every AWS stack gets the default: storing and reading the external ID
+// depend on the provider, not the stack. GCP and Azure have no AWS role. The
+// API blanks an external ID equal to the cloud ID on read, so a defaulted
+// request leaves the attribute unset in Terraform.
+func defaultAWSExternalID(current, cloudID, provider string) string {
+	if !strings.EqualFold(provider, "AWS") {
+		return current
+	}
+	if current != "" {
+		return current
+	}
+	return cloudID
+}
+
 // buildProviderConfig populates deployReq's AWSConfig/GCPConfig/KubernetesConfig/
 // ObjectStorage/FileStorage fields for the given provider and compute_stack, applying the
 // same AWS/GCP x VM/K8S required-vs-optional rules that anyscale_cloud and

@@ -331,7 +331,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					},
 					"external_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "External ID Anyscale passes when assuming the control-plane role for this resource; it must match the role's trust policy. Anyscale external IDs start with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`). The cloud-level external ID, which services use, is set by `anyscale_cloud`'s `aws_config.external_id`. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.",
+						MarkdownDescription: "External ID Anyscale passes when assuming the control-plane role for this resource; it must match the role's trust policy. Defaults to the cloud ID when unset. Anyscale external IDs start with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`). The cloud-level external ID, which services use, is set by `anyscale_cloud`'s `aws_config.external_id`. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.",
 						PlanModifiers: []planmodifier.String{
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
 						},
@@ -427,7 +427,7 @@ func (r *CloudResourceResource) Schema(ctx context.Context, req resource.SchemaR
 					"memorystore_endpoint": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Memorystore endpoint address (no TLS, unlike AWS MemoryDB). Derived from `memorystore_instance_name` when unset. Conflicts with `kubernetes_config.redis_endpoint`: Anyscale rejects more than one GCS fault-tolerance backing store per cloud. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: "Memorystore endpoint address (no TLS, unlike AWS MemoryDB). On VM clouds, derived from `memorystore_instance_name` when unset and recorded at create; the API does not return it at import, so import leaves it null, and setting the instance name only plans no change on a VM import. On Kubernetes clouds, set it with `memorystore_instance_name`: the API rejects a name without it, and import does not recover `gcp_config`. On VM clouds, set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint`: Anyscale rejects more than one GCS fault-tolerance backing store per cloud. See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							guardPrimaryString(stringplanmodifier.RequiresReplace()),
@@ -789,6 +789,9 @@ func (r *CloudResourceResource) Create(ctx context.Context, req resource.CreateR
 	if err := buildProviderConfig(ctx, &deployReq, provider, computeStack, plan.AWSConfig, plan.GCPConfig, plan.AzureConfig, plan.KubernetesConfig, plan.ObjectStorage, plan.FileStorage); err != nil {
 		AddConfigError(&resp.Diagnostics, "Configuration Error", err.Error())
 		return
+	}
+	if deployReq.AWSConfig != nil {
+		deployReq.AWSConfig.ExternalID = defaultAWSExternalID(deployReq.AWSConfig.ExternalID, cloudID, provider)
 	}
 
 	if resp.Diagnostics.HasError() {

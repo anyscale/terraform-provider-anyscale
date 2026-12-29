@@ -290,7 +290,7 @@ func updateCloudResource(
 	isPrivateCloud bool,
 	wantProvider, wantComputeStack, wantRegion string,
 ) error {
-	reqBody, err := buildCloudResourceUpdateBody(live, raw, planFileStorage, subnets, changes, isPrivateCloud, wantProvider, wantComputeStack, wantRegion)
+	reqBody, err := buildCloudResourceUpdateBody(cloudID, live, raw, planFileStorage, subnets, changes, isPrivateCloud, wantProvider, wantComputeStack, wantRegion)
 	if err != nil {
 		return err
 	}

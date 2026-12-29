@@ -10,7 +10,9 @@
 #   3. after every anyscale_cloud and anyscale_cloud_resource is removed from a copy of the state
 #      and imported back through `import` blocks (a temporary imports.tf in the example
 #      directory), the plan changes nothing but the imports (import round-trip, including
-#      backend-derived fields). An anyscale_cloud with no aws_config, gcp_config or
+#      backend-derived fields). One exception: an imported anyscale_cloud may record configured
+#      credentials (import does not recover credentials; the provider records the configured
+#      value without sending it). An anyscale_cloud with no aws_config, gcp_config or
 #      kubernetes_config in state is imported as "<id>:empty", the split-pattern form. The real
 #      state is never edited, so destroy and cleanup always see every cloud;
 #   4. destroy succeeds;
@@ -150,21 +152,70 @@ write_imports_tf() {
   done
 }
 
+# recorded_credentials_jq is the one accepted resource change that is not a no-op: an imported
+# anyscale_cloud whose only planned change is recording configured credentials. Import does not
+# recover credentials, and the provider records the configured value without sending it.
+recorded_credentials_jq='def recorded_credentials:
+  .type == "anyscale_cloud" and .change.actions == ["update"] and (.change.importing.id // "") != ""
+  and (.change.before | type) == "object" and (.change.after | type) == "object"
+  and .change.before.credentials == null
+  and (.change.after.credentials | type) == "string" and .change.after.credentials != ""
+  and (.change.before | del(.credentials)) == (.change.after | del(.credentials))
+  and ([.change.after_unknown | .. | select(. == true)] | length) == 0;'
+
+# judge_import_plan_json <label> <plan-json> <resources> judges a saved plan's JSON.
+# <resources> holds the "<type>\t<address>\t<id>" lines the import blocks were written from.
+# The run fails unless all of:
+#   - the JSON is an object and the plan is complete;
+#   - every resource change is a no-op, except a recorded_credentials change (printed by address
+#     only; no value or change object is ever printed) and every output change is a no-op;
+#   - every address in <resources> was imported by the plan, with exactly the expected ID.
+judge_import_plan_json() {
+  local label=$1 plan_json=$2 resources=$3 incomplete bad accepted address id
+  [ -n "$plan_json" ] || fail "$label: terraform show printed nothing for the saved plan"
+  jq -e 'type == "object"' <<<"$plan_json" >/dev/null 2>&1 ||
+    fail "$label: terraform show did not print a JSON plan object"
+  incomplete=$(jq -r 'if .complete == true then empty else "complete=\(.complete)" end' <<<"$plan_json") ||
+    fail "$label: could not read the saved plan"
+  [ -z "$incomplete" ] || fail "$label: the plan is not complete ($incomplete); full plan above"
+  bad=$(jq -r "$recorded_credentials_jq"'
+      ([.resource_changes[]? | select(.change.actions != ["no-op"] and (recorded_credentials | not))
+        | "\(.address): \(.change.actions | join(","))"] +
+       [(.output_changes // {}) | to_entries[] | select(.value.actions != ["no-op"])
+        | "output \(.key): \(.value.actions | join(","))"])
+      | .[]' <<<"$plan_json") || fail "$label: could not read the saved plan"
+  accepted=$(jq -r "$recorded_credentials_jq"'
+      .resource_changes[]? | select(.change.actions != ["no-op"] and recorded_credentials) | .address
+    ' <<<"$plan_json") || fail "$label: could not read the saved plan"
+  while IFS= read -r address; do
+    [ -n "$address" ] || continue
+    printf 'accepted: %s records credentials (documented)\n' "$address"
+  done <<<"$accepted"
+  if [ -n "$bad" ]; then
+    fail "$label: plan is not empty after import; it changes:
+$bad
+(full plan above)"
+  fi
+  while IFS=$'\t' read -r _ address id; do
+    [ -n "$address" ] || continue
+    jq -e --arg a "$address" --arg id "$id" \
+      'any(.resource_changes[]?; .address == $a and .change.importing.id == $id)' \
+      <<<"$plan_json" >/dev/null || fail "$label: the plan did not import $address with ID $id"
+  done <<<"$resources"
+}
+
 # expect_clean_import_plan <label> <state-file> <resources> plans against a state copy from which
 # the imported addresses were removed, with their import blocks in the configuration.
 # <resources> holds the "<type>\t<address>\t<id>" lines the blocks were written from. The run
 # fails unless the plan changes nothing but the imports. `-detailed-exitcode` cannot decide this:
 # a plan that only imports exits 2 even when the imported state matches the configuration exactly
 # ("Plan: N to import, 0 to add, 0 to change, 0 to destroy"). So the saved plan's JSON is judged
-# instead, and must satisfy all of:
-#   - terraform show printed a JSON plan object (empty or unparseable output is a failure, never a
-#     pass: the checks below would otherwise see no fields and flag nothing);
-#   - the plan is complete;
-#   - every resource change and every output change is a no-op;
-#   - every address in <resources> was imported by the plan, with exactly the expected ID.
+# instead by judge_import_plan_json: every resource change is a no-op except an imported
+# anyscale_cloud recording configured credentials (the only accepted exception), every output
+# change is a no-op, and every expected address was imported with its recorded ID.
 # A plan error (exit 1) or any other outcome fails with the full plan text.
 expect_clean_import_plan() {
-  local label=$1 plan_state=$2 resources=$3 rc=0 plan_json bad incomplete address id
+  local label=$1 plan_state=$2 resources=$3 rc=0 plan_json
   terraform plan -input=false -lock=false -no-color -state="$plan_state" -out="$import_plan" \
     >"$import_plan_log" 2>&1 || rc=$?
   cat "$import_plan_log"
@@ -172,28 +223,7 @@ expect_clean_import_plan() {
     fail "$label: plan errored (exit $rc; full plan output above)"
   fi
   plan_json=$(terraform show -json "$import_plan") || fail "$label: could not read the saved plan"
-  [ -n "$plan_json" ] || fail "$label: terraform show printed nothing for the saved plan"
-  jq -e 'type == "object"' <<<"$plan_json" >/dev/null 2>&1 ||
-    fail "$label: terraform show did not print a JSON plan object"
-  incomplete=$(jq -r 'if .complete == true then empty else "complete=\(.complete)" end' <<<"$plan_json") ||
-    fail "$label: could not read the saved plan"
-  [ -z "$incomplete" ] || fail "$label: the plan is not complete ($incomplete); full plan above"
-  bad=$(jq -r '
-      ([.resource_changes[]? | select(.change.actions != ["no-op"])
-        | "\(.address): \(.change.actions | join(","))"] +
-       [(.output_changes // {}) | to_entries[] | select(.value.actions != ["no-op"])
-        | "output \(.key): \(.value.actions | join(","))"])
-      | .[]' <<<"$plan_json") || fail "$label: could not read the saved plan"
-  if [ -n "$bad" ]; then
-    fail "$label: plan is not empty after import; it changes:
-$bad
-(full plan above)"
-  fi
-  while IFS=$'\t' read -r _ address id; do
-    jq -e --arg a "$address" --arg id "$id" \
-      'any(.resource_changes[]?; .address == $a and .change.importing.id == $id)' \
-      <<<"$plan_json" >/dev/null || fail "$label: the plan did not import $address with ID $id"
-  done <<<"$resources"
+  judge_import_plan_json "$label" "$plan_json" "$resources"
 }
 # END import-plan helpers
 

@@ -311,7 +311,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					},
 					"external_id": schema.StringAttribute{
 						Optional:            true,
-						MarkdownDescription: "External ID Anyscale passes when assuming the control-plane role; it must match the role's trust policy. Start it with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`): with any other value, services on the cloud cannot run (clusters still do), and creating the cloud warns at plan. Changing it replaces the cloud. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.",
+						MarkdownDescription: "External ID Anyscale passes when assuming the control-plane role; it must match the role's trust policy. Defaults to the cloud ID when unset. If you set it, start it with your organization ID (e.g. `org_1234567890abcdef-1234567890abcdef`): with any other value you set, services on the cloud cannot run (clusters still do), and creating the cloud warns at plan. Changing it replaces the cloud. See the [Anyscale AWS IAM documentation](https://docs.anyscale.com/iam/aws) for the full trust policy.",
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.RequiresReplace(),
 						},
@@ -407,7 +407,7 @@ func (r *CloudResource) Schema(ctx context.Context, req resource.SchemaRequest, 
 					"memorystore_endpoint": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Memorystore endpoint address. Unlike AWS MemoryDB, Memorystore does not support TLS for this connection. Derived from `memorystore_instance_name` when unset; set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
+						MarkdownDescription: "Memorystore endpoint address. Unlike AWS MemoryDB, Memorystore does not support TLS for this connection. On VM clouds, derived from `memorystore_instance_name` when unset and recorded at create; the API does not return it at import, so import leaves it null, and setting the instance name only plans no change on a VM import. On Kubernetes clouds, set it with `memorystore_instance_name`: the API rejects a name without it, and import does not recover `gcp_config`. On VM clouds, set it only to pin a value. Conflicts with `kubernetes_config.redis_endpoint` (Anyscale rejects more than one GCS fault-tolerance store per cloud). See the [Anyscale head node fault tolerance documentation](https://docs.anyscale.com/administration/resource-management/head-node-fault-tolerance) for cluster requirements.",
 						PlanModifiers: []planmodifier.String{
 							stringplanmodifier.UseStateForUnknown(),
 							stringplanmodifier.RequiresReplace(),
@@ -1831,6 +1831,9 @@ func (r *CloudResource) ImportState(ctx context.Context, req resource.ImportStat
 	if emptyPattern {
 		// The configuration's resources are separate anyscale_cloud_resource resources, which own
 		// the config blocks; recovering them here would plan their removal from this cloud.
+		// An empty parent stays is_empty_cloud = true after a resource is attached, so record
+		// that here: Read keeps a known value, and a fresh :empty import starts with none.
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("is_empty_cloud"), true)...)
 		return
 	}
 
@@ -2040,6 +2043,9 @@ func (r *CloudResource) addCloudResource(ctx context.Context, plan *CloudResourc
 	// Add provider-specific configuration
 	if err := buildProviderConfig(ctx, &deployReq, provider, computeStack, plan.AWSConfig, plan.GCPConfig, plan.AzureConfig, plan.KubernetesConfig, plan.ObjectStorage, plan.FileStorage); err != nil {
 		return err
+	}
+	if deployReq.AWSConfig != nil {
+		deployReq.AWSConfig.ExternalID = defaultAWSExternalID(deployReq.AWSConfig.ExternalID, cloudID, provider)
 	}
 
 	// Note: Cloud-level settings (auto_add_user, lineage_tracking_enabled, aggregated_logs_enabled)

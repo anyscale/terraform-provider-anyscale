@@ -38,14 +38,18 @@ see [gcp-vm](../gcp-vm/).
   and sharing the same `name` value (`var.cloud_name` again - safe, since a resource's `name` only
   has to be unique per cloud, not globally), carrying `region`, `compute_stack = "VM"`, `is_private`
   (from the same `var.is_private_cloud`), the `aws_config` block (VPC/subnets/security group/IAM
-  roles from the module, plus MemoryDB fields populated only when `enable_memorydb = true`), and
-  the `object_storage` block
+  roles from the module, plus the MemoryDB cluster name populated only when
+  `enable_memorydb = true`), and the `object_storage` block
 - A `dynamic "file_storage"` block on that same resource, present only when `enable_efs = true`
   (`for_each = var.enable_efs ? [1] : []`) - when enabled it wires up the module's EFS file system
   and its first mount target IP
 - Optionally, when the respective toggle is on: an EFS file system (`enable_efs`) and a MemoryDB
   cluster for Ray GCS fault tolerance (`enable_memorydb`) - both `false` by default, so a plain
   `terraform apply` creates neither
+- When `enable_memorydb = true`, `aws_config` carries the MemoryDB cluster name only. Anyscale
+  looks up the cluster's ARN and endpoint from that name using the control-plane role, so the
+  example adds a read-only `memorydb:DescribeClusters` policy to that role through the module's
+  `anyscale_accessrole_custom_policy` input
 
 ## Prerequisites
 

@@ -802,7 +802,7 @@ func TestMemoryDBMemorystoreFieldsComputedWithCorrectModifierOrder(t *testing.T)
 					}
 					if !attr.Computed {
 						t.Errorf("%s.%s must be Computed - it is backend-derived and must self-heal already-imported "+
-							"state via UseStateForUnknown, not just be recovered at import", fc.block, fc.field)
+							"state between create and later plans via UseStateForUnknown; import leaves it null, because the API does not return it", fc.block, fc.field)
 					}
 					if !attr.Optional {
 						t.Errorf("%s.%s must remain Optional - a config may still set it explicitly", fc.block, fc.field)

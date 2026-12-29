@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -69,10 +71,12 @@ resource "anyscale_cloud" "test" {
 				ImportStateVerify: true,
 				// The id in state is the bare cloud ID; the suffix only selects import behavior.
 				ImportStateVerifyIdentifierAttribute: "id",
-				// credentials and is_empty_cloud as in the bare-ID import tests. cloud_resource_id
-				// is computed: create of a block-less cloud leaves it null, while import reads the
-				// cloud's default resource ID. Asserted below rather than silently excluded.
-				ImportStateVerifyIgnore: []string{"credentials", "is_empty_cloud", "cloud_resource_id"},
+				// credentials as in the bare-ID import tests. cloud_resource_id is computed: create
+				// of a block-less cloud leaves it null, while import reads the cloud's default
+				// resource ID. Asserted below rather than silently excluded. is_empty_cloud is
+				// verified: the mock lists a resource attached to this cloud, and :empty must
+				// record the empty-parent value true rather than recomputing false from the list.
+				ImportStateVerifyIgnore: []string{"credentials", "cloud_resource_id"},
 				ImportStateCheck: func(states []*terraform.InstanceState) error {
 					if len(states) != 1 {
 						return fmt.Errorf("imported %d instances, want 1", len(states))
@@ -171,6 +175,10 @@ resource "anyscale_cloud" "test" {
   compute_stack  = "VM"
   region         = "us-east-2"
 }
+
+output "is_empty_cloud" {
+  value = anyscale_cloud.test.is_empty_cloud
+}
 `
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
@@ -185,6 +193,11 @@ resource "anyscale_cloud" "test" {
 			{
 				Config:   config,
 				PlanOnly: true,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PostApplyPreRefresh: []plancheck.PlanCheck{
+						plancheck.ExpectKnownOutputValue("is_empty_cloud", knownvalue.Bool(true)),
+					},
+				},
 			},
 		},
 	})
