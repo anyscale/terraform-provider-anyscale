@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"slices"
@@ -503,7 +504,12 @@ func (r *CloudAccessResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	memberMap, diags := cloudAccessMembersToState(ctx, visible, state.Member, projectRoles)
+	// The recorded IDs are read before this refresh adds its own: when an email has
+	// passed to someone else, the new record would replace the one that says whose
+	// entry it was. State and record then change together, so the next run finds
+	// neither the old entry nor the old ID under that email.
+	known := readCloudAccessKnownUserIDs(ctx, req.Private)
+	memberMap, diags := cloudAccessMembersToState(ctx, visible, state.Member, projectRoles, known)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -511,7 +517,6 @@ func (r *CloudAccessResource) Read(ctx context.Context, req resource.ReadRequest
 
 	// Record every visible member's user ID and never remove one. The record has
 	// to outlive the person: it is what later proves a declared member left.
-	known := readCloudAccessKnownUserIDs(ctx, req.Private)
 	for _, m := range visible {
 		if m.UserID != "" {
 			known[cloudAccessFoldEmail(m.Email)] = m.UserID
@@ -1115,6 +1120,7 @@ func cloudAccessMembersToState(
 	remote []cloudAccessRemoteMember,
 	priorMember types.Map,
 	projectRoles map[string]map[string]string,
+	known map[string]string,
 ) (types.Map, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -1136,9 +1142,14 @@ func cloudAccessMembersToState(
 		}
 	}
 
+	// A prior entry follows the person, by recorded user ID, to the email they have
+	// now. Their entry is then keyed by the new email, so the plan shows the change.
+	// Whoever holds the old email now starts with no prior entry.
+	priorAddresses := cloudAccessPriorAddresses(slices.Collect(maps.Keys(prior)), known, remote, nil)
+
 	elements := make(map[string]attr.Value, len(remote))
 	for _, m := range remote {
-		priorEntry, hadPrior := prior[strings.ToLower(strings.TrimSpace(m.Email))]
+		priorEntry, hadPrior := cloudAccessJoinPrior(prior, priorAddresses[cloudAccessFoldEmail(m.Email)])
 
 		baseRole := types.StringNull()
 		switch {
@@ -1240,8 +1251,8 @@ func cloudAccessMembersToState(
 		// Keyed by prior state's spelling of the email when there is one. The API
 		// lowercases emails, and the map key is not Computed, so re-keying a
 		// configured "Alice@x.com" to "alice@x.com" would plan a remove-and-add on
-		// every run. Only a member with no prior entry (an import) takes the API's
-		// spelling.
+		// every run. Only a member with no prior entry under this email (an import, or
+		// an email that changed) takes the API's spelling.
 		key := m.Email
 		if spelled, ok := priorSpelling[strings.ToLower(strings.TrimSpace(m.Email))]; ok {
 			key = spelled
@@ -1252,6 +1263,33 @@ func cloudAccessMembersToState(
 	result, resultDiags := types.MapValue(cloudAccessMemberType(), elements)
 	diags.Append(resultDiags...)
 	return result, diags
+}
+
+// cloudAccessJoinPrior joins the prior entries of one person. The last address
+// supplies everything but projects, which are the union of all of them, with a
+// later address winning a conflict.
+func cloudAccessJoinPrior(prior map[string]CloudAccessMemberModel, addresses []string) (CloudAccessMemberModel, bool) {
+	if len(addresses) == 0 {
+		return CloudAccessMemberModel{}, false
+	}
+	joined := prior[addresses[len(addresses)-1]]
+	if len(addresses) == 1 {
+		return joined, true
+	}
+	projects := map[string]attr.Value{}
+	declared := false
+	for _, address := range addresses {
+		p := prior[address].Projects
+		if p.IsNull() || p.IsUnknown() {
+			continue
+		}
+		declared = true
+		maps.Copy(projects, p.Elements())
+	}
+	if declared {
+		joined.Projects = types.MapValueMust(types.StringType, projects)
+	}
+	return joined, true
 }
 
 // resolvedStringMapValues returns the entries of a string map whose values

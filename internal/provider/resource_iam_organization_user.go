@@ -239,6 +239,7 @@ func (r *OrganizationUserResource) Configure(ctx context.Context, req resource.C
 // opted in, so there is still no path on which an expired invitation is
 // silently replaced with a fresh one.
 func (r *OrganizationUserResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	ctx = maskInvitationLogs(ctx)
 	var plan OrganizationUserResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -415,6 +416,7 @@ func (r *OrganizationUserResource) Create(ctx context.Context, req resource.Crea
 // re-key, imported resources, and restored-from-backup state would otherwise
 // have no marker for the rest of their lives.
 func (r *OrganizationUserResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	ctx = maskInvitationLogs(ctx)
 	var state OrganizationUserResourceModel
 
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -666,7 +668,7 @@ func (r *OrganizationUserResource) resolveMembership(
 			diags.AddError(
 				"Could Not Read Organization Invitation",
 				fmt.Sprintf("Failed to read the recorded invitation for %s: %s",
-					email, redactInvitationID(invErr.Error(), resolution.Membership.InvitationID)),
+					email, invErr.Error()),
 			)
 			return resolution, diags
 		}
@@ -847,6 +849,7 @@ func (r *OrganizationUserResource) Update(ctx context.Context, req resource.Upda
 //     marker for resources that never had one, but a destroy that happens
 //     before any refresh still lands here.
 func (r *OrganizationUserResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	ctx = maskInvitationLogs(ctx)
 	var state OrganizationUserResourceModel
 
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -933,7 +936,7 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 			"Could Not Determine Organization Invitation Status",
 			fmt.Sprintf("Failed to read the recorded invitation for %s before cancelling it: %s\n\nNothing was "+
 				"cancelled. Re-run the destroy once the API is reachable.",
-				email, redactInvitationID(err.Error(), membership.InvitationID)),
+				email, err.Error()),
 		)
 		return
 	}
@@ -951,7 +954,7 @@ func (r *OrganizationUserResource) deleteInvitedMembership(
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Could Not Cancel Organization Invitation",
-				invitationErrorDetail(err, membership.InvitationID),
+				extractAPIErrorDetail(err),
 			)
 		}
 
@@ -1027,6 +1030,7 @@ func (r *OrganizationUserResource) reportMemberLeftInPlaceByLookup(
 // ImportStateResponse carries a pre-populated, writable Private, and importing
 // is adopting by definition - nobody imports a person they just invited.
 func (r *OrganizationUserResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	ctx = maskInvitationLogs(ctx)
 	email := strings.TrimSpace(req.ID)
 
 	if email == "" {
@@ -1484,25 +1488,6 @@ func directorySyncedInvitationDiagnostic(email, backendDetail string) (summary s
 			"member. Terraform cannot invite %s here, and no invitation was sent.\n\nAdd them in your "+
 			"identity provider instead. Once they are a member, declare them with anyscale_iam_organization_user, "+
 			"which adopts an existing member without sending anything.", backendDetail, email)
-}
-
-// invitationErrorDetail surfaces the backend's own error text for an invitation
-// call, in place of the "unexpected status NNN: {raw json}" wrapper, with the
-// invitation id redacted.
-func invitationErrorDetail(err error, invitationID string) string {
-	return redactInvitationID(extractAPIErrorDetail(err), invitationID)
-}
-
-// redactInvitationID removes an invitation id from text shown to the user. The
-// by-ID invitation route needs no permission, so the id works as a secret: a
-// transport error carries the request URL and path, a retry message repeats the
-// path, and a backend error body can name the id too. Everything else in the
-// text is kept so the cause is still readable.
-func redactInvitationID(text, invitationID string) string {
-	if invitationID == "" {
-		return text
-	}
-	return strings.ReplaceAll(text, invitationID, "[REDACTED]")
 }
 
 // hydrateCollaboratorRoles enriches a list-derived OrganizationCollaboratorResult

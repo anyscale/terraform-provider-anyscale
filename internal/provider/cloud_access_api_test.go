@@ -387,7 +387,7 @@ func TestCloudAccessMembersToState_BaseRoleCount(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, diags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{{
 				Email: "member@example.com", UserID: "usr_1", IdentityID: "idn_1", BaseRoles: tc.baseRoles,
-			}}, types.MapNull(cloudAccessMemberType()), nil)
+			}}, types.MapNull(cloudAccessMemberType()), nil, nil)
 			if diags.HasError() {
 				t.Fatalf("unexpected error: %v", diags)
 			}
@@ -470,7 +470,7 @@ func TestCloudAccessMembersToState_DenyRolesShape(t *testing.T) {
 
 			got, convDiags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{{
 				Email: email, UserID: "usr_1", BaseRoles: []string{"writer"}, DenyRoles: tc.remote,
-			}}, prior, nil)
+			}}, prior, nil, nil)
 			if convDiags.HasError() {
 				t.Fatalf("unexpected error: %v", convDiags)
 			}
@@ -521,7 +521,7 @@ func TestCloudAccessMembersToState_CarriesProjectsAcrossEmailCasing(t *testing.T
 
 	got, convDiags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{{
 		Email: "alice@example.com", UserID: "usr_1", BaseRoles: []string{"writer"},
-	}}, prior, nil)
+	}}, prior, nil, nil)
 	if convDiags.HasError() {
 		t.Fatalf("unexpected error: %v", convDiags)
 	}
@@ -550,7 +550,7 @@ func TestCloudAccessMembersToState_ProjectsNullWithoutPriorState(t *testing.T) {
 
 	got, diags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{{
 		Email: "new@example.com", UserID: "usr_1", BaseRoles: []string{"writer"},
-	}}, types.MapNull(cloudAccessMemberType()), nil)
+	}}, types.MapNull(cloudAccessMemberType()), nil, nil)
 	if diags.HasError() {
 		t.Fatalf("unexpected error: %v", diags)
 	}
@@ -558,6 +558,49 @@ func TestCloudAccessMembersToState_ProjectsNullWithoutPriorState(t *testing.T) {
 	entry := cloudAccessStateEntry(t, ctx, got, "new@example.com")
 	if !entry.Projects.IsNull() {
 		t.Errorf("projects came out as %v, want null", entry.Projects)
+	}
+}
+
+// Two prior addresses of one person become one entry under the address they have
+// now: the projects of both stay in scope, and the current address's own entry
+// decides the deny_roles shape. Whoever holds the old address now gets neither.
+func TestCloudAccessMembersToState_JoinsPriorEntriesByRecordedID(t *testing.T) {
+	ctx := context.Background()
+	const old, now = "dave@example.com", "dave.new@example.com"
+	member := func(denyRoles types.List, projectID string) attr.Value {
+		return types.ObjectValueMust(cloudAccessMemberType().(types.ObjectType).AttrTypes, map[string]attr.Value{
+			"base_role":  types.StringValue("writer"),
+			"deny_roles": denyRoles,
+			"projects":   types.MapValueMust(types.StringType, map[string]attr.Value{projectID: types.StringValue("readonly")}),
+		})
+	}
+	prior := types.MapValueMust(cloudAccessMemberType(), map[string]attr.Value{
+		old: member(types.ListNull(types.StringType), "prj_old"),
+		now: member(types.ListValueMust(types.StringType, []attr.Value{}), "prj_new"),
+	})
+
+	got, diags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{
+		{Email: old, UserID: "usr_other", BaseRoles: []string{"writer"}},
+		{Email: now, UserID: "usr_d", BaseRoles: []string{"writer"}},
+	}, prior, map[string]map[string]string{
+		"prj_old": {"usr_d": "write"}, "prj_new": {"usr_d": "readonly", "usr_other": "owner"},
+	}, map[string]string{old: "usr_d", now: "usr_d"})
+	if diags.HasError() {
+		t.Fatalf("unexpected error: %v", diags)
+	}
+
+	entry := cloudAccessStateEntry(t, ctx, got, now)
+	want := types.MapValueMust(types.StringType, map[string]attr.Value{
+		"prj_old": types.StringValue("write"), "prj_new": types.StringValue("readonly"),
+	})
+	if !entry.Projects.Equal(want) {
+		t.Errorf("projects = %v, want %v", entry.Projects, want)
+	}
+	if entry.DenyRoles.IsNull() {
+		t.Error("deny_roles is null, want the empty list the current address declares")
+	}
+	if other := cloudAccessStateEntry(t, ctx, got, old); !other.Projects.IsNull() {
+		t.Errorf("the new holder of the old address inherited projects %v, want null", other.Projects)
 	}
 }
 
@@ -632,7 +675,7 @@ func TestCloudAccessMembersToState_RefreshesProjectRolesInScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, diags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{{
 				Email: email, UserID: "usr_1", BaseRoles: []string{"writer"},
-			}}, priorWith(t, tc.prior), tc.projectRoles)
+			}}, priorWith(t, tc.prior), tc.projectRoles, nil)
 			if diags.HasError() {
 				t.Fatalf("unexpected error: %v", diags)
 			}
@@ -734,7 +777,7 @@ func TestCloudAccessMembersToState_NoPriorKeepsAPISpelling(t *testing.T) {
 	ctx := context.Background()
 	got, diags := cloudAccessMembersToState(ctx, []cloudAccessRemoteMember{{
 		Email: "alice@example.com", UserID: "usr_1", BaseRoles: []string{"writer"},
-	}}, types.MapNull(cloudAccessMemberType()), nil)
+	}}, types.MapNull(cloudAccessMemberType()), nil, nil)
 	if diags.HasError() {
 		t.Fatalf("unexpected error: %v", diags)
 	}

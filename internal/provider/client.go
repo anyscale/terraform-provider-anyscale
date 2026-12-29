@@ -493,17 +493,18 @@ func sanitizeTransportError(err error) error {
 
 // sanitizeRequestPath drops a request path's query and fragment, which callers
 // build from values (a filter, a pagination token) that must not reach the user
-// through a retry message.
+// through a retry message, and redacts an invitation id in the path.
 func sanitizeRequestPath(path string) string {
 	if i := strings.IndexAny(path, "?#"); i >= 0 {
-		return path[:i]
+		path = path[:i]
 	}
-	return path
+	return redactInvitationPath(path)
 }
 
 // sanitizeErrorURL keeps a request URL's scheme, host and path, and drops the
 // userinfo, query and fragment, each of which can hold a credential. A URL that
-// cannot be parsed is replaced rather than echoed, for the same reason.
+// cannot be parsed is replaced rather than echoed, for the same reason. An
+// invitation id in the path is redacted.
 func sanitizeErrorURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -515,6 +516,16 @@ func sanitizeErrorURL(raw string) string {
 	u.ForceQuery = false
 	u.Fragment = ""
 	u.RawFragment = ""
+	rawPath := u.RawPath
+	if rawPath == "" {
+		rawPath = u.EscapedPath()
+	}
+	redactedPath := redactInvitationPath(u.Path)
+	redactedRaw := redactInvitationPath(rawPath)
+	if redactedPath != u.Path || redactedRaw != rawPath {
+		u.Path = redactedPath
+		u.RawPath = redactedRaw
+	}
 	return u.String()
 }
 

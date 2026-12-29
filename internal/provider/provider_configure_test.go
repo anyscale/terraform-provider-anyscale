@@ -505,7 +505,7 @@ func TestConfigure_ProfileFileParseDetailNotEchoed(t *testing.T) {
 
 	res := runConfigureWith(t, nil, nil, "prod")
 	detail := requireOneError(t, res, "Invalid Anyscale Profile")
-	requireContainsAll(t, detail, "duplicate key", ".anyscale/config.yaml")
+	requireContainsAll(t, detail, "duplicate key", filepath.Join(".anyscale", "config.yaml"))
 	if strings.Contains(detail, "sk_live_secret") {
 		t.Fatalf("diagnostic echoed a key from the file: %s", detail)
 	}
@@ -541,7 +541,7 @@ func TestConfigure_DiagnosticsNeverEchoConfigValues(t *testing.T) {
 			profile:     "prod",
 			secret:      "sk_live_env_value",
 			wantSummary: "Invalid Anyscale Profile",
-			wantDetail:  []string{"not one of Anyscale's built-in environments", "aws-production", ".anyscale/tokens/prod.json"},
+			wantDetail:  []string{"not one of Anyscale's built-in environments", "aws-production", filepath.Join(".anyscale", "tokens", "prod.json")},
 		},
 		{
 			name:        "token-file host behind a built-in environment",
@@ -592,7 +592,7 @@ func TestConfigure_DiagnosticsNeverEchoConfigValues(t *testing.T) {
 			profile:     "prod",
 			secret:      "sk_live_token_json",
 			wantSummary: "Invalid Anyscale Profile",
-			wantDetail:  []string{"not valid JSON", ".anyscale/tokens/prod.json"},
+			wantDetail:  []string{"not valid JSON", filepath.Join(".anyscale", "tokens", "prod.json")},
 		},
 		{
 			// An invalid name fails the rule, so it is never echoed; the planted

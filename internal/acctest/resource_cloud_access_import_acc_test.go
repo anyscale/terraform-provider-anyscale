@@ -562,6 +562,10 @@ func (s *mockCloudAccessServer) handleRevoke(w http.ResponseWriter, r *http.Requ
 				return
 			}
 			delete(s.members, email)
+			// Removing someone from a cloud also removes their roles on its projects.
+			for _, rows := range s.projectCollaborators {
+				delete(rows, email)
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -632,6 +636,14 @@ func (s *mockCloudAccessServer) handleProjects(w http.ResponseWriter, r *http.Re
 		}
 		body, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(body, &entries)
+		// The API resolves every email before it writes anything.
+		for _, e := range entries {
+			if _, ok := s.orgMembers[strings.ToLower(e.Value.Email)]; !ok {
+				w.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(w).Encode(map[string]any{"detail": fmt.Sprintf("User with email %s not found.", e.Value.Email)})
+				return
+			}
+		}
 		if s.projectCollaborators[projectID] == nil {
 			s.projectCollaborators[projectID] = map[string]struct{ identityID, permissionLevel string }{}
 		}

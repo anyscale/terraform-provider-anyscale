@@ -364,3 +364,17 @@ resource "anyscale_cloud" "test" {
 		t.Errorf("resources PUT after upgrade aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
 	}
 }
+
+func TestAccIAMOrganizationInvitationResource_UpgradeFromLatestRelease(t *testing.T) {
+	SkipIfNotAcceptanceTest(t)
+	useReleasedProviderFromRegistry(t)
+	server, _ := newMockInvitationServer(t, false)
+	cfg := testAccProviderBlock(server.URL) + fmt.Sprintf(`
+resource "anyscale_iam_organization_invitation" "test" {
+  email = %q
+}
+`, UniqueName(t, "upgrade-invitation")+"@example.com")
+
+	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_iam_organization_invitation.test",
+		"id", "email", "organization_id", "created_at", "expires_at", "accepted_at", "status")})
+}

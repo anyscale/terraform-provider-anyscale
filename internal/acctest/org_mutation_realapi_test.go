@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/anyscale/terraform-provider-anyscale/internal/provider"
 )
 
 // Shared helpers for the real-API tests of resources that change
@@ -72,14 +74,15 @@ func orgAPI(method, path string, payload []byte) (int, []byte, error) {
 	if payload != nil {
 		body = bytes.NewReader(payload)
 	}
+	safePath := provider.RedactInvitationPath(path)
 	resp, err := client.DoRequest(context.Background(), method, path, body)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s %s: %w", method, path, err)
+		return 0, nil, fmt.Errorf("%s %s: %w", method, safePath, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return resp.StatusCode, nil, fmt.Errorf("%s %s: read body: %w", method, path, err)
+		return resp.StatusCode, nil, fmt.Errorf("%s %s: read body: %w", method, safePath, err)
 	}
 	return resp.StatusCode, out, nil
 }

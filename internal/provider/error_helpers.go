@@ -148,11 +148,11 @@ func backendErrorDetail(body string) (detail string, ok bool) {
 		return "", false
 	}
 	if parsed.Error.Message != "" {
-		return parsed.Error.Message, true
+		return RedactInvitationIDs(parsed.Error.Message), true
 	}
 	var s string
 	if json.Unmarshal(parsed.Error.Detail, &s) == nil && s != "" {
-		return s, true
+		return RedactInvitationIDs(s), true
 	}
 	return "", false
 }

@@ -48,7 +48,6 @@ output "team_invitations" {
     for email, invitation in
     anyscale_iam_organization_invitation.team_members :
     email => {
-      id         = invitation.id
       status     = invitation.status
       expires_at = invitation.expires_at
     }
