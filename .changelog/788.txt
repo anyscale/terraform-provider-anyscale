@@ -1,4 +1,0 @@
-```
-release-note:changed
-resource/anyscale_iam_organization_invitation: `id` is now sensitive, so a root output that uses it must add `sensitive = true`; plan output and `terraform show` show `(sensitive value)`, while state and `terraform import` output still include the ID.
-```
