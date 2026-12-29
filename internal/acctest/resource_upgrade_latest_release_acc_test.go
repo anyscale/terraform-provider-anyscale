@@ -309,10 +309,10 @@ resource "anyscale_cloud" "test" {
 	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_cloud.test", "id", "cloud_resource_id", "is_empty_cloud")})
 }
 
-// TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID is the shape users
-// are in: the released provider sends no aws_config.external_id when unset. The
-// config leaves the MemoryDB name out so the mock accepts that create; after the
-// upgrade the first in-place change must send the cloud ID.
+// TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID upgrades a cloud whose
+// config leaves aws_config.external_id unset. The upgrade must plan no change, and the
+// first in-place change after it must send the cloud ID while state keeps the
+// attribute null.
 func TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	useReleasedProviderFromRegistry(t)
