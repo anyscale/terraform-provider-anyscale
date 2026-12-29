@@ -3,7 +3,7 @@ module github.com/anyscale/terraform-provider-anyscale
 go 1.27.5
 
 require (
-	github.com/go-git/go-git/v5 v5.19.4
+	github.com/go-git/go-git/v5 v5.19.5
 	github.com/hashicorp/terraform-json v0.29.0
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
 	github.com/hashicorp/terraform-plugin-framework-jsontypes v0.2.0
@@ -14,7 +14,7 @@ require (
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
 	golang.org/x/text v0.45.0
 	gopkg.in/yaml.v3 v3.0.1
-	k8s.io/apimachinery v0.37.4
+	k8s.io/apimachinery v0.38.0
 )
 
 require (
