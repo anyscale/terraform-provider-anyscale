@@ -47,9 +47,11 @@ if [[ "${#OFFICERS[@]}" -eq 0 ]]; then
 fi
 SEATS=(crown "${HAND}" "${OFFICERS[@]}")
 
-# Run from a plain shell, not from inside a shard: inside a shard,
-# convene would crown that shard instead of summoning a crown.
-unset CRYSTL_SHARD
+# Act as a plain shell even when run from inside a shard: convene crowns the
+# calling shard in place instead of summoning a crown. Crystl recognizes the
+# caller by CRYSTL_SESSION_ID even when CRYSTL_SHARD is unset, so clear every
+# variable that identifies it.
+unset CRYSTL_SHARD CRYSTL_SESSION_ID CRYSTL_TTY
 
 # Print the real shard names for a seat. `crystl shards` lists each shard as
 # "label (shard-name) ...", or just "label ..." when the two match. A seat can
