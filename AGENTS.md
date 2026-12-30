@@ -46,7 +46,7 @@ Full reference: `crystl docs cli` · https://crystl.dev/docs/cli
 
 Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-assayer, tfp-scribe, tfp-shipwright, tfp-crossreview), and the workers.
 
-- The court watch is `.crystl/scripts/court-watch.py`, a read-only Python script shared unchanged with the Google and AWS modules. Its settings are `.crystl/scripts/court-watch.json`; its tests are `.crystl/scripts/tests/`. Nothing in the script or its tests may name a repository, gem, shard or workflow: this repository's names go in the JSON. Run its tests with `.crystl/scripts/tests/run.sh` whenever you change it; they need no network and no Crystl, and take seconds.
+- The court watch is `.crystl/scripts/court-watch.py`, a read-only Python script whose tests live in `.crystl/scripts/tests/`. The script and its tests are identical in this gem and the Google and AWS modules; this repository's settings are its own `.crystl/scripts/court-watch.json`, and nothing in the script or its tests may name a repository, gem, shard or workflow. Do not change the script or its tests here: send a fault in them, or a change to them, to the Google hand (`tf-module-google`, shard `hand`), who changes it there, and port the result byte for byte; a settings idea that would help the others goes to both hands. After porting a new version, run its tests with `.crystl/scripts/tests/run.sh`; they need no network and no Crystl, and take seconds.
 
 ### Who is running
 
