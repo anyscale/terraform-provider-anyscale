@@ -1,5 +1,8 @@
 *
+!.gitignore
 !heroes/
 !heroes/**
 !court.json
-!crown-monitor.py
+!scripts/
+!scripts/**
+__pycache__/
