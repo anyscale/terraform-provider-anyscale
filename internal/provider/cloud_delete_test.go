@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -401,6 +402,7 @@ func TestCloudResourceDelete_FailedLoadBalancerCheckSkipsDelete(t *testing.T) {
 		want    string
 	}{
 		"4xx fails at once":            {http.StatusBadRequest, "2s", "failed to check the load balancer teardown"},
+		"403 fails at once":            {http.StatusForbidden, "2s", "failed to check the load balancer teardown"},
 		"persistent 5xx until timeout": {http.StatusInternalServerError, "300ms", "the last check failed: lb lookup failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -724,6 +726,41 @@ func TestCloudResourceDelete_SuccessfulRepeatClearsOldFailure(t *testing.T) {
 		if strings.Contains(d, old) {
 			t.Errorf("detail %q should not report the cleared repeat failure %q", d, old)
 		}
+	}
+}
+
+func TestIsSqueezedRepeatTimeout(t *testing.T) {
+	cases := []struct {
+		name    string
+		err     error
+		timeout time.Duration
+		want    bool
+	}{
+		{
+			"wrapped deadline error with a short cap",
+			fmt.Errorf("API request failed: %w", fmt.Errorf("failed to execute request: %w", context.DeadlineExceeded)),
+			cloudLBRequestTimeout / 2,
+			true,
+		},
+		{
+			"deadline error with the full timeout",
+			fmt.Errorf("failed to execute request: %w", context.DeadlineExceeded),
+			cloudLBRequestTimeout,
+			false,
+		},
+		{
+			"HTTP status error with a short cap",
+			&UnexpectedStatusError{StatusCode: 599, Body: `{"error": {"detail": "hibernated"}}`},
+			cloudLBRequestTimeout / 2,
+			false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isSqueezedRepeatTimeout(tc.err, tc.timeout); got != tc.want {
+				t.Errorf("isSqueezedRepeatTimeout(%v, %v) = %v, want %v", tc.err, tc.timeout, got, tc.want)
+			}
+		})
 	}
 }
 

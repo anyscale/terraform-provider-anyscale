@@ -117,8 +117,9 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 		lb, err := DoRequestAndParse[cloudLBResourceResponse](pollCtx, client, "POST", path, nil, http.StatusOK)
 		// A check that stalls after its headers hits the per-request timeout
 		// in the body read, which is a read error rather than a transport
-		// error. The delete deadline has not passed, so treat it as transient.
-		pollTimedOut := pollCtx.Err() != nil && ctx.Err() == nil
+		// error. Decide from the returned error so a complete HTTP or parse
+		// error still fails at once even if the deadline just passed.
+		pollTimedOut := errors.Is(err, context.DeadlineExceeded)
 		cancelPoll()
 		switch {
 		case err == nil && lb.Result.IsTerminated:
@@ -145,8 +146,7 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 			err := cloudLBTeardownRequest(resendCtx, client, cloudID)
 			// A repeat cut short by the half-time cap and then timed out says
 			// nothing about the backend: keep any earlier repeat failure.
-			squeezedTimeout := resendTimeout < cloudLBRequestTimeout &&
-				errors.Is(resendCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+			squeezedTimeout := isSqueezedRepeatTimeout(err, resendTimeout)
 			cancelResend()
 			lastSend = time.Now()
 			if err != nil {
@@ -183,6 +183,13 @@ func cloudLBRepeatTimeout(ctx context.Context) time.Duration {
 		}
 	}
 	return timeout
+}
+
+// isSqueezedRepeatTimeout reports whether err is a repeat failing by timing
+// out when the half-time cap cut its timeout below cloudLBRequestTimeout. Such
+// a timeout says nothing about the backend.
+func isSqueezedRepeatTimeout(err error, timeout time.Duration) bool {
+	return timeout < cloudLBRequestTimeout && errors.Is(err, context.DeadlineExceeded)
 }
 
 // cloudLBTeardownRequest asks Anyscale to tear down the cloud's service load
