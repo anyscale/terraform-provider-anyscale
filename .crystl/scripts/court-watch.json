@@ -1,0 +1,14 @@
+{
+  "workflows": [
+    {"file": "ci.yml", "branch": "main"},
+    {"file": "sweep.yml"},
+    {"file": "scheduled-acctest.yml"},
+    {"file": "release.yml"}
+  ],
+  "ignoreChecks": [],
+  "notes": {
+    "file": ".court/CASES.md",
+    "start": "## Needs you",
+    "end": "## In flight"
+  }
+}

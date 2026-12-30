@@ -5,6 +5,8 @@ build/
 .crystl/*
 !.crystl/heroes/
 !.crystl/court.json
+!.crystl/scripts/
+!.crystl/scripts/**
 .court/
 .crystl-agent-history/
 

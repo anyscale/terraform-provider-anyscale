@@ -46,6 +46,8 @@ Full reference: `crystl docs cli` · https://crystl.dev/docs/cli
 
 Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-assayer, tfp-scribe, tfp-shipwright, tfp-crossreview), and the workers.
 
+- The court watch is `.crystl/scripts/court-watch.py`, a read-only Python script shared unchanged with the Google and AWS modules. Its settings are `.crystl/scripts/court-watch.json`; its tests are `.crystl/scripts/tests/`. Nothing in the script or its tests may name a repository, gem, shard or workflow: this repository's names go in the JSON. Run its tests with `.crystl/scripts/tests/run.sh` whenever you change it; they need no network and no Crystl, and take seconds.
+
 ### Who is running
 
 - Only the crown and the hand are standing seats. `scripts/court-up.sh` starts those two. `scripts/court-up.sh --full` also seats every officer, for a stretch that keeps them all busy.
