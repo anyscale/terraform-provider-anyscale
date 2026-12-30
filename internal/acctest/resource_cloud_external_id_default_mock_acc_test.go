@@ -214,22 +214,6 @@ func (m *awsExternalIDMock) lookupAllowedLocked(body map[string]any) bool {
 // extIDNeedsLookup reports whether the backend would look up data through the
 // customer role for this deployment: zones, EFS mount targets, or the MemoryDB
 // cluster's ARN and endpoint.
-// extIDK8SMemoryDBIncomplete reports a Kubernetes create that names a MemoryDB
-// cluster without its ARN and endpoint; the live API refuses that with 400.
-func extIDK8SMemoryDBIncomplete(body map[string]any) bool {
-	awsConfig, ok := body["aws_config"].(map[string]any)
-	if !ok {
-		return false
-	}
-	name, _ := awsConfig["memorydb_cluster_name"].(string)
-	if name == "" {
-		return false
-	}
-	arn, _ := awsConfig["memorydb_cluster_arn"].(string)
-	endpoint, _ := awsConfig["memorydb_cluster_endpoint"].(string)
-	return arn == "" || endpoint == ""
-}
-
 func extIDNeedsLookup(body map[string]any) bool {
 	if awsConfig, ok := body["aws_config"].(map[string]any); ok {
 		if name, _ := awsConfig["memorydb_cluster_name"].(string); name != "" {
@@ -251,6 +235,22 @@ func extIDNeedsLookup(body map[string]any) bool {
 		}
 	}
 	return false
+}
+
+// extIDK8SMemoryDBIncomplete reports a Kubernetes create that names a MemoryDB
+// cluster without its ARN and endpoint; the live API refuses that with 400.
+func extIDK8SMemoryDBIncomplete(body map[string]any) bool {
+	awsConfig, ok := body["aws_config"].(map[string]any)
+	if !ok {
+		return false
+	}
+	name, _ := awsConfig["memorydb_cluster_name"].(string)
+	if name == "" {
+		return false
+	}
+	arn, _ := awsConfig["memorydb_cluster_arn"].(string)
+	endpoint, _ := awsConfig["memorydb_cluster_endpoint"].(string)
+	return arn == "" || endpoint == ""
 }
 
 func (m *awsExternalIDMock) fillDerivedMemoryDB(stored map[string]any) {
@@ -396,28 +396,54 @@ func checkAWSExternalIDUnset(resourceName string) resource.TestCheckFunc {
 	}
 }
 
-func vmAWSConfigBlock(sg, externalID string) string {
-	external := ""
-	if externalID != "" {
-		external = fmt.Sprintf("\n    external_id = %q", externalID)
-	}
-	return fmt.Sprintf(`
-    vpc_id = "vpc-1"
-    subnet_ids_to_az = {
-      "subnet-a" = "us-west-2a"
-      "subnet-b" = "us-west-2b"
-    }
-    security_group_ids        = [%q]
-    controlplane_iam_role_arn = "arn:aws:iam::123456789012:role/cp"
-    dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/dp"%s
-    memorydb_cluster_name     = "mdb"`, sg, external)
+// extIDResource is one of the two resources under test. They differ only in
+// how their configuration names them and in their import ID; the external_id
+// defaulting is the same code on both.
+type extIDResource struct {
+	subtest string
+	address string
+	name    string
+	isCloud bool // anyscale_cloud, rather than anyscale_cloud_resource
 }
 
-func externalIDCloudResourceConfig(apiURL, cloudID, resourceName, sg, externalID string) string {
+var extIDResources = []extIDResource{
+	{subtest: "anyscale_cloud_resource", address: "anyscale_cloud_resource.test", name: "extid-resource"},
+	{subtest: "anyscale_cloud", address: "anyscale_cloud.test", name: "extid-cloud", isCloud: true},
+}
+
+func (r extIDResource) typeName() string {
+	if r.isCloud {
+		return "anyscale_cloud"
+	}
+	return "anyscale_cloud_resource"
+}
+
+// identity is the HCL naming the resource: both take name, and
+// anyscale_cloud_resource also takes the parent cloud_id.
+func (r extIDResource) identity(cloudID string) string {
+	if r.isCloud {
+		return fmt.Sprintf("name = %q", r.name)
+	}
+	return fmt.Sprintf("cloud_id = %q\n  name = %q", cloudID, r.name)
+}
+
+func (r extIDResource) importID(cloudID string) string {
+	if r.isCloud {
+		return cloudID
+	}
+	return cloudID + ":" + r.name
+}
+
+// vmConfig renders the AWS VM configuration; externalID "" leaves
+// aws_config.external_id unset.
+func (r extIDResource) vmConfig(apiURL, cloudID, sg, externalID string) string {
+	provider := ""
+	if r.isCloud {
+		provider = "\n  cloud_provider = \"AWS\""
+	}
 	return testAccProviderBlock(apiURL) + fmt.Sprintf(`
-resource "anyscale_cloud_resource" "test" {
-  cloud_id      = %q
-  name          = %q
+resource %q "test" {
+  %s%s
   compute_stack = "VM"
   region        = "us-west-2"
 
@@ -433,30 +459,44 @@ resource "anyscale_cloud_resource" "test" {
     mount_targets   = [{ address = "10.0.0.1" }]
   }
 }
-`, cloudID, resourceName, vmAWSConfigBlock(sg, externalID))
+`, r.typeName(), r.identity(cloudID), provider, vmAWSConfigBlock(sg, externalID))
 }
 
-func externalIDCloudConfig(apiURL, cloudName, sg, externalID string) string {
+// k8sConfig renders the AWS K8S configuration; awsConfig "" omits aws_config.
+func (r extIDResource) k8sConfig(apiURL, cloudID, awsConfig string) string {
 	return testAccProviderBlock(apiURL) + fmt.Sprintf(`
-resource "anyscale_cloud" "test" {
-  name           = %q
+resource %q "test" {
+  %s
   cloud_provider = "AWS"
-  compute_stack  = "VM"
+  compute_stack  = "K8S"
   region         = "us-west-2"
 
-  aws_config {%s
+  kubernetes_config {
+    anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/operator"
   }
 
   object_storage {
     bucket_name = "b"
   }
-
-  file_storage {
-    file_storage_id = "fs-1"
-    mount_targets   = [{ address = "10.0.0.1" }]
-  }
+%s}
+`, r.typeName(), r.identity(cloudID), awsConfig)
 }
-`, cloudName, vmAWSConfigBlock(sg, externalID))
+
+func vmAWSConfigBlock(sg, externalID string) string {
+	external := ""
+	if externalID != "" {
+		external = fmt.Sprintf("\n    external_id = %q", externalID)
+	}
+	return fmt.Sprintf(`
+    vpc_id = "vpc-1"
+    subnet_ids_to_az = {
+      "subnet-a" = "us-west-2a"
+      "subnet-b" = "us-west-2b"
+    }
+    security_group_ids        = [%q]
+    controlplane_iam_role_arn = "arn:aws:iam::123456789012:role/cp"
+    dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/dp"%s
+    memorydb_cluster_name     = "mdb"`, sg, external)
 }
 
 func k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint string) string {
@@ -478,152 +518,105 @@ func k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint string) strin
     dataplane_iam_role_arn    = "arn:aws:iam::123456789012:role/dp"%s`, extra)
 }
 
-func k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
-	if !withAWS {
-		return ""
-	}
+func k8sAWSSection(sg, memorydb, memorydbARN, memorydbEndpoint string) string {
 	return fmt.Sprintf("\n  aws_config {%s\n  }\n", k8sAWSConfigBlock(sg, memorydb, memorydbARN, memorydbEndpoint))
 }
 
-func externalIDK8SCloudResourceConfig(apiURL, cloudID, resourceName, sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
-	return testAccProviderBlock(apiURL) + fmt.Sprintf(`
-resource "anyscale_cloud_resource" "test" {
-  cloud_id       = %q
-  name           = %q
-  cloud_provider = "AWS"
-  compute_stack  = "K8S"
-  region         = "us-west-2"
-
-  kubernetes_config {
-    anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/operator"
-  }
-
-  object_storage {
-    bucket_name = "b"
-  }
-%s}
-`, cloudID, resourceName, k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint, withAWS))
+// assertExternalIDBody fails unless the mock recorded exactly one <call> and
+// its aws_config.external_id is want (and present).
+func assertExternalIDBody(t *testing.T, call string, bodies []map[string]any, want string) {
+	t.Helper()
+	if len(bodies) != 1 {
+		t.Fatalf("%s calls = %d, want 1", call, len(bodies))
+	}
+	if ext, present := awsConfigExternalID(bodies[0]); !present || ext != want {
+		t.Errorf("%s aws_config.external_id = %q (present=%v), want %q", call, ext, present, want)
+	}
 }
 
-func externalIDK8SCloudConfig(apiURL, cloudName, sg, memorydb, memorydbARN, memorydbEndpoint string, withAWS bool) string {
-	return testAccProviderBlock(apiURL) + fmt.Sprintf(`
-resource "anyscale_cloud" "test" {
-  name           = %q
-  cloud_provider = "AWS"
-  compute_stack  = "K8S"
-  region         = "us-west-2"
-
-  kubernetes_config {
-    anyscale_operator_iam_identity = "arn:aws:iam::123456789012:role/operator"
-  }
-
-  object_storage {
-    bucket_name = "b"
-  }
-%s}
-`, cloudName, k8sAWSConfigSection(sg, memorydb, memorydbARN, memorydbEndpoint, withAWS))
-}
-
-// TestAccCloudResource_ExternalIDDefaultedOnCreateImportAndUpdate_MockServer
-// covers the AWS VM default on both resources: create with the MemoryDB name
-// only (the mock answers 500 without external_id = cloud ID), import back to
-// an empty plan, then an in-place security-group change whose PUT body must
-// carry the cloud ID too. State keeps external_id unset.
-func TestAccCloudResource_ExternalIDDefaultedOnCreateImportAndUpdate_MockServer(t *testing.T) {
+// TestAccCloudResource_ExternalIDSentOnCreateImportAndUpdate_MockServer covers
+// the AWS VM default on both resources: create with the MemoryDB name only (the
+// mock answers 500 without external_id = cloud ID), import back to an empty
+// plan, then an in-place security-group change whose PUT body must carry the
+// same value. The unset case sends the cloud ID and keeps state unset; the
+// explicit case sends its configured value unchanged.
+//
+// Naming the MemoryDB cluster by name only is what makes the import a no-op:
+// the listing rebuilds the name from the ARN and omits the ARN and endpoint, so
+// those stay null and the Computed fields plan no change. Setting
+// memorydb_cluster_arn or memorydb_cluster_endpoint in the config instead makes
+// the import plan want to replace the primary resource, and the import is
+// refused.
+func TestAccCloudResource_ExternalIDSentOnCreateImportAndUpdate_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
-	for _, tc := range []struct {
-		name string
-		// cloudResource is true for anyscale_cloud_resource, false for anyscale_cloud.
-		cloudResource bool
+	const cloudID = "cld_extid_default"
+	for _, sent := range []struct {
+		name       string
+		configured string // "" leaves aws_config.external_id unset
+		// cloudResourceOnly keeps the case off anyscale_cloud, where a value
+		// without the org_ prefix is the cloud-level external ID and behaves
+		// differently.
+		cloudResourceOnly bool
 	}{
-		{"anyscale_cloud_resource", true},
-		{"anyscale_cloud", false},
+		{"default", "", false},
+		{"explicit", "org_extid123-explicit", false},
+		// A primary resource's external ID need not start with org_;
+		// import must recover it verbatim rather than dropping it.
+		{"non_org_primary", "ext-1", true},
 	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			const (
-				cloudID      = "cld_extid_default"
-				resourceName = "extid-resource"
-			)
-			server, mock := newAWSExternalIDMock(t, cloudID, resourceName)
-			if tc.cloudResource {
-				cfg := externalIDCloudResourceConfig(server.URL, cloudID, resourceName, "sg-1", "")
-				updated := externalIDCloudResourceConfig(server.URL, cloudID, resourceName, "sg-2", "")
+		for _, res := range extIDResources {
+			if sent.cloudResourceOnly && res.isCloud {
+				continue
+			}
+			sent, res := sent, res
+			t.Run(sent.name+"_"+res.subtest, func(t *testing.T) {
+				t.Parallel()
+				server, mock := newAWSExternalIDMock(t, cloudID, res.name)
+				want := cloudID
+				if sent.configured != "" {
+					mock.trustID = sent.configured
+					want = sent.configured
+				}
+				checkState := func() resource.TestCheckFunc {
+					if sent.configured == "" {
+						return checkAWSExternalIDUnset(res.address)
+					}
+					return resource.TestCheckResourceAttr(res.address, "aws_config.external_id", sent.configured)
+				}
+				cfg := res.vmConfig(server.URL, cloudID, "sg-1", sent.configured)
+				updated := res.vmConfig(server.URL, cloudID, "sg-2", sent.configured)
 				resource.Test(t, resource.TestCase{
 					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 					Steps: []resource.TestStep{
 						{
 							Config: cfg,
 							Check: resource.ComposeAggregateTestCheckFunc(
-								resource.TestCheckResourceAttr("anyscale_cloud_resource.test", "aws_config.security_group_ids.0", "sg-1"),
-								checkAWSExternalIDUnset("anyscale_cloud_resource.test"),
+								resource.TestCheckResourceAttr(res.address, "aws_config.security_group_ids.0", "sg-1"),
+								checkState(),
 							),
 						},
 						{
 							Config:          cfg,
-							ResourceName:    "anyscale_cloud_resource.test",
+							ResourceName:    res.address,
 							ImportState:     true,
 							ImportStateKind: resource.ImportBlockWithID,
-							ImportStateId:   cloudID + ":" + resourceName,
+							ImportStateId:   res.importID(cloudID),
 						},
 						{
 							Config: updated,
 							Check: resource.ComposeAggregateTestCheckFunc(
-								resource.TestCheckResourceAttr("anyscale_cloud_resource.test", "aws_config.security_group_ids.0", "sg-2"),
-								checkAWSExternalIDUnset("anyscale_cloud_resource.test"),
+								resource.TestCheckResourceAttr(res.address, "aws_config.security_group_ids.0", "sg-2"),
+								checkState(),
 							),
 						},
 					},
 				})
-			} else {
-				cfg := externalIDCloudConfig(server.URL, "extid-cloud", "sg-1", "")
-				updated := externalIDCloudConfig(server.URL, "extid-cloud", "sg-2", "")
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{
-							Config: cfg,
-							Check: resource.ComposeAggregateTestCheckFunc(
-								resource.TestCheckResourceAttr("anyscale_cloud.test", "aws_config.security_group_ids.0", "sg-1"),
-								checkAWSExternalIDUnset("anyscale_cloud.test"),
-							),
-						},
-						{
-							Config:          cfg,
-							ResourceName:    "anyscale_cloud.test",
-							ImportState:     true,
-							ImportStateKind: resource.ImportBlockWithID,
-							ImportStateId:   cloudID,
-						},
-						{
-							Config: updated,
-							Check: resource.ComposeAggregateTestCheckFunc(
-								resource.TestCheckResourceAttr("anyscale_cloud.test", "aws_config.security_group_ids.0", "sg-2"),
-								checkAWSExternalIDUnset("anyscale_cloud.test"),
-							),
-						},
-					},
-				})
-			}
-
-			adds := mock.addBodiesSnapshot()
-			if len(adds) != 1 {
-				t.Fatalf("add_resource calls = %d, want 1", len(adds))
-			}
-			if ext, present := awsConfigExternalID(adds[0]); !present || ext != cloudID {
-				t.Errorf("add_resource aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
-			}
-			updates := mock.updateBodiesSnapshot()
-			if len(updates) != 1 {
-				t.Fatalf("resources PUT calls = %d, want 1", len(updates))
-			}
-			if ext, present := awsConfigExternalID(updates[0]); !present || ext != cloudID {
-				t.Errorf("resources PUT aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
-			}
-		})
+				assertExternalIDBody(t, "add_resource", mock.addBodiesSnapshot(), want)
+				assertExternalIDBody(t, "resources PUT", mock.updateBodiesSnapshot(), want)
+			})
+		}
 	}
 }
 
@@ -634,226 +627,94 @@ func TestAccCloudResource_ExternalIDBlankShapes_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
+	const cloudID = "cld_extid_shape"
+	res := extIDResources[0]
 	for _, shape := range []string{"missing", "null", "empty"} {
 		shape := shape
-		t.Run("anyscale_cloud_resource_"+shape, func(t *testing.T) {
+		t.Run(res.subtest+"_"+shape, func(t *testing.T) {
 			t.Parallel()
-			const (
-				cloudID      = "cld_extid_shape"
-				resourceName = "extid-resource"
-			)
-			server, mock := newAWSExternalIDMock(t, cloudID, resourceName)
+			server, mock := newAWSExternalIDMock(t, cloudID, res.name)
 			mock.listExternalIDShape = shape
 			resource.Test(t, resource.TestCase{
 				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 				Steps: []resource.TestStep{
+					{Config: res.vmConfig(server.URL, cloudID, "sg-1", "")},
 					{
-						Config: externalIDCloudResourceConfig(server.URL, cloudID, resourceName, "sg-1", ""),
-					},
-					{
-						Config: externalIDCloudResourceConfig(server.URL, cloudID, resourceName, "sg-2", ""),
-						Check:  resource.TestCheckResourceAttr("anyscale_cloud_resource.test", "aws_config.security_group_ids.0", "sg-2"),
+						Config: res.vmConfig(server.URL, cloudID, "sg-2", ""),
+						Check:  resource.TestCheckResourceAttr(res.address, "aws_config.security_group_ids.0", "sg-2"),
 					},
 				},
 			})
-			updates := mock.updateBodiesSnapshot()
-			if len(updates) != 1 {
-				t.Fatalf("resources PUT calls = %d, want 1", len(updates))
-			}
-			if ext, present := awsConfigExternalID(updates[0]); !present || ext != cloudID {
-				t.Errorf("resources PUT aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
-			}
-		})
-	}
-}
-
-// TestAccCloudResource_ExternalIDExplicitUnchanged_MockServer proves an
-// explicit external ID is sent unchanged on create and update for both
-// resources, even when the mock trusts only that value.
-func TestAccCloudResource_ExternalIDExplicitUnchanged_MockServer(t *testing.T) {
-	t.Parallel()
-	SkipIfNotAcceptanceTest(t)
-
-	const explicit = "org_extid123-explicit"
-	for _, tc := range []struct {
-		name          string
-		cloudResource bool
-	}{
-		{"anyscale_cloud_resource", true},
-		{"anyscale_cloud", false},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			const (
-				cloudID      = "cld_extid_explicit"
-				resourceName = "extid-resource"
-			)
-			server, mock := newAWSExternalIDMock(t, cloudID, resourceName)
-			mock.trustID = explicit
-			if tc.cloudResource {
-				cfg := externalIDCloudResourceConfig(server.URL, cloudID, resourceName, "sg-1", explicit)
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{Config: cfg},
-						{
-							Config: externalIDCloudResourceConfig(server.URL, cloudID, resourceName, "sg-2", explicit),
-							Check:  resource.TestCheckResourceAttr("anyscale_cloud_resource.test", "aws_config.external_id", explicit),
-						},
-					},
-				})
-			} else {
-				cfg := externalIDCloudConfig(server.URL, "extid-cloud", "sg-1", explicit)
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{Config: cfg},
-						{
-							Config: externalIDCloudConfig(server.URL, "extid-cloud", "sg-2", explicit),
-							Check:  resource.TestCheckResourceAttr("anyscale_cloud.test", "aws_config.external_id", explicit),
-						},
-					},
-				})
-			}
-			adds := mock.addBodiesSnapshot()
-			if len(adds) != 1 {
-				t.Fatalf("add_resource calls = %d, want 1", len(adds))
-			}
-			if ext, present := awsConfigExternalID(adds[0]); !present || ext != explicit {
-				t.Errorf("add_resource aws_config.external_id = %q (present=%v), want %q", ext, present, explicit)
-			}
-			updates := mock.updateBodiesSnapshot()
-			if len(updates) != 1 {
-				t.Fatalf("resources PUT calls = %d, want 1", len(updates))
-			}
-			if ext, present := awsConfigExternalID(updates[0]); !present || ext != explicit {
-				t.Errorf("resources PUT aws_config.external_id = %q (present=%v), want %q", ext, present, explicit)
-			}
+			assertExternalIDBody(t, "resources PUT", mock.updateBodiesSnapshot(), cloudID)
 		})
 	}
 }
 
 // TestAccCloudResource_ExternalIDK8SCreateSendsCloudID_MockServer proves an
 // AWS K8S create sends the cloud ID as aws_config.external_id on both
-// resources and keeps the attribute unset in state.
+// resources, even when aws_config carries only the IAM roles, and keeps the
+// attribute unset in state. This bare block is the case a MemoryDB-conditional
+// default would miss.
 func TestAccCloudResource_ExternalIDK8SCreateSendsCloudID_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
-	for _, tc := range []struct {
-		name          string
-		cloudResource bool
-	}{
-		{"anyscale_cloud_resource", true},
-		{"anyscale_cloud", false},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
+	const cloudID = "cld_extid_k8s"
+	for _, res := range extIDResources {
+		res := res
+		t.Run(res.subtest, func(t *testing.T) {
 			t.Parallel()
-			const (
-				cloudID      = "cld_extid_k8s"
-				resourceName = "extid-k8s"
-			)
-			server, mock := newAWSExternalIDMock(t, cloudID, resourceName)
+			server, mock := newAWSExternalIDMock(t, cloudID, res.name)
 			mock.isK8S = true
 			mock.computeStack = "K8S"
-			if tc.cloudResource {
-				cfg := externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "", "", "", "", true)
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{
-							Config: cfg,
-							Check:  checkAWSExternalIDUnset("anyscale_cloud_resource.test"),
-						},
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{
+						Config: res.k8sConfig(server.URL, cloudID, k8sAWSSection("", "", "", "")),
+						Check:  checkAWSExternalIDUnset(res.address),
 					},
-				})
-			} else {
-				cfg := externalIDK8SCloudConfig(server.URL, "extid-k8s-cloud", "", "", "", "", true)
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{
-							Config: cfg,
-							Check:  checkAWSExternalIDUnset("anyscale_cloud.test"),
-						},
-					},
-				})
-			}
-			adds := mock.addBodiesSnapshot()
-			if len(adds) != 1 {
-				t.Fatalf("add_resource calls = %d, want 1", len(adds))
-			}
-			if ext, present := awsConfigExternalID(adds[0]); !present || ext != cloudID {
-				t.Errorf("K8S add_resource aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
-			}
+				},
+			})
+			assertExternalIDBody(t, "K8S add_resource", mock.addBodiesSnapshot(), cloudID)
 		})
 	}
 }
 
 // TestAccCloudResource_ExternalIDK8SUpdateWithMemoryDB_MockServer proves an
-// AWS K8S in-place aws_config change sends the cloud ID too. The update PUT
-// looks up MemoryDB for every stack, so this fails with HTTP 500 without the
-// default.
+// AWS K8S in-place aws_config change sends the cloud ID in the PUT body on
+// both resources, and keeps the attribute unset in state.
 func TestAccCloudResource_ExternalIDK8SUpdateWithMemoryDB_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
-	for _, tc := range []struct {
-		name          string
-		cloudResource bool
-	}{
-		{"anyscale_cloud_resource", true},
-		{"anyscale_cloud", false},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
+	const cloudID = "cld_extid_k8s_update"
+	k8sBlock := func(sg string) string {
+		return k8sAWSSection(sg, "mdb",
+			"arn:aws:memorydb:us-west-2:123456789012:cluster/mdb",
+			"rediss://mdb.x.amazonaws.com:6379")
+	}
+	for _, res := range extIDResources {
+		res := res
+		t.Run(res.subtest, func(t *testing.T) {
 			t.Parallel()
-			const (
-				cloudID      = "cld_extid_k8s_update"
-				resourceName = "extid-k8s"
-				cloudName    = "extid-k8s-cloud"
-			)
-			server, mock := newAWSExternalIDMock(t, cloudID, resourceName)
+			server, mock := newAWSExternalIDMock(t, cloudID, res.name)
 			mock.isK8S = true
 			mock.computeStack = "K8S"
-			if tc.cloudResource {
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{Config: externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "sg-1", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true)},
-						{
-							Config: externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "sg-2", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true),
-							Check: resource.ComposeAggregateTestCheckFunc(
-								resource.TestCheckResourceAttr("anyscale_cloud_resource.test", "aws_config.security_group_ids.0", "sg-2"),
-								checkAWSExternalIDUnset("anyscale_cloud_resource.test"),
-							),
-						},
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: res.k8sConfig(server.URL, cloudID, k8sBlock("sg-1"))},
+					{
+						Config: res.k8sConfig(server.URL, cloudID, k8sBlock("sg-2")),
+						Check: resource.ComposeAggregateTestCheckFunc(
+							resource.TestCheckResourceAttr(res.address, "aws_config.security_group_ids.0", "sg-2"),
+							checkAWSExternalIDUnset(res.address),
+						),
 					},
-				})
-			} else {
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{Config: externalIDK8SCloudConfig(server.URL, cloudName, "sg-1", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true)},
-						{
-							Config: externalIDK8SCloudConfig(server.URL, cloudName, "sg-2", "mdb", "arn:aws:memorydb:us-west-2:123456789012:cluster/mdb", "rediss://mdb.x.amazonaws.com:6379", true),
-							Check: resource.ComposeAggregateTestCheckFunc(
-								resource.TestCheckResourceAttr("anyscale_cloud.test", "aws_config.security_group_ids.0", "sg-2"),
-								checkAWSExternalIDUnset("anyscale_cloud.test"),
-							),
-						},
-					},
-				})
-			}
-			updates := mock.updateBodiesSnapshot()
-			if len(updates) != 1 {
-				t.Fatalf("resources PUT calls = %d, want 1", len(updates))
-			}
-			if ext, present := awsConfigExternalID(updates[0]); !present || ext != cloudID {
-				t.Errorf("K8S resources PUT aws_config.external_id = %q (present=%v), want %q", ext, present, cloudID)
-			}
+				},
+			})
+			assertExternalIDBody(t, "K8S resources PUT", mock.updateBodiesSnapshot(), cloudID)
 		})
 	}
 }
@@ -866,54 +727,28 @@ func TestAccCloudResource_ExternalIDK8SImportNoop_MockServer(t *testing.T) {
 	t.Parallel()
 	SkipIfNotAcceptanceTest(t)
 
-	for _, tc := range []struct {
-		name          string
-		cloudResource bool
-	}{
-		{"anyscale_cloud_resource", true},
-		{"anyscale_cloud", false},
-	} {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
+	const cloudID = "cld_extid_k8s_import"
+	for _, res := range extIDResources {
+		res := res
+		t.Run(res.subtest, func(t *testing.T) {
 			t.Parallel()
-			const (
-				cloudID      = "cld_extid_k8s_import"
-				resourceName = "extid-k8s"
-			)
-			server, mock := newAWSExternalIDMock(t, cloudID, resourceName)
+			server, mock := newAWSExternalIDMock(t, cloudID, res.name)
 			mock.isK8S = true
 			mock.computeStack = "K8S"
-			if tc.cloudResource {
-				cfg := externalIDK8SCloudResourceConfig(server.URL, cloudID, resourceName, "", "", "", "", false)
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{Config: cfg},
-						{
-							Config:          cfg,
-							ResourceName:    "anyscale_cloud_resource.test",
-							ImportState:     true,
-							ImportStateKind: resource.ImportBlockWithID,
-							ImportStateId:   cloudID + ":" + resourceName,
-						},
+			cfg := res.k8sConfig(server.URL, cloudID, "")
+			resource.Test(t, resource.TestCase{
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+				Steps: []resource.TestStep{
+					{Config: cfg},
+					{
+						Config:          cfg,
+						ResourceName:    res.address,
+						ImportState:     true,
+						ImportStateKind: resource.ImportBlockWithID,
+						ImportStateId:   res.importID(cloudID),
 					},
-				})
-			} else {
-				cfg := externalIDK8SCloudConfig(server.URL, "extid-k8s-import-cloud", "", "", "", "", false)
-				resource.Test(t, resource.TestCase{
-					ProtoV6ProviderFactories: ProtoV6ProviderFactories,
-					Steps: []resource.TestStep{
-						{Config: cfg},
-						{
-							Config:          cfg,
-							ResourceName:    "anyscale_cloud.test",
-							ImportState:     true,
-							ImportStateKind: resource.ImportBlockWithID,
-							ImportStateId:   cloudID,
-						},
-					},
-				})
-			}
+				},
+			})
 			if adds := mock.addBodiesSnapshot(); len(adds) != 1 {
 				t.Fatalf("add_resource calls = %d, want 1", len(adds))
 			}
