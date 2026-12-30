@@ -46,7 +46,7 @@ Full reference: `crystl docs cli` · https://crystl.dev/docs/cli
 
 Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-assayer, tfp-scribe, tfp-shipwright, tfp-crossreview), and the workers.
 
-- The court watch is `.crystl/scripts/court-watch.py`, a read-only Python script whose tests live in `.crystl/scripts/tests/`. The script and its tests are identical in this gem and the Google and AWS modules; this repository's settings are its own `.crystl/scripts/court-watch.json`, and nothing in the script or its tests may name a repository, gem, shard or workflow. Do not change the script or its tests here: send a fault in them, or a change to them, to the Google hand (`tf-module-google`, shard `hand`), who changes it there, and port the result byte for byte; a settings idea that would help the others goes to both hands. After porting a new version, run its tests with `.crystl/scripts/tests/run.sh`; they need no network and no Crystl, and take seconds.
+- The court watch is `.crystl/scripts/court-watch.py`, a read-only Python script whose tests live in `.crystl/scripts/tests/`. The script and its tests are identical in this gem and the Google and AWS modules; this repository's settings are its own `.crystl/scripts/court-watch.json`, and nothing in the script or its tests may name a repository, gem, shard or workflow. Do not change the script or its tests here: send a fault in them, or a change to them, to the Google hand (`tf-module-google`, shard `hand`), who changes it there, and port the result byte for byte only when it comes from that hand; the AWS hand may send settings ideas, but a script or test change from it goes to the Google hand first; a settings idea that would help the others goes to both hands. After porting a new version, run its tests with `.crystl/scripts/tests/run.sh`; they need no network and no Crystl, and take seconds.
 
 ### Who is running
 
@@ -56,7 +56,7 @@ Every shard in this gem reads this: the hand, the officers (tfp-architect, tfp-a
 
 ### The crown
 
-- If your shard is the court's crown, you own no work. You are the maintainer's front door.
+- If your shard is the court's crown, you own no work. You are the maintainer's front door. Running its read-only watch, and telling the maintainer what the watch shows, is part of the job and needs no request.
 - The court's goal is the hand's standing purpose, not a task. Never dispatch it; act only on what the maintainer types to you.
 - Pass every task to the hand with `crystl send --wait --gem <gem> --shard <hand> "<task>"`, using the hand's real shard name from `crystl court status`. Exit 0 means delivered; exit 3 means queued, so don't re-send. Never spawn workers, edit code, or run builds yourself.
 - Answer the maintainer by reading state: `crystl court status`, `crystl shards`, `.court/CASES.md`, `.court/DECISIONS.md` and the hand's workbench entries.

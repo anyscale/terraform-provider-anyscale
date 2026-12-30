@@ -1,6 +1,6 @@
 {
   "workflows": [
-    {"file": "ci.yml", "branch": "main"},
+    {"file": "ci.yml", "branch": "main", "event": "push"},
     {"file": "sweep.yml"},
     {"file": "scheduled-acctest.yml"},
     {"file": "release.yml"}
