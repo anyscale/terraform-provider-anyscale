@@ -43,7 +43,7 @@ import (
 // version (see "Bump the upgrade tests' starting version" in RELEASING.md), so the tests always
 // cover the upgrade users actually perform. The system cluster upgrade tests are pinned separately
 // (systemClusterPreTerminateOnDestroyVersion).
-const latestReleasedProviderVersion = "0.51.0"
+const latestReleasedProviderVersion = "0.52.0"
 
 // prewarmedMirrorEnv names a packed Terraform filesystem mirror the CI pre-warm step filled
 // with the released providers and the registry's SHA256SUMS for each. When set, the tests
@@ -309,10 +309,10 @@ resource "anyscale_cloud" "test" {
 	resource.Test(t, resource.TestCase{Steps: upgradeSteps(cfg, "anyscale_cloud.test", "id", "cloud_resource_id", "is_empty_cloud")})
 }
 
-// TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID is the shape users
-// are in: the released provider sends no aws_config.external_id when unset. The
-// config leaves the MemoryDB name out so the mock accepts that create; after the
-// upgrade the first in-place change must send the cloud ID.
+// TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID upgrades a cloud whose
+// config leaves aws_config.external_id unset. The upgrade must plan no change, and the
+// first in-place change after it must send the cloud ID while state keeps the
+// attribute null.
 func TestAccCloudResource_UpgradeFromLatestReleaseUnsetExternalID(t *testing.T) {
 	SkipIfNotAcceptanceTest(t)
 	useReleasedProviderFromRegistry(t)
