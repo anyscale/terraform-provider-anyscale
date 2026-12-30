@@ -204,8 +204,13 @@ func (m *cloudDeleteMock) teardownCalls() []string {
 
 func runCloudDelete(t *testing.T, m *cloudDeleteMock, deleteTimeout string) diag.Diagnostics {
 	t.Helper()
+	return runCloudDeleteWithPollInterval(t, m, deleteTimeout, 10*time.Millisecond)
+}
+
+func runCloudDeleteWithPollInterval(t *testing.T, m *cloudDeleteMock, deleteTimeout string, pollInterval time.Duration) diag.Diagnostics {
+	t.Helper()
 	old := cloudLBPollInterval
-	cloudLBPollInterval = 10 * time.Millisecond
+	cloudLBPollInterval = pollInterval
 	t.Cleanup(func() { cloudLBPollInterval = old })
 
 	attrs := map[string]any{"id": "cld_del"}
@@ -722,6 +727,74 @@ func TestCloudResourceDelete_SuccessfulRepeatClearsOldFailure(t *testing.T) {
 	}
 }
 
+// A repeat cut short by the half-time cap that then times out says nothing
+// about the backend, so the timeout message keeps the earlier repeat failure.
+func TestCloudResourceDelete_SqueezedRepeatTimeoutKeepsBackendFailure(t *testing.T) {
+	const detail = "Cloud cld_del isn't ready to be deleted yet because it has been idle for a long time. Retry the deletion in 5-10 minutes - no other action is needed."
+	shortenCloudLBResend(t, 100*time.Millisecond, 60*time.Second)
+	m := &cloudDeleteMock{
+		resources:     awsVMResource,
+		lbNever:       true,
+		putAfterFirst: []mockPutResponse{{status: 599, body: `{"error": {"detail": "` + detail + `"}}`}, {hang: true}},
+	}
+	diags := runCloudDelete(t, m, "1s")
+	if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") {
+		t.Fatalf("want a teardown timeout, got: %v", diags)
+	}
+	if got := callsMatching(m.teardownCalls(), "PUT /api/v2/clouds/cld_del/state"); got < 3 {
+		t.Errorf("PUT state calls = %d, want the failed repeat and a later capped repeat; calls: %v", got, m.teardownCalls())
+	}
+	d := diags[0].Detail()
+	if !strings.Contains(d, detail) {
+		t.Errorf("detail %q should keep the backend sentence from the earlier repeat failure", d)
+	}
+	if strings.Contains(d, "context deadline exceeded") {
+		t.Errorf("detail %q should not replace it with the capped repeat's deadline error", d)
+	}
+}
+
+// A repeat cut short by the half-time cap that gets an HTTP error from the
+// backend is still recorded as the last failed teardown request.
+func TestCloudResourceDelete_SqueezedRepeatHTTPErrorIsRecorded(t *testing.T) {
+	const detail = "Internal Server Error"
+	shortenCloudLBResend(t, 100*time.Millisecond, 60*time.Second)
+	m := &cloudDeleteMock{
+		resources:     awsVMResource,
+		lbNever:       true,
+		putAfterFirst: []mockPutResponse{{status: http.StatusInternalServerError, body: `{"error": {"detail": "` + detail + `"}}`}},
+	}
+	diags := runCloudDelete(t, m, "600ms")
+	if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") {
+		t.Fatalf("want a teardown timeout, got: %v", diags)
+	}
+	if got := callsMatching(m.teardownCalls(), "PUT /api/v2/clouds/cld_del/state"); got < 2 {
+		t.Errorf("PUT state calls = %d, want at least one repeat; calls: %v", got, m.teardownCalls())
+	}
+	d := diags[0].Detail()
+	if !strings.Contains(d, "the last teardown request failed: "+detail) {
+		t.Errorf("detail %q should record the capped repeat's HTTP error", d)
+	}
+}
+
+// After a repeat, the loop checks again right away instead of waiting a poll
+// interval. The poll interval is longer than the whole delete timeout, so the
+// destroy can only succeed by checking immediately after the repeat.
+func TestCloudResourceDelete_ChecksAgainImmediatelyAfterRepeat(t *testing.T) {
+	shortenCloudLBResend(t, 0, 200*time.Millisecond)
+	m := &cloudDeleteMock{resources: awsVMResource, lbNeedsPuts: 2}
+	diags := runCloudDeleteWithPollInterval(t, m, "300ms", 5*time.Second)
+	if diags.HasError() {
+		t.Fatalf("the check after a repeat must not wait for the poll interval, got: %v", diags)
+	}
+	calls := m.teardownCalls()
+	if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got < 2 {
+		t.Errorf("PUT state calls = %d, want at least 2; calls: %v", got, calls)
+	}
+	if last := calls[len(calls)-1]; last != "DELETE /api/v2/clouds/cld_del" {
+		t.Errorf("last call = %q, want the DELETE; calls: %v", last, calls)
+	}
+}
+
 // A successful check after a transient failure clears it, so the timeout
 // message does not report the old failure as the last check.
 func TestCloudResourceDelete_SuccessfulCheckClearsOldFailure(t *testing.T) {
@@ -747,7 +820,7 @@ func TestCloudResourceDelete_TimeoutMessageCarriesTimedOutRepeat(t *testing.T) {
 		lbNever:       true,
 		putAfterFirst: []mockPutResponse{{hang: true}},
 	}
-	diags := runCloudDelete(t, m, "450ms")
+	diags := runCloudDelete(t, m, "1s")
 	if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") {
 		t.Fatalf("want a teardown timeout, got: %v", diags)
 	}

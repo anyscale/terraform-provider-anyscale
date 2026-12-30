@@ -140,14 +140,21 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 		// Bound the repeat by half the time left, so a hung repeat leaves time
 		// for one last check and the DELETE; then check again right away.
 		if time.Since(lastSend) >= cloudLBResendInterval {
-			resendCtx, cancelResend := context.WithTimeout(ctx, cloudLBRepeatTimeout(ctx))
+			resendTimeout := cloudLBRepeatTimeout(ctx)
+			resendCtx, cancelResend := context.WithTimeout(ctx, resendTimeout)
 			err := cloudLBTeardownRequest(resendCtx, client, cloudID)
+			// A repeat cut short by the half-time cap and then timed out says
+			// nothing about the backend: keep any earlier repeat failure.
+			squeezedTimeout := resendTimeout < cloudLBRequestTimeout &&
+				errors.Is(resendCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 			cancelResend()
 			lastSend = time.Now()
 			if err != nil {
 				tflog.Warn(ctx, "Load balancer teardown request failed; retrying",
 					map[string]any{"cloud_id": cloudID, "error": extractAPIErrorDetail(err)})
-				lastResendErr = err
+				if !squeezedTimeout {
+					lastResendErr = err
+				}
 				if ctx.Err() != nil {
 					return true, lbTeardownTimeout(lastErr, lastResendErr)
 				}
