@@ -25,25 +25,26 @@ type mockPutResponse struct {
 // cloudDeleteMock serves the requests anyscale_cloud's Delete makes and
 // records them in order as "METHOD path".
 type cloudDeleteMock struct {
-	mu            sync.Mutex
-	calls         []string
-	resources     string // JSON array for GET .../resources
-	resStatus     int    // GET .../resources status; 0 = 200
-	lbPending     int    // get_lb_resource answers is_terminated=false this many times
-	lbNever       bool   // get_lb_resource never answers true
-	lbNeedsPuts   int    // get_lb_resource answers is_terminated=false until this many PUTs have arrived
-	delStatus     int    // DELETE status; 0 = 204
-	delBody       string
-	delHang       bool              // DELETE never answers before the client gives up
-	getStatus     int               // GET of the cloud itself; 0 = 404
-	putStatus     int               // first PUT state status; 0 = 204
-	putBody       string            // first PUT state body when putStatus is set
-	putAfterFirst []mockPutResponse // responses to the second, third, ... PUT in order; the last repeats
-	putCount      int               // PUT state requests received, including failed and hung ones
-	lbStatus      int               // get_lb_resource status; 0 = 200
-	lbFailOnce    int               // the first get_lb_resource call answers this status
-	lbDropOnce    bool              // the first get_lb_resource call drops the connection
-	lbHangOnce    bool              // the first get_lb_resource call never answers before the client gives up
+	mu              sync.Mutex
+	calls           []string
+	resources       string // JSON array for GET .../resources
+	resStatus       int    // GET .../resources status; 0 = 200
+	lbPending       int    // get_lb_resource answers is_terminated=false this many times
+	lbNever         bool   // get_lb_resource never answers true
+	lbNeedsPuts     int    // get_lb_resource answers is_terminated=false until this many PUTs have arrived
+	delStatus       int    // DELETE status; 0 = 204
+	delBody         string
+	delHang         bool              // DELETE never answers before the client gives up
+	getStatus       int               // GET of the cloud itself; 0 = 404
+	putStatus       int               // first PUT state status; 0 = 204
+	putBody         string            // first PUT state body when putStatus is set
+	putAfterFirst   []mockPutResponse // responses to the second, third, ... PUT in order; the last repeats
+	putCount        int               // PUT state requests received, including failed and hung ones
+	lbStatus        int               // get_lb_resource status; 0 = 200
+	lbFailOnce      int               // the first get_lb_resource call answers this status
+	lbDropOnce      bool              // the first get_lb_resource call drops the connection
+	lbHangOnce      bool              // the first get_lb_resource call never answers before the client gives up
+	lbStallBodyOnce bool              // the first get_lb_resource call sends headers, then stalls before the body ends
 
 	removeStatus int    // DELETE .../remove_resource status; 0 = 204
 	removeBody   string // DELETE .../remove_resource body when removeStatus is set
@@ -97,6 +98,20 @@ func (m *cloudDeleteMock) server(t *testing.T) *httptest.Server {
 			}
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodPost && r.URL.Path == cloud+"/get_lb_resource":
+			if m.lbStallBodyOnce {
+				m.mu.Lock()
+				stall := m.lbStallBodyOnce
+				m.lbStallBodyOnce = false
+				m.mu.Unlock()
+				if stall {
+					w.WriteHeader(http.StatusOK)
+					if f, ok := w.(http.Flusher); ok {
+						f.Flush()
+					}
+					<-r.Context().Done()
+					return
+				}
+			}
 			if m.lbHangOnce {
 				m.mu.Lock()
 				hang := m.lbHangOnce
@@ -597,6 +612,31 @@ func TestCloudResourceDelete_HungCheckTimesOutAndKeepsPolling(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("destroy took %s; the hung check should be bounded by the per-request timeout", elapsed)
+	}
+	calls := m.teardownCalls()
+	if got := callsMatching(calls, "POST /api/v2/clouds/cld_del/get_lb_resource"); got < 2 {
+		t.Errorf("get_lb_resource calls = %d, want a later poll; calls: %v", got, calls)
+	}
+	if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got != 1 {
+		t.Errorf("PUT state calls = %d, want 1; calls: %v", got, calls)
+	}
+	if last := calls[len(calls)-1]; last != "DELETE /api/v2/clouds/cld_del" {
+		t.Errorf("last call = %q, want the DELETE; calls: %v", last, calls)
+	}
+}
+
+// A check whose headers arrive and whose body then stalls is bounded by the
+// same per-request timeout and treated as transient, so later polls still run
+// and the teardown still finishes.
+func TestCloudResourceDelete_StalledCheckBodyTimesOutAndKeepsPolling(t *testing.T) {
+	shortenCloudLBResend(t, time.Minute, 20*time.Millisecond)
+	m := &cloudDeleteMock{resources: awsVMResource, lbStallBodyOnce: true}
+	start := time.Now()
+	if diags := runCloudDelete(t, m, "2s"); diags.HasError() {
+		t.Fatalf("a stalled check body must not fail the destroy, got: %v", diags)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("destroy took %s; the stalled body should be bounded by the per-request timeout", elapsed)
 	}
 	calls := m.teardownCalls()
 	if got := callsMatching(calls, "POST /api/v2/clouds/cld_del/get_lb_resource"); got < 2 {

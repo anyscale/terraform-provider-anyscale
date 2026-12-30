@@ -115,13 +115,17 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 	for {
 		pollCtx, cancelPoll := context.WithTimeout(ctx, cloudLBRequestTimeout)
 		lb, err := DoRequestAndParse[cloudLBResourceResponse](pollCtx, client, "POST", path, nil, http.StatusOK)
+		// A check that stalls after its headers hits the per-request timeout
+		// in the body read, which is a read error rather than a transport
+		// error. The delete deadline has not passed, so treat it as transient.
+		pollTimedOut := pollCtx.Err() != nil && ctx.Err() == nil
 		cancelPoll()
 		switch {
 		case err == nil && lb.Result.IsTerminated:
 			return true, nil
 		case err != nil && ctx.Err() != nil:
 			return true, lbTeardownTimeout(lastErr, lastResendErr)
-		case err != nil && !transientLBCheckError(err):
+		case err != nil && !pollTimedOut && !transientLBCheckError(err):
 			return true, fmt.Errorf("failed to check the load balancer teardown: %w", err)
 		case err != nil:
 			tflog.Warn(ctx, "Load balancer teardown check failed; retrying", map[string]any{"cloud_id": cloudID, "error": err.Error()})
