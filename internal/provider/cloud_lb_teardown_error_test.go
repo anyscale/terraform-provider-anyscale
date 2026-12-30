@@ -18,8 +18,8 @@ func TestAddCloudLBTeardownError_RecoveryNamesProviderResources(t *testing.T) {
 		want     []string
 		notWant  []string
 	}{
-		{"AWS", []string{"control-plane IAM role.", "target groups and ACM certificate in AWS"}, []string{"GCP", "forwarding rule"}},
-		{"GCP", []string{"control-plane service account.", "forwarding rule, target HTTPS proxy, URL map, backend service, health check, and Certificate Manager certificate and map in your GCP project"}, []string{"ACM", "in AWS"}},
+		{"AWS", []string{"control-plane IAM role or its permissions were already removed", "target groups and ACM certificate in AWS"}, []string{"GCP", "forwarding rule"}},
+		{"GCP", []string{"control-plane service account or its permissions were already removed", "forwarding rule, target HTTPS proxy, URL map, backend service, health check, and Certificate Manager certificate and map in your GCP project"}, []string{"ACM", "in AWS"}},
 		{"", []string{"IAM role or service account", "load balancer resources in your cloud account"}, []string{"ACM", "forwarding rule"}},
 	}
 	for _, tc := range cases {

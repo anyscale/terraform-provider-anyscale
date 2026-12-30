@@ -15,24 +15,35 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+// mockPutResponse is one response to a repeated PUT state=DELETING.
+type mockPutResponse struct {
+	status int // 0 = 204
+	body   string
+	hang   bool // never answers before the client gives up
+}
+
 // cloudDeleteMock serves the requests anyscale_cloud's Delete makes and
 // records them in order as "METHOD path".
 type cloudDeleteMock struct {
-	mu         sync.Mutex
-	calls      []string
-	resources  string // JSON array for GET .../resources
-	resStatus  int    // GET .../resources status; 0 = 200
-	lbPending  int    // get_lb_resource answers is_terminated=false this many times
-	lbNever    bool   // get_lb_resource never answers true
-	delStatus  int    // DELETE status; 0 = 204
-	delBody    string
-	delHang    bool   // DELETE never answers before the client gives up
-	getStatus  int    // GET of the cloud itself; 0 = 404
-	putStatus  int    // PUT state status; 0 = 204
-	putBody    string // PUT state body when putStatus is set
-	lbStatus   int    // get_lb_resource status; 0 = 200
-	lbFailOnce int    // the first get_lb_resource call answers this status
-	lbDropOnce bool   // the first get_lb_resource call drops the connection
+	mu            sync.Mutex
+	calls         []string
+	resources     string // JSON array for GET .../resources
+	resStatus     int    // GET .../resources status; 0 = 200
+	lbPending     int    // get_lb_resource answers is_terminated=false this many times
+	lbNever       bool   // get_lb_resource never answers true
+	lbNeedsPuts   int    // get_lb_resource answers is_terminated=false until this many PUTs have arrived
+	delStatus     int    // DELETE status; 0 = 204
+	delBody       string
+	delHang       bool              // DELETE never answers before the client gives up
+	getStatus     int               // GET of the cloud itself; 0 = 404
+	putStatus     int               // first PUT state status; 0 = 204
+	putBody       string            // first PUT state body when putStatus is set
+	putAfterFirst []mockPutResponse // responses to the second, third, ... PUT in order; the last repeats
+	putCount      int               // PUT state requests received, including failed and hung ones
+	lbStatus      int               // get_lb_resource status; 0 = 200
+	lbFailOnce    int               // the first get_lb_resource call answers this status
+	lbDropOnce    bool              // the first get_lb_resource call drops the connection
+	lbHangOnce    bool              // the first get_lb_resource call never answers before the client gives up
 
 	removeStatus int    // DELETE .../remove_resource status; 0 = 204
 	removeBody   string // DELETE .../remove_resource body when removeStatus is set
@@ -60,13 +71,42 @@ func (m *cloudDeleteMock) server(t *testing.T) *httptest.Server {
 			if got := r.URL.Query().Get("state"); got != "DELETING" {
 				t.Errorf("PUT state = %q, want DELETING", got)
 			}
-			if m.putStatus != 0 {
+			m.mu.Lock()
+			m.putCount++
+			n := m.putCount
+			m.mu.Unlock()
+			if n > 1 && len(m.putAfterFirst) > 0 {
+				idx := n - 2
+				if idx >= len(m.putAfterFirst) {
+					idx = len(m.putAfterFirst) - 1
+				}
+				p := m.putAfterFirst[idx]
+				if p.hang {
+					<-r.Context().Done()
+					return
+				}
+				if p.status != 0 {
+					w.WriteHeader(p.status)
+					_, _ = fmt.Fprint(w, p.body)
+					return
+				}
+			} else if n == 1 && m.putStatus != 0 {
 				w.WriteHeader(m.putStatus)
 				_, _ = fmt.Fprint(w, m.putBody)
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodPost && r.URL.Path == cloud+"/get_lb_resource":
+			if m.lbHangOnce {
+				m.mu.Lock()
+				hang := m.lbHangOnce
+				m.lbHangOnce = false
+				m.mu.Unlock()
+				if hang {
+					<-r.Context().Done()
+					return
+				}
+			}
 			if m.lbDropOnce {
 				m.mu.Lock()
 				m.lbDropOnce = false
@@ -91,8 +131,13 @@ func (m *cloudDeleteMock) server(t *testing.T) *httptest.Server {
 				return
 			}
 			m.mu.Lock()
-			done := !m.lbNever && m.lbPending <= 0
-			m.lbPending--
+			var done bool
+			if m.lbNeedsPuts > 0 {
+				done = m.putCount >= m.lbNeedsPuts
+			} else {
+				done = !m.lbNever && m.lbPending <= 0
+				m.lbPending--
+			}
 			m.mu.Unlock()
 			_, _ = fmt.Fprintf(w, `{"result": {"is_terminated": %t}}`, done)
 		case r.Method == http.MethodDelete && r.URL.Path == cloud+"/remove_resource":
@@ -157,6 +202,17 @@ func runCloudDelete(t *testing.T, m *cloudDeleteMock, deleteTimeout string) diag
 	}
 	r := &CloudResource{client: NewClientWithToken(m.server(t).URL, "test-token")}
 	return runForbiddenDelete(t, r, attrs)
+}
+
+// shortenCloudLBResend shortens how often a repeat teardown request is sent
+// and how long one repeat request or one get_lb_resource check may take.
+func shortenCloudLBResend(t *testing.T, resend, requestTimeout time.Duration) {
+	t.Helper()
+	oldResend, oldRequest := cloudLBResendInterval, cloudLBRequestTimeout
+	cloudLBResendInterval, cloudLBRequestTimeout = resend, requestTimeout
+	t.Cleanup(func() {
+		cloudLBResendInterval, cloudLBRequestTimeout = oldResend, oldRequest
+	})
 }
 
 const (
@@ -224,7 +280,9 @@ func TestCloudResourceDelete_LoadBalancerTeardownTimeoutSkipsDelete(t *testing.T
 	// A longer timeout cannot help once the cloud's IAM role is gone, so the error must also
 	// give the recovery that works then, not only "raise timeouts.delete".
 	for _, want := range []string{
-		"If that identity or its permissions were already removed, a longer timeout will not help.",
+		"Run terraform destroy again",
+		"If services are still running in the cloud, terminate them first",
+		"None of this helps if the cloud's control-plane IAM role or service account or its permissions were already removed",
 		"terraform state rm",
 		"anyscale cloud delete --cloud-id cld_del",
 		"raise timeouts.delete",
@@ -445,4 +503,188 @@ func TestCloudResourceDelete_DeletionProtectedSurfacesBackendDetail(t *testing.T
 			t.Fatalf("want the backend detail verbatim, got: %v", all(diags))
 		}
 	})
+}
+
+// A backend reconcile pass that read the cloud before it was marked DELETING
+// can set its load balancers back to running after the first teardown request.
+// Delete must repeat the request while it waits, then delete the cloud.
+func TestCloudResourceDelete_RepeatsTeardownWhenSetBackToRunning(t *testing.T) {
+	for name, res := range map[string]string{"AWS VM": awsVMResource, "GCP VM": gcpVMResource} {
+		t.Run(name, func(t *testing.T) {
+			shortenCloudLBResend(t, 30*time.Millisecond, 200*time.Millisecond)
+			m := &cloudDeleteMock{resources: res, lbNeedsPuts: 2}
+			if diags := runCloudDelete(t, m, "2s"); diags.HasError() {
+				t.Fatalf("unexpected error: %v", diags)
+			}
+			calls := m.teardownCalls()
+			if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got < 2 {
+				t.Errorf("PUT state calls = %d, want at least 2; calls: %v", got, calls)
+			}
+			if last := calls[len(calls)-1]; last != "DELETE /api/v2/clouds/cld_del" {
+				t.Errorf("last call = %q, want the DELETE; calls: %v", last, calls)
+			}
+		})
+	}
+}
+
+// A repeat that fails never ends the wait: the first request may still be
+// working, and the next repeat can succeed. The cloud is still deleted.
+func TestCloudResourceDelete_FailedRepeatDoesNotFailDestroy(t *testing.T) {
+	cases := map[string]struct {
+		status int
+		body   string
+	}{
+		"500": {http.StatusInternalServerError, `{"error": {"detail": "Internal Server Error"}}`},
+		"599": {599, `{"error": {"detail": "Cloud cld_del is hibernated. Retry the deletion in 5-10 minutes."}}`},
+		"409": {http.StatusConflict, `{"error": {"detail": "Cloud cld_del changed while it was being deleted; try again."}}`},
+		"403": {http.StatusForbidden, `{"error": {"detail": "You do not have permission to update this cloud."}}`},
+		"404": {http.StatusNotFound, `{"error": {"detail": "Cloud cld_del not found."}}`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			shortenCloudLBResend(t, 30*time.Millisecond, 200*time.Millisecond)
+			m := &cloudDeleteMock{
+				resources:     awsVMResource,
+				lbNeedsPuts:   3,
+				putAfterFirst: []mockPutResponse{{status: tc.status, body: tc.body}, {}},
+			}
+			if diags := runCloudDelete(t, m, "2s"); diags.HasError() {
+				t.Fatalf("a failed repeat must not fail the destroy, got: %v", diags)
+			}
+			calls := m.teardownCalls()
+			if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got < 3 {
+				t.Errorf("PUT state calls = %d, want at least 3; calls: %v", got, calls)
+			}
+			if last := calls[len(calls)-1]; last != "DELETE /api/v2/clouds/cld_del" {
+				t.Errorf("last call = %q, want the DELETE; calls: %v", last, calls)
+			}
+		})
+	}
+}
+
+// A repeat that hangs is bounded by its own request timeout, not the whole
+// destroy timeout: polling continues and the next repeat succeeds.
+func TestCloudResourceDelete_HungRepeatDoesNotStopTheWait(t *testing.T) {
+	shortenCloudLBResend(t, 30*time.Millisecond, 20*time.Millisecond)
+	m := &cloudDeleteMock{
+		resources:     awsVMResource,
+		lbNeedsPuts:   3,
+		putAfterFirst: []mockPutResponse{{hang: true}, {}},
+	}
+	if diags := runCloudDelete(t, m, "5s"); diags.HasError() {
+		t.Fatalf("a hung repeat must not stop the wait, got: %v", diags)
+	}
+	calls := m.teardownCalls()
+	if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got < 3 {
+		t.Errorf("PUT state calls = %d, want at least 3; calls: %v", got, calls)
+	}
+	if got := callsMatching(calls, "POST /api/v2/clouds/cld_del/get_lb_resource"); got < 4 {
+		t.Errorf("get_lb_resource calls = %d, want polls around the hung repeat; calls: %v", got, calls)
+	}
+	if last := calls[len(calls)-1]; last != "DELETE /api/v2/clouds/cld_del" {
+		t.Errorf("last call = %q, want the DELETE; calls: %v", last, calls)
+	}
+}
+
+// A get_lb_resource check that hangs is bounded by the same per-request
+// timeout, so later polls still run and the teardown still finishes.
+func TestCloudResourceDelete_HungCheckTimesOutAndKeepsPolling(t *testing.T) {
+	shortenCloudLBResend(t, time.Minute, 20*time.Millisecond)
+	m := &cloudDeleteMock{resources: awsVMResource, lbHangOnce: true}
+	start := time.Now()
+	if diags := runCloudDelete(t, m, "2s"); diags.HasError() {
+		t.Fatalf("a hung check must not stop the wait, got: %v", diags)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("destroy took %s; the hung check should be bounded by the per-request timeout", elapsed)
+	}
+	calls := m.teardownCalls()
+	if got := callsMatching(calls, "POST /api/v2/clouds/cld_del/get_lb_resource"); got < 2 {
+		t.Errorf("get_lb_resource calls = %d, want a later poll; calls: %v", got, calls)
+	}
+	if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got != 1 {
+		t.Errorf("PUT state calls = %d, want 1; calls: %v", got, calls)
+	}
+	if last := calls[len(calls)-1]; last != "DELETE /api/v2/clouds/cld_del" {
+		t.Errorf("last call = %q, want the DELETE; calls: %v", last, calls)
+	}
+}
+
+// When the teardown times out and a repeat failed, the timeout message carries
+// the backend's sentence for that failure.
+func TestCloudResourceDelete_TimeoutMessageCarriesFailedRepeat(t *testing.T) {
+	const detail = "Cloud cld_del is hibernated. Retry the deletion in 5-10 minutes."
+	shortenCloudLBResend(t, 30*time.Millisecond, 200*time.Millisecond)
+	m := &cloudDeleteMock{
+		resources:     awsVMResource,
+		lbNever:       true,
+		putAfterFirst: []mockPutResponse{{status: 599, body: `{"error": {"detail": "` + detail + `"}}`}},
+	}
+	diags := runCloudDelete(t, m, "300ms")
+	if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") {
+		t.Fatalf("want a teardown timeout, got: %v", diags)
+	}
+	if got := callsMatching(m.teardownCalls(), "PUT /api/v2/clouds/cld_del/state"); got < 2 {
+		t.Errorf("PUT state calls = %d, want at least one repeat; calls: %v", got, m.teardownCalls())
+	}
+	if d := diags[0].Detail(); !strings.Contains(d, detail) {
+		t.Errorf("detail %q should carry the failed repeat's backend sentence %q", d, detail)
+	}
+}
+
+// The timeout message puts the steps in order: destroy again, running
+// services, a longer timeout, the manual cleanup, then support.
+func TestCloudResourceDelete_TimeoutMessageOrder(t *testing.T) {
+	m := &cloudDeleteMock{resources: awsVMResource, lbNever: true}
+	diags := runCloudDelete(t, m, "300ms")
+	if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") {
+		t.Fatalf("want a teardown timeout, got: %v", diags)
+	}
+	d := diags[0].Detail()
+	prev := -1
+	for _, s := range []string{
+		"Run terraform destroy again",
+		"terminate them first",
+		"raise timeouts.delete",
+		"terraform state rm",
+		"anyscale cloud delete --cloud-id cld_del",
+		"contact Anyscale support with the cloud ID",
+	} {
+		i := strings.Index(d, s)
+		if i < 0 {
+			t.Fatalf("detail %q does not contain %q", d, s)
+		}
+		if i <= prev {
+			t.Errorf("detail %q puts %q out of order", d, s)
+		}
+		prev = i
+	}
+	if got := callsMatching(m.teardownCalls(), "PUT /api/v2/clouds/cld_del/state"); got != 1 {
+		t.Errorf("PUT state calls = %d, want 1 (no repeat before the interval); calls: %v", got, m.teardownCalls())
+	}
+}
+
+// Control: a refused first PUT still fails at once, with one PUT, no poll and
+// no repeat.
+func TestCloudResourceDelete_RefusedFirstPUTDoesNotPoll(t *testing.T) {
+	shortenCloudLBResend(t, 30*time.Millisecond, 20*time.Millisecond)
+	m := &cloudDeleteMock{
+		resources: awsVMResource,
+		putStatus: http.StatusConflict,
+		putBody:   `{"error": {"detail": "Cloud cld_del has deletion protection on, so it can't be deleted and its resources can't be removed. Contact Anyscale support."}}`,
+	}
+	diags := runCloudDelete(t, m, "2s")
+	if !diagsContainSummary(diags, "Cloud Load Balancer Teardown Failed") {
+		t.Fatalf("want a teardown error, got: %v", diags)
+	}
+	calls := m.teardownCalls()
+	if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got != 1 {
+		t.Errorf("PUT state calls = %d, want 1; calls: %v", got, calls)
+	}
+	if got := callsMatching(calls, "get_lb_resource"); got != 0 {
+		t.Errorf("get_lb_resource calls = %d, want 0; calls: %v", got, calls)
+	}
+	if got := callsMatching(calls, "DELETE /api/v2/clouds/cld_del"); got != 0 {
+		t.Errorf("DELETE calls = %d, want 0; calls: %v", got, calls)
+	}
 }
