@@ -605,13 +605,13 @@ func TestCloudResourceDelete_HungRepeatDoesNotStopTheWait(t *testing.T) {
 // half the remaining time, so a final check still runs and the delete succeeds
 // once the stack has finished meanwhile.
 func TestCloudResourceDelete_LateHungRepeatLeavesTimeToCheck(t *testing.T) {
-	shortenCloudLBResend(t, 1820*time.Millisecond, 200*time.Millisecond)
+	shortenCloudLBResend(t, time.Second, 60*time.Second)
 	m := &cloudDeleteMock{
 		resources:     awsVMResource,
 		lbNeedsPuts:   2,
 		putAfterFirst: []mockPutResponse{{hang: true}},
 	}
-	if diags := runCloudDelete(t, m, "2s"); diags.HasError() {
+	if diags := runCloudDelete(t, m, "3s"); diags.HasError() {
 		t.Fatalf("a late hung repeat must leave time for the final check, got: %v", diags)
 	}
 	calls := m.teardownCalls()

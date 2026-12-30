@@ -26,8 +26,8 @@ func TestAddCloudLBTeardownError_RecoveryNamesProviderResources(t *testing.T) {
 		{"GCP", []string{
 			"control-plane service account or its permissions were already removed",
 			"firewall rule, forwarding rule, HTTP or HTTPS proxy, certificate map entry, certificate, certificate map, DNS authorization, URL map, backend services, health checks, and instance groups or network endpoint groups in your GCP project, in that order",
-			"cut to 60 characters, or 63 for Certificate Manager",
-			"match the cloud ID or its last five characters",
+			"every name includes the last five characters of the cloud ID in lowercase, and the default resources and certificate names also include the whole cloud ID in lowercase with underscores as hyphens",
+			"check each one belongs to this cloud before deleting it",
 		}, []string{"ACM", "in AWS"}},
 		{"", []string{"IAM role or service account", "load balancer resources in your cloud account"}, []string{"ACM", "forwarding rule"}},
 	}

@@ -231,7 +231,7 @@ func addCloudLBTeardownError(diags *diag.Diagnostics, prefix, stateRmTarget, clo
 			leftovers = "load balancer, target groups and ACM certificate in AWS, all carrying the anyscale-cloud-id tag with the cloud ID (names are truncated, so don't rely on them)"
 		case "GCP":
 			identity = "service account"
-			leftovers = "firewall rule, forwarding rule, HTTP or HTTPS proxy, certificate map entry, certificate, certificate map, DNS authorization, URL map, backend services, health checks, and instance groups or network endpoint groups in your GCP project, in that order (names are lowercase, cut to 60 characters, or 63 for Certificate Manager, with characters other than letters, digits and hyphens replaced by hyphens; match the cloud ID or its last five characters)"
+			leftovers = "firewall rule, forwarding rule, HTTP or HTTPS proxy, certificate map entry, certificate, certificate map, DNS authorization, URL map, backend services, health checks, and instance groups or network endpoint groups in your GCP project, in that order (every name includes the last five characters of the cloud ID in lowercase, and the default resources and certificate names also include the whole cloud ID in lowercase with underscores as hyphens; check each one belongs to this cloud before deleting it)"
 		}
 		detail = fmt.Sprintf("%s (timeouts.delete = %s). "+
 			"Run terraform destroy again: it repeats the teardown request and waits again. "+
