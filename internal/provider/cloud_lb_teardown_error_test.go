@@ -18,8 +18,17 @@ func TestAddCloudLBTeardownError_RecoveryNamesProviderResources(t *testing.T) {
 		want     []string
 		notWant  []string
 	}{
-		{"AWS", []string{"control-plane IAM role or its permissions were already removed", "target groups and ACM certificate in AWS"}, []string{"GCP", "forwarding rule"}},
-		{"GCP", []string{"control-plane service account or its permissions were already removed", "forwarding rule, target HTTPS proxy, URL map, backend service, health check, and Certificate Manager certificate and map in your GCP project"}, []string{"ACM", "in AWS"}},
+		{"AWS", []string{
+			"control-plane IAM role or its permissions were already removed",
+			"load balancer, target groups and ACM certificate in AWS, all carrying the anyscale-cloud-id tag with the cloud ID",
+			"names are truncated",
+		}, []string{"GCP", "forwarding rule", "its name contains the cloud ID"}},
+		{"GCP", []string{
+			"control-plane service account or its permissions were already removed",
+			"firewall rule, forwarding rule, HTTP or HTTPS proxy, certificate map entry, certificate, certificate map, DNS authorization, URL map, backend services, health checks, and instance groups or network endpoint groups in your GCP project, in that order",
+			"cut to 60 characters, or 63 for Certificate Manager",
+			"match the cloud ID or its last five characters",
+		}, []string{"ACM", "in AWS"}},
 		{"", []string{"IAM role or service account", "load balancer resources in your cloud account"}, []string{"ACM", "forwarding rule"}},
 	}
 	for _, tc := range cases {
@@ -31,7 +40,7 @@ func TestAddCloudLBTeardownError_RecoveryNamesProviderResources(t *testing.T) {
 				t.Fatal("want an error")
 			}
 			d := diags.Errors()[0].Detail()
-			for _, w := range append(tc.want, "terraform state rm on this cloud", "anyscale cloud delete --cloud-id cld_x", "contact Anyscale support with the cloud ID", "marked DELETING") {
+			for _, w := range append(tc.want, "Check that they are gone", "terraform state rm on this cloud", "anyscale cloud delete --cloud-id cld_x", "contact Anyscale support with the cloud ID", "marked DELETING") {
 				if !strings.Contains(d, w) {
 					t.Errorf("detail %q does not contain %q", d, w)
 				}

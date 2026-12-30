@@ -130,26 +130,31 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 		case err != nil:
 			tflog.Warn(ctx, "Load balancer teardown check failed; retrying", map[string]any{"cloud_id": cloudID, "error": err.Error()})
 			lastErr = err
+		case err == nil:
+			lastErr = nil
 		}
 
 		// Sent again while waiting: a backend reconcile pass that read the
 		// cloud before it was marked DELETING can still set the load balancers
 		// back to running, and nothing else asks for the teardown again.
+		// Bound the repeat by half the time left, so a hung repeat leaves time
+		// for one last check and the DELETE; then check again right away.
 		if time.Since(lastSend) >= cloudLBResendInterval {
-			resendCtx, cancelResend := context.WithTimeout(ctx, cloudLBRequestTimeout)
+			resendCtx, cancelResend := context.WithTimeout(ctx, cloudLBRepeatTimeout(ctx))
 			err := cloudLBTeardownRequest(resendCtx, client, cloudID)
 			cancelResend()
 			lastSend = time.Now()
-			if err != nil && ctx.Err() != nil {
-				return true, lbTeardownTimeout(lastErr, lastResendErr)
-			}
 			if err != nil {
 				tflog.Warn(ctx, "Load balancer teardown request failed; retrying",
 					map[string]any{"cloud_id": cloudID, "error": extractAPIErrorDetail(err)})
 				lastResendErr = err
+				if ctx.Err() != nil {
+					return true, lbTeardownTimeout(lastErr, lastResendErr)
+				}
 			} else {
 				lastResendErr = nil
 			}
+			continue
 		}
 
 		select {
@@ -158,6 +163,19 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 		case <-time.After(cloudLBPollInterval):
 		}
 	}
+}
+
+// cloudLBRepeatTimeout bounds one repeat teardown request: the per-request
+// timeout, or half the time left before the delete deadline when that is
+// smaller, so a hung repeat leaves time for one last check and the DELETE.
+func cloudLBRepeatTimeout(ctx context.Context) time.Duration {
+	timeout := cloudLBRequestTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		if half := time.Until(deadline) / 2; half < timeout {
+			timeout = half
+		}
+	}
+	return timeout
 }
 
 // cloudLBTeardownRequest asks Anyscale to tear down the cloud's service load
@@ -210,10 +228,10 @@ func addCloudLBTeardownError(diags *diag.Diagnostics, prefix, stateRmTarget, clo
 		switch cloudProvider {
 		case "AWS":
 			identity = "IAM role"
-			leftovers = "load balancer (its name contains the cloud ID), target groups and ACM certificate in AWS"
+			leftovers = "load balancer, target groups and ACM certificate in AWS, all carrying the anyscale-cloud-id tag with the cloud ID (names are truncated, so don't rely on them)"
 		case "GCP":
 			identity = "service account"
-			leftovers = "forwarding rule, target HTTPS proxy, URL map, backend service, health check, and Certificate Manager certificate and map in your GCP project"
+			leftovers = "firewall rule, forwarding rule, HTTP or HTTPS proxy, certificate map entry, certificate, certificate map, DNS authorization, URL map, backend services, health checks, and instance groups or network endpoint groups in your GCP project, in that order (names are lowercase, cut to 60 characters, or 63 for Certificate Manager, with characters other than letters, digits and hyphens replaced by hyphens; match the cloud ID or its last five characters)"
 		}
 		detail = fmt.Sprintf("%s (timeouts.delete = %s). "+
 			"Run terraform destroy again: it repeats the teardown request and waits again. "+
@@ -221,7 +239,8 @@ func addCloudLBTeardownError(diags *diag.Diagnostics, prefix, stateRmTarget, clo
 			"If the teardown needs longer, raise timeouts.delete. "+
 			"None of this helps if the cloud's control-plane %s or its permissions were already removed, "+
 			"because Anyscale uses it to remove the load balancers. "+
-			"In that case, delete the cloud's %s yourself, run terraform state rm on %s, "+
+			"In that case, delete these resources yourself: the cloud's %s. "+
+			"Check that they are gone, run terraform state rm on %s, "+
 			"then delete the cloud with anyscale cloud delete --cloud-id %s, which runs the same check "+
 			"for up to 15 minutes before offering to delete the cloud anyway. "+
 			"If the identity is still in place and a second destroy also times out, contact Anyscale support with the cloud ID. "+
