@@ -1,0 +1,4 @@
+```
+release-note:fixed
+resource/anyscale_cloud,resource/anyscale_cloud_resource: Destroying an AWS or GCP VM cloud no longer stalls until `timeouts.delete` when Anyscale sets the cloud's service load balancers back to running during the teardown. The provider now repeats the teardown request every minute while it waits. If the teardown still times out, the error now suggests running `terraform destroy` again first.
+```
