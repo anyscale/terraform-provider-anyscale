@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -58,9 +59,9 @@ const (
 )
 
 // roleBindingScopeSettleResult is what settleRoleBindingScope observed.
-// Polls counts the polls that answered with a status; TimedOut counts the
-// polls that got no answer within the per-poll timeout. Slowest is the
-// longest any single poll took, answered or not.
+// Polls counts the polls that answered with a status in time; TimedOut counts
+// the polls that got no answer within the per-poll timeout. Slowest is the
+// longest any single poll took, including client retries, answered or not.
 type roleBindingScopeSettleResult struct {
 	Settled  bool
 	Last     int
@@ -75,7 +76,7 @@ type roleBindingScopeSettleResult struct {
 // any poll that times out after roleBindingScopeSettlePollTimeout, resets the
 // count. If that does not happen within roleBindingScopeSettleTimeout it fails
 // the test with the last status, the number of timed-out polls and the slowest
-// request, rather than let the test race the propagation and fail later on a
+// poll, rather than let the test race the propagation and fail later on a
 // confusing plan. An error other than a timeout fails the test at once.
 func waitForRoleBindingScopeGone(t *testing.T, scopeType, scopeID string) {
 	t.Helper()
@@ -94,7 +95,7 @@ func waitForRoleBindingScopeGone(t *testing.T, scopeType, scopeID string) {
 		t.Fatalf("GET %s: %v", path, err)
 	}
 	if !result.Settled {
-		t.Fatalf("role-binding scope %s/%s did not settle within %s: policy/generate last answered %d after %d polls (%d timed out; slowest request %s), and %d consecutive 404 or 403 are required; the scope is deleted but the role-binding API still resolves it, so a plan now would race the propagation",
+		t.Fatalf("role-binding scope %s/%s did not settle within %s: policy/generate last answered %d after %d polls (%d timed out; slowest poll %s), and %d consecutive 404 or 403 are required; the scope is deleted, but the role-binding API's answer has not settled, so a plan now would race the propagation",
 			scopeType, scopeID, roleBindingScopeSettleTimeout, result.Last, result.Polls, result.TimedOut, result.Slowest.Round(time.Millisecond), roleBindingScopeSettlePolls)
 	}
 	t.Logf("role-binding scope %s/%s settled after %d polls", scopeType, scopeID, result.Polls)
@@ -104,12 +105,14 @@ func waitForRoleBindingScopeGone(t *testing.T, scopeType, scopeID string) {
 // roleBindingScopeSettlePolls times in a row, or ctx ends. Every poll gets
 // its own context bounded by pollTimeout and ctx, so one stalled request
 // cannot spend the whole deadline: a poll that times out is no answer and is
-// retried, resetting the consecutive count to zero. ctx is checked before a
-// poll's result counts, so an answer or timeout that ends after the overall
-// deadline does not settle anything or count as a poll. A non-404/403 answer
-// after settled polls, and a timeout after settled polls, are logged through
-// logf, the only trace of flapping when a run fails. A poll error that is not
-// a timeout is returned at once. It returns what it observed.
+// retried, resetting the consecutive count to zero. A status that arrives
+// after the poll's own timeout is no answer either, even with a nil error:
+// the client ignores a body read error. ctx is checked before a poll's result
+// counts, so an answer or timeout that ends after the overall deadline does
+// not settle anything or count as a poll. A non-404/403 answer after settled
+// polls, and a timeout after settled polls, are logged through logf, the only
+// trace of flapping when a run fails. A poll error that is not a timeout is
+// returned at once. It returns what it observed.
 func settleRoleBindingScope(ctx context.Context, poll func(context.Context) (int, error), interval, pollTimeout time.Duration, logf func(string, ...any)) (roleBindingScopeSettleResult, error) {
 	var result roleBindingScopeSettleResult
 	consecutive := 0
@@ -118,6 +121,7 @@ func settleRoleBindingScope(ctx context.Context, poll func(context.Context) (int
 		start := time.Now()
 		status, err := poll(pollCtx)
 		elapsed := time.Since(start)
+		pollExpired := pollCtx.Err() != nil // read before cancel sets it
 		cancel()
 		if elapsed > result.Slowest {
 			result.Slowest = elapsed
@@ -125,7 +129,14 @@ func settleRoleBindingScope(ctx context.Context, poll func(context.Context) (int
 		if ctx.Err() != nil {
 			return result, nil
 		}
+		if err == nil && pollExpired {
+			err = context.DeadlineExceeded
+		}
 		switch {
+		// A returned DeadlineExceeded is enough without polling for pollCtx
+		// expiry: net sets the socket deadline from the context, so its timeout
+		// can arrive just before the context's own timer. Retrying it cannot
+		// settle the wait; the overall deadline still ends it.
 		case err != nil && errors.Is(err, context.DeadlineExceeded):
 			if consecutive > 0 {
 				logf("poll timed out after %d settled poll(s); waiting again", consecutive)
@@ -313,126 +324,166 @@ resource "anyscale_iam_role_binding" "test" {
 
 // A stalled poll is retried rather than spending the whole settle deadline,
 // a poll that never answers must not outlast the deadline, and a success that
-// arrives after it must not count.
+// arrives after it must not count. Each subtest runs on synctest's fake clock,
+// so no assertion depends on machine speed.
 func TestRoleBindingScopeSettleIsBoundedByDeadline(t *testing.T) {
 	t.Run("one stalled poll is retried and does not count", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		n := 0
-		result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
-			n++
-			if n == 1 {
-				<-ctx.Done() // a request that would run for 60s+
-				return 0, ctx.Err()
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			n := 0
+			result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
+				n++
+				if n == 1 {
+					<-ctx.Done() // a request that would run for 60s+
+					return 0, ctx.Err()
+				}
+				return http.StatusNotFound, nil
+			}, time.Millisecond, 10*time.Millisecond, t.Logf)
+			if err != nil {
+				t.Fatalf("settle: %v", err)
 			}
-			return http.StatusNotFound, nil
-		}, time.Millisecond, 10*time.Millisecond, t.Logf)
-		if err != nil {
-			t.Fatalf("settle: %v", err)
-		}
-		if !result.Settled || result.Polls != roleBindingScopeSettlePolls || result.TimedOut != 1 {
-			t.Errorf("settled=%v polls=%d timedOut=%d, want true, %d, 1", result.Settled, result.Polls, result.TimedOut, roleBindingScopeSettlePolls)
-		}
+			if !result.Settled || result.Polls != roleBindingScopeSettlePolls || result.TimedOut != 1 {
+				t.Errorf("settled=%v polls=%d timedOut=%d, want true, %d, 1", result.Settled, result.Polls, result.TimedOut, roleBindingScopeSettlePolls)
+			}
+		})
 	})
 	t.Run("a stall in the middle of a settled streak restarts the count", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		n := 0
-		var logged []string
-		result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
-			n++
-			if n == 6 {
-				<-ctx.Done() // the sixth poll stalls after five settled answers
-				return 0, ctx.Err()
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			n := 0
+			var logged []string
+			result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
+				n++
+				if n == 6 {
+					<-ctx.Done() // the sixth poll stalls after five settled answers
+					return 0, ctx.Err()
+				}
+				return http.StatusNotFound, nil
+			}, time.Millisecond, 10*time.Millisecond, func(format string, args ...any) {
+				logged = append(logged, fmt.Sprintf(format, args...))
+			})
+			if err != nil {
+				t.Fatalf("settle: %v", err)
 			}
-			return http.StatusNotFound, nil
-		}, time.Millisecond, 10*time.Millisecond, func(format string, args ...any) {
-			logged = append(logged, fmt.Sprintf(format, args...))
+			if !result.Settled || result.Polls != 5+roleBindingScopeSettlePolls || result.TimedOut != 1 {
+				t.Errorf("settled=%v polls=%d timedOut=%d, want true, %d, 1", result.Settled, result.Polls, result.TimedOut, 5+roleBindingScopeSettlePolls)
+			}
+			if len(logged) != 1 || !strings.Contains(logged[0], "poll timed out after 5 settled poll(s); waiting again") {
+				t.Errorf("logged %q, want one timeout line", logged)
+			}
 		})
-		if err != nil {
-			t.Fatalf("settle: %v", err)
-		}
-		if !result.Settled || result.Polls != 5+roleBindingScopeSettlePolls || result.TimedOut != 1 {
-			t.Errorf("settled=%v polls=%d timedOut=%d, want true, %d, 1", result.Settled, result.Polls, result.TimedOut, 5+roleBindingScopeSettlePolls)
-		}
-		if len(logged) != 1 || !strings.Contains(logged[0], "poll timed out after 5 settled poll(s); waiting again") {
-			t.Errorf("logged %q, want one timeout line", logged)
-		}
+	})
+	t.Run("a late status after its own timeout does not count", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			n := 0
+			result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
+				n++
+				if n == roleBindingScopeSettlePolls {
+					<-ctx.Done() // the tenth 404 arrives only after its poll times out
+				}
+				return http.StatusNotFound, nil
+			}, time.Millisecond, 10*time.Millisecond, t.Logf)
+			if err != nil {
+				t.Fatalf("settle: %v", err)
+			}
+			if !result.Settled || result.Polls != 9+roleBindingScopeSettlePolls || result.TimedOut != 1 {
+				t.Errorf("settled=%v polls=%d timedOut=%d, want true, %d, 1: the late 404 settled the streak", result.Settled, result.Polls, result.TimedOut, 9+roleBindingScopeSettlePolls)
+			}
+		})
 	})
 	t.Run("every poll stalling ends at the overall deadline", func(t *testing.T) {
-		const deadline = 200 * time.Millisecond
-		ctx, cancel := context.WithTimeout(context.Background(), deadline)
-		defer cancel()
-		start := time.Now()
-		result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
-			<-ctx.Done() // every request would run for 60s+
-			return 0, ctx.Err()
-		}, time.Millisecond, 20*time.Millisecond, t.Logf)
-		if err != nil {
-			t.Fatalf("settle: %v", err)
-		}
-		if result.Settled || result.Polls != 0 || result.TimedOut == 0 {
-			t.Errorf("settled=%v polls=%d timedOut=%d, want false, 0, and at least one timeout", result.Settled, result.Polls, result.TimedOut)
-		}
-		if took := time.Since(start); took > deadline+500*time.Millisecond {
-			t.Errorf("returned after %s, want about the %s deadline", took, deadline)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			const deadline = 200 * time.Millisecond
+			ctx, cancel := context.WithTimeout(context.Background(), deadline)
+			defer cancel()
+			start := time.Now()
+			result, err := settleRoleBindingScope(ctx, func(ctx context.Context) (int, error) {
+				<-ctx.Done() // every request would run for 60s+
+				return 0, ctx.Err()
+			}, time.Millisecond, 20*time.Millisecond, t.Logf)
+			if err != nil {
+				t.Fatalf("settle: %v", err)
+			}
+			if result.Settled || result.Polls != 0 || result.TimedOut == 0 {
+				t.Errorf("settled=%v polls=%d timedOut=%d, want false, 0, and at least one timeout", result.Settled, result.Polls, result.TimedOut)
+			}
+			if took := time.Since(start); took != deadline {
+				t.Errorf("returned after %s, want exactly the %s deadline", took, deadline)
+			}
+		})
 	})
 	t.Run("final success after the deadline is rejected", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		n := 0
-		result, err := settleRoleBindingScope(ctx, func(context.Context) (int, error) {
-			n++
-			if n == roleBindingScopeSettlePolls {
-				cancel() // the deadline passes while the tenth poll is in flight
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			n := 0
+			result, err := settleRoleBindingScope(ctx, func(context.Context) (int, error) {
+				n++
+				if n == roleBindingScopeSettlePolls {
+					cancel() // the deadline passes while the tenth poll is in flight
+				}
+				return http.StatusNotFound, nil
+			}, time.Millisecond, time.Second, t.Logf)
+			if err != nil {
+				t.Fatalf("settle: %v", err)
 			}
-			return http.StatusNotFound, nil
-		}, time.Millisecond, time.Second, t.Logf)
-		if err != nil {
-			t.Fatalf("settle: %v", err)
-		}
-		if result.Settled {
-			t.Error("the tenth success arrived after the deadline and was accepted")
-		}
+			if result.Settled {
+				t.Error("the tenth success arrived after the deadline and was accepted")
+			}
+		})
 	})
 	t.Run("settles on consecutive 404s", func(t *testing.T) {
-		result, err := settleRoleBindingScope(context.Background(), func(context.Context) (int, error) { return http.StatusNotFound, nil }, time.Millisecond, time.Second, t.Logf)
-		if err != nil {
-			t.Fatalf("settle: %v", err)
-		}
-		if !result.Settled || result.Polls != roleBindingScopeSettlePolls || result.TimedOut != 0 {
-			t.Errorf("settled=%v polls=%d timedOut=%d", result.Settled, result.Polls, result.TimedOut)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			result, err := settleRoleBindingScope(context.Background(), func(context.Context) (int, error) { return http.StatusNotFound, nil }, time.Millisecond, time.Second, t.Logf)
+			if err != nil {
+				t.Fatalf("settle: %v", err)
+			}
+			if !result.Settled || result.Polls != roleBindingScopeSettlePolls || result.TimedOut != 0 {
+				t.Errorf("settled=%v polls=%d timedOut=%d", result.Settled, result.Polls, result.TimedOut)
+			}
+		})
 	})
 	t.Run("flapping is logged and resets the count", func(t *testing.T) {
-		answers := []int{404, 404, 200}
-		n := 0
-		var logged []string
-		result, err := settleRoleBindingScope(context.Background(), func(context.Context) (int, error) {
-			n++
-			if n <= len(answers) {
-				return answers[n-1], nil
+		synctest.Test(t, func(t *testing.T) {
+			answers := []int{404, 404, 200}
+			n := 0
+			var logged []string
+			result, err := settleRoleBindingScope(context.Background(), func(context.Context) (int, error) {
+				n++
+				if n <= len(answers) {
+					return answers[n-1], nil
+				}
+				return http.StatusNotFound, nil
+			}, time.Millisecond, time.Second, func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) })
+			if err != nil {
+				t.Fatalf("settle: %v", err)
 			}
-			return http.StatusNotFound, nil
-		}, time.Millisecond, time.Second, func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) })
-		if err != nil {
-			t.Fatalf("settle: %v", err)
-		}
-		if !result.Settled || result.Polls != len(answers)+roleBindingScopeSettlePolls {
-			t.Errorf("settled=%v polls=%d, want a full run of %d after the flap", result.Settled, result.Polls, roleBindingScopeSettlePolls)
-		}
-		if len(logged) != 1 || !strings.Contains(logged[0], "answered 200 after 2 settled poll(s); waiting again") {
-			t.Errorf("logged %q, want one flap line", logged)
-		}
+			if !result.Settled || result.Polls != len(answers)+roleBindingScopeSettlePolls {
+				t.Errorf("settled=%v polls=%d, want a full run of %d after the flap", result.Settled, result.Polls, roleBindingScopeSettlePolls)
+			}
+			if len(logged) != 1 || !strings.Contains(logged[0], "answered 200 after 2 settled poll(s); waiting again") {
+				t.Errorf("logged %q, want one flap line", logged)
+			}
+		})
 	})
 	t.Run("a non-timeout error is returned at once", func(t *testing.T) {
-		boom := errors.New("connection reset")
-		result, err := settleRoleBindingScope(context.Background(), func(context.Context) (int, error) {
-			return 0, boom
-		}, time.Millisecond, time.Second, t.Logf)
-		if !errors.Is(err, boom) || result.Settled {
-			t.Errorf("err=%v settled=%v, want %v and false", err, result.Settled, boom)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			boom := errors.New("connection reset")
+			calls := 0
+			result, err := settleRoleBindingScope(context.Background(), func(context.Context) (int, error) {
+				calls++
+				return 0, boom
+			}, time.Millisecond, time.Second, t.Logf)
+			if !errors.Is(err, boom) || result.Settled {
+				t.Errorf("err=%v settled=%v, want %v and false", err, result.Settled, boom)
+			}
+			if calls != 1 {
+				t.Errorf("poll called %d times, want 1", calls)
+			}
+		})
 	})
 }
