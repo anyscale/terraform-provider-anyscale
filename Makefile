@@ -757,7 +757,7 @@ changelog-release: ## Open a PR that finalizes CHANGELOG.md for a release (usage
 	fi; \
 	git push origin "$$branch"; \
 	gh pr create --title "chore: finalize CHANGELOG.md for v$(VERSION)" \
-		--body "Mechanical: renames Unreleased to v$(VERSION) and dates it. Every entry in it already went through review as its own .changelog/ fragment PR; this just reorganizes them. Merge before running 'make tag VERSION=$(VERSION)'." \
+		--body "Mechanical: adds the dated v$(VERSION) section from the .changelog/ fragments, updates the release links, and deletes the used fragments. Every entry already went through review as its own .changelog/ fragment PR; this just collects them. Merging this PR is the maintainer's sign-off to tag exactly v$(VERSION). Merge before running 'make tag VERSION=$(VERSION)'." \
 		--base main; \
 	if [ "$$create_branch" = 1 ]; then git checkout "$(START_BRANCH)"; fi; \
 	echo "==> Get that PR reviewed and merged, THEN run: make tag VERSION=$(VERSION)"
