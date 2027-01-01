@@ -22,6 +22,15 @@ const defaultCloudDeleteTimeout = 30 * time.Minute
 // load balancers are gone. A variable so tests can shorten it.
 var cloudLBPollInterval = 10 * time.Second
 
+// cloudLBResendInterval is how often Delete repeats the teardown request while
+// it waits. A variable so tests can shorten it.
+var cloudLBResendInterval = 60 * time.Second
+
+// cloudLBRequestTimeout bounds one repeat teardown request or one
+// get_lb_resource check, so a request that hangs cannot use up the rest of the
+// delete timeout. A variable so tests can shorten it.
+var cloudLBRequestTimeout = 60 * time.Second
+
 // cloudLBResourceResponse is POST /api/v2/clouds/{id}/get_lb_resource.
 type cloudLBResourceResponse struct {
 	Result struct {
@@ -84,9 +93,7 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 	}
 
 	tflog.Info(ctx, "Tearing down the cloud's service load balancers", map[string]any{"cloud_id": cloudID})
-	if _, err := DoRequestRaw(ctx, client, "PUT",
-		fmt.Sprintf("/api/v2/clouds/%s/state?state=DELETING", cloudID), nil,
-		http.StatusNoContent, http.StatusOK); err != nil {
+	if err := cloudLBTeardownRequest(ctx, client, cloudID); err != nil {
 		if isGoneOrForbidden(err) {
 			// The cloud went away since the resource listing: the DELETE decides.
 			return false, nil
@@ -102,26 +109,96 @@ func tearDownCloudLoadBalancers(ctx context.Context, client *Client, cloudID str
 	// the destroy: those keep polling until the deadline. Any other error
 	// fails at once.
 	path := fmt.Sprintf("/api/v2/clouds/%s/get_lb_resource", cloudID)
-	var lastErr error
+	lastSend := time.Now()
+	var lastErr error       // last failed get_lb_resource check
+	var lastResendErr error // last failed repeated teardown request
 	for {
-		lb, err := DoRequestAndParse[cloudLBResourceResponse](ctx, client, "POST", path, nil, http.StatusOK)
+		pollCtx, cancelPoll := context.WithTimeout(ctx, cloudLBRequestTimeout)
+		lb, err := DoRequestAndParse[cloudLBResourceResponse](pollCtx, client, "POST", path, nil, http.StatusOK)
+		// A check that stalls after its headers hits the per-request timeout
+		// in the body read, which is a read error rather than a transport
+		// error. Decide from the returned error so a complete HTTP or parse
+		// error still fails at once even if the deadline just passed.
+		pollTimedOut := errors.Is(err, context.DeadlineExceeded)
+		cancelPoll()
 		switch {
 		case err == nil && lb.Result.IsTerminated:
 			return true, nil
 		case err != nil && ctx.Err() != nil:
-			return true, lbTeardownTimeout(lastErr)
-		case err != nil && !transientLBCheckError(err):
+			return true, lbTeardownTimeout(lastErr, lastResendErr)
+		case err != nil && !pollTimedOut && !transientLBCheckError(err):
 			return true, fmt.Errorf("failed to check the load balancer teardown: %w", err)
 		case err != nil:
 			tflog.Warn(ctx, "Load balancer teardown check failed; retrying", map[string]any{"cloud_id": cloudID, "error": err.Error()})
 			lastErr = err
+		case err == nil:
+			lastErr = nil
 		}
+
+		// Sent again while waiting: a backend reconcile pass that read the
+		// cloud before it was marked DELETING can still set the load balancers
+		// back to running, and nothing else asks for the teardown again.
+		// Bound the repeat by half the time left, so a hung repeat leaves time
+		// for one last check and the DELETE; then check again right away.
+		if time.Since(lastSend) >= cloudLBResendInterval {
+			resendTimeout := cloudLBRepeatTimeout(ctx)
+			resendCtx, cancelResend := context.WithTimeout(ctx, resendTimeout)
+			err := cloudLBTeardownRequest(resendCtx, client, cloudID)
+			// A repeat cut short by the half-time cap and then timed out says
+			// nothing about the backend: keep any earlier repeat failure.
+			squeezedTimeout := isSqueezedRepeatTimeout(err, resendTimeout)
+			cancelResend()
+			lastSend = time.Now()
+			if err != nil {
+				tflog.Warn(ctx, "Load balancer teardown request failed; retrying",
+					map[string]any{"cloud_id": cloudID, "error": extractAPIErrorDetail(err)})
+				if !squeezedTimeout {
+					lastResendErr = err
+				}
+				if ctx.Err() != nil {
+					return true, lbTeardownTimeout(lastErr, lastResendErr)
+				}
+			} else {
+				lastResendErr = nil
+			}
+			continue
+		}
+
 		select {
 		case <-ctx.Done():
-			return true, lbTeardownTimeout(lastErr)
+			return true, lbTeardownTimeout(lastErr, lastResendErr)
 		case <-time.After(cloudLBPollInterval):
 		}
 	}
+}
+
+// cloudLBRepeatTimeout bounds one repeat teardown request: the per-request
+// timeout, or half the time left before the delete deadline when that is
+// smaller, so a hung repeat leaves time for one last check and the DELETE.
+func cloudLBRepeatTimeout(ctx context.Context) time.Duration {
+	timeout := cloudLBRequestTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		if half := time.Until(deadline) / 2; half < timeout {
+			timeout = half
+		}
+	}
+	return timeout
+}
+
+// isSqueezedRepeatTimeout reports whether err is a repeat failing by timing
+// out when the half-time cap cut its timeout below cloudLBRequestTimeout. Such
+// a timeout says nothing about the backend.
+func isSqueezedRepeatTimeout(err error, timeout time.Duration) bool {
+	return timeout < cloudLBRequestTimeout && errors.Is(err, context.DeadlineExceeded)
+}
+
+// cloudLBTeardownRequest asks Anyscale to tear down the cloud's service load
+// balancers and mark the cloud DELETING (PUT /clouds/{id}/state?state=DELETING).
+func cloudLBTeardownRequest(ctx context.Context, client *Client, cloudID string) error {
+	_, err := DoRequestRaw(ctx, client, "PUT",
+		fmt.Sprintf("/api/v2/clouds/%s/state?state=DELETING", cloudID), nil,
+		http.StatusNoContent, http.StatusOK)
+	return err
 }
 
 // transientLBCheckError reports a get_lb_resource failure worth polling
@@ -137,12 +214,19 @@ func transientLBCheckError(err error) bool {
 }
 
 // lbTeardownTimeout is errCloudLBTeardownTimeout, with the last failed check
-// when there was one.
-func lbTeardownTimeout(lastErr error) error {
-	if lastErr == nil {
+// and the last failed repeated teardown request when there was one.
+func lbTeardownTimeout(lastErr, lastResendErr error) error {
+	var details []string
+	if lastErr != nil {
+		details = append(details, "the last check failed: "+extractAPIErrorDetail(lastErr))
+	}
+	if lastResendErr != nil {
+		details = append(details, "the last teardown request failed: "+extractAPIErrorDetail(lastResendErr))
+	}
+	if len(details) == 0 {
 		return errCloudLBTeardownTimeout
 	}
-	return fmt.Errorf("%w; the last check failed: %s", errCloudLBTeardownTimeout, extractAPIErrorDetail(lastErr))
+	return fmt.Errorf("%w; %s", errCloudLBTeardownTimeout, strings.Join(details, "; "))
 }
 
 // addCloudLBTeardownError reports a failed tearDownCloudLoadBalancers. prefix says what was not
@@ -158,17 +242,22 @@ func addCloudLBTeardownError(diags *diag.Diagnostics, prefix, stateRmTarget, clo
 		switch cloudProvider {
 		case "AWS":
 			identity = "IAM role"
-			leftovers = "load balancer (its name contains the cloud ID), target groups and ACM certificate in AWS"
+			leftovers = "load balancer, target groups and ACM certificate in AWS, all carrying the anyscale-cloud-id tag with the cloud ID (names are truncated, so don't rely on them)"
 		case "GCP":
 			identity = "service account"
-			leftovers = "forwarding rule, target HTTPS proxy, URL map, backend service, health check, and Certificate Manager certificate and map in your GCP project"
+			leftovers = "firewall rule, forwarding rule, HTTP or HTTPS proxy, certificate map entry, certificate, certificate map, DNS authorization, URL map, backend services, health checks, and instance groups or network endpoint groups in your GCP project, in that order (every name includes the last five characters of the cloud ID in lowercase, and the default resources and certificate names also include the whole cloud ID in lowercase with underscores as hyphens; check each one belongs to this cloud before deleting it)"
 		}
-		detail = fmt.Sprintf("%s (timeouts.delete = %s). Anyscale removes them with the cloud's control-plane %s. "+
-			"If that identity or its permissions were already removed, a longer timeout will not help. "+
-			"In that case, first delete the cloud's %s. "+
-			"Then run terraform state rm on %s. Then delete the cloud with anyscale cloud delete --cloud-id %s, which runs the same check "+
-			"for up to 15 minutes before offering to delete the cloud anyway. Otherwise, raise timeouts.delete and run terraform destroy again; "+
-			"if the teardown still does not finish, follow the steps above and contact Anyscale support with the cloud ID. "+
+		detail = fmt.Sprintf("%s (timeouts.delete = %s). "+
+			"Run terraform destroy again: it repeats the teardown request and waits again. "+
+			"If services are still running in the cloud, terminate them first, because Anyscale keeps their load balancer up. "+
+			"If the teardown needs longer, raise timeouts.delete. "+
+			"None of this helps if the cloud's control-plane %s or its permissions were already removed, "+
+			"because Anyscale uses it to remove the load balancers. "+
+			"In that case, delete these resources yourself: the cloud's %s. "+
+			"Check that they are gone, run terraform state rm on %s, "+
+			"then delete the cloud with anyscale cloud delete --cloud-id %s, which runs the same check "+
+			"for up to 15 minutes before offering to delete the cloud anyway. "+
+			"If the identity is still in place and a second destroy also times out, contact Anyscale support with the cloud ID. "+
 			"See \"Deleting a cloud\" in the provider's Cloud Resources guide.", detail, deleteTimeout, identity, leftovers, stateRmTarget, cloudID)
 	} else {
 		detail += ". Run terraform destroy again once the error above is resolved."

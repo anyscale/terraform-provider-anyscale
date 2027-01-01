@@ -140,6 +140,24 @@ func TestCloudResourcePrimaryDelete_SkipsTeardownWithoutManagedLoadBalancers(t *
 	}
 }
 
+// The primary resource's Delete repeats the teardown request when a backend
+// reconcile pass sets the cloud's load balancers back to running, and still
+// leaves the cloud itself to the cloud's own Delete.
+func TestCloudResourcePrimaryDelete_RepeatsTeardownWhenSetBackToRunning(t *testing.T) {
+	shortenCloudLBResend(t, 30*time.Millisecond, 200*time.Millisecond)
+	m := &cloudDeleteMock{resources: awsVMResource, lbNeedsPuts: 2}
+	if diags := runPrimaryTeardownDelete(t, m, true, "2s"); diags.HasError() {
+		t.Fatalf("unexpected error: %v", diags)
+	}
+	calls := m.teardownCalls()
+	if got := callsMatching(calls, "PUT /api/v2/clouds/cld_del/state"); got < 2 {
+		t.Errorf("PUT state calls = %d, want at least 2; calls: %v", got, calls)
+	}
+	if got := callsMatching(calls, "DELETE /api/v2/clouds/cld_del"); got != 0 {
+		t.Errorf("DELETE calls = %d, want 0; calls: %v", got, calls)
+	}
+}
+
 // Acceptance 3: a teardown that does not finish within timeouts.delete fails
 // the destroy (the resource stays in state), and a re-run repeats the PUT,
 // which the backend accepts on a cloud that is already DELETING.
