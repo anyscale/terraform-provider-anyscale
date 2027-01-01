@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.52.1] - 2027-01-01
+
+### Fixed
+
+- resource/anyscale_cloud, resource/anyscale_cloud_resource: Destroying an AWS or GCP VM cloud could wait until `timeouts.delete` (default `30m`) and fail, because the provider asked Anyscale to tear down the cloud's service load balancers only once. If Anyscale set the load balancers back to running while the teardown was under way, nothing asked again. While it waits, the provider now repeats the teardown request about every minute, so the teardown can still finish; this covers `anyscale_cloud` and the primary `anyscale_cloud_resource`. It does not make every destroy finish within `timeouts.delete`: if the destroy still times out, run `terraform destroy` again first. Terminate any services still running in the cloud before the destroy; a running service keeps its load balancer up, and each repeat can interrupt its traffic.
+
 ## [0.52.0] - 2026-12-29
 
 ### Changed
@@ -1764,7 +1770,8 @@ This version used Terraform Plugin SDK v2 and required `jsonencode()` for comple
 
 ---
 
-[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/anyscale/terraform-provider-anyscale/compare/v0.52.1...HEAD
+[0.52.1]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.52.1
 [0.52.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.52.0
 [0.51.0]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.51.0
 [0.50.3]: https://github.com/anyscale/terraform-provider-anyscale/releases/tag/v0.50.3
